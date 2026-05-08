@@ -1,107 +1,174 @@
-import { Image } from "expo-image";
-import { Platform, StyleSheet } from "react-native";
+import { ScrollView, View, Text, StyleSheet, useColorScheme } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors } from '@/constants/Colors';
 
-import { HelloWave } from "@/components/hello-wave";
-import ParallaxScrollView from "@/components/parallax-scroll-view";
-import { ThemedText } from "@/components/themed-text";
-import { ThemedView } from "@/components/themed-view";
-import { Link } from "expo-router";
+const DAILY_VERSE = {
+  text: 'For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.',
+  reference: 'John 3:16',
+  translation: 'NIV',
+};
+
+function getGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: "#ffffff", dark: "#fcfcfc" }}
-      headerImage={
-        <Image
-          source={require("@/assets/images/partial-react-logo.png")}
-          style={styles.reactLogo}
-        />
-      }
-    >
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">bomboclat!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit{" "}
-          <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText>{" "}
-          to see changes. Press{" "}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: "cmd + d",
-              android: "cmd + m",
-              web: "F12",
-            })}
-          </ThemedText>{" "}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction
-              title="Action"
-              icon="cube"
-              onPress={() => alert("Action pressed")}
-            />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert("Share pressed")}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert("Delete pressed")}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const scheme = useColorScheme() ?? 'light';
+  const colors = Colors[scheme];
+  const insets = useSafeAreaInsets();
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">
-            npm run reset-project
-          </ThemedText>{" "}
-          to get a fresh <ThemedText type="defaultSemiBold">app</ThemedText>{" "}
-          directory. This will move the current{" "}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{" "}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  return (
+    <ScrollView
+      style={{ backgroundColor: colors.background }}
+      contentContainerStyle={[
+        styles.content,
+        {
+          paddingTop: insets.top + 32,
+          paddingBottom: insets.bottom + 84,
+        },
+      ]}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Greeting */}
+      <View style={styles.greetingSection}>
+        <Text style={[styles.greetingLabel, { color: colors.textSecondary }]}>
+          {getGreeting()}
+        </Text>
+        <Text style={[styles.greetingTitle, { color: colors.text }]}>
+          What's on your heart?
+        </Text>
+      </View>
+
+      {/* Daily Verse Card */}
+      <View
+        style={[
+          styles.verseCard,
+          {
+            backgroundColor: colors.surface,
+            shadowColor: scheme === 'dark' ? '#000' : '#1A1814',
+          },
+        ]}
+      >
+        <Text style={[styles.verseEyebrow, { color: colors.textSecondary }]}>
+          VERSE OF THE DAY
+        </Text>
+        <Text style={[styles.verseText, { color: colors.text }]}>
+          "{DAILY_VERSE.text}"
+        </Text>
+        <Text style={[styles.verseReference, { color: colors.accent }]}>
+          — {DAILY_VERSE.reference} ({DAILY_VERSE.translation})
+        </Text>
+      </View>
+
+      {/* Quick Actions */}
+      <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
+        QUICK ACCESS
+      </Text>
+      <View style={styles.actionsRow}>
+        <View
+          style={[
+            styles.actionCard,
+            {
+              backgroundColor: colors.surface,
+              shadowColor: scheme === 'dark' ? '#000' : '#1A1814',
+            },
+          ]}
+        >
+          <Ionicons name="book-outline" size={24} color={colors.accent} />
+          <Text style={[styles.actionLabel, { color: colors.text }]}>
+            Continue Reading
+          </Text>
+        </View>
+        <View
+          style={[
+            styles.actionCard,
+            {
+              backgroundColor: colors.surface,
+              shadowColor: scheme === 'dark' ? '#000' : '#1A1814',
+            },
+          ]}
+        >
+          <Ionicons name="bookmark-outline" size={24} color={colors.accent} />
+          <Text style={[styles.actionLabel, { color: colors.text }]}>
+            Bookmarks
+          </Text>
+        </View>
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+  content: {
+    paddingHorizontal: 24,
+    gap: 24,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  greetingSection: {
+    gap: 6,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: "absolute",
+  greetingLabel: {
+    fontSize: 14,
+    fontWeight: '400',
+    letterSpacing: 0.1,
+  },
+  greetingTitle: {
+    fontSize: 26,
+    fontWeight: '600',
+    letterSpacing: -0.5,
+  },
+  verseCard: {
+    borderRadius: 20,
+    padding: 24,
+    gap: 14,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  verseEyebrow: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 1.2,
+  },
+  verseText: {
+    fontSize: 18,
+    fontStyle: 'italic',
+    lineHeight: 28,
+    fontWeight: '400',
+  },
+  verseReference: {
+    fontSize: 14,
+    fontWeight: '500',
+    textAlign: 'right',
+  },
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 1.2,
+    marginBottom: -8,
+  },
+  actionsRow: {
+    flexDirection: 'row',
+    gap: 14,
+  },
+  actionCard: {
+    flex: 1,
+    borderRadius: 16,
+    padding: 20,
+    gap: 12,
+    alignItems: 'flex-start',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  actionLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+    letterSpacing: -0.1,
   },
 });

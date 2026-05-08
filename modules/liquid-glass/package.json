@@ -1,0 +1,6 @@
+{
+  "name": "liquid-glass",
+  "version": "1.0.0",
+  "description": "Native UIGlassEffect wrapper for iOS 26",
+  "main": "index.ts"
+}
