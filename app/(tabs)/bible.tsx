@@ -14,6 +14,7 @@ import {
   type NativeSyntheticEvent,
   type NativeScrollEvent,
 } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -125,24 +126,62 @@ export default function BibleScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 10, borderBottomColor: colors.tabBarBorder }]}>
-        <Pressable
-          onPress={() => { setPickerBook(null); setBookPickerVisible(true); }}
-          style={({ pressed }) => [styles.pill, { backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 }]}
-        >
-          <Text style={[styles.pillText, { color: colors.text }]} numberOfLines={1}>
-            {bookName} {chapter}
-          </Text>
-          <Ionicons name="chevron-down" size={13} color={colors.textSecondary} />
-        </Pressable>
+      <View style={[styles.header, { paddingTop: insets.top + 2 }]}>
+        <BlurView
+          intensity={72}
+          tint={scheme === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterial'}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={[styles.headerBorder, { backgroundColor: colors.tabBarBorder }]} />
 
-        <Pressable
-          onPress={() => setTranslationPickerVisible(true)}
-          style={({ pressed }) => [styles.pill, { backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 }]}
-        >
-          <Text style={[styles.pillText, { color: colors.text }]}>{translation.toUpperCase()}</Text>
-          <Ionicons name="chevron-down" size={13} color={colors.textSecondary} />
-        </Pressable>
+        <View style={styles.headerRow}>
+          <Pressable
+            onPress={() => goChapter(-1)}
+            disabled={chapter <= 1}
+            hitSlop={14}
+            style={({ pressed }) => [
+              styles.navCircle,
+              { backgroundColor: colors.accentSubtle, opacity: chapter <= 1 ? 0.3 : pressed ? 0.55 : 1 },
+            ]}
+          >
+            <Ionicons name="chevron-back" size={17} color={colors.accent} />
+          </Pressable>
+
+          <View style={styles.headerTitleArea}>
+            <Pressable
+              onPress={() => { setPickerBook(null); setBookPickerVisible(true); }}
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+            >
+              <Text style={[styles.headerBookName, { color: colors.text }]} numberOfLines={1}>
+                {bookName} {chapter}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setTranslationPickerVisible(true)}
+              style={({ pressed }) => [
+                styles.versionBadge,
+                { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Text style={[styles.versionText, { color: colors.accent }]}>
+                {translation.toUpperCase()}
+              </Text>
+            </Pressable>
+          </View>
+
+          <Pressable
+            onPress={() => goChapter(1)}
+            disabled={chapter >= totalChapters}
+            hitSlop={14}
+            style={({ pressed }) => [
+              styles.navCircle,
+              { backgroundColor: colors.accentSubtle, opacity: chapter >= totalChapters ? 0.3 : pressed ? 0.55 : 1 },
+            ]}
+          >
+            <Ionicons name="chevron-forward" size={17} color={colors.accent} />
+          </Pressable>
+        </View>
       </View>
 
       {/* Verses */}
@@ -174,7 +213,7 @@ export default function BibleScreen() {
           {verses.map((v) => (
             <Text key={v.verse} style={[styles.verseBlock, { color: colors.text }]}>
               <Text style={[styles.verseNumber, { color: colors.accent }]}>{v.verse}{'  '}</Text>
-              {v.text.trim()}
+              {v.text.trim().replace(/\s*\n\s*/g, ' ')}
             </Text>
           ))}
 
@@ -351,29 +390,48 @@ const styles = StyleSheet.create({
 
   // ── Header ──
   header: {
+    paddingBottom: 8,
+    overflow: 'hidden',
+  },
+  headerBorder: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: StyleSheet.hairlineWidth,
+  },
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 10,
+    paddingHorizontal: 14,
+    gap: 8,
   },
-  pill: {
-    flexDirection: 'row',
+  navCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitleArea: {
+    flex: 1,
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
   },
-  pillText: {
-    fontSize: 15,
-    fontWeight: '500',
+  headerBookName: {
+    fontSize: 17,
+    fontFamily: 'SourceSerif4_600SemiBold',
+    letterSpacing: -0.3,
+  },
+  versionBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  versionText: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.2,
   },
 
   // ── Passage ──

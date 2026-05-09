@@ -22,17 +22,30 @@ const LiquidGlassView =
 
 const TIMING = { duration: 180, easing: Easing.out(Easing.cubic) };
 // Pill layout constants (Android)
-const PILL_WIDTH = 220;
-const TAB_WIDTH = PILL_WIDTH / 2;
+const PILL_WIDTH = 340;
+const NUM_TABS = 4;
+const TAB_WIDTH = PILL_WIDTH / NUM_TABS;
 const PILL_HEIGHT = 64;
 
 type AppColors = typeof Colors['light'];
 
+function getTabLabel(routeName: string): string {
+  switch (routeName) {
+    case 'index':   return 'Home';
+    case 'bible':   return 'Bible';
+    case 'study':   return 'Study';
+    case 'account': return 'Account';
+    default:        return routeName;
+  }
+}
+
 function getIconName(routeName: string, focused: boolean): keyof typeof Ionicons.glyphMap {
   switch (routeName) {
-    case 'index': return focused ? 'home' : 'home-outline';
-    case 'bible':  return focused ? 'book' : 'book-outline';
-    default:       return 'ellipse-outline';
+    case 'index':   return focused ? 'home' : 'home-outline';
+    case 'bible':   return focused ? 'book' : 'book-outline';
+    case 'study':   return focused ? 'pencil' : 'pencil-outline';
+    case 'account': return focused ? 'person-circle' : 'person-circle-outline';
+    default:        return 'ellipse-outline';
   }
 }
 
@@ -107,8 +120,6 @@ function IOSTabBar({ state, navigation }: BottomTabBarProps) {
           const focused = interpolate(activeIndex.value, [index - 0.4, index, index + 0.4], [0, 1, 0], 'clamp');
           return { color: focused > 0.5 ? colors.iconActive : colors.iconInactive };
         });
-        const tabName = route.name === 'index' ? 'Home' : 'Bible';
-
         return (
           <Pressable
             key={route.key}
@@ -122,7 +133,7 @@ function IOSTabBar({ state, navigation }: BottomTabBarProps) {
           >
             <Animated.View style={[styles.iosTabInner, wrapperStyle]}>
               <TabIcon routeName={route.name} index={index} activeIndexValue={activeIndex} colors={colors as AppColors} />
-              <Animated.Text style={[styles.iosLabel, labelColor]}>{tabName}</Animated.Text>
+              <Animated.Text style={[styles.iosLabel, labelColor]}>{getTabLabel(route.name)}</Animated.Text>
             </Animated.View>
           </Pressable>
         );
@@ -179,7 +190,7 @@ function AndroidTabBar({ state, navigation }: BottomTabBarProps) {
               <Animated.View style={[styles.iconWrapper, wrapperStyle]}>
                 <TabIcon routeName={route.name} index={index} activeIndexValue={activeIndex} colors={colors as AppColors} />
                 <Animated.Text style={[styles.label, labelColor]}>
-                  {route.name === 'index' ? 'Home' : 'Bible'}
+                  {getTabLabel(route.name)}
                 </Animated.Text>
               </Animated.View>
             </Pressable>

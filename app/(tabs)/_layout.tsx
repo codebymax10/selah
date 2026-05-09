@@ -6,8 +6,10 @@ import LiquidGlassTabBar from '@/components/ui/LiquidGlassTabBar';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 
 const TABS = [
-  { title: 'Home',  icon: 'house', selectedIcon: 'house.fill' },
-  { title: 'Bible', icon: 'book',  selectedIcon: 'book.fill'  },
+  { title: 'Home',    icon: 'house',        selectedIcon: 'house.fill'        },
+  { title: 'Bible',   icon: 'book',         selectedIcon: 'book.fill'         },
+  { title: 'Study',   icon: 'pencil',       selectedIcon: 'pencil.fill'       },
+  { title: 'Account', icon: 'person.circle', selectedIcon: 'person.circle.fill' },
 ];
 
 // Module-level refs so the event listener closure always reads the latest values
@@ -60,6 +62,8 @@ export default function TabLayout() {
     >
       <Tabs.Screen name="index" />
       <Tabs.Screen name="bible" />
+      <Tabs.Screen name="study" />
+      <Tabs.Screen name="account" />
     </Tabs>
   );
 }
