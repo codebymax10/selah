@@ -8,13 +8,15 @@ import {
   StyleSheet,
   Modal,
   SectionList,
+  Animated,
+  Easing,
   useColorScheme,
   ActivityIndicator,
   Platform,
   type NativeSyntheticEvent,
   type NativeScrollEvent,
+  type LayoutChangeEvent,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -47,23 +49,29 @@ export default function BibleScreen() {
   const [verses, setVerses] = useState<BibleVerse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [headerH, setHeaderH] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
   const lastScrollY = useRef(0);
   const tabBarShown = useRef(true);
+  const headerShown = useRef(true);
+  const headerHRef = useRef(0);
+  const headerTranslateY = useRef(new Animated.Value(0)).current;
 
-  // Restore tab bar whenever this screen comes into focus
+  // Restore tab bar and header whenever this screen comes into focus
   useFocusEffect(useCallback(() => {
     if (Platform.OS === 'ios') {
       NativeTabBar.setVisible(true, false);
       tabBarShown.current = true;
     }
+    headerShown.current = true;
+    headerTranslateY.setValue(0);
     return () => {
       if (Platform.OS === 'ios') {
         NativeTabBar.setVisible(true, false);
         tabBarShown.current = true;
       }
     };
-  }, []));
+  }, [headerTranslateY]));
 
   const [bookPickerVisible, setBookPickerVisible] = useState(false);
   const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
@@ -88,8 +96,10 @@ export default function BibleScreen() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
+    headerShown.current = true;
+    headerTranslateY.setValue(0);
     load(bookId, chapter, translation);
-  }, [bookId, chapter, translation, load]);
+  }, [bookId, chapter, translation, load, headerTranslateY]);
 
   function goChapter(delta: number) {
     const next = chapter + delta;
@@ -109,29 +119,55 @@ export default function BibleScreen() {
   }
 
   function handleScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
-    if (Platform.OS !== 'ios') return;
     const y = e.nativeEvent.contentOffset.y;
     const dy = y - lastScrollY.current;
     lastScrollY.current = y;
 
-    if (dy > 10 && tabBarShown.current) {
-      tabBarShown.current = false;
-      NativeTabBar.setVisible(false, true);
-    } else if (dy < -8 && !tabBarShown.current) {
-      tabBarShown.current = true;
-      NativeTabBar.setVisible(true, true);
+    // Bottom tab bar (iOS only)
+    if (Platform.OS === 'ios') {
+      if (dy > 10 && tabBarShown.current) {
+        tabBarShown.current = false;
+        NativeTabBar.setVisible(false, true);
+      } else if (dy < -8 && !tabBarShown.current) {
+        tabBarShown.current = true;
+        NativeTabBar.setVisible(true, true);
+      }
     }
+
+    // Top header
+    if (dy > 10 && headerShown.current && y > headerHRef.current) {
+      headerShown.current = false;
+      Animated.timing(headerTranslateY, {
+        toValue: -headerHRef.current,
+        duration: 220,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    } else if (dy < -8 && !headerShown.current) {
+      headerShown.current = true;
+      Animated.timing(headerTranslateY, {
+        toValue: 0,
+        duration: 220,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    }
+  }
+
+  function onHeaderLayout(e: LayoutChangeEvent) {
+    const h = e.nativeEvent.layout.height;
+    headerHRef.current = h;
+    setHeaderH(h);
   }
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 2 }]}>
-        <BlurView
-          intensity={72}
-          tint={scheme === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterial'}
-          style={StyleSheet.absoluteFill}
-        />
+      <Animated.View
+        onLayout={onHeaderLayout}
+        style={[styles.header, { paddingTop: insets.top + 2, transform: [{ translateY: headerTranslateY }] }]}
+      >
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
         <View style={[styles.headerBorder, { backgroundColor: colors.tabBarBorder }]} />
 
         <View style={styles.headerRow}>
@@ -182,15 +218,15 @@ export default function BibleScreen() {
             <Ionicons name="chevron-forward" size={17} color={colors.accent} />
           </Pressable>
         </View>
-      </View>
+      </Animated.View>
 
       {/* Verses */}
       {loading ? (
-        <View style={styles.centered}>
+        <View style={[styles.centered, { paddingTop: headerH }]}>
           <ActivityIndicator size="large" color={colors.accent} />
         </View>
       ) : error ? (
-        <View style={styles.centered}>
+        <View style={[styles.centered, { paddingTop: headerH }]}>
           <View style={[styles.errorCard, { backgroundColor: colors.surface }]}>
             <Ionicons name="cloud-offline-outline" size={32} color={colors.textSecondary} />
             <Text style={[styles.errorText, { color: colors.text }]}>Unable to load chapter</Text>
@@ -205,7 +241,7 @@ export default function BibleScreen() {
       ) : (
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={[styles.passage, { paddingBottom: insets.bottom + 100 }]}
+          contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + 100 }]}
           showsVerticalScrollIndicator={false}
           onScroll={handleScroll}
           scrollEventThrottle={16}
@@ -390,6 +426,11 @@ const styles = StyleSheet.create({
 
   // ── Header ──
   header: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 10,
     paddingBottom: 8,
     overflow: 'hidden',
   },
@@ -437,7 +478,6 @@ const styles = StyleSheet.create({
   // ── Passage ──
   passage: {
     paddingHorizontal: 22,
-    paddingTop: 20,
   },
   verseBlock: {
     fontSize: 20,
