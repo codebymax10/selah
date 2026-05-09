@@ -38,6 +38,48 @@ The tab bar is a real `UITabBarController` overlaid on top of React Native — N
 - **`modules/liquid-glass/ios/NativeTabBarManager.swift`** — Singleton that creates `UITabBarController`, adds it as a child VC of the RN root with a `PassthroughView` overlay so touches on the content area fall through to React Native.
 - **`app/(tabs)/_layout.tsx`** — Calls `NativeTabBar.install()` on mount, listens for `onTabPress` and calls `router.push()`, and syncs `selectedIndex` when React Navigation's segments change.
 
+#### How the Liquid Glass appearance works
+iOS 26 redesigned `UITabBarController` to render the floating pill with `UIGlassEffect` material internally. By instantiating a real `UITabBarController` (even with dummy/transparent child view controllers), the app gets Apple's native Liquid Glass for free — no custom glass rendering needed.
+
+#### How to detect tab taps — use the delegate, not KVO
+iOS 26 redesigned `UITabBarController` internals to use `UITab`/`UITabGroup` objects. When the user taps a tab, selection goes through new internal code paths that do **not** reliably update `selectedIndex` in a way that triggers KVO. Always use `UITabBarControllerDelegate` instead:
+
+```swift
+// CORRECT — fires reliably on iOS 26
+class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
+    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+        guard !isSettingProgrammatically,
+              let index = tabBarController.viewControllers?.firstIndex(of: viewController) else { return }
+        onTabPress?(index)
+    }
+}
+// Set tbc.delegate = self after creating the UITabBarController.
+```
+
+```swift
+// BROKEN on iOS 26 — KVO on selectedIndex does not fire when user taps a tab
+tbc.observe(\.selectedIndex, ...) { ... }
+```
+
+#### Preventing a selection loop
+When JS navigation changes tabs (via deep link / back nav), `setSelectedIndex` is called from JS. This would re-trigger the delegate and cause a loop. Guard against it with a flag:
+
+```swift
+func setSelectedIndex(_ index: Int) {
+    isSettingProgrammatically = true
+    tbc.selectedIndex = index
+    isSettingProgrammatically = false
+}
+
+func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+    guard !isSettingProgrammatically else { return }
+    // ...
+}
+```
+
+#### PassthroughView
+The `UITabBarController` is overlaid on the full screen. A `PassthroughView` (a `UIView` subclass that returns `nil` from `hitTest` for itself but passes through hits on its subviews) is used as the container so that touches on the content area fall through to React Native instead of being swallowed by the overlay.
+
 ### LiquidGlass Native View
 A separate React Native view component (`<LiquidGlassView>`) that wraps `UIGlassEffect` (iOS 26) / `UIBlurEffect` (fallback). Used for custom glass surfaces — currently not used in the tab bar since the native `UITabBarController` provides its own glass material.
 

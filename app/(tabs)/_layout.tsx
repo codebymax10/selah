@@ -1,52 +1,61 @@
-import { Tabs, useRouter, useSegments } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { Tabs } from 'expo-router';
 import { Platform } from 'react-native';
+import { useEffect, useRef } from 'react';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import LiquidGlassTabBar from '@/components/ui/LiquidGlassTabBar';
+import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 
 const TABS = [
-  { title: 'Home',  icon: 'house',  selectedIcon: 'house.fill' },
-  { title: 'Bible', icon: 'book',   selectedIcon: 'book.fill'  },
+  { title: 'Home',  icon: 'house', selectedIcon: 'house.fill' },
+  { title: 'Bible', icon: 'book',  selectedIcon: 'book.fill'  },
 ];
 
-const ROUTES: Array<'/(tabs)' | '/(tabs)/bible'> = ['/(tabs)', '/(tabs)/bible'];
+// Module-level refs so the event listener closure always reads the latest values
+// without needing to be re-registered on every render.
+let _navigate: ((name: string) => void) | null = null;
+let _routes: string[] = [];
 
-const SEGMENT_TO_INDEX: Record<string, number> = {
-  '(tabs)': 0,
-  'bible':  1,
-};
-
-export default function TabLayout() {
-  const router   = useRouter();
-  const segments = useSegments();
+// Rendered as the tabBar prop so it receives the tab navigator's navigation
+// directly — same object LiquidGlassTabBar uses to switch tabs (proven to work).
+function IOSNativeTabBar({ navigation, state }: BottomTabBarProps) {
   const installed = useRef(false);
 
-  const activeIndex = SEGMENT_TO_INDEX[segments[segments.length - 1] ?? '(tabs)'] ?? 0;
+  // Keep module-level refs current every render (synchronous, always fresh).
+  _navigate = (name: string) => navigation.navigate(name as never);
+  _routes   = state.routes.map(r => r.name);
 
-  // Install the native UITabBarController once on mount
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-    if (!installed.current) {
-      NativeTabBar.install(TABS);
-      installed.current = true;
-    }
+    if (installed.current) return;
+    installed.current = true;
+    NativeTabBar.install(TABS);
+  }, []);
+
+  // Sync the native bar when the active tab changes via back-nav / deep links.
+  useEffect(() => {
+    NativeTabBar.setSelectedIndex(state.index);
+  }, [state.index]);
+
+  // Forward native taps → tab navigator. Closure reads module-level refs so
+  // it always has the latest navigate + routes without being re-registered.
+  useEffect(() => {
     const sub = NativeTabBar.addTabPressListener((index) => {
-      router.replace(ROUTES[index]);
+      const name = _routes[index];
+      if (name) _navigate?.(name);
     });
     return () => sub?.remove();
   }, []);
 
-  // Keep native selection in sync when React Navigation changes the route
-  useEffect(() => {
-    if (Platform.OS === 'ios') {
-      NativeTabBar.setSelectedIndex(activeIndex);
-    }
-  }, [activeIndex]);
+  return null; // UITabBarController provides all the visuals
+}
 
+export default function TabLayout() {
   return (
     <Tabs
-      // iOS: native UITabBarController handles the tab bar, hide the JS one
-      tabBar={Platform.OS === 'ios' ? () => null : (props) => <LiquidGlassTabBar {...props} />}
+      tabBar={
+        Platform.OS === 'ios'
+          ? (props) => <IOSNativeTabBar {...props} />
+          : (props) => <LiquidGlassTabBar {...props} />
+      }
       screenOptions={{ headerShown: false }}
     >
       <Tabs.Screen name="index" />

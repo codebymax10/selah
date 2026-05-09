@@ -1,5 +1,4 @@
-import { NativeModulesProxy, EventEmitter } from 'expo-modules-core';
-import { requireNativeViewManager } from 'expo-modules-core';
+import { requireNativeModule, requireNativeViewManager, EventEmitter } from 'expo-modules-core';
 import { ViewProps } from 'react-native';
 
 // ─── LiquidGlassView ────────────────────────────────────────────────────────
@@ -23,16 +22,19 @@ export type TabConfig = {
   selectedIcon?: string;
 };
 
-const _module = NativeModulesProxy.NativeTabBar as {
-  install: (tabs: TabConfig[]) => void;
-  setSelectedIndex: (index: number) => void;
-} | null;
+// requireNativeModule returns the real Expo module proxy, which correctly
+// exposes the event subscription methods that EventEmitter depends on.
+// NativeModulesProxy (the old pattern) returns an RN bridge proxy that
+// silently drops Expo event subscriptions.
+const _module = (() => {
+  try { return requireNativeModule('NativeTabBar'); } catch { return null; }
+})();
 
-const _emitter = _module ? new EventEmitter(_module as any) : null as any;
+const _emitter = _module ? new EventEmitter(_module as any) : null;
 
 export const NativeTabBar = {
-  install: (tabs: TabConfig[]) => _module?.install(tabs),
-  setSelectedIndex: (index: number) => _module?.setSelectedIndex(index),
+  install:          (tabs: TabConfig[]) => _module?.install(tabs),
+  setSelectedIndex: (index: number)     => _module?.setSelectedIndex(index),
   addTabPressListener: (cb: (index: number) => void) =>
-    _emitter?.addListener('onTabPress', (e: { index: number }) => cb(e.index)),
+    (_emitter as any)?.addListener('onTabPress', (e: { index: number }) => cb(e.index)),
 };

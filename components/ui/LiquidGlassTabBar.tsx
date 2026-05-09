@@ -20,10 +20,11 @@ const LiquidGlassView =
     ? require('@/modules/liquid-glass').default
     : null;
 
+const TIMING = { duration: 180, easing: Easing.out(Easing.cubic) };
+// Pill layout constants (Android)
 const PILL_WIDTH = 220;
 const TAB_WIDTH = PILL_WIDTH / 2;
 const PILL_HEIGHT = 64;
-const TIMING = { duration: 180, easing: Easing.out(Easing.cubic) };
 
 type AppColors = typeof Colors['light'];
 
@@ -33,35 +34,6 @@ function getIconName(routeName: string, focused: boolean): keyof typeof Ionicons
     case 'bible':  return focused ? 'book' : 'book-outline';
     default:       return 'ellipse-outline';
   }
-}
-
-function GlassBackground() {
-  const scheme = useColorScheme() ?? 'light';
-  const colors = Colors[scheme];
-
-  if (Platform.OS === 'ios' && LiquidGlassView) {
-    return (
-      <LiquidGlassView
-        glassStyle="regular"
-        cornerRadius={999}
-        style={StyleSheet.absoluteFill}
-      />
-    );
-  }
-
-  return (
-    <>
-      <BlurView
-        intensity={60}
-        tint={scheme === 'dark' ? 'dark' : 'light'}
-        experimentalBlurMethod="dimezisBlurView"
-        style={[StyleSheet.absoluteFill, { borderRadius: 999 }]}
-      />
-      <View
-        style={[StyleSheet.absoluteFill, { backgroundColor: colors.tabBarBg, borderRadius: 999 }]}
-      />
-    </>
-  );
 }
 
 function TabIcon({
@@ -89,49 +61,79 @@ function TabIcon({
         <Ionicons name={getIconName(routeName, false)} size={22} color={colors.iconInactive} />
       </Animated.View>
       <Animated.View style={filledOpacity}>
-        <Ionicons name={getIconName(routeName, true)} size={22} color={colors.iconActive} />
+        <Ionicons name={getIconName(routeName, true)} size={24} color={colors.iconActive} />
       </Animated.View>
     </View>
   );
 }
 
-function TabButton({
-  route,
-  index,
-  activeIndexValue,
-  onPress,
-}: {
-  route: { key: string; name: string };
-  index: number;
-  activeIndexValue: SharedValue<number>;
-  onPress: () => void;
-}) {
+// ─── iOS: full-width system-style tab bar with real UIGlassEffect ─────────────
+
+function IOSTabBar({ state, navigation }: BottomTabBarProps) {
+  const insets = useSafeAreaInsets();
   const scheme = useColorScheme() ?? 'light';
-  const colors = Colors[scheme] as AppColors;
+  const colors = Colors[scheme];
+  const activeIndex = useSharedValue(state.index);
 
-  const wrapperStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(activeIndexValue.value, [index - 0.5, index, index + 0.5], [0.55, 1, 0.55], 'clamp'),
-    transform: [{ scale: interpolate(activeIndexValue.value, [index - 0.5, index, index + 0.5], [0.93, 1, 0.93], 'clamp') }],
-  }));
-
-  const labelStyle = useAnimatedStyle(() => {
-    const focused = interpolate(activeIndexValue.value, [index - 0.4, index, index + 0.4], [0, 1, 0], 'clamp');
-    return { color: focused > 0.5 ? colors.iconActive : colors.iconInactive };
-  });
+  React.useEffect(() => {
+    activeIndex.value = withTiming(state.index, TIMING);
+  }, [state.index]);
 
   return (
-    <Pressable onPress={onPress} style={styles.tabButton}>
-      <Animated.View style={[styles.iconWrapper, wrapperStyle]}>
-        <TabIcon routeName={route.name} index={index} activeIndexValue={activeIndexValue} colors={colors} />
-        <Animated.Text style={[styles.label, labelStyle]}>
-          {route.name === 'index' ? 'Home' : 'Bible'}
-        </Animated.Text>
-      </Animated.View>
-    </Pressable>
+    <View style={[styles.iosBar, { paddingBottom: insets.bottom }]}>
+      {/* Real Apple Liquid Glass material via UIGlassEffect */}
+      {LiquidGlassView ? (
+        <LiquidGlassView
+          glassStyle="regular"
+          cornerRadius={0}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : (
+        <BlurView
+          intensity={80}
+          tint={scheme === 'dark' ? 'dark' : 'light'}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+      {/* Hairline separator at the top */}
+      <View style={[styles.iosSeparator, { backgroundColor: colors.tabBarBorder }]} />
+
+      {state.routes.map((route, index) => {
+        const wrapperStyle = useAnimatedStyle(() => ({
+          opacity: interpolate(activeIndex.value, [index - 0.5, index, index + 0.5], [0.55, 1, 0.55], 'clamp'),
+          transform: [{ scale: interpolate(activeIndex.value, [index - 0.5, index, index + 0.5], [0.93, 1, 0.93], 'clamp') }],
+        }));
+        const labelColor = useAnimatedStyle(() => {
+          const focused = interpolate(activeIndex.value, [index - 0.4, index, index + 0.4], [0, 1, 0], 'clamp');
+          return { color: focused > 0.5 ? colors.iconActive : colors.iconInactive };
+        });
+        const tabName = route.name === 'index' ? 'Home' : 'Bible';
+
+        return (
+          <Pressable
+            key={route.key}
+            style={styles.iosTab}
+            onPress={() => {
+              if (state.index !== index) {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                navigation.navigate(route.name);
+              }
+            }}
+          >
+            <Animated.View style={[styles.iosTabInner, wrapperStyle]}>
+              <TabIcon routeName={route.name} index={index} activeIndexValue={activeIndex} colors={colors as AppColors} />
+              <Animated.Text style={[styles.iosLabel, labelColor]}>{tabName}</Animated.Text>
+            </Animated.View>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
-export default function LiquidGlassTabBar({ state, navigation }: BottomTabBarProps) {
+// ─── Android: floating pill tab bar ──────────────────────────────────────────
+
+function AndroidTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
@@ -144,27 +146,91 @@ export default function LiquidGlassTabBar({ state, navigation }: BottomTabBarPro
   return (
     <View style={[styles.outerContainer, { bottom: insets.bottom + 20 }]} pointerEvents="box-none">
       <View style={[styles.pill, { borderColor: colors.tabBarBorder }]}>
-        <GlassBackground />
-        {state.routes.map((route, index) => (
-          <TabButton
-            key={route.key}
-            route={route}
-            index={index}
-            activeIndexValue={activeIndex}
-            onPress={() => {
-              if (state.index !== index) {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                navigation.navigate(route.name);
-              }
-            }}
-          />
-        ))}
+        <BlurView
+          intensity={60}
+          tint={scheme === 'dark' ? 'dark' : 'light'}
+          experimentalBlurMethod="dimezisBlurView"
+          style={[StyleSheet.absoluteFill, { borderRadius: 999 }]}
+        />
+        <View
+          style={[StyleSheet.absoluteFill, { backgroundColor: colors.tabBarBg, borderRadius: 999 }]}
+        />
+        {state.routes.map((route, index) => {
+          const wrapperStyle = useAnimatedStyle(() => ({
+            opacity: interpolate(activeIndex.value, [index - 0.5, index, index + 0.5], [0.55, 1, 0.55], 'clamp'),
+            transform: [{ scale: interpolate(activeIndex.value, [index - 0.5, index, index + 0.5], [0.93, 1, 0.93], 'clamp') }],
+          }));
+          const labelColor = useAnimatedStyle(() => {
+            const focused = interpolate(activeIndex.value, [index - 0.4, index, index + 0.4], [0, 1, 0], 'clamp');
+            return { color: focused > 0.5 ? colors.iconActive : colors.iconInactive };
+          });
+
+          return (
+            <Pressable
+              key={route.key}
+              onPress={() => {
+                if (state.index !== index) {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  navigation.navigate(route.name);
+                }
+              }}
+              style={styles.tabButton}
+            >
+              <Animated.View style={[styles.iconWrapper, wrapperStyle]}>
+                <TabIcon routeName={route.name} index={index} activeIndexValue={activeIndex} colors={colors as AppColors} />
+                <Animated.Text style={[styles.label, labelColor]}>
+                  {route.name === 'index' ? 'Home' : 'Bible'}
+                </Animated.Text>
+              </Animated.View>
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
 }
 
+// ─── Export ───────────────────────────────────────────────────────────────────
+
+export default function LiquidGlassTabBar(props: BottomTabBarProps) {
+  if (Platform.OS === 'ios') return <IOSTabBar {...props} />;
+  return <AndroidTabBar {...props} />;
+}
+
 const styles = StyleSheet.create({
+  // iOS full-width bar
+  iosBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    height: 83, // 49pt tab bar + 34pt safe area (handled via paddingBottom)
+  },
+  iosSeparator: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: StyleSheet.hairlineWidth,
+    opacity: 0.3,
+  },
+  iosTab: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 8,
+  },
+  iosTabInner: {
+    alignItems: 'center',
+    gap: 3,
+  },
+  iosLabel: {
+    fontSize: 10,
+    fontWeight: '500',
+    letterSpacing: 0.1,
+  },
+  // Android pill
   outerContainer: {
     position: 'absolute',
     left: 0,

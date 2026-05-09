@@ -1,9 +1,17 @@
 import UIKit
 
+private class PassthroughView: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
+    }
+}
+
 class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
     static let shared = NativeTabBarManager()
 
-    private var tabController: UITabBarController?
+    private var tabBarController: UITabBarController?
+    private var isSettingProgrammatically = false
     var onTabPress: ((Int) -> Void)?
 
     func install(tabs: [[String: String]]) {
@@ -11,18 +19,17 @@ class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
     }
 
     private func _install(tabs: [[String: String]]) {
-        guard tabController == nil,
+        guard tabBarController == nil,
               let window = Self.keyWindow(),
               let rootVC = window.rootViewController else { return }
 
-        let tc = UITabBarController()
-        if #available(iOS 18.0, *) {
-            tc.mode = .tabBar
-        }
-        tc.delegate = self
+        let tbc = UITabBarController()
+        tbc.delegate = self
 
-        tc.viewControllers = tabs.enumerated().map { i, tab in
-            let vc = PassthroughViewController()
+        tbc.viewControllers = tabs.map { tab in
+            let vc = UIViewController()
+            vc.view.backgroundColor = .clear
+            vc.view.isUserInteractionEnabled = false
             vc.tabBarItem = UITabBarItem(
                 title: tab["title"],
                 image: UIImage(systemName: tab["icon"] ?? ""),
@@ -31,56 +38,41 @@ class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
             return vc
         }
 
-        let overlay = PassthroughView(frame: rootVC.view.bounds)
-        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        overlay.backgroundColor = .clear
+        let container = PassthroughView(frame: rootVC.view.bounds)
+        container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        container.backgroundColor = .clear
 
-        rootVC.addChild(tc)
-        tc.view.frame = overlay.bounds
-        tc.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        tc.view.backgroundColor = .clear
-        overlay.addSubview(tc.view)
-        tc.didMove(toParent: rootVC)
+        rootVC.addChild(tbc)
+        tbc.view.frame = container.bounds
+        tbc.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        tbc.view.backgroundColor = .clear
+        container.addSubview(tbc.view)
+        tbc.didMove(toParent: rootVC)
+        rootVC.view.addSubview(container)
 
-        rootVC.view.addSubview(overlay)
-        self.tabController = tc
+        self.tabBarController = tbc
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+        guard !isSettingProgrammatically,
+              let index = tabBarController.viewControllers?.firstIndex(of: viewController) else { return }
+        onTabPress?(index)
     }
 
     func setSelectedIndex(_ index: Int) {
         DispatchQueue.main.async {
-            self.tabController?.selectedIndex = index
+            guard let tbc = self.tabBarController,
+                  index < (tbc.viewControllers?.count ?? 0) else { return }
+            self.isSettingProgrammatically = true
+            tbc.selectedIndex = index
+            self.isSettingProgrammatically = false
         }
     }
-
-    // MARK: - UITabBarControllerDelegate
-
-    func tabBarController(_ tc: UITabBarController, didSelect vc: UIViewController) {
-        onTabPress?(tc.selectedIndex)
-    }
-
-    // MARK: - Helpers
 
     private static func keyWindow() -> UIWindow? {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
             .first { $0.isKeyWindow }
-    }
-}
-
-// Transparent VC — lets React Native content show through
-private class PassthroughViewController: UIViewController {
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = .clear
-        view.isUserInteractionEnabled = false
-    }
-}
-
-// Passes all touches through UNLESS they land on an interactive subview (the tab bar)
-class PassthroughView: UIView {
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let hit = super.hitTest(point, with: event)
-        return hit == self ? nil : hit
     }
 }
