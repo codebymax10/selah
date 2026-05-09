@@ -1,9 +1,15 @@
 import UIKit
 
-private class PassthroughView: UIView {
+// Only forwards touches that land within the tab bar's frame.
+// Everything else returns nil so touches fall through to React Native.
+private class TabBarContainerView: UIView {
+    weak var tabBar: UITabBar?
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let hit = super.hitTest(point, with: event)
-        return hit === self ? nil : hit
+        guard let tabBar else { return nil }
+        let tabBarFrame = tabBar.convert(tabBar.bounds, to: self)
+        guard tabBarFrame.contains(point) else { return nil }
+        return super.hitTest(point, with: event)
     }
 }
 
@@ -38,7 +44,7 @@ class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
             return vc
         }
 
-        let container = PassthroughView(frame: rootVC.view.bounds)
+        let container = TabBarContainerView(frame: rootVC.view.bounds)
         container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.backgroundColor = .clear
 
@@ -50,6 +56,7 @@ class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
         tbc.didMove(toParent: rootVC)
         rootVC.view.addSubview(container)
 
+        container.tabBar = tbc.tabBar
         self.tabBarController = tbc
     }
 
