@@ -1,114 +1,307 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
-  SectionList,
+  ScrollView,
+  FlatList,
   Pressable,
   StyleSheet,
+  Modal,
+  SectionList,
   useColorScheme,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { Colors } from '@/constants/Colors';
-import { OLD_TESTAMENT, NEW_TESTAMENT } from '@/constants/BibleBooks';
+import { BIBLE_BOOKS, OLD_TESTAMENT, NEW_TESTAMENT } from '@/constants/BibleBooks';
 import type { BibleBook, Translation } from '@/constants/BibleBooks';
+import { fetchChapter } from '@/lib/bibleApi';
+import type { BibleVerse } from '@/lib/bibleApi';
+import { useLastRead } from '@/lib/useLastRead';
 import { useTranslation } from '@/lib/useTranslation';
-
-const SECTIONS = [
-  { title: 'OLD TESTAMENT', data: OLD_TESTAMENT },
-  { title: 'NEW TESTAMENT', data: NEW_TESTAMENT },
-];
 
 const TRANSLATIONS: { label: string; value: Translation }[] = [
   { label: 'KJV', value: 'kjv' },
   { label: 'WEB', value: 'web' },
 ];
 
+const BOOK_SECTIONS = [
+  { title: 'OLD TESTAMENT', data: OLD_TESTAMENT },
+  { title: 'NEW TESTAMENT', data: NEW_TESTAMENT },
+];
+
 export default function BibleScreen() {
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const [translation, setTranslation] = useTranslation();
+  const [{ bookId, chapter }, setLastRead] = useLastRead();
 
-  function openBook(book: BibleBook) {
-    router.push(`/bible/${book.id}/chapters?translation=${translation}` as any);
+  const [verses, setVerses] = useState<BibleVerse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+
+  const [bookPickerVisible, setBookPickerVisible] = useState(false);
+  const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
+  const [pickerBook, setPickerBook] = useState<BibleBook | null>(null);
+
+  const bookMeta = BIBLE_BOOKS.find(b => b.id === bookId);
+  const bookName = bookMeta?.name ?? bookId;
+  const totalChapters = bookMeta?.chapters ?? 1;
+
+  const load = useCallback(async (bId: string, ch: number, tr: Translation) => {
+    setLoading(true);
+    setError(false);
+    try {
+      const data = await fetchChapter(bId, ch, tr);
+      setVerses(data.verses);
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    load(bookId, chapter, translation);
+  }, [bookId, chapter, translation, load]);
+
+  function goChapter(delta: number) {
+    const next = chapter + delta;
+    if (next < 1 || next > totalChapters) return;
+    setLastRead({ bookId, chapter: next });
+  }
+
+  function pickChapter(book: BibleBook, ch: number) {
+    setLastRead({ bookId: book.id, chapter: ch });
+    setBookPickerVisible(false);
+    setPickerBook(null);
+  }
+
+  function closeBookPicker() {
+    setBookPickerVisible(false);
+    setPickerBook(null);
   }
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <SectionList
-        sections={SECTIONS}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={[
-          styles.listContent,
-          { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 84 },
-        ]}
-        showsVerticalScrollIndicator={false}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]}>Bible</Text>
-            <View style={[styles.toggleContainer, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
-              {TRANSLATIONS.map(({ label, value }) => {
-                const active = translation === value;
+      {/* Header */}
+      <View style={[styles.header, { paddingTop: insets.top + 10, borderBottomColor: colors.tabBarBorder }]}>
+        <Pressable
+          onPress={() => { setPickerBook(null); setBookPickerVisible(true); }}
+          style={({ pressed }) => [styles.pill, { backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 }]}
+        >
+          <Text style={[styles.pillText, { color: colors.text }]} numberOfLines={1}>
+            {bookName} {chapter}
+          </Text>
+          <Ionicons name="chevron-down" size={13} color={colors.textSecondary} />
+        </Pressable>
+
+        <Pressable
+          onPress={() => setTranslationPickerVisible(true)}
+          style={({ pressed }) => [styles.pill, { backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 }]}
+        >
+          <Text style={[styles.pillText, { color: colors.text }]}>{translation.toUpperCase()}</Text>
+          <Ionicons name="chevron-down" size={13} color={colors.textSecondary} />
+        </Pressable>
+      </View>
+
+      {/* Verses */}
+      {loading ? (
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color={colors.accent} />
+        </View>
+      ) : error ? (
+        <View style={styles.centered}>
+          <View style={[styles.errorCard, { backgroundColor: colors.surface }]}>
+            <Ionicons name="cloud-offline-outline" size={32} color={colors.textSecondary} />
+            <Text style={[styles.errorText, { color: colors.text }]}>Unable to load chapter</Text>
+            <Pressable
+              onPress={() => load(bookId, chapter, translation)}
+              style={[styles.retryButton, { backgroundColor: colors.accentSubtle }]}
+            >
+              <Text style={[styles.retryLabel, { color: colors.accent }]}>Try again</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={[styles.passage, { paddingBottom: insets.bottom + 100 }]}
+          showsVerticalScrollIndicator={false}
+        >
+          {verses.map((v) => (
+            <Text key={v.verse} style={[styles.verseBlock, { color: colors.text }]}>
+              <Text style={[styles.verseNumber, { color: colors.accent }]}>{v.verse}{'  '}</Text>
+              {v.text.trim()}
+            </Text>
+          ))}
+
+          {/* Prev / Next — inside the scroll so nothing overlaps the text */}
+          <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
+            <Pressable
+              onPress={() => goChapter(-1)}
+              disabled={chapter <= 1}
+              style={({ pressed }) => [styles.navBtn, { opacity: chapter <= 1 ? 0.28 : pressed ? 0.6 : 1 }]}
+            >
+              <Ionicons name="chevron-back" size={19} color={colors.accent} />
+              <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Prev</Text>
+            </Pressable>
+
+            <Text style={[styles.navChapter, { color: colors.textSecondary }]}>
+              {chapter} / {totalChapters}
+            </Text>
+
+            <Pressable
+              onPress={() => goChapter(1)}
+              disabled={chapter >= totalChapters}
+              style={({ pressed }) => [styles.navBtn, { opacity: chapter >= totalChapters ? 0.28 : pressed ? 0.6 : 1 }]}
+            >
+              <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Next</Text>
+              <Ionicons name="chevron-forward" size={19} color={colors.accent} />
+            </Pressable>
+          </View>
+        </ScrollView>
+      )}
+
+      {/* ── Book picker modal ── */}
+      <Modal
+        visible={bookPickerVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={closeBookPicker}
+      >
+        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+          {/* Modal header */}
+          <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
+            {pickerBook ? (
+              <Pressable onPress={() => setPickerBook(null)} hitSlop={12} style={styles.modalSideBtn}>
+                <Ionicons name="chevron-back" size={19} color={colors.accent} />
+                <Text style={[styles.modalSideBtnLabel, { color: colors.accent }]}>Books</Text>
+              </Pressable>
+            ) : (
+              <View style={styles.modalSideBtn} />
+            )}
+
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              {pickerBook ? pickerBook.name : 'Choose Book'}
+            </Text>
+
+            <Pressable onPress={closeBookPicker} hitSlop={12} style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}>
+              <Text style={[styles.modalDone, { color: colors.accent }]}>Done</Text>
+            </Pressable>
+          </View>
+
+          {pickerBook ? (
+            // Chapter grid
+            <FlatList
+              data={Array.from({ length: pickerBook.chapters }, (_, i) => i + 1)}
+              keyExtractor={(item) => String(item)}
+              numColumns={6}
+              contentContainerStyle={styles.chapterGrid}
+              showsVerticalScrollIndicator={false}
+              renderItem={({ item }) => {
+                const isCurrent = pickerBook.id === bookId && item === chapter;
                 return (
                   <Pressable
-                    key={value}
-                    onPress={() => setTranslation(value)}
-                    style={[
-                      styles.togglePill,
-                      active && { backgroundColor: colors.accentSubtle },
+                    onPress={() => pickChapter(pickerBook, item)}
+                    style={({ pressed }) => [
+                      styles.chapterCell,
+                      {
+                        backgroundColor: isCurrent ? colors.accentSubtle : colors.surface,
+                        opacity: pressed ? 0.7 : 1,
+                      },
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.toggleLabel,
-                        { color: active ? colors.accent : colors.textSecondary },
-                      ]}
-                    >
-                      {label}
+                    <Text style={[styles.chapterCellText, { color: isCurrent ? colors.accent : colors.text }]}>
+                      {item}
                     </Text>
                   </Pressable>
                 );
-              })}
-            </View>
-          </View>
-        }
-        renderSectionHeader={({ section }) => (
-          <Text style={[styles.sectionHeader, { color: colors.textSecondary, backgroundColor: colors.background }]}>
-            {section.title}
-          </Text>
-        )}
-        renderItem={({ item, index, section }) => {
-          const isLast = index === section.data.length - 1;
-          return (
-            <Pressable
-              onPress={() => openBook(item)}
-              style={({ pressed }) => [
-                styles.bookRow,
-                {
-                  backgroundColor: colors.surface,
-                  opacity: pressed ? 0.7 : 1,
-                },
-                index === 0 && styles.bookRowFirst,
-                isLast && styles.bookRowLast,
-              ]}
-            >
-              <Text style={[styles.bookName, { color: colors.text }]}>{item.name}</Text>
-              <View style={styles.bookRowRight}>
-                <Text style={[styles.chapterCount, { color: colors.textSecondary }]}>
-                  {item.chapters} ch
+              }}
+            />
+          ) : (
+            // Book list
+            <SectionList
+              sections={BOOK_SECTIONS}
+              keyExtractor={(item) => item.id}
+              contentContainerStyle={styles.bookList}
+              showsVerticalScrollIndicator={false}
+              stickySectionHeadersEnabled={false}
+              renderSectionHeader={({ section }) => (
+                <Text style={[styles.bookSectionLabel, { color: colors.textSecondary, backgroundColor: colors.background }]}>
+                  {section.title}
                 </Text>
-                <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
-              </View>
-            </Pressable>
-          );
-        }}
-        ItemSeparatorComponent={() => (
-          <View style={[styles.separator, { backgroundColor: colors.background }]} />
-        )}
-        stickySectionHeadersEnabled={false}
-      />
+              )}
+              renderItem={({ item, index, section }) => {
+                const isLast = index === section.data.length - 1;
+                const isCurrent = item.id === bookId;
+                return (
+                  <Pressable
+                    onPress={() => setPickerBook(item)}
+                    style={({ pressed }) => [
+                      styles.bookRow,
+                      {
+                        backgroundColor: isCurrent ? colors.accentSubtle : colors.surface,
+                        opacity: pressed ? 0.7 : 1,
+                      },
+                      index === 0 && styles.bookRowFirst,
+                      isLast && styles.bookRowLast,
+                    ]}
+                  >
+                    <Text style={[styles.bookRowName, { color: isCurrent ? colors.accent : colors.text }]}>
+                      {item.name}
+                    </Text>
+                    <View style={styles.bookRowRight}>
+                      <Text style={[styles.bookRowChapters, { color: colors.textSecondary }]}>
+                        {item.chapters} ch
+                      </Text>
+                      <Ionicons name="chevron-forward" size={15} color={colors.textSecondary} />
+                    </View>
+                  </Pressable>
+                );
+              }}
+              ItemSeparatorComponent={() => (
+                <View style={[styles.separator, { backgroundColor: colors.background }]} />
+              )}
+            />
+          )}
+        </View>
+      </Modal>
+
+      {/* ── Translation picker modal ── */}
+      <Modal
+        visible={translationPickerVisible}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setTranslationPickerVisible(false)}
+      >
+        <Pressable style={styles.overlay} onPress={() => setTranslationPickerVisible(false)}>
+          <View style={[styles.translationSheet, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.translationSheetTitle, { color: colors.textSecondary }]}>
+              BIBLE VERSION
+            </Text>
+            {TRANSLATIONS.map(({ label, value }) => {
+              const active = translation === value;
+              return (
+                <Pressable
+                  key={value}
+                  onPress={() => { setTranslation(value); setTranslationPickerVisible(false); }}
+                  style={({ pressed }) => [styles.translationRow, { opacity: pressed ? 0.7 : 1 }]}
+                >
+                  <Text style={[styles.translationRowLabel, { color: active ? colors.accent : colors.text }]}>
+                    {label}
+                  </Text>
+                  {active && <Ionicons name="checkmark" size={18} color={colors.accent} />}
+                </Pressable>
+              );
+            })}
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -117,79 +310,245 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  listContent: {
-    paddingHorizontal: 24,
-    gap: 0,
-  },
+
+  // ── Header ──
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 28,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 10,
   },
-  title: {
-    fontSize: 26,
-    fontWeight: '600',
-    letterSpacing: -0.5,
-  },
-  toggleContainer: {
+  pill: {
     flexDirection: 'row',
-    borderRadius: 10,
-    borderWidth: 1,
-    overflow: 'hidden',
-    padding: 3,
-    gap: 2,
-  },
-  togglePill: {
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 7,
+    paddingVertical: 8,
+    borderRadius: 20,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 1,
   },
-  toggleLabel: {
-    fontSize: 13,
+  pillText: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+
+  // ── Passage ──
+  passage: {
+    paddingHorizontal: 22,
+    paddingTop: 20,
+  },
+  verseBlock: {
+    fontSize: 20,
+    lineHeight: 32,
+    fontFamily: 'SourceSerif4_400Regular',
+    marginBottom: 10,
+  },
+  verseNumber: {
+    fontSize: 11,
+    fontFamily: 'SourceSerif4_600SemiBold',
+    lineHeight: 32,
+  },
+
+  // ── Centered states ──
+  centered: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  errorCard: {
+    width: '100%',
+    borderRadius: 20,
+    padding: 32,
+    alignItems: 'center',
+    gap: 12,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  errorText: {
+    fontSize: 16,
+    fontWeight: '500',
+    textAlign: 'center',
+  },
+  retryButton: {
+    marginTop: 4,
+    paddingHorizontal: 24,
+    paddingVertical: 10,
+    borderRadius: 20,
+  },
+  retryLabel: {
+    fontSize: 15,
     fontWeight: '600',
-    letterSpacing: 0.2,
   },
-  sectionHeader: {
+
+  // ── Nav bar ──
+  navBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 24,
+    paddingVertical: 20,
+    marginTop: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  navBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+  },
+  navBtnLabel: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  navChapter: {
+    fontSize: 13,
+    fontWeight: '400',
+  },
+
+  // ── Modal shared ──
+  modalContainer: {
+    flex: 1,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 20,
+    paddingBottom: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  modalSideBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minWidth: 70,
+  },
+  modalSideBtnLabel: {
+    fontSize: 15,
+    fontWeight: '400',
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    flex: 1,
+    textAlign: 'center',
+  },
+  modalDone: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+
+  // ── Book list in modal ──
+  bookList: {
+    paddingHorizontal: 20,
+    paddingBottom: 40,
+  },
+  bookSectionLabel: {
     fontSize: 11,
     fontWeight: '600',
     letterSpacing: 1.2,
-    marginBottom: 8,
     marginTop: 20,
+    marginBottom: 8,
   },
   bookRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 1,
+    paddingVertical: 13,
   },
   bookRowFirst: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
   },
   bookRowLast: {
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
+    borderBottomLeftRadius: 14,
+    borderBottomRightRadius: 14,
   },
-  bookName: {
+  bookRowName: {
     fontSize: 16,
     fontWeight: '400',
   },
   bookRowRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
-  chapterCount: {
+  bookRowChapters: {
     fontSize: 13,
-    fontWeight: '400',
   },
   separator: {
     height: 1,
+  },
+
+  // ── Chapter grid in modal ──
+  chapterGrid: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 40,
+  },
+  chapterCell: {
+    flex: 1,
+    margin: 4,
+    aspectRatio: 1,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  chapterCellText: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+
+  // ── Translation picker ──
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  translationSheet: {
+    width: '100%',
+    borderRadius: 20,
+    paddingTop: 20,
+    paddingBottom: 8,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  translationSheetTitle: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 1.2,
+    paddingHorizontal: 20,
+    marginBottom: 8,
+  },
+  translationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  translationRowLabel: {
+    fontSize: 16,
+    fontWeight: '500',
   },
 });
