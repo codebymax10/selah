@@ -19,5 +19,9 @@ public class NativeTabBarModule: Module {
         Function("setSelectedIndex") { (index: Int) in
             NativeTabBarManager.shared.setSelectedIndex(index)
         }
+
+        Function("setVisible") { (visible: Bool, animated: Bool) in
+            NativeTabBarManager.shared.setVisible(visible, animated: animated)
+        }
     }
 }

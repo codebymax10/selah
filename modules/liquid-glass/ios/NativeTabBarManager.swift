@@ -76,6 +76,24 @@ class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
         }
     }
 
+    func setVisible(_ visible: Bool, animated: Bool) {
+        DispatchQueue.main.async {
+            guard let tabBar = self.tabBarController?.tabBar else { return }
+            let target: CGAffineTransform = visible ? .identity : CGAffineTransform(translationX: 0, y: 200)
+            if animated {
+                UIView.animate(
+                    withDuration: 0.62,
+                    delay: 0,
+                    usingSpringWithDamping: 0.80,
+                    initialSpringVelocity: 0.05,
+                    options: [.allowUserInteraction]
+                ) { tabBar.transform = target }
+            } else {
+                tabBar.transform = target
+            }
+        }
+    }
+
     private static func keyWindow() -> UIWindow? {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }

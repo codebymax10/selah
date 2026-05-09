@@ -10,7 +10,11 @@ import {
   SectionList,
   useColorScheme,
   ActivityIndicator,
+  Platform,
+  type NativeSyntheticEvent,
+  type NativeScrollEvent,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
@@ -20,6 +24,7 @@ import { fetchChapter } from '@/lib/bibleApi';
 import type { BibleVerse } from '@/lib/bibleApi';
 import { useLastRead } from '@/lib/useLastRead';
 import { useTranslation } from '@/lib/useTranslation';
+import { NativeTabBar } from '@/modules/liquid-glass';
 
 const TRANSLATIONS: { label: string; value: Translation }[] = [
   { label: 'KJV', value: 'kjv' },
@@ -42,6 +47,22 @@ export default function BibleScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
+  const lastScrollY = useRef(0);
+  const tabBarShown = useRef(true);
+
+  // Restore tab bar whenever this screen comes into focus
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS === 'ios') {
+      NativeTabBar.setVisible(true, false);
+      tabBarShown.current = true;
+    }
+    return () => {
+      if (Platform.OS === 'ios') {
+        NativeTabBar.setVisible(true, false);
+        tabBarShown.current = true;
+      }
+    };
+  }, []));
 
   const [bookPickerVisible, setBookPickerVisible] = useState(false);
   const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
@@ -84,6 +105,21 @@ export default function BibleScreen() {
   function closeBookPicker() {
     setBookPickerVisible(false);
     setPickerBook(null);
+  }
+
+  function handleScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
+    if (Platform.OS !== 'ios') return;
+    const y = e.nativeEvent.contentOffset.y;
+    const dy = y - lastScrollY.current;
+    lastScrollY.current = y;
+
+    if (dy > 10 && tabBarShown.current) {
+      tabBarShown.current = false;
+      NativeTabBar.setVisible(false, true);
+    } else if (dy < -8 && !tabBarShown.current) {
+      tabBarShown.current = true;
+      NativeTabBar.setVisible(true, true);
+    }
   }
 
   return (
@@ -132,6 +168,8 @@ export default function BibleScreen() {
           ref={scrollRef}
           contentContainerStyle={[styles.passage, { paddingBottom: insets.bottom + 100 }]}
           showsVerticalScrollIndicator={false}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
         >
           {verses.map((v) => (
             <Text key={v.verse} style={[styles.verseBlock, { color: colors.text }]}>

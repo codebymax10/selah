@@ -35,6 +35,7 @@ const _emitter = _module ? new EventEmitter(_module as any) : null;
 export const NativeTabBar = {
   install:          (tabs: TabConfig[]) => _module?.install(tabs),
   setSelectedIndex: (index: number)     => _module?.setSelectedIndex(index),
+  setVisible:       (visible: boolean, animated: boolean) => _module?.setVisible(visible, animated),
   addTabPressListener: (cb: (index: number) => void) =>
     (_emitter as any)?.addListener('onTabPress', (e: { index: number }) => cb(e.index)),
 };
