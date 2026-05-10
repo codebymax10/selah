@@ -60,26 +60,25 @@ function VerseRow({
   verse,
   cleanText,
   isSelected,
-  activeColor,
+  highlightColor,
   colors,
   onPress,
 }: {
   verse: BibleVerse;
   cleanText: string;
   isSelected: boolean;
-  activeColor: string | null;
+  highlightColor: string | null;
   colors: typeof Colors['light'];
   onPress: () => void;
 }) {
   const [lineLayout, setLineLayout] = useState<HighlightLine[]>([]);
-  // Highlight height is tighter than lineHeight (32) so lines have visible gaps
   const HIGHLIGHT_H = 24;
   const LINE_H = 32;
 
   return (
     <Pressable onPress={onPress}>
       <View>
-        {isSelected && activeColor
+        {highlightColor
           ? lineLayout.map((line, i) => (
               <View
                 key={i}
@@ -89,7 +88,7 @@ function VerseRow({
                   top: line.y + (LINE_H - HIGHLIGHT_H) / 2,
                   width: line.width,
                   height: HIGHLIGHT_H,
-                  backgroundColor: activeColor + '72',
+                  backgroundColor: highlightColor + '72',
                   borderRadius: 4,
                 }}
               />
@@ -102,7 +101,7 @@ function VerseRow({
           }
         >
           <Text style={[styles.verseNumber, { color: colors.accent }]}>{verse.verse}{'  '}</Text>
-          {isSelected && !activeColor
+          {isSelected && !highlightColor
             ? <Text style={{ textDecorationLine: 'underline', textDecorationColor: colors.accent }}>{cleanText}</Text>
             : cleanText
           }
@@ -124,7 +123,7 @@ export default function BibleScreen() {
   const [error, setError] = useState(false);
   const [headerH, setHeaderH] = useState(0);
   const [selectedVerse, setSelectedVerse] = useState<number | null>(null);
-  const [activeColor, setActiveColor] = useState<string | null>(null);
+  const [highlights, setHighlights] = useState<Record<number, string>>({});
   const [popupOpen, setPopupOpen] = useState(false);
   const selectedVerseRef = useRef<number | null>(null);
   const popupOpenRef = useRef(false);
@@ -198,7 +197,7 @@ export default function BibleScreen() {
     selectedVerseRef.current = null;
     popupOpenRef.current = false;
     setSelectedVerse(null);
-    setActiveColor(null);
+    setHighlights({});
     setPopupOpen(false);
     popupAnim.value = 0;
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -250,20 +249,18 @@ export default function BibleScreen() {
   function handleVersePress(verseNum: number) {
     if (selectedVerseRef.current === verseNum) {
       if (popupOpenRef.current) {
-        // Tap same verse while popup open → deselect everything
+        // Tap same verse while popup open → deselect
         selectedVerseRef.current = null;
         setSelectedVerse(null);
-        setActiveColor(null);
         closePopup();
       } else {
-        // Tap already-highlighted verse → re-open popup
+        // Tap already-selected verse → re-open popup
         showPopup();
       }
       return;
     }
     selectedVerseRef.current = verseNum;
     setSelectedVerse(verseNum);
-    setActiveColor(null);
     showPopup();
   }
 
@@ -389,7 +386,7 @@ export default function BibleScreen() {
                 verse={v}
                 cleanText={cleanText}
                 isSelected={isSelected}
-                activeColor={isSelected ? activeColor : null}
+                highlightColor={highlights[v.verse] ?? null}
                 colors={colors}
                 onPress={() => handleVersePress(v.verse)}
               />
@@ -439,11 +436,19 @@ export default function BibleScreen() {
           {HIGHLIGHT_COLORS.map(color => (
             <Pressable
               key={color}
-              onPress={() => { setActiveColor(color); closePopup(); }}
+              onPress={() => {
+                const verseNum = selectedVerseRef.current;
+                if (verseNum !== null) {
+                  setHighlights(prev => ({ ...prev, [verseNum]: color }));
+                }
+                selectedVerseRef.current = null;
+                setSelectedVerse(null);
+                closePopup();
+              }}
               style={[
                 styles.colorDot,
                 { backgroundColor: color },
-                activeColor === color && styles.colorDotActive,
+                (selectedVerse !== null && highlights[selectedVerse] === color) && styles.colorDotActive,
               ]}
             />
           ))}
