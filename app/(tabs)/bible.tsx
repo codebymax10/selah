@@ -46,7 +46,71 @@ const BOOK_SECTIONS = [
   { title: 'NEW TESTAMENT', data: NEW_TESTAMENT },
 ];
 
-const HIGHLIGHT_COLORS = ['#FFD60A', '#30D158', '#0A84FF', '#FF453A', '#BF5AF2'];
+const HIGHLIGHT_COLORS = [
+  '#F0C050', // warm golden yellow — primary
+  '#C4834A', // terracotta — app accent
+  '#D4929A', // dusty rose / blush
+  '#87A082', // sage green — muted
+  '#A89EC2', // soft lavender — muted
+];
+
+type HighlightLine = { x: number; y: number; width: number; height: number };
+
+function VerseRow({
+  verse,
+  cleanText,
+  isSelected,
+  activeColor,
+  colors,
+  onPress,
+}: {
+  verse: BibleVerse;
+  cleanText: string;
+  isSelected: boolean;
+  activeColor: string | null;
+  colors: typeof Colors['light'];
+  onPress: () => void;
+}) {
+  const [lineLayout, setLineLayout] = useState<HighlightLine[]>([]);
+  // Highlight height is tighter than lineHeight (32) so lines have visible gaps
+  const HIGHLIGHT_H = 24;
+  const LINE_H = 32;
+
+  return (
+    <Pressable onPress={onPress}>
+      <View>
+        {isSelected && activeColor
+          ? lineLayout.map((line, i) => (
+              <View
+                key={i}
+                style={{
+                  position: 'absolute',
+                  left: line.x,
+                  top: line.y + (LINE_H - HIGHLIGHT_H) / 2,
+                  width: line.width,
+                  height: HIGHLIGHT_H,
+                  backgroundColor: activeColor + '72',
+                  borderRadius: 4,
+                }}
+              />
+            ))
+          : null}
+        <Text
+          style={[styles.verseBlock, { color: colors.text }]}
+          onTextLayout={(e) =>
+            setLineLayout(e.nativeEvent.lines.map(l => ({ x: l.x, y: l.y, width: l.width, height: l.height })))
+          }
+        >
+          <Text style={[styles.verseNumber, { color: colors.accent }]}>{verse.verse}{'  '}</Text>
+          {isSelected && !activeColor
+            ? <Text style={{ textDecorationLine: 'underline', textDecorationColor: colors.accent }}>{cleanText}</Text>
+            : cleanText
+          }
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
 
 export default function BibleScreen() {
   const scheme = useColorScheme() ?? 'light';
@@ -61,7 +125,9 @@ export default function BibleScreen() {
   const [headerH, setHeaderH] = useState(0);
   const [selectedVerse, setSelectedVerse] = useState<number | null>(null);
   const [activeColor, setActiveColor] = useState<string | null>(null);
+  const [popupOpen, setPopupOpen] = useState(false);
   const selectedVerseRef = useRef<number | null>(null);
+  const popupOpenRef = useRef(false);
   const tabBarWasShown = useRef(false);
   const popupAnim = useSharedValue(0);
 
@@ -130,8 +196,10 @@ export default function BibleScreen() {
 
   useEffect(() => {
     selectedVerseRef.current = null;
+    popupOpenRef.current = false;
     setSelectedVerse(null);
     setActiveColor(null);
+    setPopupOpen(false);
     popupAnim.value = 0;
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     load(bookId, chapter, translation).then(() => {
@@ -157,14 +225,9 @@ export default function BibleScreen() {
     setPickerBook(null);
   }
 
-  function handleVersePress(verseNum: number) {
-    if (selectedVerseRef.current === verseNum) {
-      dismissVersePopup();
-      return;
-    }
-    selectedVerseRef.current = verseNum;
-    setSelectedVerse(verseNum);
-    setActiveColor(null);
+  function showPopup() {
+    popupOpenRef.current = true;
+    setPopupOpen(true);
     tabBarWasShown.current = tabBarShown.current;
     if (tabBarShown.current && Platform.OS === 'ios') {
       tabBarShown.current = false;
@@ -173,16 +236,35 @@ export default function BibleScreen() {
     popupAnim.value = withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) });
   }
 
-  function dismissVersePopup() {
-    if (selectedVerseRef.current === null) return;
-    selectedVerseRef.current = null;
-    setSelectedVerse(null);
-    setActiveColor(null);
-    if (tabBarWasShown.current && Platform.OS === 'ios') {
+  function closePopup(restoreTabBar = true) {
+    if (!popupOpenRef.current) return;
+    popupOpenRef.current = false;
+    setPopupOpen(false);
+    if (restoreTabBar && tabBarWasShown.current && Platform.OS === 'ios') {
       tabBarShown.current = true;
       NativeTabBar.setVisible(true, true);
     }
     popupAnim.value = withTiming(0, { duration: 240, easing: Easing.in(Easing.quad) });
+  }
+
+  function handleVersePress(verseNum: number) {
+    if (selectedVerseRef.current === verseNum) {
+      if (popupOpenRef.current) {
+        // Tap same verse while popup open → deselect everything
+        selectedVerseRef.current = null;
+        setSelectedVerse(null);
+        setActiveColor(null);
+        closePopup();
+      } else {
+        // Tap already-highlighted verse → re-open popup
+        showPopup();
+      }
+      return;
+    }
+    selectedVerseRef.current = verseNum;
+    setSelectedVerse(verseNum);
+    setActiveColor(null);
+    showPopup();
   }
 
   async function copySelectedVerse() {
@@ -190,7 +272,7 @@ export default function BibleScreen() {
     if (!v) return;
     const text = `${v.book_name} ${v.chapter}:${v.verse} — ${v.text.trim()}`;
     await Share.share({ message: text });
-    dismissVersePopup();
+    closePopup();
   }
 
   function handleScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
@@ -198,7 +280,7 @@ export default function BibleScreen() {
     const dy = y - lastScrollY.current;
     lastScrollY.current = y;
 
-    if (Math.abs(dy) > 8) dismissVersePopup();
+    if (Math.abs(dy) > 8) closePopup(false);
 
     // Bottom tab bar (iOS only)
     if (Platform.OS === 'ios') {
@@ -300,20 +382,17 @@ export default function BibleScreen() {
         >
           {verses.map((v) => {
             const isSelected = selectedVerse === v.verse;
+            const cleanText = v.text.trim().replace(/\s*\n\s*/g, ' ');
             return (
-              <Pressable key={v.verse} onPress={() => handleVersePress(v.verse)}>
-                <Text style={[
-                  styles.verseBlock,
-                  { color: colors.text },
-                  isSelected && {
-                    textDecorationLine: 'underline',
-                    textDecorationColor: activeColor ?? colors.accent,
-                  },
-                ]}>
-                  <Text style={[styles.verseNumber, { color: colors.accent }]}>{v.verse}{'  '}</Text>
-                  {v.text.trim().replace(/\s*\n\s*/g, ' ')}
-                </Text>
-              </Pressable>
+              <VerseRow
+                key={v.verse}
+                verse={v}
+                cleanText={cleanText}
+                isSelected={isSelected}
+                activeColor={isSelected ? activeColor : null}
+                colors={colors}
+                onPress={() => handleVersePress(v.verse)}
+              />
             );
           })}
 
@@ -348,7 +427,7 @@ export default function BibleScreen() {
 
       {/* ── Verse action popup ── */}
       <ReAnimated.View
-        pointerEvents={selectedVerse !== null ? 'auto' : 'none'}
+        pointerEvents={popupOpen ? 'auto' : 'none'}
         style={[
           styles.versePopup,
           { backgroundColor: colors.surface, paddingBottom: insets.bottom + 16 },
@@ -360,7 +439,7 @@ export default function BibleScreen() {
           {HIGHLIGHT_COLORS.map(color => (
             <Pressable
               key={color}
-              onPress={() => setActiveColor(activeColor === color ? null : color)}
+              onPress={() => { setActiveColor(color); closePopup(); }}
               style={[
                 styles.colorDot,
                 { backgroundColor: color },
