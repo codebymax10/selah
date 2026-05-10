@@ -68,7 +68,7 @@ function VerseRow({
   cleanText: string;
   isSelected: boolean;
   highlightColor: string | null;
-  colors: typeof Colors['light'];
+  colors: typeof Colors[keyof typeof Colors];
   onPress: () => void;
 }) {
   const [lineLayout, setLineLayout] = useState<HighlightLine[]>([]);
@@ -133,7 +133,6 @@ export default function BibleScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const lastScrollY = useRef(0);
   const tabBarShown = useRef(true);
-  const headerHRef = useRef(0);
 
   // Swipe-to-navigate
   const swipeX = useSharedValue(0);
@@ -239,6 +238,8 @@ export default function BibleScreen() {
     if (!popupOpenRef.current) return;
     popupOpenRef.current = false;
     setPopupOpen(false);
+    selectedVerseRef.current = null;
+    setSelectedVerse(null);
     if (restoreTabBar && tabBarWasShown.current && Platform.OS === 'ios') {
       tabBarShown.current = true;
       NativeTabBar.setVisible(true, true);
@@ -293,11 +294,7 @@ export default function BibleScreen() {
   }
 
   function onHeaderLayout(e: LayoutChangeEvent) {
-    const h = e.nativeEvent.layout.height;
-    if (h > headerHRef.current) {
-      headerHRef.current = h;
-      setHeaderH(h);
-    }
+    setHeaderH(e.nativeEvent.layout.height);
   }
 
   return (
@@ -470,8 +467,8 @@ export default function BibleScreen() {
             onPress={copySelectedVerse}
             style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}
           >
-            <Ionicons name="copy-outline" size={21} color={colors.accent} />
-            <Text style={[styles.popupActionLabel, { color: colors.text }]}>Copy</Text>
+            <Ionicons name="share-outline" size={21} color={colors.accent} />
+            <Text style={[styles.popupActionLabel, { color: colors.text }]}>Share</Text>
           </Pressable>
         </View>
       </ReAnimated.View>
