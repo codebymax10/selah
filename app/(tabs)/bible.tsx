@@ -101,7 +101,7 @@ function VerseRow({
           }
         >
           <Text style={[styles.verseNumber, { color: colors.accent }]}>{verse.verse}{'  '}</Text>
-          {isSelected && !highlightColor
+          {isSelected
             ? <Text style={{ textDecorationLine: 'underline', textDecorationColor: colors.accent }}>{cleanText}</Text>
             : cleanText
           }
@@ -122,10 +122,10 @@ export default function BibleScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [headerH, setHeaderH] = useState(0);
-  const [selectedVerse, setSelectedVerse] = useState<number | null>(null);
+  const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
   const [highlights, setHighlights] = useState<Record<number, string>>({});
   const [popupOpen, setPopupOpen] = useState(false);
-  const selectedVerseRef = useRef<number | null>(null);
+  const selectedVersesRef = useRef<Set<number>>(new Set());
   const popupOpenRef = useRef(false);
   const tabBarWasShown = useRef(false);
   const popupAnim = useSharedValue(0);
@@ -193,9 +193,9 @@ export default function BibleScreen() {
   }, []);
 
   useEffect(() => {
-    selectedVerseRef.current = null;
+    selectedVersesRef.current = new Set();
     popupOpenRef.current = false;
-    setSelectedVerse(null);
+    setSelectedVerses([]);
     setHighlights({});
     setPopupOpen(false);
     popupAnim.value = 0;
@@ -238,8 +238,8 @@ export default function BibleScreen() {
     if (!popupOpenRef.current) return;
     popupOpenRef.current = false;
     setPopupOpen(false);
-    selectedVerseRef.current = null;
-    setSelectedVerse(null);
+    selectedVersesRef.current = new Set();
+    setSelectedVerses([]);
     if (restoreTabBar && tabBarWasShown.current && Platform.OS === 'ios') {
       tabBarShown.current = true;
       NativeTabBar.setVisible(true, true);
@@ -248,27 +248,30 @@ export default function BibleScreen() {
   }
 
   function handleVersePress(verseNum: number) {
-    if (selectedVerseRef.current === verseNum) {
-      if (popupOpenRef.current) {
-        // Tap same verse while popup open → deselect
-        selectedVerseRef.current = null;
-        setSelectedVerse(null);
-        closePopup();
-      } else {
-        // Tap already-selected verse → re-open popup
-        showPopup();
-      }
+    if (selectedVersesRef.current.has(verseNum)) {
+      // Deselect this verse
+      selectedVersesRef.current.delete(verseNum);
+      const next = [...selectedVersesRef.current];
+      setSelectedVerses(next);
+      if (next.length === 0) closePopup();
       return;
     }
-    selectedVerseRef.current = verseNum;
-    setSelectedVerse(verseNum);
-    showPopup();
+    // Add to selection
+    selectedVersesRef.current.add(verseNum);
+    setSelectedVerses([...selectedVersesRef.current]);
+    if (!popupOpenRef.current) showPopup();
   }
 
   async function copySelectedVerse() {
-    const v = verses.find(verse => verse.verse === selectedVerseRef.current);
-    if (!v) return;
-    const text = `${v.book_name} ${v.chapter}:${v.verse} — ${v.text.trim()}`;
+    const selected = [...selectedVersesRef.current].sort((a, b) => a - b);
+    if (selected.length === 0) return;
+    const text = selected
+      .map(num => {
+        const v = verses.find(verse => verse.verse === num);
+        return v ? `${v.book_name} ${v.chapter}:${v.verse} — ${v.text.trim()}` : '';
+      })
+      .filter(Boolean)
+      .join('\n');
     await Share.share({ message: text });
     closePopup();
   }
@@ -278,14 +281,12 @@ export default function BibleScreen() {
     const dy = y - lastScrollY.current;
     lastScrollY.current = y;
 
-    if (Math.abs(dy) > 8) closePopup(false);
-
     // Bottom tab bar (iOS only)
     if (Platform.OS === 'ios') {
       if (dy > 10 && tabBarShown.current) {
         tabBarShown.current = false;
         NativeTabBar.setVisible(false, true);
-      } else if (dy < -8 && !tabBarShown.current) {
+      } else if (dy < -8 && !tabBarShown.current && !popupOpenRef.current) {
         tabBarShown.current = true;
         NativeTabBar.setVisible(true, true);
       }
@@ -375,7 +376,7 @@ export default function BibleScreen() {
           scrollEventThrottle={16}
         >
           {verses.map((v) => {
-            const isSelected = selectedVerse === v.verse;
+            const isSelected = selectedVerses.includes(v.verse);
             const cleanText = v.text.trim().replace(/\s*\n\s*/g, ' ');
             return (
               <VerseRow
@@ -434,18 +435,25 @@ export default function BibleScreen() {
             <Pressable
               key={color}
               onPress={() => {
-                const verseNum = selectedVerseRef.current;
-                if (verseNum !== null) {
-                  setHighlights(prev => ({ ...prev, [verseNum]: color }));
+                const toHighlight = [...selectedVersesRef.current];
+                if (toHighlight.length > 0) {
+                  const allHaveColor = toHighlight.every(n => highlights[n] === color);
+                  setHighlights(prev => {
+                    const next = { ...prev };
+                    if (allHaveColor) {
+                      toHighlight.forEach(n => { delete next[n]; });
+                    } else {
+                      toHighlight.forEach(n => { next[n] = color; });
+                    }
+                    return next;
+                  });
                 }
-                selectedVerseRef.current = null;
-                setSelectedVerse(null);
                 closePopup();
               }}
               style={[
                 styles.colorDot,
                 { backgroundColor: color },
-                (selectedVerse !== null && highlights[selectedVerse] === color) && styles.colorDotActive,
+                (selectedVerses.length > 0 && selectedVerses.every(n => highlights[n] === color)) && styles.colorDotActive,
               ]}
             />
           ))}
