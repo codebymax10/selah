@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -17,13 +17,20 @@ import {
   type NativeScrollEvent,
   type LayoutChangeEvent,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import ReAnimated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  runOnJS,
+} from 'react-native-reanimated';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
 import { BIBLE_BOOKS, OLD_TESTAMENT, NEW_TESTAMENT } from '@/constants/BibleBooks';
 import type { BibleBook, Translation } from '@/constants/BibleBooks';
-import { fetchChapter } from '@/lib/bibleApi';
+import { fetchChapter, hasCachedChapter } from '@/lib/bibleApi';
 import type { BibleVerse } from '@/lib/bibleApi';
 import { useLastRead } from '@/lib/useLastRead';
 import { useTranslation } from '@/lib/useTranslation';
@@ -53,9 +60,46 @@ export default function BibleScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const lastScrollY = useRef(0);
   const tabBarShown = useRef(true);
-  const headerShown = useRef(true);
+  const headerMini = useRef(false);
   const headerHRef = useRef(0);
-  const headerTranslateY = useRef(new Animated.Value(0)).current;
+  const miniAnim = useRef(new Animated.Value(0)).current;
+
+  // Swipe-to-navigate
+  const swipeX = useSharedValue(0);
+  const swipeStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: swipeX.value }],
+  }));
+  const swipeGesture = Gesture.Pan()
+    .activeOffsetX([-15, 15])
+    .failOffsetY([-10, 10])
+    .onUpdate((e) => {
+      swipeX.value = e.translationX * 0.3;
+    })
+    .onEnd((e) => {
+      const right = e.translationX > 60 || e.velocityX > 500;
+      const left  = e.translationX < -60 || e.velocityX < -500;
+      if (right) runOnJS(goChapter)(-1);
+      else if (left) runOnJS(goChapter)(1);
+      swipeX.value = withTiming(0, { duration: 180 });
+    });
+
+  // Interpolated values — useNativeDriver: false because width/height are animated
+  const navWidth = useMemo(
+    () => miniAnim.interpolate({ inputRange: [0, 1], outputRange: [32, 0] }),
+    [miniAnim],
+  );
+  const navOpacity = useMemo(
+    () => miniAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+    [miniAnim],
+  );
+  const versionMaxH = useMemo(
+    () => miniAnim.interpolate({ inputRange: [0, 1], outputRange: [80, 0] }),
+    [miniAnim],
+  );
+  const versionOpacity = useMemo(
+    () => miniAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+    [miniAnim],
+  );
 
   // Restore tab bar and header whenever this screen comes into focus
   useFocusEffect(useCallback(() => {
@@ -63,15 +107,15 @@ export default function BibleScreen() {
       NativeTabBar.setVisible(true, false);
       tabBarShown.current = true;
     }
-    headerShown.current = true;
-    headerTranslateY.setValue(0);
+    headerMini.current = false;
+    miniAnim.setValue(0);
     return () => {
       if (Platform.OS === 'ios') {
         NativeTabBar.setVisible(true, false);
         tabBarShown.current = true;
       }
     };
-  }, [headerTranslateY]));
+  }, [miniAnim]));
 
   const [bookPickerVisible, setBookPickerVisible] = useState(false);
   const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
@@ -82,7 +126,7 @@ export default function BibleScreen() {
   const totalChapters = bookMeta?.chapters ?? 1;
 
   const load = useCallback(async (bId: string, ch: number, tr: Translation) => {
-    setLoading(true);
+    if (!hasCachedChapter(bId, ch, tr)) setLoading(true);
     setError(false);
     try {
       const data = await fetchChapter(bId, ch, tr);
@@ -96,10 +140,13 @@ export default function BibleScreen() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
-    headerShown.current = true;
-    headerTranslateY.setValue(0);
-    load(bookId, chapter, translation);
-  }, [bookId, chapter, translation, load, headerTranslateY]);
+    headerMini.current = false;
+    miniAnim.setValue(0);
+    load(bookId, chapter, translation).then(() => {
+      if (chapter > 1) fetchChapter(bookId, chapter - 1, translation).catch(() => {});
+      if (chapter < totalChapters) fetchChapter(bookId, chapter + 1, translation).catch(() => {});
+    });
+  }, [bookId, chapter, translation, load, miniAnim, totalChapters]);
 
   function goChapter(delta: number) {
     const next = chapter + delta;
@@ -134,30 +181,32 @@ export default function BibleScreen() {
       }
     }
 
-    // Top header
-    if (dy > 10 && headerShown.current && y > headerHRef.current) {
-      headerShown.current = false;
-      Animated.timing(headerTranslateY, {
-        toValue: -headerHRef.current,
+    // Top header minimize / restore
+    if (dy > 10 && !headerMini.current && y > headerHRef.current) {
+      headerMini.current = true;
+      Animated.timing(miniAnim, {
+        toValue: 1,
         duration: 220,
         easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
+        useNativeDriver: false,
       }).start();
-    } else if (dy < -8 && !headerShown.current) {
-      headerShown.current = true;
-      Animated.timing(headerTranslateY, {
+    } else if (dy < -8 && headerMini.current) {
+      headerMini.current = false;
+      Animated.timing(miniAnim, {
         toValue: 0,
         duration: 220,
         easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
+        useNativeDriver: false,
       }).start();
     }
   }
 
   function onHeaderLayout(e: LayoutChangeEvent) {
     const h = e.nativeEvent.layout.height;
-    headerHRef.current = h;
-    setHeaderH(h);
+    if (h > headerHRef.current) {
+      headerHRef.current = h;
+      setHeaderH(h);
+    }
   }
 
   return (
@@ -165,23 +214,26 @@ export default function BibleScreen() {
       {/* Header */}
       <Animated.View
         onLayout={onHeaderLayout}
-        style={[styles.header, { paddingTop: insets.top + 2, transform: [{ translateY: headerTranslateY }] }]}
+        style={[styles.header, { paddingTop: insets.top + 2 }]}
       >
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
         <View style={[styles.headerBorder, { backgroundColor: colors.tabBarBorder }]} />
 
         <View style={styles.headerRow}>
-          <Pressable
-            onPress={() => goChapter(-1)}
-            disabled={chapter <= 1}
-            hitSlop={14}
-            style={({ pressed }) => [
-              styles.navCircle,
-              { backgroundColor: colors.accentSubtle, opacity: chapter <= 1 ? 0.3 : pressed ? 0.55 : 1 },
-            ]}
-          >
-            <Ionicons name="chevron-back" size={17} color={colors.accent} />
-          </Pressable>
+          {/* Prev button — collapses width + fades */}
+          <Animated.View style={{ width: navWidth, overflow: 'hidden', opacity: navOpacity }}>
+            <Pressable
+              onPress={() => goChapter(-1)}
+              disabled={chapter <= 1}
+              hitSlop={14}
+              style={({ pressed }) => [
+                styles.navCircle,
+                { backgroundColor: colors.accentSubtle, opacity: chapter <= 1 ? 0.3 : pressed ? 0.55 : 1 },
+              ]}
+            >
+              <Ionicons name="chevron-back" size={17} color={colors.accent} />
+            </Pressable>
+          </Animated.View>
 
           <View style={styles.headerTitleArea}>
             <Pressable
@@ -193,34 +245,42 @@ export default function BibleScreen() {
               </Text>
             </Pressable>
 
-            <Pressable
-              onPress={() => setTranslationPickerVisible(true)}
-              style={({ pressed }) => [
-                styles.versionBadge,
-                { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <Text style={[styles.versionText, { color: colors.accent }]}>
-                {translation.toUpperCase()}
-              </Text>
-            </Pressable>
+            {/* Version badge — collapses height + fades */}
+            <Animated.View style={{ maxHeight: versionMaxH, overflow: 'hidden', opacity: versionOpacity, marginTop: 5 }}>
+              <Pressable
+                onPress={() => setTranslationPickerVisible(true)}
+                style={({ pressed }) => [
+                  styles.versionBadge,
+                  { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <Text style={[styles.versionText, { color: colors.accent }]}>
+                  {translation.toUpperCase()}
+                </Text>
+              </Pressable>
+            </Animated.View>
           </View>
 
-          <Pressable
-            onPress={() => goChapter(1)}
-            disabled={chapter >= totalChapters}
-            hitSlop={14}
-            style={({ pressed }) => [
-              styles.navCircle,
-              { backgroundColor: colors.accentSubtle, opacity: chapter >= totalChapters ? 0.3 : pressed ? 0.55 : 1 },
-            ]}
-          >
-            <Ionicons name="chevron-forward" size={17} color={colors.accent} />
-          </Pressable>
+          {/* Next button — collapses width + fades */}
+          <Animated.View style={{ width: navWidth, overflow: 'hidden', opacity: navOpacity }}>
+            <Pressable
+              onPress={() => goChapter(1)}
+              disabled={chapter >= totalChapters}
+              hitSlop={14}
+              style={({ pressed }) => [
+                styles.navCircle,
+                { backgroundColor: colors.accentSubtle, opacity: chapter >= totalChapters ? 0.3 : pressed ? 0.55 : 1 },
+              ]}
+            >
+              <Ionicons name="chevron-forward" size={17} color={colors.accent} />
+            </Pressable>
+          </Animated.View>
         </View>
       </Animated.View>
 
       {/* Verses */}
+      <GestureDetector gesture={swipeGesture}>
+      <ReAnimated.View style={[{ flex: 1 }, swipeStyle]}>
       {loading ? (
         <View style={[styles.centered, { paddingTop: headerH }]}>
           <ActivityIndicator size="large" color={colors.accent} />
@@ -279,6 +339,8 @@ export default function BibleScreen() {
           </View>
         </ScrollView>
       )}
+      </ReAnimated.View>
+      </GestureDetector>
 
       {/* ── Book picker modal ── */}
       <Modal
@@ -457,7 +519,6 @@ const styles = StyleSheet.create({
   headerTitleArea: {
     flex: 1,
     alignItems: 'center',
-    gap: 5,
   },
   headerBookName: {
     fontSize: 17,

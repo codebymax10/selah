@@ -12,13 +12,29 @@ export type ChapterResponse = {
   translation_id: string;
 };
 
+const cache = new Map<string, ChapterResponse>();
+
+function cacheKey(bookId: string, chapter: number, translation: Translation) {
+  return `${bookId}:${chapter}:${translation}`;
+}
+
+export function hasCachedChapter(bookId: string, chapter: number, translation: Translation) {
+  return cache.has(cacheKey(bookId, chapter, translation));
+}
+
 export async function fetchChapter(
   bookId: string,
   chapter: number,
   translation: Translation,
 ): Promise<ChapterResponse> {
+  const key = cacheKey(bookId, chapter, translation);
+  const hit = cache.get(key);
+  if (hit) return hit;
+
   const url = `https://bible-api.com/${bookId}+${chapter}?translation=${translation}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json() as Promise<ChapterResponse>;
+  const data = await res.json() as ChapterResponse;
+  cache.set(key, data);
+  return data;
 }
