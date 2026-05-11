@@ -9,6 +9,7 @@ import {
   Modal,
   SectionList,
   Share,
+  TextInput,
   useColorScheme,
   ActivityIndicator,
   Platform,
@@ -26,6 +27,7 @@ import ReAnimated, {
 } from 'react-native-reanimated';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
 import { BIBLE_BOOKS, OLD_TESTAMENT, NEW_TESTAMENT } from '@/constants/BibleBooks';
@@ -35,6 +37,8 @@ import type { BibleVerse } from '@/lib/bibleApi';
 import { useLastRead } from '@/lib/useLastRead';
 import { useTranslation } from '@/lib/useTranslation';
 import { NativeTabBar } from '@/modules/liquid-glass';
+import { searchVerses } from '@/lib/bibleSearch';
+import type { SearchResult } from '@/lib/bibleSearch';
 
 const TRANSLATIONS: { label: string; value: Translation }[] = [
   { label: 'KJV', value: 'kjv' },
@@ -173,7 +177,14 @@ export default function BibleScreen() {
 
   const [bookPickerVisible, setBookPickerVisible] = useState(false);
   const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
+  const [moreMenuVisible, setMoreMenuVisible] = useState(false);
   const [pickerBook, setPickerBook] = useState<BibleBook | null>(null);
+
+  const [searchVisible, setSearchVisible] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const bookMeta = BIBLE_BOOKS.find(b => b.id === bookId);
   const bookName = bookMeta?.name ?? bookId;
@@ -205,6 +216,34 @@ export default function BibleScreen() {
       if (chapter < totalChapters) fetchChapter(bookId, chapter + 1, translation).catch(() => {});
     });
   }, [bookId, chapter, translation, load, totalChapters]);
+
+  async function executeSearch(query: string) {
+    if (!query.trim()) return;
+    setSearchLoading(true);
+    setSearchError(null);
+    setSearchResults([]);
+    try {
+      const results = await searchVerses(query.trim(), translation);
+      setSearchResults(results);
+    } catch (e: unknown) {
+      setSearchError(e instanceof Error ? e.message : 'Search failed — please try again');
+    } finally {
+      setSearchLoading(false);
+    }
+  }
+
+  function closeSearch() {
+    setSearchVisible(false);
+    setSearchQuery('');
+    setSearchResults([]);
+    setSearchError(null);
+    setSearchLoading(false);
+  }
+
+  function navigateToSearchResult(result: SearchResult) {
+    setLastRead({ bookId: result.bookId, chapter: result.chapter });
+    closeSearch();
+  }
 
   function goChapter(delta: number) {
     const next = chapter + delta;
@@ -309,11 +348,11 @@ export default function BibleScreen() {
         <View style={[styles.headerBorder, { backgroundColor: colors.tabBarBorder }]} />
 
         <View style={styles.headerRow}>
-          {/* Left: chapter title + version */}
+          {/* Left: chapter title + version inline */}
           <View style={styles.headerLeft}>
             <Pressable
               onPress={() => { setPickerBook(null); setBookPickerVisible(true); }}
-              style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1 })}
+              style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1, flexShrink: 1 })}
             >
               <Text style={[styles.headerBookName, { color: colors.text }]} numberOfLines={1}>
                 {bookName} {chapter}
@@ -333,16 +372,28 @@ export default function BibleScreen() {
             </Pressable>
           </View>
 
-          {/* Right: Ask button */}
+          {/* Right: Search button */}
           <Pressable
             hitSlop={8}
+            onPress={() => setSearchVisible(true)}
             style={({ pressed }) => [
-              styles.chatBtn,
+              styles.moreBtn,
               { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.55 : 1 },
             ]}
           >
-            <Ionicons name="chatbubble-ellipses-outline" size={15} color={colors.accent} />
-            <Text style={[styles.chatBtnText, { color: colors.accent }]}>Ask</Text>
+            <Ionicons name="search" size={16} color={colors.accent} />
+          </Pressable>
+
+          {/* Right: More (⋯) button */}
+          <Pressable
+            hitSlop={8}
+            onPress={() => setMoreMenuVisible(true)}
+            style={({ pressed }) => [
+              styles.moreBtn,
+              { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.55 : 1 },
+            ]}
+          >
+            <Ionicons name="ellipsis-horizontal" size={18} color={colors.accent} />
           </Pressable>
         </View>
       </View>
@@ -481,6 +532,102 @@ export default function BibleScreen() {
         </View>
       </ReAnimated.View>
 
+      {/* ── Search modal ── */}
+      <Modal
+        visible={searchVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={closeSearch}
+      >
+        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+          <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
+            <View style={styles.modalSideBtn} />
+            <Text style={[styles.modalTitle, { color: colors.text }]}>Search</Text>
+            <Pressable onPress={closeSearch} hitSlop={12} style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}>
+              <Text style={[styles.modalDone, { color: colors.accent }]}>Done</Text>
+            </Pressable>
+          </View>
+
+          {/* Input */}
+          <View style={[styles.searchInputRow, { borderBottomColor: colors.tabBarBorder }]}>
+            <Ionicons name="search" size={16} color={colors.textSecondary} />
+            <TextInput
+              style={[styles.searchInput, { color: colors.text }]}
+              placeholder="e.g. verses about anxiety at school"
+              placeholderTextColor={colors.textSecondary}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              onSubmitEditing={() => executeSearch(searchQuery)}
+              returnKeyType="search"
+              autoFocus
+              autoCorrect={false}
+              autoCapitalize="none"
+            />
+            {searchQuery.length > 0 && (
+              <Pressable onPress={() => setSearchQuery('')} hitSlop={10}>
+                <Ionicons name="close-circle" size={16} color={colors.textSecondary} />
+              </Pressable>
+            )}
+          </View>
+
+          {/* Body */}
+          {searchLoading ? (
+            <View style={styles.centered}>
+              <ActivityIndicator size="large" color={colors.accent} />
+              <Text style={[styles.searchHint, { color: colors.textSecondary }]}>Finding verses…</Text>
+            </View>
+          ) : searchError ? (
+            <View style={styles.centered}>
+              <Ionicons name="alert-circle-outline" size={32} color={colors.textSecondary} />
+              <Text style={[styles.errorText, { color: colors.text }]}>{searchError}</Text>
+              <Pressable
+                onPress={() => executeSearch(searchQuery)}
+                style={[styles.retryButton, { backgroundColor: colors.accentSubtle }]}
+              >
+                <Text style={[styles.retryLabel, { color: colors.accent }]}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : searchResults.length > 0 ? (
+            <FlatList
+              data={searchResults}
+              keyExtractor={(item) => `${item.bookId}-${item.chapter}-${item.verse}`}
+              contentContainerStyle={styles.searchResultsList}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => (
+                <Pressable
+                  onPress={() => navigateToSearchResult(item)}
+                  style={({ pressed }) => [
+                    styles.searchResultCard,
+                    { backgroundColor: colors.surface, opacity: pressed ? 0.75 : 1 },
+                  ]}
+                >
+                  <View style={styles.searchResultHeader}>
+                    <Text style={[styles.searchResultRef, { color: colors.accent }]}>
+                      {item.bookName} {item.chapter}:{item.verse}
+                    </Text>
+                    <Ionicons name="chevron-forward" size={13} color={colors.textSecondary} />
+                  </View>
+                  <Text style={[styles.searchResultText, { color: colors.text }]} numberOfLines={4}>
+                    {item.text}
+                  </Text>
+                  <Text style={[styles.searchResultNote, { color: colors.textSecondary }]}>
+                    {item.relevanceNote}
+                  </Text>
+                </Pressable>
+              )}
+            />
+          ) : (
+            <View style={styles.centered}>
+              <Ionicons name="book-outline" size={38} color={colors.accentSubtle} />
+              <Text style={[styles.searchHint, { color: colors.textSecondary }]}>
+                Search across the whole Bible by topic, theme, or situation
+              </Text>
+            </View>
+          )}
+        </View>
+      </Modal>
+
       {/* ── Book picker modal ── */}
       <Modal
         visible={bookPickerVisible}
@@ -586,6 +733,35 @@ export default function BibleScreen() {
         </View>
       </Modal>
 
+      {/* ── More menu ── */}
+      <Modal
+        visible={moreMenuVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMoreMenuVisible(false)}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setMoreMenuVisible(false)}>
+          <Pressable
+            onPress={() => {}}
+            style={[styles.moreMenuContainer, { top: headerH - 4, right: 14 }]}
+          >
+            <BlurView
+              intensity={80}
+              tint={scheme === 'dark' ? 'systemMaterialDark' : 'systemMaterialLight'}
+              style={styles.moreMenuBlur}
+            >
+              <Pressable
+                onPress={() => setMoreMenuVisible(false)}
+                style={({ pressed }) => [styles.moreMenuItem, { opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Ionicons name="sparkles-outline" size={17} color={colors.accent} />
+                <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Ask about chapter</Text>
+              </Pressable>
+            </BlurView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       {/* ── Translation picker modal ── */}
       <Modal
         visible={translationPickerVisible}
@@ -643,14 +819,15 @@ const styles = StyleSheet.create({
   },
   headerRow: {
     flexDirection: 'row',
-    alignItems: 'stretch',
+    alignItems: 'center',
     paddingHorizontal: 18,
     gap: 12,
   },
   headerLeft: {
     flex: 1,
-    gap: 5,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   headerBookName: {
     fontSize: 20,
@@ -658,7 +835,6 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   translationBtn: {
-    alignSelf: 'flex-start',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
@@ -668,17 +844,38 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 1.2,
   },
-  chatBtn: {
-    flexDirection: 'row',
+  moreBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: 14,
-    borderRadius: 999,
   },
-  chatBtnText: {
-    fontSize: 14,
-    fontWeight: '600',
+  moreMenuContainer: {
+    position: 'absolute',
+    borderRadius: 14,
+    overflow: 'hidden',
+    minWidth: 210,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  moreMenuBlur: {
+    overflow: 'hidden',
+    borderRadius: 14,
+  },
+  moreMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  moreMenuItemText: {
+    fontSize: 15,
+    fontWeight: '500',
   },
 
   // ── Verse popup ──
@@ -948,5 +1145,64 @@ const styles = StyleSheet.create({
   translationRowLabel: {
     fontSize: 16,
     fontWeight: '500',
+  },
+
+  // ── Search modal ──
+  searchInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 16,
+    fontFamily: 'SourceSerif4_400Regular',
+    paddingVertical: 4,
+  },
+  searchResultsList: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 40,
+    gap: 12,
+  },
+  searchResultCard: {
+    borderRadius: 14,
+    padding: 16,
+    gap: 6,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  searchResultHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  searchResultRef: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+  searchResultText: {
+    fontSize: 15,
+    lineHeight: 23,
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  searchResultNote: {
+    fontSize: 12,
+    fontStyle: 'italic',
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  searchHint: {
+    fontSize: 15,
+    textAlign: 'center',
+    paddingHorizontal: 40,
+    lineHeight: 22,
+    marginTop: 12,
   },
 });
