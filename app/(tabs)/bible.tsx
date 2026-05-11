@@ -133,6 +133,8 @@ export default function BibleScreen() {
   const popupOpenRef = useRef(false);
   const tabBarWasShown = useRef(false);
   const popupAnim = useSharedValue(0);
+  const headerCollapsed = useSharedValue(0);
+  const headerCollapsedRef = useRef(false);
 
   const scrollRef = useRef<ScrollView>(null);
   const lastScrollY = useRef(0);
@@ -146,6 +148,11 @@ export default function BibleScreen() {
 
   const popupStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: (1 - popupAnim.value) * 220 }],
+  }));
+
+  const headerButtonsStyle = useAnimatedStyle(() => ({
+    opacity: 1 - headerCollapsed.value,
+    transform: [{ translateX: headerCollapsed.value * 14 }],
   }));
   const swipeGesture = Gesture.Pan()
     .activeOffsetX([-15, 15])
@@ -161,19 +168,21 @@ export default function BibleScreen() {
       swipeX.value = withTiming(0, { duration: 180 });
     });
 
-  // Restore tab bar whenever this screen comes into focus
+  // Restore tab bar and header buttons whenever this screen comes into focus
   useFocusEffect(useCallback(() => {
     if (Platform.OS === 'ios') {
       NativeTabBar.setVisible(true, false);
       tabBarShown.current = true;
     }
+    headerCollapsedRef.current = false;
+    headerCollapsed.value = withTiming(0, { duration: 200 });
     return () => {
       if (Platform.OS === 'ios') {
         NativeTabBar.setVisible(true, false);
         tabBarShown.current = true;
       }
     };
-  }, []));
+  }, [headerCollapsed]));
 
   const [bookPickerVisible, setBookPickerVisible] = useState(false);
   const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
@@ -320,7 +329,14 @@ export default function BibleScreen() {
     const dy = y - lastScrollY.current;
     lastScrollY.current = y;
 
-    // Bottom tab bar (iOS only)
+    if (dy > 10 && !headerCollapsedRef.current) {
+      headerCollapsedRef.current = true;
+      headerCollapsed.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.quad) });
+    } else if (dy < -8 && headerCollapsedRef.current && !popupOpenRef.current) {
+      headerCollapsedRef.current = false;
+      headerCollapsed.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.quad) });
+    }
+
     if (Platform.OS === 'ios') {
       if (dy > 10 && tabBarShown.current) {
         tabBarShown.current = false;
@@ -330,7 +346,6 @@ export default function BibleScreen() {
         NativeTabBar.setVisible(true, true);
       }
     }
-
   }
 
   function onHeaderLayout(e: LayoutChangeEvent) {
@@ -372,29 +387,29 @@ export default function BibleScreen() {
             </Pressable>
           </View>
 
-          {/* Right: Search button */}
-          <Pressable
-            hitSlop={8}
-            onPress={() => setSearchVisible(true)}
-            style={({ pressed }) => [
-              styles.moreBtn,
-              { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.55 : 1 },
-            ]}
-          >
-            <Ionicons name="search" size={16} color={colors.accent} />
-          </Pressable>
+          <ReAnimated.View style={[styles.headerButtons, headerButtonsStyle]}>
+            <Pressable
+              hitSlop={8}
+              onPress={() => setSearchVisible(true)}
+              style={({ pressed }) => [
+                styles.moreBtn,
+                { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.55 : 1 },
+              ]}
+            >
+              <Ionicons name="search" size={16} color={colors.accent} />
+            </Pressable>
 
-          {/* Right: More (⋯) button */}
-          <Pressable
-            hitSlop={8}
-            onPress={() => setMoreMenuVisible(true)}
-            style={({ pressed }) => [
-              styles.moreBtn,
-              { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.55 : 1 },
-            ]}
-          >
-            <Ionicons name="ellipsis-horizontal" size={18} color={colors.accent} />
-          </Pressable>
+            <Pressable
+              hitSlop={8}
+              onPress={() => setMoreMenuVisible(true)}
+              style={({ pressed }) => [
+                styles.moreBtn,
+                { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.55 : 1 },
+              ]}
+            >
+              <Ionicons name="ellipsis-horizontal" size={18} color={colors.accent} />
+            </Pressable>
+          </ReAnimated.View>
         </View>
       </View>
 
@@ -843,6 +858,11 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 1.2,
+  },
+  headerButtons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   moreBtn: {
     paddingHorizontal: 10,
