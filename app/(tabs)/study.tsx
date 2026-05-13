@@ -1,8 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
-  FlatList,
   SectionList,
   Pressable,
   Modal,
@@ -13,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Colors } from '@/constants/Colors';
 import { OLD_TESTAMENT, NEW_TESTAMENT } from '@/constants/BibleBooks';
 import { useLibrary } from '@/lib/useLibrary';
@@ -24,16 +23,45 @@ type ScopeFilter = 'all' | 'book' | 'collection';
 type TypeFilter = 'all' | 'highlight' | 'note';
 type SortOrder = 'newest' | 'oldest' | 'canonical';
 
-const BOOK_SECTIONS = [
+const BOOK_SECTIONS_DATA = [
   { title: 'OLD TESTAMENT', data: OLD_TESTAMENT },
   { title: 'NEW TESTAMENT', data: NEW_TESTAMENT },
 ];
 
 const BOOK_ORDER = [...OLD_TESTAMENT, ...NEW_TESTAMENT].map(b => b.id);
+const NOTE_COLOR = '#87A082'; // sage green for notes
 
 type LibraryItem =
   | ({ kind: 'highlight' } & SavedHighlight)
   | ({ kind: 'note' } & SavedNote);
+
+type Section = { title: string; data: LibraryItem[] };
+
+function itemColor(item: LibraryItem): string {
+  return item.kind === 'highlight' ? item.color : NOTE_COLOR;
+}
+
+function getTimeGroup(ts: number): string {
+  const now = new Date();
+  const d = new Date(ts);
+  if (d.toDateString() === now.toDateString()) return 'TODAY';
+  const diff = Date.now() - ts;
+  if (diff < 7 * 86400000) return 'THIS WEEK';
+  if (diff < 30 * 86400000) return 'THIS MONTH';
+  return 'EARLIER';
+}
+
+const TIME_GROUP_ORDER = ['TODAY', 'THIS WEEK', 'THIS MONTH', 'EARLIER'];
+
+function formatRelativeTime(ts: number): string {
+  const diff = Date.now() - ts;
+  if (diff < 60000) return 'Just now';
+  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
+  const d = new Date(ts);
+  if (diff < 7 * 86400000) return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()];
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
 
 export default function LibraryScreen() {
   const scheme = useColorScheme() ?? 'light';
@@ -41,7 +69,9 @@ export default function LibraryScreen() {
   const insets = useSafeAreaInsets();
   const [, setLastRead] = useLastRead();
 
-  const { highlights, notes, saveNote, deleteNote } = useLibrary();
+  const { highlights, notes, saveNote, deleteNote, refresh } = useLibrary();
+
+  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
   const [searchQuery, setSearchQuery] = useState('');
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
@@ -54,9 +84,9 @@ export default function LibraryScreen() {
 
   const [editNote, setEditNote] = useState<SavedNote | null>(null);
   const [editDraft, setEditDraft] = useState('');
-  const [headerH, setHeaderH] = useState(130);
+  const [headerH, setHeaderH] = useState(200);
 
-  const items = useMemo<LibraryItem[]>(() => {
+  const sections = useMemo<Section[]>(() => {
     const allHighlights: LibraryItem[] = highlights.map(h => ({ kind: 'highlight', ...h }));
     const allNotes: LibraryItem[] = notes.map(n => ({ kind: 'note', ...n }));
 
@@ -78,9 +108,7 @@ export default function LibraryScreen() {
       });
     }
 
-    if (sortOrder === 'newest') combined.sort((a, b) => b.savedAt - a.savedAt);
-    else if (sortOrder === 'oldest') combined.sort((a, b) => a.savedAt - b.savedAt);
-    else {
+    if (sortOrder === 'canonical') {
       combined.sort((a, b) => {
         const ai = BOOK_ORDER.indexOf(a.bookId);
         const bi = BOOK_ORDER.indexOf(b.bookId);
@@ -88,9 +116,23 @@ export default function LibraryScreen() {
         if (a.chapter !== b.chapter) return a.chapter - b.chapter;
         return a.verse - b.verse;
       });
+      return combined.length > 0 ? [{ title: 'ALL', data: combined }] : [];
     }
 
-    return combined;
+    if (sortOrder === 'oldest') combined.sort((a, b) => a.savedAt - b.savedAt);
+    else combined.sort((a, b) => b.savedAt - a.savedAt);
+
+    // Group by time
+    const groups: Record<string, LibraryItem[]> = {};
+    for (const item of combined) {
+      const g = getTimeGroup(item.savedAt);
+      if (!groups[g]) groups[g] = [];
+      groups[g].push(item);
+    }
+
+    return TIME_GROUP_ORDER
+      .filter(g => groups[g]?.length)
+      .map(g => ({ title: g, data: groups[g] }));
   }, [highlights, notes, typeFilter, scopeFilter, bookFilter, searchQuery, sortOrder]);
 
   const bookFilterName = bookFilter
@@ -98,8 +140,8 @@ export default function LibraryScreen() {
     : null;
 
   const sortLabel: Record<SortOrder, string> = {
-    newest: 'Newest',
-    oldest: 'Oldest',
+    newest: 'Newest first',
+    oldest: 'Oldest first',
     canonical: 'Bible order',
   };
 
@@ -131,53 +173,69 @@ export default function LibraryScreen() {
 
   function renderItem({ item }: { item: LibraryItem }) {
     const ref = `${item.bookName} ${item.chapter}:${item.verse}`;
-    if (item.kind === 'highlight') {
-      return (
-        <Pressable
-          onPress={() => openItem(item)}
-          style={({ pressed }) => [styles.row, { backgroundColor: colors.surface, opacity: pressed ? 0.75 : 1 }]}
-        >
-          <View style={[styles.colorBar, { backgroundColor: item.color }]} />
-          <View style={styles.rowBody}>
-            <Text style={[styles.rowRef, { color: colors.accent }]}>{ref}</Text>
-            <Text style={[styles.rowText, { color: colors.text }]} numberOfLines={2}>
-              {item.verseText}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={14} color={colors.textSecondary} />
-        </Pressable>
-      );
-    }
+    const color = itemColor(item);
+    const isNote = item.kind === 'note';
+    const verseText = item.verseText.trim().replace(/\s*\n\s*/g, ' ');
+
     return (
       <Pressable
-        onPress={() => openEditNote(item)}
-        style={({ pressed }) => [styles.row, { backgroundColor: colors.surface, opacity: pressed ? 0.75 : 1 }]}
+        onPress={() => isNote ? openEditNote(item) : openItem(item)}
+        style={({ pressed }) => [styles.card, { backgroundColor: colors.surface, opacity: pressed ? 0.78 : 1 }]}
       >
-        <View style={styles.noteIcon}>
-          <Ionicons name="pencil" size={15} color={colors.accent} />
-        </View>
-        <View style={styles.rowBody}>
-          <Text style={[styles.rowRef, { color: colors.accent }]}>{ref}</Text>
-          <Text style={[styles.rowText, { color: colors.text }]} numberOfLines={2}>
-            {item.noteText}
+        <View style={[styles.cardBorder, { backgroundColor: color }]} />
+        <View style={styles.cardBody}>
+          {/* Ref row */}
+          <View style={styles.cardRefRow}>
+            <Text style={[styles.cardRef, { color }]}>{ref}</Text>
+            {isNote ? (
+              <View style={[styles.noteTag, { backgroundColor: NOTE_COLOR + '20' }]}>
+                <Ionicons name="pencil-outline" size={10} color={NOTE_COLOR} />
+                <Text style={[styles.noteTagText, { color: NOTE_COLOR }]}>Note</Text>
+              </View>
+            ) : (
+              <View style={[styles.noteTag, { backgroundColor: color + '20' }]}>
+                <Ionicons name="color-fill-outline" size={10} color={color} />
+                <Text style={[styles.noteTagText, { color }]}>Highlight</Text>
+              </View>
+            )}
+          </View>
+
+          {isNote ? (
+            <>
+              <Text style={[styles.cardNoteText, { color: colors.text }]} numberOfLines={2}>
+                {(item as SavedNote).noteText}
+              </Text>
+              <Text style={[styles.cardVerseContext, { color: colors.textSecondary }]}>
+                "{verseText}"
+              </Text>
+            </>
+          ) : (
+            <Text style={[styles.cardText, { color: colors.text }]}>
+              "{verseText}"
+            </Text>
+          )}
+
+          <Text style={[styles.cardTime, { color: colors.textSecondary }]}>
+            {formatRelativeTime(item.savedAt)}
           </Text>
         </View>
-        <Ionicons name="chevron-forward" size={14} color={colors.textSecondary} />
       </Pressable>
     );
   }
 
+  const totalItems = sections.reduce((sum, s) => sum + s.data.length, 0);
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Header */}
+      {/* Sticky header */}
       <View
         onLayout={(e: LayoutChangeEvent) => setHeaderH(e.nativeEvent.layout.height)}
-        style={[styles.header, { paddingTop: insets.top + 6 }]}
+        style={[styles.header, { paddingTop: insets.top + 4 }]}
       >
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />
         <View style={[styles.headerBorder, { backgroundColor: colors.tabBarBorder }]} />
 
-        {/* Title row */}
+        {/* Title */}
         <View style={styles.titleRow}>
           <Text style={[styles.headerTitle, { color: colors.text }]}>Library</Text>
           <Pressable
@@ -185,16 +243,16 @@ export default function LibraryScreen() {
             hitSlop={8}
             style={[styles.sortBtn, { backgroundColor: colors.accentSubtle }]}
           >
-            <Ionicons name="swap-vertical-outline" size={15} color={colors.accent} />
+            <Ionicons name="swap-vertical-outline" size={16} color={colors.accent} />
           </Pressable>
         </View>
 
-        {/* Search bar */}
+        {/* Search */}
         <View style={[styles.searchBar, { backgroundColor: colors.surface }]}>
           <Ionicons name="search" size={15} color={colors.textSecondary} />
           <TextInput
             style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Search highlights and notes…"
+            placeholder="Search highlights and notes..."
             placeholderTextColor={colors.textSecondary}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -205,66 +263,82 @@ export default function LibraryScreen() {
           />
         </View>
 
-        {/* Row 1 — scope */}
+        {/* View By */}
+        <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>View by</Text>
         <View style={styles.filterRow}>
-          <Pressable
-            onPress={() => { setScopeFilter('all'); setBookFilter(null); }}
-            style={[styles.chip, { backgroundColor: scopeFilter === 'all' ? colors.accent : colors.accentSubtle }]}
-          >
-            <Text style={[styles.chipText, { color: scopeFilter === 'all' ? '#fff' : colors.accent }]}>All</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => {
-              if (scopeFilter === 'book' && bookFilter) {
-                setScopeFilter('all');
-                setBookFilter(null);
-              } else {
-                setScopeFilter('book');
-                setBookPickerVisible(true);
-              }
-            }}
-            style={[styles.chip, { backgroundColor: scopeFilter === 'book' ? colors.accent : colors.accentSubtle }]}
-          >
-            <Text style={[styles.chipText, { color: scopeFilter === 'book' ? '#fff' : colors.accent }]}>
-              {scopeFilter === 'book' && bookFilterName ? bookFilterName : 'By Book'}
-            </Text>
-            {scopeFilter === 'book' && bookFilter && (
-              <Pressable
-                onPress={(e) => { e.stopPropagation(); setScopeFilter('all'); setBookFilter(null); }}
-                hitSlop={8}
-                style={{ marginLeft: 4 }}
-              >
-                <Ionicons name="close" size={11} color="#fff" />
-              </Pressable>
-            )}
-          </Pressable>
-
-          <Pressable
-            style={[styles.chip, { backgroundColor: colors.accentSubtle, opacity: 0.5 }]}
-          >
-            <Text style={[styles.chipText, { color: colors.accent }]}>By Collection</Text>
-          </Pressable>
-        </View>
-
-        {/* Row 2 — type */}
-        <View style={[styles.filterRow, { marginTop: 6 }]}>
-          {(['highlight', 'note'] as Exclude<TypeFilter, 'all'>[]).map(t => {
-            const active = typeFilter === t;
+          {([
+            { key: 'all', label: 'All' },
+            { key: 'book', label: bookFilterName && scopeFilter === 'book' ? bookFilterName : 'By Book' },
+            { key: 'collection', label: 'By Collection', disabled: true },
+          ] as { key: ScopeFilter; label: string; disabled?: boolean }[]).map(opt => {
+            const active = scopeFilter === opt.key;
             return (
               <Pressable
-                key={t}
-                onPress={() => setTypeFilter(active ? 'all' : t)}
-                style={[styles.chip, { backgroundColor: active ? colors.accent : colors.accentSubtle }]}
+                key={opt.key}
+                disabled={opt.disabled}
+                onPress={() => {
+                  if (opt.disabled) return;
+                  if (opt.key === 'book') {
+                    if (active && bookFilter) { setScopeFilter('all'); setBookFilter(null); }
+                    else { setScopeFilter('book'); setBookPickerVisible(true); }
+                  } else {
+                    setScopeFilter(opt.key);
+                    setBookFilter(null);
+                  }
+                }}
+                style={[
+                  styles.scopeChip,
+                  active
+                    ? { backgroundColor: colors.accent }
+                    : { backgroundColor: colors.accentSubtle, opacity: opt.disabled ? 0.45 : 1 },
+                ]}
+              >
+                <Text style={[styles.scopeChipText, { color: active ? '#fff' : colors.text }]}>
+                  {opt.label}
+                </Text>
+                {active && opt.key === 'book' && bookFilter && (
+                  <Pressable
+                    onPress={(e) => { e.stopPropagation(); setScopeFilter('all'); setBookFilter(null); }}
+                    hitSlop={8}
+                    style={{ marginLeft: 5 }}
+                  >
+                    <Ionicons name="close" size={12} color="#fff" />
+                  </Pressable>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Filter By Type */}
+        <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 12 }]}>Filter by type</Text>
+        <View style={styles.filterRow}>
+          {([
+            { key: 'all',       label: 'All',        icon: 'apps-outline',       color: colors.accent },
+            { key: 'highlight', label: 'Highlights',  icon: 'color-fill-outline', color: colors.accent },
+            { key: 'note',      label: 'Notes',       icon: 'pencil-outline',     color: NOTE_COLOR },
+          ] as { key: string; label: string; icon: string; color: string }[]).map(opt => {
+            const active = typeFilter === opt.key;
+            return (
+              <Pressable
+                key={opt.key}
+                onPress={() => {
+                  setTypeFilter(active && opt.key !== 'all' ? 'all' : opt.key as TypeFilter);
+                }}
+                style={[
+                  styles.typeChip,
+                  active
+                    ? { backgroundColor: opt.color + '22', borderColor: opt.color }
+                    : { backgroundColor: 'transparent', borderColor: colors.tabBarBorder },
+                ]}
               >
                 <Ionicons
-                  name={t === 'highlight' ? 'color-fill-outline' : 'pencil-outline'}
-                  size={12}
-                  color={active ? '#fff' : colors.accent}
-                  style={{ marginRight: 4 }}
+                  name={opt.icon as never}
+                  size={13}
+                  color={active ? opt.color : colors.textSecondary}
                 />
-                <Text style={[styles.chipText, { color: active ? '#fff' : colors.accent }]}>
-                  {t === 'highlight' ? 'Highlights' : 'Notes'}
+                <Text style={[styles.typeChipText, { color: active ? opt.color : colors.textSecondary }]}>
+                  {opt.label}
                 </Text>
               </Pressable>
             );
@@ -273,24 +347,40 @@ export default function LibraryScreen() {
       </View>
 
       {/* List */}
-      <FlatList
-        data={items}
+      <SectionList
+        sections={sections}
         keyExtractor={item => item.id}
         contentContainerStyle={[
           styles.listContent,
-          { paddingTop: headerH + 12, paddingBottom: insets.bottom + 100 },
+          { paddingTop: headerH + 8, paddingBottom: insets.bottom + 100 },
         ]}
         showsVerticalScrollIndicator={false}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) => (
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionHeaderTitle, { color: colors.textSecondary }]}>
+              {section.title}
+            </Text>
+            <Text style={[styles.sectionHeaderCount, { color: colors.textSecondary }]}>
+              {section.data.length} {section.data.length === 1 ? 'item' : 'items'}
+            </Text>
+          </View>
+        )}
         renderItem={renderItem}
         ItemSeparatorComponent={() => (
           <View style={[styles.separator, { backgroundColor: colors.background }]} />
         )}
+        SectionSeparatorComponent={() => <View style={{ height: 4 }} />}
         ListEmptyComponent={
           <View style={styles.empty}>
             <Ionicons name="albums-outline" size={44} color={colors.accentSubtle} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>Nothing here yet</Text>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>
+              {totalItems === 0 && !searchQuery ? 'Nothing saved yet' : 'No results'}
+            </Text>
             <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-              Highlights and notes from your reading will appear here.
+              {totalItems === 0 && !searchQuery
+                ? 'Highlights and notes from your reading will appear here.'
+                : 'Try adjusting your search or filters.'}
             </Text>
           </View>
         }
@@ -313,7 +403,7 @@ export default function LibraryScreen() {
           </View>
           {bookFilter && (
             <Pressable
-              onPress={() => { setBookFilter(null); setBookPickerVisible(false); }}
+              onPress={() => { setScopeFilter('all'); setBookFilter(null); setBookPickerVisible(false); }}
               style={[styles.clearFilterRow, { borderBottomColor: colors.tabBarBorder }]}
             >
               <Ionicons name="close-circle-outline" size={17} color={colors.accent} />
@@ -321,7 +411,7 @@ export default function LibraryScreen() {
             </Pressable>
           )}
           <SectionList
-            sections={BOOK_SECTIONS}
+            sections={BOOK_SECTIONS_DATA}
             keyExtractor={item => item.id}
             contentContainerStyle={styles.bookList}
             showsVerticalScrollIndicator={false}
@@ -361,7 +451,7 @@ export default function LibraryScreen() {
         </View>
       </Modal>
 
-      {/* Sort picker modal */}
+      {/* Sort modal */}
       <Modal
         visible={sortPickerVisible}
         animationType="fade"
@@ -406,7 +496,6 @@ export default function LibraryScreen() {
               <Text style={[styles.modalDone, { color: colors.accent }]}>Save</Text>
             </Pressable>
           </View>
-
           {editNote && (
             <View style={[styles.noteVersePreview, { borderBottomColor: colors.tabBarBorder }]}>
               <Text style={[styles.noteVerseText, { color: colors.textSecondary }]} numberOfLines={3}>
@@ -414,7 +503,6 @@ export default function LibraryScreen() {
               </Text>
             </View>
           )}
-
           <TextInput
             style={[styles.noteInput, { color: colors.text }]}
             placeholder="Write your note…"
@@ -425,7 +513,6 @@ export default function LibraryScreen() {
             autoFocus
             textAlignVertical="top"
           />
-
           {editNote && (
             <Pressable
               onPress={() => { deleteNote(editNote.id); setEditNote(null); }}
@@ -444,7 +531,6 @@ export default function LibraryScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
 
-  // Header
   header: {
     position: 'absolute',
     top: 0,
@@ -465,7 +551,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 18,
-    marginBottom: 10,
+    marginBottom: 12,
   },
   headerTitle: {
     fontSize: 20,
@@ -473,99 +559,164 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   sortBtn: {
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },
+
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     marginHorizontal: 18,
-    marginBottom: 10,
+    marginBottom: 14,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
     borderRadius: 12,
   },
   searchInput: {
     flex: 1,
     fontSize: 15,
-    fontFamily: 'SourceSerif4_400Regular',
     paddingVertical: 0,
+  },
+
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+    paddingHorizontal: 18,
+    marginBottom: 8,
   },
   filterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 18,
-    gap: 6,
+    gap: 7,
   },
-  chip: {
+
+  // View By chips — filled style
+  scopeChip: {
     flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  scopeChipText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+
+  // Filter By Type chips — outlined style
+  typeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: 999,
+    borderWidth: 1.5,
   },
-  chipText: {
-    fontSize: 12,
+  typeChipText: {
+    fontSize: 13,
     fontWeight: '600',
-    letterSpacing: 0.1,
   },
 
   // List
   listContent: {
     paddingHorizontal: 18,
   },
-  row: {
+  sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 16,
+    paddingBottom: 8,
+  },
+  sectionHeaderTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+  },
+  sectionHeaderCount: {
+    fontSize: 12,
+    fontWeight: '400',
+  },
+
+  card: {
+    flexDirection: 'row',
     borderRadius: 14,
-    paddingVertical: 13,
-    paddingRight: 14,
-    gap: 12,
+    overflow: 'hidden',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
     shadowRadius: 4,
     elevation: 1,
   },
-  colorBar: {
+  cardBorder: {
     width: 4,
     alignSelf: 'stretch',
-    borderRadius: 2,
-    marginLeft: 14,
-    minHeight: 36,
   },
-  noteIcon: {
-    width: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 14,
-  },
-  rowBody: {
+  cardBody: {
     flex: 1,
-    gap: 3,
+    paddingHorizontal: 14,
+    paddingTop: 13,
+    paddingBottom: 11,
+    gap: 4,
   },
-  rowRef: {
-    fontSize: 11,
+  cardRefRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  cardRef: {
+    fontSize: 13,
     fontWeight: '700',
-    letterSpacing: 0.4,
+    letterSpacing: 0.2,
   },
-  rowText: {
-    fontSize: 14,
-    lineHeight: 20,
+  noteTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  noteTagText: {
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+  },
+  cardText: {
+    fontSize: 15,
+    lineHeight: 22,
     fontFamily: 'SourceSerif4_400Regular',
   },
+  cardNoteText: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontFamily: 'SourceSerif4_400Regular',
+    fontWeight: '500',
+  },
+  cardVerseContext: {
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: 'SourceSerif4_400Regular',
+    fontStyle: 'italic',
+  },
+  cardTime: {
+    fontSize: 12,
+    fontWeight: '400',
+    textAlign: 'right',
+    marginTop: 2,
+  },
   separator: {
-    height: 6,
+    height: 8,
   },
 
-  // Empty state
+  // Empty
   empty: {
-    flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
     paddingHorizontal: 36,
     paddingTop: 60,
     gap: 12,
@@ -581,7 +732,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
 
-  // Modals shared
+  // Modals
   modalContainer: { flex: 1 },
   modalHeader: {
     flexDirection: 'row',
@@ -608,8 +759,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
   },
-
-  // Book picker
   clearFilterRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -644,7 +793,6 @@ const styles = StyleSheet.create({
   bookRowLast: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
   bookRowName: { fontSize: 16, fontWeight: '400' },
 
-  // Sort picker
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.35)',
@@ -678,7 +826,6 @@ const styles = StyleSheet.create({
   },
   sortRowLabel: { fontSize: 16, fontWeight: '500' },
 
-  // Note edit modal
   noteVersePreview: {
     paddingHorizontal: 20,
     paddingVertical: 14,

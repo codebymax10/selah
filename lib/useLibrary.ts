@@ -116,5 +116,10 @@ export function useLibrary() {
     });
   }, []);
 
-  return { highlights, notes, saveHighlight, deleteHighlight, saveNote, deleteNote, updateNote };
+  const refresh = useCallback(() => {
+    setHighlights(loadHighlights());
+    setNotes(loadNotes());
+  }, []);
+
+  return { highlights, notes, saveHighlight, deleteHighlight, saveNote, deleteNote, updateNote, refresh };
 }
