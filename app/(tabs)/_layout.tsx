@@ -8,7 +8,7 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 const TABS = [
   { title: 'Home',    icon: 'house',        selectedIcon: 'house.fill'        },
   { title: 'Bible',   icon: 'book',         selectedIcon: 'book.fill'         },
-  { title: 'Study',   icon: 'pencil',       selectedIcon: 'pencil.fill'       },
+  { title: 'Library', icon: 'book.closed', selectedIcon: 'book.closed.fill' },
   { title: 'Account', icon: 'person.circle', selectedIcon: 'person.circle.fill' },
 ];
 

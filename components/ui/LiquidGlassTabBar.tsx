@@ -27,7 +27,7 @@ function getTabLabel(routeName: string): string {
   switch (routeName) {
     case 'index':   return 'Home';
     case 'bible':   return 'Bible';
-    case 'study':   return 'Study';
+    case 'study':   return 'Library';
     case 'account': return 'Account';
     default:        return routeName;
   }
@@ -37,7 +37,7 @@ function getIconName(routeName: string, focused: boolean): keyof typeof Ionicons
   switch (routeName) {
     case 'index':   return focused ? 'home' : 'home-outline';
     case 'bible':   return focused ? 'book' : 'book-outline';
-    case 'study':   return focused ? 'pencil' : 'pencil-outline';
+    case 'study':   return focused ? 'albums' : 'albums-outline';
     case 'account': return focused ? 'person-circle' : 'person-circle-outline';
     default:        return 'ellipse-outline';
   }

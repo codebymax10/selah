@@ -31,6 +31,7 @@ class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
 
         let tbc = UITabBarController()
         tbc.delegate = self
+        tbc.tabBar.tintColor = UIColor(red: 0.769, green: 0.514, blue: 0.290, alpha: 1) // #C4834A terracotta
 
         tbc.viewControllers = tabs.map { tab in
             let vc = UIViewController()

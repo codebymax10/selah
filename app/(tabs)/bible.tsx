@@ -36,6 +36,7 @@ import { fetchChapter, hasCachedChapter } from '@/lib/bibleApi';
 import type { BibleVerse } from '@/lib/bibleApi';
 import { useLastRead } from '@/lib/useLastRead';
 import { useTranslation } from '@/lib/useTranslation';
+import { useLibrary } from '@/lib/useLibrary';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { searchVerses } from '@/lib/bibleSearch';
 import type { SearchResult } from '@/lib/bibleSearch';
@@ -122,12 +123,19 @@ export default function BibleScreen() {
   const [translation, setTranslation] = useTranslation();
   const [{ bookId, chapter }, setLastRead] = useLastRead();
 
+  const { highlights: libraryHighlights, notes: libraryNotes, saveHighlight, deleteHighlight, saveNote } = useLibrary();
+  const libraryHighlightsRef = useRef(libraryHighlights);
+  libraryHighlightsRef.current = libraryHighlights;
+
   const [verses, setVerses] = useState<BibleVerse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [headerH, setHeaderH] = useState(0);
   const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
   const [highlights, setHighlights] = useState<Record<number, string>>({});
+  const [noteModalVisible, setNoteModalVisible] = useState(false);
+  const [noteVerseNum, setNoteVerseNum] = useState<number>(0);
+  const [noteDraftText, setNoteDraftText] = useState('');
   const [popupOpen, setPopupOpen] = useState(false);
   const selectedVersesRef = useRef<Set<number>>(new Set());
   const popupOpenRef = useRef(false);
@@ -220,10 +228,18 @@ export default function BibleScreen() {
     selectedVersesRef.current = new Set();
     popupOpenRef.current = false;
     setSelectedVerses([]);
-    setHighlights({});
     setPopupOpen(false);
     popupAnim.value = 0;
     scrollRef.current?.scrollTo({ y: 0, animated: false });
+
+    // Restore persisted highlights for this chapter (read ref to avoid re-running on every highlight change)
+    const chapterHighlights = libraryHighlightsRef.current.filter(
+      h => h.bookId === bookId && h.chapter === chapter
+    );
+    const highlightMap: Record<number, string> = {};
+    chapterHighlights.forEach(h => { highlightMap[h.verse] = h.color; });
+    setHighlights(highlightMap);
+
     load(bookId, chapter, translation).then(() => {
       if (chapter > 1) fetchChapter(bookId, chapter - 1, translation).catch(() => {});
       if (chapter < totalChapters) fetchChapter(bookId, chapter + 1, translation).catch(() => {});
@@ -517,6 +533,22 @@ export default function BibleScreen() {
                     }
                     return next;
                   });
+                  if (allHaveColor) {
+                    toHighlight.forEach(n => deleteHighlight(bookId, chapter, n));
+                  } else {
+                    toHighlight.forEach(n => {
+                      const verseText = verses.find(v => v.verse === n)?.text.trim() ?? '';
+                      saveHighlight({
+                        bookId,
+                        bookName: bookMeta?.name ?? bookId,
+                        chapter,
+                        verse: n,
+                        verseText,
+                        color,
+                        translation,
+                      });
+                    });
+                  }
                 }
                 closePopup();
               }}
@@ -537,7 +569,20 @@ export default function BibleScreen() {
             <Ionicons name="sparkles-outline" size={21} color={colors.accent} />
             <Text style={[styles.popupActionLabel, { color: colors.text }]}>Ask</Text>
           </Pressable>
-          <Pressable style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}>
+          <Pressable
+            onPress={() => {
+              const verseNum = [...selectedVersesRef.current].sort((a, b) => a - b)[0];
+              if (!verseNum) return;
+              const existing = libraryNotes.find(
+                n => n.bookId === bookId && n.chapter === chapter && n.verse === verseNum
+              );
+              setNoteVerseNum(verseNum);
+              setNoteDraftText(existing?.noteText ?? '');
+              closePopup(false);
+              setNoteModalVisible(true);
+            }}
+            style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}
+          >
             <Ionicons name="pencil-outline" size={21} color={colors.accent} />
             <Text style={[styles.popupActionLabel, { color: colors.text }]}>Note</Text>
           </Pressable>
@@ -779,6 +824,85 @@ export default function BibleScreen() {
             </BlurView>
           </Pressable>
         </Pressable>
+      </Modal>
+
+      {/* ── Note modal ── */}
+      <Modal
+        visible={noteModalVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => {
+          setNoteModalVisible(false);
+          if (tabBarWasShown.current && Platform.OS === 'ios') {
+            tabBarShown.current = true;
+            NativeTabBar.setVisible(true, true);
+          }
+        }}
+      >
+        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+          <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
+            <Pressable
+              onPress={() => {
+                setNoteModalVisible(false);
+                if (tabBarWasShown.current && Platform.OS === 'ios') {
+                  tabBarShown.current = true;
+                  NativeTabBar.setVisible(true, true);
+                }
+              }}
+              hitSlop={12}
+              style={styles.modalSideBtn}
+            >
+              <Text style={[styles.modalDone, { color: colors.textSecondary, fontWeight: '400' }]}>Cancel</Text>
+            </Pressable>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              {bookName} {chapter}:{noteVerseNum}
+            </Text>
+            <Pressable
+              onPress={() => {
+                if (noteDraftText.trim()) {
+                  const verseText = verses.find(v => v.verse === noteVerseNum)?.text.trim() ?? '';
+                  saveNote({
+                    bookId,
+                    bookName,
+                    chapter,
+                    verse: noteVerseNum,
+                    verseText,
+                    noteText: noteDraftText.trim(),
+                    translation,
+                  });
+                }
+                setNoteModalVisible(false);
+                if (tabBarWasShown.current && Platform.OS === 'ios') {
+                  tabBarShown.current = true;
+                  NativeTabBar.setVisible(true, true);
+                }
+              }}
+              hitSlop={12}
+              style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}
+            >
+              <Text style={[styles.modalDone, { color: colors.accent }]}>Save</Text>
+            </Pressable>
+          </View>
+
+          {/* Verse preview */}
+          <View style={[styles.noteVersePreview, { borderBottomColor: colors.tabBarBorder }]}>
+            <Text style={[styles.noteVerseText, { color: colors.textSecondary }]} numberOfLines={3}>
+              {verses.find(v => v.verse === noteVerseNum)?.text.trim()}
+            </Text>
+          </View>
+
+          {/* Note input */}
+          <TextInput
+            style={[styles.noteInput, { color: colors.text }]}
+            placeholder="Write your note…"
+            placeholderTextColor={colors.textSecondary}
+            value={noteDraftText}
+            onChangeText={setNoteDraftText}
+            multiline
+            autoFocus
+            textAlignVertical="top"
+          />
+        </View>
       </Modal>
 
       {/* ── Translation picker modal ── */}
@@ -1169,6 +1293,28 @@ const styles = StyleSheet.create({
   translationRowLabel: {
     fontSize: 16,
     fontWeight: '500',
+  },
+
+  // ── Note modal ──
+  noteVersePreview: {
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  noteVerseText: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontFamily: 'SourceSerif4_400Regular',
+    fontStyle: 'italic',
+  },
+  noteInput: {
+    flex: 1,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 20,
+    fontSize: 16,
+    lineHeight: 26,
+    fontFamily: 'SourceSerif4_400Regular',
   },
 
   // ── Search modal ──
