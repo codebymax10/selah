@@ -154,6 +154,10 @@ export default function BibleScreen() {
     opacity: 1 - headerCollapsed.value,
     transform: [{ translateX: headerCollapsed.value * 14 }],
   }));
+
+  const headerTitleStyle = useAnimatedStyle(() => ({
+    fontSize: 20 - headerCollapsed.value * 4,
+  }));
   const swipeGesture = Gesture.Pan()
     .activeOffsetX([-15, 15])
     .failOffsetY([-10, 10])
@@ -369,9 +373,9 @@ export default function BibleScreen() {
               onPress={() => { setPickerBook(null); setBookPickerVisible(true); }}
               style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1, flexShrink: 1 })}
             >
-              <Text style={[styles.headerBookName, { color: colors.text }]} numberOfLines={1}>
+              <ReAnimated.Text style={[styles.headerBookName, { color: colors.text }, headerTitleStyle]} numberOfLines={1}>
                 {bookName} {chapter}
-              </Text>
+              </ReAnimated.Text>
             </Pressable>
             <Pressable
               onPress={() => setTranslationPickerVisible(true)}
