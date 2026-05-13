@@ -18,6 +18,7 @@ import { OLD_TESTAMENT, NEW_TESTAMENT } from '@/constants/BibleBooks';
 import { useLibrary } from '@/lib/useLibrary';
 import type { SavedHighlight, SavedNote } from '@/lib/useLibrary';
 import { useLastRead } from '@/lib/useLastRead';
+import { setVerseTarget } from '@/lib/verseTarget';
 
 type ScopeFilter = 'all' | 'book' | 'collection';
 type TypeFilter = 'all' | 'highlight' | 'note';
@@ -146,6 +147,7 @@ export default function LibraryScreen() {
   };
 
   function openItem(item: LibraryItem) {
+    setVerseTarget(item.verse);
     setLastRead({ bookId: item.bookId, chapter: item.chapter });
     router.navigate('/(tabs)/bible');
   }
@@ -179,7 +181,7 @@ export default function LibraryScreen() {
 
     return (
       <Pressable
-        onPress={() => isNote ? openEditNote(item) : openItem(item)}
+        onPress={() => item.kind === 'note' ? openEditNote(item) : openItem(item)}
         style={({ pressed }) => [styles.card, { backgroundColor: colors.surface, opacity: pressed ? 0.78 : 1 }]}
       >
         <View style={[styles.cardBorder, { backgroundColor: color }]} />

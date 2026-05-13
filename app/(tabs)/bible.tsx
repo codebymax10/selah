@@ -40,6 +40,7 @@ import { useLibrary } from '@/lib/useLibrary';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { searchVerses } from '@/lib/bibleSearch';
 import type { SearchResult } from '@/lib/bibleSearch';
+import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
 
 const TRANSLATIONS: { label: string; value: Translation }[] = [
   { label: 'KJV', value: 'kjv' },
@@ -136,6 +137,7 @@ export default function BibleScreen() {
   const [noteModalVisible, setNoteModalVisible] = useState(false);
   const [noteVerseNum, setNoteVerseNum] = useState<number>(0);
   const [noteDraftText, setNoteDraftText] = useState('');
+  const [focusVerse, setFocusVerse] = useState<number | null>(null);
   const [popupOpen, setPopupOpen] = useState(false);
   const selectedVersesRef = useRef<Set<number>>(new Set());
   const popupOpenRef = useRef(false);
@@ -188,6 +190,10 @@ export default function BibleScreen() {
     }
     headerCollapsedRef.current = false;
     headerCollapsed.value = withTiming(0, { duration: 200 });
+
+    const target = consumeVerseTarget();
+    if (target !== null) setFocusVerse(target);
+
     return () => {
       if (Platform.OS === 'ios') {
         NativeTabBar.setVisible(true, false);
@@ -228,6 +234,7 @@ export default function BibleScreen() {
     selectedVersesRef.current = new Set();
     popupOpenRef.current = false;
     setSelectedVerses([]);
+    setFocusVerse(null);
     setPopupOpen(false);
     popupAnim.value = 0;
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -270,6 +277,7 @@ export default function BibleScreen() {
   }
 
   function navigateToSearchResult(result: SearchResult) {
+    setVerseTarget(result.verse);
     setLastRead({ bookId: result.bookId, chapter: result.chapter });
     closeSearch();
   }
@@ -461,7 +469,7 @@ export default function BibleScreen() {
           onScroll={handleScroll}
           scrollEventThrottle={16}
         >
-          {verses.map((v) => {
+          {(focusVerse !== null ? verses.filter(v => v.verse === focusVerse) : verses).map((v) => {
             const isSelected = selectedVerses.includes(v.verse);
             const cleanText = v.text.trim().replace(/\s*\n\s*/g, ' ');
             return (
@@ -476,6 +484,17 @@ export default function BibleScreen() {
               />
             );
           })}
+
+          {/* Read full chapter button — shown only in focus mode */}
+          {focusVerse !== null && (
+            <Pressable
+              onPress={() => setFocusVerse(null)}
+              style={({ pressed }) => [styles.readChapterBtn, { backgroundColor: colors.accent, opacity: pressed ? 0.82 : 1 }]}
+            >
+              <Ionicons name="book-outline" size={16} color="#fff" />
+              <Text style={styles.readChapterBtnText}>Read full chapter</Text>
+            </Pressable>
+          )}
 
           {/* Prev / Next — inside the scroll so nothing overlaps the text */}
           <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
@@ -1130,6 +1149,23 @@ const styles = StyleSheet.create({
   retryLabel: {
     fontSize: 15,
     fontWeight: '600',
+  },
+
+  // ── Read full chapter button ──
+  readChapterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 24,
+    marginHorizontal: 4,
+    paddingVertical: 15,
+    borderRadius: 14,
+  },
+  readChapterBtnText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
   },
 
   // ── Nav bar ──
