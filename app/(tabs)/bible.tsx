@@ -461,6 +461,34 @@ export default function BibleScreen() {
             </Pressable>
           </View>
         </View>
+      ) : focusVerse !== null ? (
+        <View style={[styles.passageFocus, { paddingTop: headerH, paddingBottom: insets.bottom + 60 }]}>
+          {verses.filter(v => v.verse === focusVerse).map((v) => {
+            const isSelected = selectedVerses.includes(v.verse);
+            const cleanText = v.text.trim().replace(/\s*\n\s*/g, ' ');
+            return (
+              <VerseRow
+                key={v.verse}
+                verse={v}
+                cleanText={cleanText}
+                isSelected={isSelected}
+                highlightColor={highlights[v.verse] ?? null}
+                colors={colors}
+                onPress={() => handleVersePress(v.verse)}
+              />
+            );
+          })}
+          <Pressable
+            onPress={() => setFocusVerse(null)}
+            style={({ pressed }) => [
+              styles.readChapterBtnSmall,
+              { borderColor: colors.accent + '55', opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <Ionicons name="book-outline" size={13} color={colors.accent} />
+            <Text style={[styles.readChapterBtnSmallText, { color: colors.accent }]}>Read full chapter</Text>
+          </Pressable>
+        </View>
       ) : (
         <ScrollView
           ref={scrollRef}
@@ -469,7 +497,7 @@ export default function BibleScreen() {
           onScroll={handleScroll}
           scrollEventThrottle={16}
         >
-          {(focusVerse !== null ? verses.filter(v => v.verse === focusVerse) : verses).map((v) => {
+          {verses.map((v) => {
             const isSelected = selectedVerses.includes(v.verse);
             const cleanText = v.text.trim().replace(/\s*\n\s*/g, ' ');
             return (
@@ -485,18 +513,7 @@ export default function BibleScreen() {
             );
           })}
 
-          {/* Read full chapter button — shown only in focus mode */}
-          {focusVerse !== null && (
-            <Pressable
-              onPress={() => setFocusVerse(null)}
-              style={({ pressed }) => [styles.readChapterBtn, { backgroundColor: colors.accent, opacity: pressed ? 0.82 : 1 }]}
-            >
-              <Ionicons name="book-outline" size={16} color="#fff" />
-              <Text style={styles.readChapterBtnText}>Read full chapter</Text>
-            </Pressable>
-          )}
-
-          {/* Prev / Next — inside the scroll so nothing overlaps the text */}
+          {/* Prev / Next */}
           <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
             <Pressable
               onPress={() => goChapter(-1)}
@@ -1151,21 +1168,29 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
-  // ── Read full chapter button ──
-  readChapterBtn: {
+  // ── Single-verse focus mode ──
+  passageFocus: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 22,
+  },
+
+  // ── Read full chapter button (minimal pill) ──
+  readChapterBtnSmall: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    marginTop: 24,
-    marginHorizontal: 4,
-    paddingVertical: 15,
-    borderRadius: 14,
+    gap: 5,
+    marginTop: 28,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
   },
-  readChapterBtnText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#fff',
+  readChapterBtnSmallText: {
+    fontSize: 13,
+    fontWeight: '500',
   },
 
   // ── Nav bar ──

@@ -204,12 +204,15 @@ export default function LibraryScreen() {
 
           {isNote ? (
             <>
-              <Text style={[styles.cardNoteText, { color: colors.text }]} numberOfLines={2}>
-                {(item as SavedNote).noteText}
-              </Text>
-              <Text style={[styles.cardVerseContext, { color: colors.textSecondary }]}>
+              <Text style={[styles.cardText, { color: colors.text }]} numberOfLines={3}>
                 "{verseText}"
               </Text>
+              <View style={styles.cardNoteRow}>
+                <Ionicons name="pencil-outline" size={11} color={colors.textSecondary} style={{ marginTop: 2 }} />
+                <Text style={[styles.cardNoteBody, { color: colors.textSecondary }]} numberOfLines={2}>
+                  {(item as SavedNote).noteText}
+                </Text>
+              </View>
             </>
           ) : (
             <Text style={[styles.cardText, { color: colors.text }]}>
@@ -500,7 +503,7 @@ export default function LibraryScreen() {
           </View>
           {editNote && (
             <View style={[styles.noteVersePreview, { borderBottomColor: colors.tabBarBorder }]}>
-              <Text style={[styles.noteVerseText, { color: colors.textSecondary }]} numberOfLines={3}>
+              <Text style={[styles.noteVerseText, { color: colors.textSecondary }]}>
                 {editNote.verseText}
               </Text>
             </View>
@@ -694,17 +697,16 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontFamily: 'SourceSerif4_400Regular',
   },
-  cardNoteText: {
-    fontSize: 15,
-    lineHeight: 22,
-    fontFamily: 'SourceSerif4_400Regular',
-    fontWeight: '500',
+  cardNoteRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 5,
   },
-  cardVerseContext: {
+  cardNoteBody: {
+    flex: 1,
     fontSize: 13,
     lineHeight: 19,
-    fontFamily: 'SourceSerif4_400Regular',
-    fontStyle: 'italic',
+    fontWeight: '400',
   },
   cardTime: {
     fontSize: 12,
