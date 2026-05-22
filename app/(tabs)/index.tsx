@@ -326,8 +326,8 @@ const styles = StyleSheet.create({
   },
   date: {
     fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.2,
+    fontWeight: '700',
+    letterSpacing: 0.35,
     textTransform: 'uppercase',
   },
   greeting: {
@@ -393,14 +393,14 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   verseKickerText: {
-    fontSize: 13,
-    fontWeight: '800',
-    letterSpacing: 0.25,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.35,
     textTransform: 'uppercase',
   },
   refText: {
     fontSize: 12,
-    fontWeight: '800',
+    fontWeight: '700',
     letterSpacing: 0.35,
     textTransform: 'uppercase',
   },
@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
   },
   lowerStack: {
     flex: 1,
-    minHeight: 238,
+    minHeight: 252,
     gap: 12,
   },
   continueCard: {
@@ -454,7 +454,9 @@ const styles = StyleSheet.create({
   cardLabel: {
     fontSize: 12,
     fontWeight: '700',
+    letterSpacing: 0.35,
     lineHeight: 17,
+    textTransform: 'uppercase',
   },
   bookTitle: {
     marginTop: 8,
@@ -492,33 +494,29 @@ const styles = StyleSheet.create({
   },
   reflectionCard: {
     flex: 1.28,
-    minHeight: 138,
+    minHeight: 156,
     borderRadius: 28,
     borderWidth: 1,
     overflow: 'hidden',
-    alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 20,
-    paddingHorizontal: 24,
+    paddingHorizontal: 22,
   },
   reflectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
   },
   reflectionTitle: {
-    marginTop: 8,
+    marginTop: 10,
     width: '100%',
-    fontSize: 17,
+    fontSize: 18,
     fontFamily: 'SourceSerif4_600SemiBold',
-    lineHeight: 22,
-    textAlign: 'center',
+    lineHeight: 24,
   },
   reflectionBody: {
-    marginTop: 7,
+    marginTop: 8,
     width: '100%',
-    fontSize: 13,
-    lineHeight: 18,
-    textAlign: 'center',
+    fontSize: 14,
+    lineHeight: 22,
   },
 });
