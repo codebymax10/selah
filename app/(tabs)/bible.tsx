@@ -13,6 +13,7 @@ import {
   useColorScheme,
   ActivityIndicator,
   Platform,
+  KeyboardAvoidingView,
   type NativeSyntheticEvent,
   type NativeScrollEvent,
   type LayoutChangeEvent,
@@ -40,6 +41,8 @@ import { useLibrary } from '@/lib/useLibrary';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { searchVerses } from '@/lib/bibleSearch';
 import type { SearchResult } from '@/lib/bibleSearch';
+import { chatAboutBiblePassage, explainBiblePassage } from '@/lib/bibleExplain';
+import type { BibleChatMessage } from '@/lib/bibleExplain';
 import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
 
 const TRANSLATIONS: { label: string; value: Translation }[] = [
@@ -61,6 +64,13 @@ const HIGHLIGHT_COLORS = [
 ];
 
 type HighlightLine = { x: number; y: number; width: number; height: number };
+
+type AiExplainRequest = {
+  kind: 'chapter' | 'verse';
+  reference: string;
+  passageText: string;
+  preview: string;
+};
 
 function VerseRow({
   verse,
@@ -142,6 +152,8 @@ export default function BibleScreen() {
   const selectedVersesRef = useRef<Set<number>>(new Set());
   const popupOpenRef = useRef(false);
   const tabBarWasShown = useRef(false);
+  const aiTabBarWasShown = useRef(false);
+  const aiRequestId = useRef(0);
   const popupAnim = useSharedValue(0);
   const headerCollapsed = useSharedValue(0);
   const headerCollapsedRef = useRef(false);
@@ -213,6 +225,17 @@ export default function BibleScreen() {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
+  const [aiVisible, setAiVisible] = useState(false);
+  const [aiRequest, setAiRequest] = useState<AiExplainRequest | null>(null);
+  const [aiText, setAiText] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiChatOpen, setAiChatOpen] = useState(false);
+  const [aiChatMessages, setAiChatMessages] = useState<BibleChatMessage[]>([]);
+  const [aiChatInput, setAiChatInput] = useState('');
+  const [aiChatLoading, setAiChatLoading] = useState(false);
+  const [aiChatError, setAiChatError] = useState<string | null>(null);
+
   const bookMeta = BIBLE_BOOKS.find(b => b.id === bookId);
   const bookName = bookMeta?.name ?? bookId;
   const totalChapters = bookMeta?.chapters ?? 1;
@@ -251,7 +274,7 @@ export default function BibleScreen() {
       if (chapter > 1) fetchChapter(bookId, chapter - 1, translation).catch(() => {});
       if (chapter < totalChapters) fetchChapter(bookId, chapter + 1, translation).catch(() => {});
     });
-  }, [bookId, chapter, translation, load, totalChapters]);
+  }, [bookId, chapter, translation, load, popupAnim, totalChapters]);
 
   async function executeSearch(query: string) {
     if (!query.trim()) return;
@@ -280,6 +303,144 @@ export default function BibleScreen() {
     setVerseTarget(result.verse);
     setLastRead({ bookId: result.bookId, chapter: result.chapter });
     closeSearch();
+  }
+
+  function cleanVerseText(text: string) {
+    return text.trim().replace(/\s*\n\s*/g, ' ');
+  }
+
+  function buildSelectedAiRequest(): AiExplainRequest | null {
+    const selected = [...selectedVersesRef.current].sort((a, b) => a - b);
+    if (selected.length === 0) return null;
+
+    const reference = selected.length === 1
+      ? `${bookName} ${chapter}:${selected[0]}`
+      : `${bookName} ${chapter}:${selected.join(', ')}`;
+    const selectedVerseText = selected
+      .map(num => {
+        const verse = verses.find(v => v.verse === num);
+        return verse ? `${num}. ${cleanVerseText(verse.text)}` : '';
+      })
+      .filter(Boolean)
+      .join('\n');
+    const preview = selected.length === 1
+      ? selectedVerseText.replace(/^\d+\.\s*/, '')
+      : `${selected.length} verses selected`;
+
+    return {
+      kind: 'verse',
+      reference,
+      passageText: selectedVerseText,
+      preview,
+    };
+  }
+
+  function buildChapterAiRequest(): AiExplainRequest {
+    return {
+      kind: 'chapter',
+      reference: `${bookName} ${chapter}`,
+      passageText: verses.map(v => `${v.verse}. ${cleanVerseText(v.text)}`).join('\n'),
+      preview: `${verses.length} verses in ${translation.toUpperCase()}`,
+    };
+  }
+
+  async function startAiExplanation(request: AiExplainRequest, restoreTabBar: boolean) {
+    const requestId = aiRequestId.current + 1;
+    aiRequestId.current = requestId;
+    aiTabBarWasShown.current = restoreTabBar;
+
+    if (restoreTabBar && Platform.OS === 'ios') {
+      tabBarShown.current = false;
+      NativeTabBar.setVisible(false, true);
+    }
+
+    setAiVisible(true);
+    setAiRequest(request);
+    setAiText('');
+    setAiError(null);
+    setAiLoading(true);
+    setAiChatOpen(false);
+    setAiChatMessages([]);
+    setAiChatInput('');
+    setAiChatLoading(false);
+    setAiChatError(null);
+
+    try {
+      const result = await explainBiblePassage({
+        kind: request.kind,
+        reference: request.reference,
+        passageText: request.passageText,
+        translation,
+      });
+      if (aiRequestId.current === requestId) setAiText(result);
+    } catch (e: unknown) {
+      if (aiRequestId.current === requestId) {
+        setAiError(e instanceof Error ? e.message : 'Explanation failed - please try again');
+      }
+    } finally {
+      if (aiRequestId.current === requestId) setAiLoading(false);
+    }
+  }
+
+  function explainSelectedVerses() {
+    const request = buildSelectedAiRequest();
+    if (!request) return;
+    const restoreTabBar = tabBarWasShown.current || tabBarShown.current;
+    closePopup(false);
+    startAiExplanation(request, restoreTabBar);
+  }
+
+  function explainChapter() {
+    if (verses.length === 0) return;
+    setMoreMenuVisible(false);
+    startAiExplanation(buildChapterAiRequest(), tabBarShown.current);
+  }
+
+  function closeAiModal() {
+    aiRequestId.current += 1;
+    setAiVisible(false);
+    setAiLoading(false);
+    setAiError(null);
+    setAiChatLoading(false);
+    setAiChatError(null);
+    if (aiTabBarWasShown.current && Platform.OS === 'ios') {
+      tabBarShown.current = true;
+      NativeTabBar.setVisible(true, true);
+    }
+  }
+
+  async function sendAiChatQuestion() {
+    const question = aiChatInput.trim();
+    if (!question || !aiRequest || aiChatLoading) return;
+
+    const requestId = aiRequestId.current;
+    const nextMessages: BibleChatMessage[] = [
+      ...aiChatMessages,
+      { role: 'user', content: question },
+    ];
+
+    setAiChatMessages(nextMessages);
+    setAiChatInput('');
+    setAiChatError(null);
+    setAiChatLoading(true);
+
+    try {
+      const answer = await chatAboutBiblePassage({
+        reference: aiRequest.reference,
+        passageText: aiRequest.passageText,
+        translation,
+        messages: nextMessages,
+      });
+      if (aiRequestId.current === requestId) {
+        setAiChatMessages([...nextMessages, { role: 'assistant', content: answer }]);
+      }
+    } catch (e: unknown) {
+      if (aiRequestId.current === requestId) {
+        setAiChatError(e instanceof Error ? e.message : 'Answer failed - please try again');
+      }
+    } finally {
+      if (aiRequestId.current === requestId) setAiChatLoading(false);
+    }
   }
 
   function goChapter(delta: number) {
@@ -601,9 +762,12 @@ export default function BibleScreen() {
 
         {/* Actions */}
         <View style={styles.popupActions}>
-          <Pressable style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}>
+          <Pressable
+            onPress={explainSelectedVerses}
+            style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}
+          >
             <Ionicons name="sparkles-outline" size={21} color={colors.accent} />
-            <Text style={[styles.popupActionLabel, { color: colors.text }]}>Ask</Text>
+            <Text style={[styles.popupActionLabel, { color: colors.text }]}>Explain</Text>
           </Pressable>
           <Pressable
             onPress={() => {
@@ -726,6 +890,175 @@ export default function BibleScreen() {
             </View>
           )}
         </View>
+      </Modal>
+
+      {/* ── AI explanation modal ── */}
+      <Modal
+        visible={aiVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={closeAiModal}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={[styles.modalContainer, { backgroundColor: colors.background }]}
+        >
+          <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
+            <View style={styles.modalSideBtn} />
+            <Text style={[styles.modalTitle, { color: colors.text }]}>AI Explanation</Text>
+            <Pressable onPress={closeAiModal} hitSlop={12} style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}>
+              <Text style={[styles.modalDone, { color: colors.accent }]}>Done</Text>
+            </Pressable>
+          </View>
+
+          <ScrollView
+            contentContainerStyle={[styles.aiBody, { paddingBottom: insets.bottom + 28 }]}
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={[styles.aiHero, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+              <View style={[styles.aiIconBubble, { backgroundColor: colors.accentSubtle }]}>
+                <Ionicons name="sparkles" size={22} color={colors.accent} />
+              </View>
+              <Text style={[styles.aiKicker, { color: colors.accent }]}>
+                {aiRequest?.kind === 'chapter' ? 'Chapter insight' : 'Verse insight'}
+              </Text>
+              <Text style={[styles.aiReference, { color: colors.text }]}>{aiRequest?.reference}</Text>
+              <Text style={[styles.aiPreview, { color: colors.textSecondary }]} numberOfLines={aiRequest?.kind === 'chapter' ? 1 : 4}>
+                {aiRequest?.preview}
+              </Text>
+            </View>
+
+            {aiLoading ? (
+              <View style={styles.aiState}>
+                <ActivityIndicator size="large" color={colors.accent} />
+                <Text style={[styles.aiStateText, { color: colors.textSecondary }]}>Preparing explanation...</Text>
+              </View>
+            ) : aiError ? (
+              <View style={[styles.aiErrorBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+                <Ionicons name="alert-circle-outline" size={30} color={colors.textSecondary} />
+                <Text style={[styles.errorText, { color: colors.text }]}>{aiError}</Text>
+                <Pressable
+                  onPress={() => aiRequest && startAiExplanation(aiRequest, aiTabBarWasShown.current)}
+                  style={[styles.retryButton, { backgroundColor: colors.accentSubtle }]}
+                >
+                  <Text style={[styles.retryLabel, { color: colors.accent }]}>Try again</Text>
+                </Pressable>
+              </View>
+            ) : aiText ? (
+              <View style={styles.aiSections}>
+                {aiText.split(/\n{2,}/).filter(Boolean).map((section, index) => {
+                  const lines = section.split('\n').filter(Boolean);
+                  const title = lines[0] ?? '';
+                  const body = lines.slice(1).join('\n');
+                  const hasBody = body.trim().length > 0;
+                  return (
+                    <View
+                      key={`${title}-${index}`}
+                      style={[styles.aiSectionCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}
+                    >
+                      {hasBody && <Text style={[styles.aiSectionTitle, { color: colors.accent }]}>{title}</Text>}
+                      <Text style={[styles.aiSectionText, { color: colors.text }]}>
+                        {hasBody ? body : section}
+                      </Text>
+                    </View>
+                  );
+                })}
+
+                <Pressable
+                  onPress={() => aiRequest && startAiExplanation(aiRequest, aiTabBarWasShown.current)}
+                  style={({ pressed }) => [
+                    styles.aiRegenerate,
+                    { borderColor: colors.accent + '55', opacity: pressed ? 0.7 : 1 },
+                  ]}
+                >
+                  <Ionicons name="refresh" size={14} color={colors.accent} />
+                  <Text style={[styles.aiRegenerateText, { color: colors.accent }]}>Regenerate</Text>
+                </Pressable>
+
+                {!aiChatOpen ? (
+                  <Pressable
+                    onPress={() => setAiChatOpen(true)}
+                    style={({ pressed }) => [
+                      styles.aiAskButton,
+                      { backgroundColor: colors.accent, opacity: pressed ? 0.82 : 1 },
+                    ]}
+                  >
+                    <Ionicons name="chatbubble-ellipses-outline" size={16} color="#fff" />
+                    <Text style={styles.aiAskButtonText}>Ask anything</Text>
+                  </Pressable>
+                ) : (
+                  <View style={[styles.aiChatBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+                    <Text style={[styles.aiChatTitle, { color: colors.text }]}>Ask anything</Text>
+
+                    {aiChatMessages.length === 0 ? (
+                      <Text style={[styles.aiChatHint, { color: colors.textSecondary }]}>
+                        Ask a follow-up about the passage, the context, or how it applies.
+                      </Text>
+                    ) : (
+                      <View style={styles.aiChatMessages}>
+                        {aiChatMessages.map((message, index) => {
+                          const isUser = message.role === 'user';
+                          return (
+                            <View
+                              key={`${message.role}-${index}`}
+                              style={[
+                                styles.aiChatBubble,
+                                isUser ? styles.aiChatBubbleUser : styles.aiChatBubbleAssistant,
+                                {
+                                  backgroundColor: isUser ? colors.accent : colors.accentSubtle,
+                                  alignSelf: isUser ? 'flex-end' : 'flex-start',
+                                },
+                              ]}
+                            >
+                              <Text style={[styles.aiChatBubbleText, { color: isUser ? '#fff' : colors.text }]}>
+                                {message.content}
+                              </Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
+
+                    {aiChatLoading && (
+                      <View style={styles.aiChatLoading}>
+                        <ActivityIndicator size="small" color={colors.accent} />
+                        <Text style={[styles.aiChatLoadingText, { color: colors.textSecondary }]}>Thinking...</Text>
+                      </View>
+                    )}
+
+                    {aiChatError && (
+                      <Text style={[styles.aiChatError, { color: colors.accent }]}>{aiChatError}</Text>
+                    )}
+
+                    <View style={[styles.aiChatInputRow, { borderColor: colors.tabBarBorder }]}>
+                      <TextInput
+                        style={[styles.aiChatInput, { color: colors.text }]}
+                        placeholder="Ask a follow-up..."
+                        placeholderTextColor={colors.textSecondary}
+                        value={aiChatInput}
+                        onChangeText={setAiChatInput}
+                        multiline
+                      />
+                      <Pressable
+                        onPress={sendAiChatQuestion}
+                        disabled={!aiChatInput.trim() || aiChatLoading}
+                        style={({ pressed }) => [
+                          styles.aiChatSend,
+                          {
+                            backgroundColor: colors.accent,
+                            opacity: !aiChatInput.trim() || aiChatLoading ? 0.35 : pressed ? 0.75 : 1,
+                          },
+                        ]}
+                      >
+                        <Ionicons name="arrow-up" size={17} color="#fff" />
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
+              </View>
+            ) : null}
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ── Book picker modal ── */}
@@ -851,11 +1184,11 @@ export default function BibleScreen() {
               style={styles.moreMenuBlur}
             >
               <Pressable
-                onPress={() => setMoreMenuVisible(false)}
+                onPress={explainChapter}
                 style={({ pressed }) => [styles.moreMenuItem, { opacity: pressed ? 0.6 : 1 }]}
               >
                 <Ionicons name="sparkles-outline" size={17} color={colors.accent} />
-                <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Ask about chapter</Text>
+                <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Explain chapter</Text>
               </Pressable>
             </BlurView>
           </Pressable>
@@ -1251,6 +1584,192 @@ const styles = StyleSheet.create({
   modalDone: {
     fontSize: 15,
     fontWeight: '600',
+  },
+
+  // ── AI explanation modal ──
+  aiBody: {
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    gap: 14,
+  },
+  aiHero: {
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 20,
+    paddingVertical: 22,
+    alignItems: 'center',
+    gap: 8,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 2,
+  },
+  aiIconBubble: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  aiKicker: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
+  },
+  aiReference: {
+    fontSize: 24,
+    lineHeight: 30,
+    textAlign: 'center',
+    fontFamily: 'SourceSerif4_600SemiBold',
+  },
+  aiPreview: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  aiState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 44,
+    gap: 12,
+  },
+  aiStateText: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  aiErrorBox: {
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 24,
+    alignItems: 'center',
+    gap: 12,
+  },
+  aiSections: {
+    gap: 12,
+  },
+  aiSectionCard: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 18,
+    gap: 8,
+  },
+  aiSectionTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  aiSectionText: {
+    fontSize: 17,
+    lineHeight: 27,
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  aiRegenerate: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  aiRegenerateText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  aiAskButton: {
+    marginTop: 6,
+    borderRadius: 999,
+    paddingHorizontal: 18,
+    paddingVertical: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  aiAskButtonText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  aiChatBox: {
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 14,
+    gap: 12,
+  },
+  aiChatTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  aiChatHint: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  aiChatMessages: {
+    gap: 10,
+  },
+  aiChatBubble: {
+    maxWidth: '88%',
+    borderRadius: 16,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+  },
+  aiChatBubbleUser: {
+    borderBottomRightRadius: 5,
+  },
+  aiChatBubbleAssistant: {
+    borderBottomLeftRadius: 5,
+  },
+  aiChatBubbleText: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  aiChatLoading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  aiChatLoadingText: {
+    fontSize: 13,
+  },
+  aiChatError: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '600',
+  },
+  aiChatInputRow: {
+    minHeight: 46,
+    borderRadius: 23,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingLeft: 14,
+    paddingRight: 5,
+    paddingVertical: 5,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  aiChatInput: {
+    flex: 1,
+    maxHeight: 96,
+    fontSize: 15,
+    lineHeight: 21,
+    paddingTop: 7,
+    paddingBottom: 7,
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  aiChatSend: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 
   // ── Book list in modal ──
