@@ -1,5 +1,5 @@
 import { requireNativeModule, requireNativeViewManager, EventEmitter } from 'expo-modules-core';
-import { ViewProps } from 'react-native';
+import { Platform, View, ViewProps } from 'react-native';
 
 // ─── LiquidGlassView ────────────────────────────────────────────────────────
 
@@ -12,7 +12,11 @@ export type LiquidGlassViewProps = ViewProps & {
   interactive?: boolean;
 };
 
-export default requireNativeViewManager<LiquidGlassViewProps>('LiquidGlass');
+const LiquidGlassView = Platform.OS === 'web'
+  ? View
+  : requireNativeViewManager<LiquidGlassViewProps>('LiquidGlass');
+
+export default LiquidGlassView;
 
 // ─── NativeTabBar ────────────────────────────────────────────────────────────
 
