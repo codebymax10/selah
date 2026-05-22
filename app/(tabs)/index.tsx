@@ -169,23 +169,20 @@ export default function HomeScreen() {
           <Text style={[styles.quoteGhost, { color: p.quoteGhost }]}>{'"'}</Text>
 
           <View style={styles.verseTop}>
-            <View style={[styles.themePill, { backgroundColor: p.themeBg, borderColor: p.themeBorder }]}>
-              <Ionicons name="sparkles-outline" size={13} color={colors.accent} />
-              <Text style={[styles.themeText, { color: colors.accent }]}>Verse of the day</Text>
+            <View style={styles.verseKicker}>
+              <Ionicons name="sparkles-outline" size={14} color={colors.accent} />
+              <Text style={[styles.verseKickerText, { color: colors.accent }]}>Verse of the day</Text>
             </View>
             <Text style={[styles.refText, { color: colors.textSecondary }]}>{verse.ref}</Text>
           </View>
 
           <View style={styles.verseBody}>
             <Text style={[styles.verseText, { color: colors.text }]} numberOfLines={6}>
-              {verse.text}
+              "{verse.text}"
             </Text>
           </View>
 
           <View style={styles.verseBottom}>
-            <Text style={[styles.themeLabel, { color: colors.textSecondary }]}>
-              {verse.theme}
-            </Text>
             <Pressable
               onPress={() => router.push('/(tabs)/bible')}
               style={({ pressed }) => [
@@ -242,15 +239,12 @@ export default function HomeScreen() {
               <BlurView intensity={26} tint={scheme === 'dark' ? 'dark' : 'light'} style={styles.absoluteFill} />
             ) : null}
             <View style={styles.reflectionHeader}>
-              <View style={[styles.aiOrb, { backgroundColor: p.controlGlass }]}>
-                <Ionicons name="sparkles" size={16} color={colors.accent} />
-              </View>
               <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>AI reflection</Text>
             </View>
             <Text style={[styles.reflectionTitle, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.86}>
               {reflection.title}
             </Text>
-            <Text style={[styles.reflectionBody, { color: colors.textSecondary }]} numberOfLines={4}>
+            <Text style={[styles.reflectionBody, { color: colors.textSecondary }]} numberOfLines={3}>
               {reflection.body}
             </Text>
           </Animated.View>
@@ -272,8 +266,6 @@ const palette = {
     quoteGhost: 'rgba(196, 131, 74, 0.08)',
     cardGlass: 'rgba(255, 252, 246, 0.58)',
     glassBorder: 'rgba(255, 255, 255, 0.62)',
-    themeBg: 'rgba(196, 131, 74, 0.13)',
-    themeBorder: 'rgba(196, 131, 74, 0.10)',
     controlGlass: 'rgba(246, 234, 216, 0.74)',
     controlBorder: 'rgba(129, 93, 57, 0.09)',
     track: 'rgba(217, 195, 163, 0.46)',
@@ -289,8 +281,6 @@ const palette = {
     quoteGhost: 'rgba(212, 149, 106, 0.07)',
     cardGlass: 'rgba(29, 25, 20, 0.64)',
     glassBorder: 'rgba(255, 255, 255, 0.08)',
-    themeBg: 'rgba(212, 149, 106, 0.14)',
-    themeBorder: 'rgba(212, 149, 106, 0.15)',
     controlGlass: 'rgba(40, 34, 27, 0.82)',
     controlBorder: 'rgba(255, 255, 255, 0.08)',
     track: 'rgba(74, 61, 47, 0.56)',
@@ -397,18 +387,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
-  themePill: {
-    minHeight: 31,
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 11,
+  verseKicker: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
   },
-  themeText: {
-    fontSize: 12,
-    fontWeight: '700',
+  verseKickerText: {
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.25,
+    textTransform: 'uppercase',
   },
   refText: {
     fontSize: 12,
@@ -429,12 +417,7 @@ const styles = StyleSheet.create({
   verseBottom: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  themeLabel: {
-    fontSize: 13,
-    fontWeight: '700',
+    justifyContent: 'flex-end',
   },
   askButton: {
     minHeight: 43,
@@ -513,31 +496,29 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     borderWidth: 1,
     overflow: 'hidden',
-    paddingTop: 14,
-    paddingHorizontal: 17,
-    paddingBottom: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 20,
+    paddingHorizontal: 24,
   },
   reflectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-  },
-  aiOrb: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
     justifyContent: 'center',
   },
   reflectionTitle: {
-    marginTop: 7,
-    fontSize: 16,
+    marginTop: 8,
+    width: '100%',
+    fontSize: 17,
     fontFamily: 'SourceSerif4_600SemiBold',
-    lineHeight: 20,
+    lineHeight: 22,
+    textAlign: 'center',
   },
   reflectionBody: {
-    marginTop: 5,
+    marginTop: 7,
+    width: '100%',
     fontSize: 13,
     lineHeight: 18,
+    textAlign: 'center',
   },
 });
