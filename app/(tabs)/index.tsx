@@ -326,15 +326,16 @@ const styles = StyleSheet.create({
   },
   date: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '400',
     letterSpacing: 0.35,
+    lineHeight: 16,
     textTransform: 'uppercase',
   },
   greeting: {
     marginTop: 2,
-    fontSize: 29,
-    fontFamily: 'SourceSerif4_600SemiBold',
-    lineHeight: 35,
+    fontSize: 32,
+    fontWeight: '600',
+    lineHeight: 40,
   },
   verseCard: {
     flex: 1.38,
@@ -394,14 +395,16 @@ const styles = StyleSheet.create({
   },
   verseKickerText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '400',
     letterSpacing: 0.35,
+    lineHeight: 16,
     textTransform: 'uppercase',
   },
   refText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '400',
     letterSpacing: 0.35,
+    lineHeight: 16,
     textTransform: 'uppercase',
   },
   verseBody: {
@@ -431,7 +434,8 @@ const styles = StyleSheet.create({
   },
   askText: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
+    lineHeight: 20,
   },
   lowerStack: {
     flex: 1,
@@ -453,20 +457,21 @@ const styles = StyleSheet.create({
   },
   cardLabel: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '400',
     letterSpacing: 0.35,
-    lineHeight: 17,
+    lineHeight: 16,
     textTransform: 'uppercase',
   },
   bookTitle: {
     marginTop: 8,
-    fontSize: 24,
-    fontFamily: 'SourceSerif4_600SemiBold',
-    lineHeight: 32,
+    fontSize: 25,
+    fontWeight: '600',
+    lineHeight: 31,
   },
   chapterLine: {
     marginTop: 5,
     fontSize: 13,
+    fontWeight: '400',
     lineHeight: 19,
   },
   chevron: {
@@ -510,13 +515,14 @@ const styles = StyleSheet.create({
     marginTop: 10,
     width: '100%',
     fontSize: 18,
-    fontFamily: 'SourceSerif4_600SemiBold',
+    fontWeight: '600',
     lineHeight: 24,
   },
   reflectionBody: {
     marginTop: 8,
     width: '100%',
     fontSize: 14,
+    fontWeight: '400',
     lineHeight: 22,
   },
 });
