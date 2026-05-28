@@ -10,6 +10,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
+import { BlurView } from 'expo-blur';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -202,8 +203,9 @@ export default function HomeScreen() {
       >
         {/* ── Greeting ── */}
         <Animated.View style={[styles.greeting, s0]}>
-          <Text style={[styles.greetingHello, { color: p.ink3 }]}>{getGreeting()},</Text>
-          <Text style={[styles.greetingDay, { color: p.ink }]}>Maksim.</Text>
+          <Text style={[styles.greetingLine, { color: p.ink }]}>
+            {getGreeting()}, Maksim.
+          </Text>
           <View style={styles.greetingMeta}>
             <Text style={[styles.greetingStreakNum, { color: p.accent }]}>{getDayOfYear()}</Text>
             <Text style={[styles.greetingMetaText, { color: p.ink4 }]}> days returning</Text>
@@ -221,7 +223,7 @@ export default function HomeScreen() {
             <View style={[styles.capLine, { backgroundColor: p.ruleSoft }]} />
           </View>
           <Text style={[styles.checkinQ, { color: p.ink }]}>{getCheckinQuestion()}</Text>
-          <View style={[styles.checkinField, { borderTopColor: p.ruleSoft }]}>
+          <View style={styles.checkinField}>
             <Text style={[styles.checkinPlaceholder, { color: p.ink4 }]}>A few honest words…</Text>
             <Animated.View style={[styles.caret, { backgroundColor: p.accent }, caretStyle]} />
           </View>
@@ -229,14 +231,18 @@ export default function HomeScreen() {
 
         {/* ── Reflection letter ── */}
         <Animated.View style={[styles.letterWrap, s3]}>
-          <View style={[
-            styles.letter,
-            {
-              backgroundColor: p.paperWarm,
-              borderColor: p.ruleWarm,
-              shadowColor: scheme === 'dark' ? '#000' : '#6B4C30',
-            },
-          ]}>
+          <BlurView
+            intensity={scheme === 'dark' ? 40 : 52}
+            tint={scheme === 'dark' ? 'dark' : 'light'}
+            style={[
+              styles.letter,
+              {
+                borderColor: p.ruleWarm,
+                shadowColor: scheme === 'dark' ? '#000' : '#6B4C30',
+              },
+            ]}
+          >
+            <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.paperWarm }]} />
             <View style={[styles.letterEdge, { backgroundColor: p.accent }]} />
             <View style={styles.letterHead}>
               <Text style={[styles.letterSalut, { color: p.ink2 }]}>A reflection, for you —</Text>
@@ -262,7 +268,7 @@ export default function HomeScreen() {
                 <Text style={[styles.letterBtnText, { color: p.ink3 }]}>New</Text>
               </Pressable>
             </View>
-          </View>
+          </BlurView>
         </Animated.View>
 
         {/* ── Continue reading ── */}
@@ -326,7 +332,7 @@ const palette = {
   light: {
     bg: '#F5EFE5',
     bgOverlay: 'rgba(252, 247, 240, 0.28)',
-    paperWarm: 'rgba(255, 252, 244, 0.82)',
+    paperWarm: 'rgba(255, 251, 242, 0.52)',
     ink: '#38291E',
     ink2: '#574838',
     ink3: '#786458',
@@ -340,7 +346,7 @@ const palette = {
   dark: {
     bg: '#17120E',
     bgOverlay: 'rgba(18, 13, 9, 0.76)',
-    paperWarm: '#211812',
+    paperWarm: 'rgba(38, 28, 18, 0.55)',
     ink: '#E4D8C8',
     ink2: '#C0AD98',
     ink3: '#937E6A',
@@ -372,22 +378,16 @@ const styles = StyleSheet.create({
     marginTop: 8,
     marginBottom: 4,
   },
-  greetingHello: {
+  greetingLine: {
     fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 17,
-    letterSpacing: 0.1,
-    marginBottom: 4,
-  },
-  greetingDay: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 62,
-    lineHeight: 60,
-    letterSpacing: -1.5,
+    fontSize: 34,
+    lineHeight: 40,
+    letterSpacing: -0.5,
   },
   greetingMeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 20,
+    marginTop: 10,
     flexWrap: 'wrap',
     gap: 0,
   },
@@ -439,8 +439,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   checkinField: {
-    borderTopWidth: 1,
-    paddingTop: 14,
+    paddingTop: 0,
     paddingBottom: 2,
     flexDirection: 'row',
     alignItems: 'center',
