@@ -5,21 +5,20 @@ import {
   StyleSheet,
   useColorScheme,
   Pressable,
-  Platform,
+  ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
-import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withTiming,
   withDelay,
+  withRepeat,
+  withSequence,
   Easing,
 } from 'react-native-reanimated';
-import { Colors } from '@/constants/Colors';
 import { useLastRead } from '@/lib/useLastRead';
 import { useLibrary } from '@/lib/useLibrary';
 import { BIBLE_BOOKS } from '@/constants/BibleBooks';
@@ -27,37 +26,47 @@ import { BIBLE_BOOKS } from '@/constants/BibleBooks';
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 
 const DAILY_VERSES = [
-  { text: 'For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.', ref: 'John 3:16', theme: 'Grace' },
-  { text: 'The Lord is my shepherd; I shall not want.', ref: 'Psalm 23:1', theme: 'Rest' },
-  { text: 'I can do all things through Christ which strengtheneth me.', ref: 'Philippians 4:13', theme: 'Strength' },
-  { text: 'Trust in the Lord with all thine heart; and lean not unto thine own understanding.', ref: 'Proverbs 3:5', theme: 'Trust' },
-  { text: 'Be strong and courageous. Do not be afraid; do not be discouraged, for the Lord your God will be with you wherever you go.', ref: 'Joshua 1:9', theme: 'Courage' },
-  { text: 'And we know that all things work together for good to them that love God, to them who are called according to his purpose.', ref: 'Romans 8:28', theme: 'Purpose' },
-  { text: 'Come unto me, all ye that labour and are heavy laden, and I will give you rest.', ref: 'Matthew 11:28', theme: 'Peace' },
-  { text: 'The Lord thy God in the midst of thee is mighty; he will save, he will rejoice over thee with joy.', ref: 'Zephaniah 3:17', theme: 'Joy' },
-  { text: 'In every thing by prayer and supplication with thanksgiving let your requests be made known unto God.', ref: 'Philippians 4:6', theme: 'Prayer' },
-  { text: 'They that wait upon the Lord shall renew their strength; they shall mount up with wings as eagles.', ref: 'Isaiah 40:31', theme: 'Renewal' },
-  { text: 'Create in me a clean heart, O God; and renew a right spirit within me.', ref: 'Psalm 51:10', theme: 'Renewal' },
-  { text: 'It is of the Lord\'s mercies that we are not consumed; his compassions fail not. They are new every morning.', ref: 'Lamentations 3:22-23', theme: 'Mercy' },
-  { text: 'For I know the thoughts that I think toward you, saith the Lord, thoughts of peace, and not of evil, to give you a future and a hope.', ref: 'Jeremiah 29:11', theme: 'Hope' },
-  { text: 'This is the day which the Lord hath made; we will rejoice and be glad in it.', ref: 'Psalm 118:24', theme: 'Gratitude' },
+  { text: 'For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.', ref: 'John 3:16' },
+  { text: 'The Lord is my shepherd; I shall not want.', ref: 'Psalm 23:1' },
+  { text: 'I can do all things through Christ which strengtheneth me.', ref: 'Philippians 4:13' },
+  { text: 'Trust in the Lord with all thine heart; and lean not unto thine own understanding.', ref: 'Proverbs 3:5' },
+  { text: 'Be strong and courageous. Do not be afraid; do not be discouraged, for the Lord your God will be with you wherever you go.', ref: 'Joshua 1:9' },
+  { text: 'And we know that all things work together for good to them that love God, to them who are called according to his purpose.', ref: 'Romans 8:28' },
+  { text: 'Come unto me, all ye that labour and are heavy laden, and I will give you rest.', ref: 'Matthew 11:28' },
+  { text: 'The Lord thy God in the midst of thee is mighty; he will save, he will rejoice over thee with joy.', ref: 'Zephaniah 3:17' },
+  { text: 'In every thing by prayer and supplication with thanksgiving let your requests be made known unto God.', ref: 'Philippians 4:6' },
+  { text: 'They that wait upon the Lord shall renew their strength; they shall mount up with wings as eagles.', ref: 'Isaiah 40:31' },
+  { text: 'Create in me a clean heart, O God; and renew a right spirit within me.', ref: 'Psalm 51:10' },
+  { text: "It is of the Lord's mercies that we are not consumed; his compassions fail not. They are new every morning.", ref: 'Lamentations 3:22–23' },
+  { text: 'For I know the thoughts that I think toward you, saith the Lord, thoughts of peace, and not of evil, to give you a future and a hope.', ref: 'Jeremiah 29:11' },
+  { text: 'This is the day which the Lord hath made; we will rejoice and be glad in it.', ref: 'Psalm 118:24' },
+  { text: 'Be still, and know that I am God.', ref: 'Psalm 46:10' },
 ];
 
-const REFLECTION_THEMES = [
+const REFLECTION_LETTERS: { keys: string[]; paragraphs: string[] }[] = [
   {
     keys: ['anxiety', 'anxious', 'worry', 'worried', 'fear', 'afraid', 'peace'],
-    title: 'Peace for anxious thoughts',
-    body: 'Your recent saves lean toward fear, trust, and peace. Stay with the passages that slow your breathing and name God as near.',
+    paragraphs: [
+      'You have been sitting with fear lately, and that takes more courage than it looks. The passages you keep returning to say something about where your heart is pressing.',
+      'In the twenty-third Psalm, the shepherd does not ask the sheep to be unafraid. He simply walks ahead into the valley. The presence comes before the peace.',
+      'Today, let the practice be smaller: notice one moment where you can stop managing and simply be accompanied.',
+    ],
   },
   {
     keys: ['strength', 'strong', 'weary', 'tired', 'courage', 'endure'],
-    title: 'Strength for the next step',
-    body: 'Your library is circling endurance. Read slowly today and look for the small command God gives before the large outcome.',
+    paragraphs: [
+      'Your library is circling endurance — passages about holding on, about the next step when the last one cost something.',
+      'There is a difference between the strength that grinds and the strength that is given. Read slowly today and notice where the command is small, even when the outcome is large.',
+      'The invitation is not to do more. It is to be held while you do what is already in front of you.',
+    ],
   },
   {
     keys: ['hope', 'future', 'promise', 'mercy', 'grace'],
-    title: 'Hope held gently',
-    body: 'Your saved passages point toward mercy and promise. Let today be less about forcing certainty and more about receiving grace.',
+    paragraphs: [
+      'Your saved passages point toward mercy and promise — "new every morning" keeps appearing in what you save. That is not decoration. It is a discipline.',
+      'Let today be less about forcing certainty and more about receiving grace. The future is not yours to secure. It is yours to walk into.',
+      'Open your hands a little today. Not in defeat — in readiness.',
+    ],
   },
 ];
 
@@ -68,20 +77,49 @@ function getDayOfYear(): number {
 
 function getGreeting(): string {
   const h = new Date().getHours();
+  if (h < 5) return 'Good evening';
   if (h < 12) return 'Good morning';
   if (h < 17) return 'Good afternoon';
   return 'Good evening';
 }
 
-function getDateString(): string {
-  return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+function getDayPart(): string {
+  const h = new Date().getHours();
+  if (h < 5) return 'before sunrise';
+  if (h < 12) return 'this morning';
+  if (h < 17) return 'this afternoon';
+  return 'this evening';
 }
 
-const EASE = { duration: 620, easing: Easing.out(Easing.cubic) };
+function getDateString(): string {
+  return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase();
+}
+
+function getDayOfWeek(): string {
+  return new Date().toLocaleDateString('en-US', { weekday: 'long' });
+}
+
+function getCheckinQuestion(): string {
+  const h = new Date().getHours();
+  if (h < 12) return 'How is your soul this morning?';
+  if (h < 17) return 'How is your soul this afternoon?';
+  return 'How is your soul this evening?';
+}
+
+function toRoman(n: number): string {
+  const vals = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1];
+  const syms = ['m', 'cm', 'd', 'cd', 'c', 'xc', 'l', 'xl', 'x', 'ix', 'v', 'iv', 'i'];
+  let result = '';
+  for (let i = 0; i < vals.length; i++) {
+    while (n >= vals[i]) { result += syms[i]; n -= vals[i]; }
+  }
+  return result;
+}
+
+const EASE = { duration: 680, easing: Easing.out(Easing.cubic) };
 
 export default function HomeScreen() {
   const scheme = useColorScheme() ?? 'light';
-  const colors = Colors[scheme];
   const p = palette[scheme];
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -91,199 +129,227 @@ export default function HomeScreen() {
   const book = BIBLE_BOOKS.find(b => b.id === lastRead.bookId) ?? BIBLE_BOOKS[0];
   const verse = DAILY_VERSES[getDayOfYear() % DAILY_VERSES.length];
   const progress = Math.min(lastRead.chapter / book.chapters, 1);
-  const progressPct = Math.max(4, Math.round(progress * 100));
 
-  const reflection = useMemo(() => {
+  const reflectionParagraphs = useMemo(() => {
     const savedText = [
       ...highlights.map(h => h.verseText),
       ...notes.map(n => `${n.verseText} ${n.noteText}`),
     ].join(' ').toLowerCase();
 
     if (!savedText.trim()) {
-      return {
-        title: 'A reflection for today',
-        body: `Sit with ${verse.ref}. Notice the word or phrase your attention keeps returning to, then carry it into one ordinary moment today.`,
-      };
+      return [
+        `Sit with ${verse.ref} today. Notice the word or phrase your attention keeps returning to.`,
+        `That word is not accidental. Something in you chose it. Stay there a little longer than feels comfortable, and carry it into one ordinary moment ${getDayPart()}.`,
+        'There is nowhere you need to be before you are welcome here.',
+      ];
     }
 
-    return REFLECTION_THEMES.find(item => item.keys.some(key => savedText.includes(key))) ?? {
-      title: 'What your saves are showing',
-      body: 'Your recent passages are forming a pattern. Read them together and ask what God keeps repeating with patience.',
-    };
-  }, [highlights, notes, verse.ref]);
+    return (
+      REFLECTION_LETTERS.find(item => item.keys.some(key => savedText.includes(key)))?.paragraphs ?? [
+        'Your recent passages are forming a pattern. Read them together and ask what keeps repeating — with patience.',
+        `In ${book.name}, the thread you are following today may be the same one that has been following you. Pay attention to what surprises you.`,
+        'Let what you have already saved do some of the work today.',
+      ]
+    );
+  }, [highlights, notes, verse.ref, book.name]);
 
+  // entry animations
   const a0 = useSharedValue(0);
   const a1 = useSharedValue(0);
   const a2 = useSharedValue(0);
   const a3 = useSharedValue(0);
+  const a4 = useSharedValue(0);
+
+  // blinking caret
+  const caretOpacity = useSharedValue(1);
 
   useEffect(() => {
     a0.value = withDelay(0, withTiming(1, EASE));
-    a1.value = withDelay(90, withTiming(1, EASE));
-    a2.value = withDelay(165, withTiming(1, EASE));
-    a3.value = withDelay(235, withTiming(1, EASE));
-  }, [a0, a1, a2, a3]);
+    a1.value = withDelay(100, withTiming(1, EASE));
+    a2.value = withDelay(200, withTiming(1, EASE));
+    a3.value = withDelay(300, withTiming(1, EASE));
+    a4.value = withDelay(400, withTiming(1, EASE));
+    caretOpacity.value = withRepeat(
+      withSequence(
+        withTiming(0, { duration: 0 }),
+        withTiming(0, { duration: 550 }),
+        withTiming(1, { duration: 0 }),
+        withTiming(1, { duration: 550 }),
+      ),
+      -1,
+    );
+  }, [a0, a1, a2, a3, a4, caretOpacity]);
 
-  const s0 = useAnimatedStyle(() => ({ opacity: a0.value, transform: [{ translateY: (1 - a0.value) * 12 }] }));
-  const s1 = useAnimatedStyle(() => ({ opacity: a1.value, transform: [{ translateY: (1 - a1.value) * 16 }] }));
-  const s2 = useAnimatedStyle(() => ({ opacity: a2.value, transform: [{ translateY: (1 - a2.value) * 16 }] }));
-  const s3 = useAnimatedStyle(() => ({ opacity: a3.value, transform: [{ translateY: (1 - a3.value) * 16 }] }));
+  const s0 = useAnimatedStyle(() => ({ opacity: a0.value, transform: [{ translateY: (1 - a0.value) * 10 }] }));
+  const s1 = useAnimatedStyle(() => ({ opacity: a1.value, transform: [{ translateY: (1 - a1.value) * 14 }] }));
+  const s2 = useAnimatedStyle(() => ({ opacity: a2.value, transform: [{ translateY: (1 - a2.value) * 14 }] }));
+  const s3 = useAnimatedStyle(() => ({ opacity: a3.value, transform: [{ translateY: (1 - a3.value) * 14 }] }));
+  const s4 = useAnimatedStyle(() => ({ opacity: a4.value, transform: [{ translateY: (1 - a4.value) * 14 }] }));
+  const caretStyle = useAnimatedStyle(() => ({ opacity: caretOpacity.value }));
 
   return (
-    <View style={[styles.root, { backgroundColor: p.background }]}>
-      <Image source={BACKGROUND_TEXTURE} contentFit="cover" style={styles.backgroundImage} transition={320} />
-      <View style={[styles.textureTint, { backgroundColor: p.textureTint }]} />
-      <View style={[styles.topVeil, { backgroundColor: p.topVeil }]} />
+    <View style={[styles.root, { backgroundColor: p.bg }]}>
+      <Image source={BACKGROUND_TEXTURE} contentFit="cover" style={StyleSheet.absoluteFillObject} transition={0} />
+      <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.bgOverlay }]} />
 
-      <View
-        style={[
-          styles.content,
-          {
-            paddingTop: insets.top + 20,
-            paddingBottom: insets.bottom + 96,
-          },
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 110 },
         ]}
+        showsVerticalScrollIndicator={false}
       >
-        <Animated.View style={[styles.header, s0]}>
-          <Text style={[styles.date, { color: colors.textSecondary }]}>
-            {getDateString()}
-          </Text>
-          <Text style={[styles.greeting, { color: colors.text }]}>
-            {getGreeting()}
-          </Text>
-        </Animated.View>
-
-        <Animated.View
-          style={[
-            styles.verseCard,
-            Platform.OS === 'web' ? styles.webVerseShadow : styles.nativeVerseShadow,
-            { backgroundColor: p.verseGlass, borderColor: p.verseBorder },
-            s1,
-          ]}
-        >
-          {Platform.OS !== 'web' ? (
-            <BlurView intensity={38} tint={scheme === 'dark' ? 'dark' : 'light'} style={styles.absoluteFill} />
-          ) : null}
-          <View style={[styles.verseHalo, { backgroundColor: p.verseHalo }]} />
-          <View style={[styles.verseGlow, { backgroundColor: p.verseGlow }]} />
-          <Text style={[styles.quoteGhost, { color: p.quoteGhost }]}>{'"'}</Text>
-
-          <View style={styles.verseTop}>
-            <View style={styles.verseKicker}>
-              <Ionicons name="sparkles-outline" size={14} color={colors.accent} />
-              <Text style={[styles.verseKickerText, { color: colors.accent }]}>Verse of the day</Text>
-            </View>
-            <Text style={[styles.refText, { color: colors.textSecondary }]}>{verse.ref}</Text>
-          </View>
-
-          <View style={styles.verseBody}>
-            <Text style={[styles.verseText, { color: colors.text }]} numberOfLines={6}>
-              "{verse.text}"
+        {/* ── Greeting ── */}
+        <Animated.View style={[styles.greeting, s0]}>
+          <Text style={[styles.greetingHello, { color: p.ink3 }]}>{getGreeting()},</Text>
+          <Text style={[styles.greetingDay, { color: p.ink }]}>Maksim.</Text>
+          <View style={styles.greetingMeta}>
+            <Text style={[styles.greetingStreakNum, { color: p.accent }]}>{getDayOfYear()}</Text>
+            <Text style={[styles.greetingMetaText, { color: p.ink4 }]}> days returning</Text>
+            <View style={[styles.metaDot, { backgroundColor: p.ink4 }]} />
+            <Text style={[styles.greetingMetaText, { color: p.ink4 }]}>
+              ch. {lastRead.chapter} of {book.chapters} · {book.name}
             </Text>
           </View>
+        </Animated.View>
 
-          <View style={styles.verseBottom}>
-            <Pressable
-              onPress={() => router.push('/(tabs)/bible')}
-              style={({ pressed }) => [
-                styles.askButton,
-                {
-                  backgroundColor: p.controlGlass,
-                  borderColor: p.controlBorder,
-                  opacity: pressed ? 0.76 : 1,
-                },
-              ]}
-            >
-              <Ionicons name="sparkles-outline" size={15} color={colors.accent} />
-              <Text style={[styles.askText, { color: colors.text }]}>Ask</Text>
-            </Pressable>
+        {/* ── Check-in ── */}
+        <Animated.View style={[styles.section, s2]}>
+          <View style={styles.cap}>
+            <Text style={[styles.capText, { color: p.ink4 }]}>Check-in</Text>
+            <View style={[styles.capLine, { backgroundColor: p.ruleSoft }]} />
+          </View>
+          <Text style={[styles.checkinQ, { color: p.ink }]}>{getCheckinQuestion()}</Text>
+          <View style={[styles.checkinField, { borderTopColor: p.ruleSoft }]}>
+            <Text style={[styles.checkinPlaceholder, { color: p.ink4 }]}>A few honest words…</Text>
+            <Animated.View style={[styles.caret, { backgroundColor: p.accent }, caretStyle]} />
           </View>
         </Animated.View>
 
-        <Animated.View style={[styles.lowerStack, s2]}>
+        {/* ── Reflection letter ── */}
+        <Animated.View style={[styles.letterWrap, s3]}>
+          <View style={[
+            styles.letter,
+            {
+              backgroundColor: p.paperWarm,
+              borderColor: p.ruleWarm,
+              shadowColor: scheme === 'dark' ? '#000' : '#6B4C30',
+            },
+          ]}>
+            <View style={[styles.letterEdge, { backgroundColor: p.accent }]} />
+            <View style={styles.letterHead}>
+              <Text style={[styles.letterSalut, { color: p.ink2 }]}>A reflection, for you —</Text>
+              <Text style={[styles.letterTime, { color: p.ink4 }]}>
+                {new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+              </Text>
+            </View>
+            {reflectionParagraphs.map((para, i) => (
+              <Text key={i} style={[styles.letterPara, { color: p.ink }, i === 0 && styles.letterParaFirst]}>
+                {para}
+              </Text>
+            ))}
+            <Text style={[styles.letterSign, { color: p.accentDeep }]}>— with you, Selah</Text>
+            <View style={[styles.letterActions, { borderTopColor: p.ruleWarm }]}>
+              <Pressable style={({ pressed }) => [styles.letterBtn, { opacity: pressed ? 0.6 : 1 }]}>
+                <Text style={[styles.letterBtnText, { color: p.accent }]}>Reply</Text>
+              </Pressable>
+              <Pressable style={({ pressed }) => [styles.letterBtn, { opacity: pressed ? 0.6 : 1 }]}>
+                <Text style={[styles.letterBtnText, { color: p.ink3 }]}>Save</Text>
+              </Pressable>
+              <View style={styles.letterBtnSpacer} />
+              <Pressable style={({ pressed }) => [styles.letterBtn, { opacity: pressed ? 0.6 : 1 }]}>
+                <Text style={[styles.letterBtnText, { color: p.ink3 }]}>New</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Animated.View>
+
+        {/* ── Continue reading ── */}
+        <Animated.View style={[styles.section, styles.readingSection, s3]}>
+          <View style={styles.cap}>
+            <Text style={[styles.capText, { color: p.ink4 }]}>Continue reading</Text>
+            <View style={[styles.capLine, { backgroundColor: p.ruleSoft }]} />
+          </View>
           <Pressable
             onPress={() => router.push('/(tabs)/bible')}
-            style={({ pressed }) => [
-              styles.continueCard,
-              { backgroundColor: p.cardGlass, borderColor: p.glassBorder, opacity: pressed ? 0.78 : 1 },
-            ]}
+            style={({ pressed }) => [styles.readingPressable, { opacity: pressed ? 0.72 : 1 }]}
           >
-            {Platform.OS !== 'web' ? (
-              <BlurView intensity={26} tint={scheme === 'dark' ? 'dark' : 'light'} style={styles.absoluteFill} />
-            ) : null}
-            <View style={styles.continueCopy}>
-              <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>Continue reading</Text>
-              <Text style={[styles.bookTitle, { color: colors.text }]} numberOfLines={1}>
-                {book.name} {lastRead.chapter}
+            <View style={styles.readingRow1}>
+              <Text style={[styles.readingTitle, { color: p.ink }]}>
+                {book.name}{' '}
+                <Text style={[styles.readingChapter, { color: p.ink3 }]}>{toRoman(lastRead.chapter)}.</Text>
               </Text>
-              <Text style={[styles.chapterLine, { color: colors.textSecondary }]}>
-                Chapter {lastRead.chapter} of {book.chapters}
+              <Text style={[styles.readingDay, { color: p.ink3 }]}>
+                ch. {lastRead.chapter} of {book.chapters}
               </Text>
             </View>
-            <View style={[styles.chevron, { backgroundColor: p.controlGlass }]}>
-              <Ionicons name="chevron-forward" size={17} color={colors.text} />
+            <View style={[styles.progressTrack, { backgroundColor: p.ruleSoft }]}>
+              <View style={[styles.progressFill, { backgroundColor: p.accent, width: `${Math.max(3, Math.round(progress * 100))}%` as any }]} />
+              <View style={[styles.progressDot, {
+                backgroundColor: p.accent,
+                left: `${Math.max(3, Math.round(progress * 100))}%` as any,
+              }]} />
             </View>
-            <View style={[styles.progressTrack, { backgroundColor: p.track }]}>
-              <View style={[styles.progressFill, { backgroundColor: colors.accent, width: `${progressPct}%` as any }]} />
+            <View style={styles.readingRow2}>
+              <Text style={[styles.readingMeta, { color: p.ink4 }]}>
+                {lastRead.chapter} of {book.chapters} chapters
+              </Text>
+              <Text style={[styles.readingResume, { color: p.accent }]}>
+                Resume{' '}
+                <Text style={styles.readingArrow}>→</Text>
+              </Text>
             </View>
           </Pressable>
-
-          <Animated.View
-            style={[
-              styles.reflectionCard,
-              { backgroundColor: p.cardGlass, borderColor: p.glassBorder },
-              s3,
-            ]}
-          >
-            {Platform.OS !== 'web' ? (
-              <BlurView intensity={26} tint={scheme === 'dark' ? 'dark' : 'light'} style={styles.absoluteFill} />
-            ) : null}
-            <View style={styles.reflectionHeader}>
-              <Text style={[styles.cardLabel, { color: colors.textSecondary }]}>AI reflection</Text>
-            </View>
-            <Text style={[styles.reflectionTitle, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.86}>
-              {reflection.title}
-            </Text>
-            <Text style={[styles.reflectionBody, { color: colors.textSecondary }]} numberOfLines={3}>
-              {reflection.body}
-            </Text>
-          </Animated.View>
         </Animated.View>
-      </View>
+
+        {/* ── Verse of the day ── */}
+        <Animated.View style={[styles.verseSection, s4]}>
+          <View style={[styles.verseCap]}>
+            <View style={[styles.verseCapRule, { backgroundColor: p.ruleSoft }]} />
+            <Text style={[styles.verseCapText, { color: p.ink3 }]}>Verse of the day</Text>
+            <View style={[styles.verseCapRule, { backgroundColor: p.ruleSoft }]} />
+          </View>
+          <Text style={[styles.verseQuote, { color: p.ink2 }]}>
+            {verse.text}
+          </Text>
+          <Text style={[styles.verseRef, { color: p.ink3 }]}>
+            {verse.ref.replace(':', ' : ')} · kjv
+          </Text>
+        </Animated.View>
+      </ScrollView>
     </View>
   );
 }
 
 const palette = {
   light: {
-    background: '#F6EFE4',
-    textureTint: 'rgba(255, 251, 243, 0.16)',
-    topVeil: 'rgba(255, 246, 232, 0.32)',
-    verseGlass: 'rgba(255, 252, 246, 0.58)',
-    verseBorder: 'rgba(255, 255, 255, 0.76)',
-    verseHalo: 'rgba(255, 255, 255, 0.38)',
-    verseGlow: 'rgba(235, 182, 117, 0.12)',
-    quoteGhost: 'rgba(196, 131, 74, 0.08)',
-    cardGlass: 'rgba(255, 252, 246, 0.58)',
-    glassBorder: 'rgba(255, 255, 255, 0.62)',
-    controlGlass: 'rgba(246, 234, 216, 0.74)',
-    controlBorder: 'rgba(129, 93, 57, 0.09)',
-    track: 'rgba(217, 195, 163, 0.46)',
+    bg: '#F5EFE5',
+    bgOverlay: 'rgba(252, 247, 240, 0.28)',
+    paperWarm: 'rgba(255, 252, 244, 0.82)',
+    ink: '#38291E',
+    ink2: '#574838',
+    ink3: '#786458',
+    ink4: '#9C8B7E',
+    accent: '#B5622E',
+    accentDeep: '#9A5026',
+    rule: '#CABFAE',
+    ruleSoft: '#DDD5C8',
+    ruleWarm: 'rgba(160, 130, 100, 0.28)',
   },
   dark: {
-    background: '#12100D',
-    textureTint: 'rgba(18, 16, 13, 0.72)',
-    topVeil: 'rgba(35, 27, 19, 0.44)',
-    verseGlass: 'rgba(28, 24, 19, 0.68)',
-    verseBorder: 'rgba(255, 255, 255, 0.08)',
-    verseHalo: 'rgba(255, 255, 255, 0.035)',
-    verseGlow: 'rgba(212, 149, 106, 0.07)',
-    quoteGhost: 'rgba(212, 149, 106, 0.07)',
-    cardGlass: 'rgba(29, 25, 20, 0.64)',
-    glassBorder: 'rgba(255, 255, 255, 0.08)',
-    controlGlass: 'rgba(40, 34, 27, 0.82)',
-    controlBorder: 'rgba(255, 255, 255, 0.08)',
-    track: 'rgba(74, 61, 47, 0.56)',
+    bg: '#17120E',
+    bgOverlay: 'rgba(18, 13, 9, 0.76)',
+    paperWarm: '#211812',
+    ink: '#E4D8C8',
+    ink2: '#C0AD98',
+    ink3: '#937E6A',
+    ink4: '#62524A',
+    accent: '#C97848',
+    accentDeep: '#B06438',
+    rule: 'rgba(255,255,255,0.10)',
+    ruleSoft: 'rgba(255,255,255,0.08)',
+    ruleWarm: 'rgba(255,255,255,0.08)',
   },
 } as const;
 
@@ -291,238 +357,296 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-  absoluteFill: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-  },
-  backgroundImage: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-  },
-  textureTint: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  topVeil: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 290,
-  },
-  content: {
+  scroll: {
     flex: 1,
-    paddingHorizontal: 20,
-    gap: 12,
   },
-  header: {
-    minHeight: 62,
-    justifyContent: 'center',
+  scrollContent: {
+    paddingHorizontal: 26,
   },
-  date: {
-    fontSize: 12,
-    fontWeight: '400',
-    letterSpacing: 0.35,
-    lineHeight: 16,
-    textTransform: 'uppercase',
-  },
+
+  // ── Masthead
+
+
+  // ── Greeting
   greeting: {
-    marginTop: 2,
-    fontSize: 32,
-    fontWeight: '600',
-    lineHeight: 40,
-  },
-  verseCard: {
-    flex: 1.38,
-    minHeight: 300,
-    maxHeight: 360,
-    borderRadius: 34,
-    borderWidth: 1,
-    overflow: 'hidden',
-    padding: 24,
-    justifyContent: 'space-between',
-  },
-  nativeVerseShadow: {
-    shadowColor: '#4F351C',
-    shadowOffset: { width: 0, height: 22 },
-    shadowOpacity: 0.12,
-    shadowRadius: 38,
-    elevation: 8,
-  },
-  webVerseShadow: {
-    boxShadow: '0 24px 54px rgba(83, 54, 28, 0.16)',
-  },
-  verseHalo: {
-    position: 'absolute',
-    top: -80,
-    left: -60,
-    right: -60,
-    height: 190,
-    borderBottomLeftRadius: 160,
-    borderBottomRightRadius: 160,
-  },
-  verseGlow: {
-    position: 'absolute',
-    right: -70,
-    bottom: -80,
-    width: 210,
-    height: 210,
-    borderRadius: 105,
-  },
-  quoteGhost: {
-    position: 'absolute',
-    right: 28,
-    bottom: 82,
-    fontSize: 178,
-    fontFamily: 'SourceSerif4_400Regular',
-    lineHeight: 178,
-  },
-  verseTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  verseKicker: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  verseKickerText: {
-    fontSize: 12,
-    fontWeight: '400',
-    letterSpacing: 0.35,
-    lineHeight: 16,
-    textTransform: 'uppercase',
-  },
-  refText: {
-    fontSize: 12,
-    fontWeight: '400',
-    letterSpacing: 0.35,
-    lineHeight: 16,
-    textTransform: 'uppercase',
-  },
-  verseBody: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingVertical: 14,
-  },
-  verseText: {
-    fontSize: 29,
-    fontFamily: 'SourceSerif4_400Regular',
-    lineHeight: 39,
-  },
-  verseBottom: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  askButton: {
-    minHeight: 43,
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-  },
-  askText: {
-    fontSize: 14,
-    fontWeight: '600',
-    lineHeight: 20,
-  },
-  lowerStack: {
-    flex: 1,
-    minHeight: 252,
-    gap: 12,
-  },
-  continueCard: {
-    flex: 0.9,
-    minHeight: 128,
-    borderRadius: 26,
-    borderWidth: 1,
-    overflow: 'hidden',
-    paddingTop: 18,
-    paddingHorizontal: 18,
-    paddingBottom: 30,
-  },
-  continueCopy: {
-    paddingRight: 56,
-  },
-  cardLabel: {
-    fontSize: 12,
-    fontWeight: '400',
-    letterSpacing: 0.35,
-    lineHeight: 16,
-    textTransform: 'uppercase',
-  },
-  bookTitle: {
     marginTop: 8,
-    fontSize: 25,
-    fontWeight: '600',
-    lineHeight: 31,
+    marginBottom: 4,
   },
-  chapterLine: {
-    marginTop: 5,
-    fontSize: 13,
-    fontWeight: '400',
-    lineHeight: 19,
+  greetingHello: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 17,
+    letterSpacing: 0.1,
+    marginBottom: 4,
   },
-  chevron: {
-    position: 'absolute',
-    top: 18,
-    right: 18,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  greetingDay: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 62,
+    lineHeight: 60,
+    letterSpacing: -1.5,
+  },
+  greetingMeta: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    marginTop: 20,
+    flexWrap: 'wrap',
+    gap: 0,
   },
-  progressTrack: {
-    position: 'absolute',
-    left: 18,
-    right: 18,
-    bottom: 16,
-    height: 5,
-    borderRadius: 3,
-    overflow: 'hidden',
+  greetingStreakNum: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 15,
   },
-  progressFill: {
-    height: 5,
-    borderRadius: 3,
+  greetingMetaText: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 10.5,
+    letterSpacing: 1.6,
+    textTransform: 'uppercase',
   },
-  reflectionCard: {
-    flex: 1.28,
-    minHeight: 156,
-    borderRadius: 28,
-    borderWidth: 1,
-    overflow: 'hidden',
-    justifyContent: 'center',
-    paddingVertical: 20,
-    paddingHorizontal: 22,
+  metaDot: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    marginHorizontal: 10,
+    opacity: 0.7,
   },
-  reflectionHeader: {
+
+  // ── Section cap label
+  section: {
+    marginTop: 36,
+  },
+  cap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  capText: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 10,
+    letterSpacing: 2,
+    textTransform: 'uppercase',
+  },
+  capLine: {
+    flex: 1,
+    height: 1,
+  },
+
+  // ── Check-in
+  checkinQ: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 26,
+    lineHeight: 33,
+    letterSpacing: -0.3,
+    marginTop: 16,
+    marginBottom: 18,
+  },
+  checkinField: {
+    borderTopWidth: 1,
+    paddingTop: 14,
+    paddingBottom: 2,
     flexDirection: 'row',
     alignItems: 'center',
   },
-  reflectionTitle: {
-    marginTop: 10,
-    width: '100%',
-    fontSize: 18,
-    fontWeight: '600',
+  checkinPlaceholder: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 16,
     lineHeight: 24,
   },
-  reflectionBody: {
-    marginTop: 8,
-    width: '100%',
+  caret: {
+    width: 1.5,
+    height: 17,
+    marginLeft: 2,
+    marginTop: -1,
+  },
+
+  // ── Reflection letter
+  letterWrap: {
+    marginTop: 40,
+  },
+  letter: {
+    borderWidth: 1,
+    borderLeftWidth: 0,
+    borderRadius: 4,
+    borderTopRightRadius: 12,
+    borderBottomRightRadius: 12,
+    borderBottomLeftRadius: 12,
+    paddingTop: 24,
+    paddingRight: 24,
+    paddingBottom: 20,
+    paddingLeft: 28,
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.10,
+    shadowRadius: 28,
+    elevation: 4,
+  },
+  letterEdge: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 2,
+    borderTopLeftRadius: 4,
+    borderBottomLeftRadius: 12,
+  },
+  letterHead: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  letterSalut: {
+    fontFamily: 'Newsreader_400Regular_Italic',
     fontSize: 14,
-    fontWeight: '400',
-    lineHeight: 22,
+    letterSpacing: 0.1,
+  },
+  letterTime: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 9.5,
+    letterSpacing: 2.2,
+    textTransform: 'uppercase',
+  },
+  letterParaFirst: {
+    marginTop: 0,
+  },
+  letterPara: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 17,
+    lineHeight: 27,
+    letterSpacing: 0.05,
+    marginTop: 12,
+  },
+  letterSign: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 15,
+    letterSpacing: 0.2,
+    marginTop: 16,
+  },
+  letterActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 22,
+    marginTop: 18,
+    paddingTop: 14,
+    borderTopWidth: 1,
+  },
+  letterBtn: {
+    paddingVertical: 2,
+  },
+  letterBtnText: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 11,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+  },
+  letterBtnSpacer: {
+    flex: 1,
+  },
+
+  // ── Continue reading
+  readingSection: {
+    marginTop: 52,
+  },
+  readingPressable: {
+    marginTop: 14,
+  },
+  readingRow1: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  readingTitle: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 24,
+    lineHeight: 28,
+    letterSpacing: -0.2,
+    flexShrink: 1,
+  },
+  readingChapter: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+  },
+  readingDay: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 13,
+    flexShrink: 0,
+  },
+  progressTrack: {
+    height: 1,
+    marginTop: 18,
+    position: 'relative',
+  },
+  progressFill: {
+    position: 'absolute',
+    left: 0,
+    top: -0.5,
+    height: 2,
+  },
+  progressDot: {
+    position: 'absolute',
+    top: -2.5,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginLeft: -3,
+  },
+  readingRow2: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  readingMeta: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 11,
+    letterSpacing: 0.4,
+  },
+  readingResume: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 11,
+    letterSpacing: 1.4,
+    textTransform: 'uppercase',
+  },
+  readingArrow: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 14,
+    letterSpacing: 0,
+  },
+
+  // ── Verse of the day
+  verseSection: {
+    marginTop: 8,
+    marginBottom: 16,
+    alignItems: 'center',
+    paddingTop: 52,
+  },
+  verseCap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    width: '100%',
+    justifyContent: 'center',
+  },
+  verseCapRule: {
+    width: 28,
+    height: 1,
+    flexShrink: 0,
+  },
+  verseCapText: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 13,
+    letterSpacing: 0.2,
+  },
+  verseQuote: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 21,
+    lineHeight: 30,
+    letterSpacing: 0.1,
+    textAlign: 'center',
+    marginTop: 20,
+    marginBottom: 14,
+    maxWidth: 320,
+  },
+  verseRef: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 13,
+    letterSpacing: 0.3,
   },
 });

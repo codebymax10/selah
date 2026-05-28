@@ -1343,7 +1343,7 @@ const styles = StyleSheet.create({
   },
   headerBookName: {
     fontSize: 20,
-    fontFamily: 'SourceSerif4_600SemiBold',
+    fontFamily: 'Newsreader_600SemiBold',
     letterSpacing: -0.3,
   },
   translationBtn: {
@@ -1458,12 +1458,12 @@ const styles = StyleSheet.create({
   verseBlock: {
     fontSize: 20,
     lineHeight: 32,
-    fontFamily: 'SourceSerif4_400Regular',
+    fontFamily: 'Newsreader_400Regular',
     marginBottom: 10,
   },
   verseNumber: {
     fontSize: 11,
-    fontFamily: 'SourceSerif4_600SemiBold',
+    fontFamily: 'Newsreader_600SemiBold',
     lineHeight: 32,
   },
 
