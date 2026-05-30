@@ -190,7 +190,7 @@ export default function HomeScreen() {
     <View style={[styles.root, { backgroundColor: p.bg }]}>
       {scheme === 'dark' ? (
         <LinearGradient
-          colors={['#1A1612', '#131110', '#0E0C0B']}
+          colors={['#151515', '#101112', '#0A0B0D']}
           locations={[0, 0.45, 1]}
           style={StyleSheet.absoluteFillObject}
         />
@@ -366,18 +366,18 @@ const palette = {
     ruleWarm: 'rgba(160, 130, 100, 0.28)',
   },
   dark: {
-    bg: '#0E0C0B',
+    bg: '#0A0B0D',
     bgOverlay: 'transparent',
-    paperWarm: 'rgba(220, 185, 140, 0.08)',
-    ink: '#EDE4D6',
-    ink2: '#CBBA9E',
-    ink3: '#A8907A',
-    ink4: '#8A7870',
-    accent: '#C97848',
-    accentDeep: '#B86030',
-    rule: 'rgba(255,255,255,0.10)',
-    ruleSoft: 'rgba(255,255,255,0.08)',
-    ruleWarm: 'rgba(200, 148, 80, 0.18)',
+    paperWarm: 'rgba(255,255,255,0.055)',
+    ink: '#F1EEE8',
+    ink2: '#D1CEC7',
+    ink3: '#9A9791',
+    ink4: '#716F6A',
+    accent: '#B5622E',
+    accentDeep: '#9A5026',
+    rule: 'rgba(255,255,255,0.12)',
+    ruleSoft: 'rgba(255,255,255,0.075)',
+    ruleWarm: 'rgba(181, 98, 46, 0.18)',
   },
 } as const;
 
