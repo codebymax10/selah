@@ -16,9 +16,7 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Colors } from '@/constants/Colors';
 
 const TIMING = { duration: 180, easing: Easing.out(Easing.cubic) };
-const PILL_WIDTH = 340;
-const NUM_TABS = 4;
-const TAB_WIDTH = PILL_WIDTH / NUM_TABS;
+const PILL_WIDTH = 360;
 const PILL_HEIGHT = 64;
 
 type AppColors = typeof Colors['light'];
@@ -27,6 +25,7 @@ function getTabLabel(routeName: string): string {
   switch (routeName) {
     case 'index':   return 'Home';
     case 'bible':   return 'Bible';
+    case 'ask':     return 'Ask';
     case 'study':   return 'Library';
     case 'account': return 'Account';
     default:        return routeName;
@@ -37,6 +36,7 @@ function getIconName(routeName: string, focused: boolean): keyof typeof Ionicons
   switch (routeName) {
     case 'index':   return focused ? 'home' : 'home-outline';
     case 'bible':   return focused ? 'book' : 'book-outline';
+    case 'ask':     return focused ? 'help-circle' : 'help-circle-outline';
     case 'study':   return focused ? 'albums' : 'albums-outline';
     case 'account': return focused ? 'person-circle' : 'person-circle-outline';
     default:        return 'ellipse-outline';
@@ -80,12 +80,14 @@ function TabItem({
   activeIndexValue,
   colors,
   onPress,
+  tabWidth,
 }: {
   route: { key: string; name: string };
   index: number;
   activeIndexValue: SharedValue<number>;
   colors: AppColors;
   onPress: () => void;
+  tabWidth: number;
 }) {
   const wrapperStyle = useAnimatedStyle(() => ({
     opacity: interpolate(activeIndexValue.value, [index - 0.5, index, index + 0.5], [0.55, 1, 0.55], 'clamp'),
@@ -97,7 +99,7 @@ function TabItem({
   });
 
   return (
-    <Pressable onPress={onPress} style={styles.tabButton}>
+    <Pressable onPress={onPress} style={[styles.tabButton, { width: tabWidth }]}>
       <Animated.View style={[styles.iconWrapper, wrapperStyle]}>
         <TabIcon routeName={route.name} index={index} activeIndexValue={activeIndexValue} colors={colors} />
         <Animated.Text style={[styles.label, labelColor]}>
@@ -113,10 +115,11 @@ export default function LiquidGlassTabBar({ state, navigation }: BottomTabBarPro
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const activeIndex = useSharedValue(state.index);
+  const tabWidth = PILL_WIDTH / Math.max(state.routes.length, 1);
 
   React.useEffect(() => {
     activeIndex.value = withTiming(state.index, TIMING);
-  }, [state.index]);
+  }, [activeIndex, state.index]);
 
   return (
     <View style={[styles.outerContainer, { bottom: insets.bottom + 20 }]} pointerEvents="box-none">
@@ -135,6 +138,7 @@ export default function LiquidGlassTabBar({ state, navigation }: BottomTabBarPro
             index={index}
             activeIndexValue={activeIndex}
             colors={colors as AppColors}
+            tabWidth={tabWidth}
             onPress={() => {
               if (state.index !== index) {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -165,7 +169,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   tabButton: {
-    width: TAB_WIDTH,
     alignItems: 'center',
     justifyContent: 'center',
   },

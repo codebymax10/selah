@@ -17,12 +17,12 @@ import { router, useFocusEffect } from 'expo-router';
 import { Colors } from '@/constants/Colors';
 import { OLD_TESTAMENT, NEW_TESTAMENT } from '@/constants/BibleBooks';
 import { useLibrary } from '@/lib/useLibrary';
-import type { SavedHighlight, SavedNote, SavedReflection } from '@/lib/useLibrary';
+import type { SavedHighlight, SavedInsight, SavedNote, SavedReflection } from '@/lib/useLibrary';
 import { useLastRead } from '@/lib/useLastRead';
 import { setVerseTarget } from '@/lib/verseTarget';
 
 type ScopeFilter = 'all' | 'book' | 'collection';
-type TypeFilter = 'all' | 'highlight' | 'note' | 'reflection';
+type TypeFilter = 'all' | 'highlight' | 'note' | 'reflection' | 'insight';
 type SortOrder = 'newest' | 'oldest' | 'canonical';
 
 const BOOK_SECTIONS_DATA = [
@@ -33,21 +33,33 @@ const BOOK_SECTIONS_DATA = [
 const BOOK_ORDER = [...OLD_TESTAMENT, ...NEW_TESTAMENT].map(b => b.id);
 const NOTE_COLOR = '#87A082'; // sage green for notes
 const REFLECTION_COLOR = '#A89EC2';
+const INSIGHT_COLOR = '#5E8FA3';
 
 type LibraryItem =
   | ({ kind: 'highlight' } & SavedHighlight)
   | ({ kind: 'note' } & SavedNote)
-  | ({ kind: 'reflection' } & SavedReflection);
+  | ({ kind: 'reflection' } & SavedReflection)
+  | ({ kind: 'insight' } & SavedInsight);
 
 type Section = { title: string; data: LibraryItem[] };
 
 function itemColor(item: LibraryItem): string {
   if (item.kind === 'highlight') return item.color;
   if (item.kind === 'reflection') return REFLECTION_COLOR;
+  if (item.kind === 'insight') return INSIGHT_COLOR;
   return NOTE_COLOR;
 }
 
+function itemBookIdForSort(item: LibraryItem): string {
+  return item.kind === 'insight' ? item.passages[0]?.bookId ?? '' : item.bookId;
+}
+
+function itemChapterForSort(item: LibraryItem): number {
+  return item.kind === 'insight' ? item.passages[0]?.chapter ?? 0 : item.chapter;
+}
+
 function itemVerseForSort(item: LibraryItem): number {
+  if (item.kind === 'insight') return item.passages[0]?.verse ?? 0;
   return item.kind === 'reflection' ? 0 : item.verse;
 }
 
@@ -83,10 +95,12 @@ export default function LibraryScreen() {
     highlights,
     notes,
     reflections,
+    insights,
     saveNote,
     deleteNote,
     updateReflection,
     deleteReflection,
+    deleteInsight,
     refresh,
   } = useLibrary();
 
@@ -105,21 +119,24 @@ export default function LibraryScreen() {
   const [editDraft, setEditDraft] = useState('');
   const [editReflection, setEditReflection] = useState<SavedReflection | null>(null);
   const [editReflectionAnswers, setEditReflectionAnswers] = useState<string[]>([]);
+  const [viewInsight, setViewInsight] = useState<SavedInsight | null>(null);
   const [headerH, setHeaderH] = useState(200);
 
   const sections = useMemo<Section[]>(() => {
     const allHighlights: LibraryItem[] = highlights.map(h => ({ kind: 'highlight', ...h }));
     const allNotes: LibraryItem[] = notes.map(n => ({ kind: 'note', ...n }));
     const allReflections: LibraryItem[] = reflections.map(r => ({ kind: 'reflection', ...r }));
+    const allInsights: LibraryItem[] = insights.map(i => ({ kind: 'insight', ...i }));
 
-    let combined = [...allHighlights, ...allNotes, ...allReflections];
+    let combined = [...allHighlights, ...allNotes, ...allReflections, ...allInsights];
 
     if (typeFilter === 'highlight') combined = combined.filter(i => i.kind === 'highlight');
     else if (typeFilter === 'note') combined = combined.filter(i => i.kind === 'note');
     else if (typeFilter === 'reflection') combined = combined.filter(i => i.kind === 'reflection');
+    else if (typeFilter === 'insight') combined = combined.filter(i => i.kind === 'insight');
 
     if (scopeFilter === 'book' && bookFilter) {
-      combined = combined.filter(i => i.bookId === bookFilter);
+      combined = combined.filter(i => itemBookIdForSort(i) === bookFilter);
     }
 
     const q = searchQuery.trim().toLowerCase();
@@ -129,18 +146,27 @@ export default function LibraryScreen() {
           ? `${i.noteText} ${i.verseText}`
           : i.kind === 'reflection'
             ? `${i.questions.join(' ')} ${i.answers.join(' ')} ${i.chapterText}`
-            : i.verseText;
-        const ref = i.kind === 'reflection' ? `${i.bookName} ${i.chapter}` : `${i.bookName} ${i.chapter}:${i.verse}`;
+            : i.kind === 'insight'
+              ? `${i.question} ${i.answer} ${i.passages.map(p => `${p.bookName} ${p.chapter}:${p.verse} ${p.text} ${p.relevanceNote}`).join(' ')}`
+              : i.verseText;
+        const firstPassage = i.kind === 'insight' ? i.passages[0] : null;
+        const ref = i.kind === 'reflection'
+          ? `${i.bookName} ${i.chapter}`
+          : i.kind === 'insight'
+            ? firstPassage ? `${firstPassage.bookName} ${firstPassage.chapter}:${firstPassage.verse}` : 'Insight'
+            : `${i.bookName} ${i.chapter}:${i.verse}`;
         return text.toLowerCase().includes(q) || ref.toLowerCase().includes(q);
       });
     }
 
     if (sortOrder === 'canonical') {
       combined.sort((a, b) => {
-        const ai = BOOK_ORDER.indexOf(a.bookId);
-        const bi = BOOK_ORDER.indexOf(b.bookId);
+        const ai = BOOK_ORDER.indexOf(itemBookIdForSort(a));
+        const bi = BOOK_ORDER.indexOf(itemBookIdForSort(b));
         if (ai !== bi) return ai - bi;
-        if (a.chapter !== b.chapter) return a.chapter - b.chapter;
+        const ac = itemChapterForSort(a);
+        const bc = itemChapterForSort(b);
+        if (ac !== bc) return ac - bc;
         return itemVerseForSort(a) - itemVerseForSort(b);
       });
       return combined.length > 0 ? [{ title: 'ALL', data: combined }] : [];
@@ -160,7 +186,7 @@ export default function LibraryScreen() {
     return TIME_GROUP_ORDER
       .filter(g => groups[g]?.length)
       .map(g => ({ title: g, data: groups[g] }));
-  }, [highlights, notes, reflections, typeFilter, scopeFilter, bookFilter, searchQuery, sortOrder]);
+  }, [highlights, notes, reflections, insights, typeFilter, scopeFilter, bookFilter, searchQuery, sortOrder]);
 
   const bookFilterName = bookFilter
     ? [...OLD_TESTAMENT, ...NEW_TESTAMENT].find(b => b.id === bookFilter)?.name ?? bookFilter
@@ -173,12 +199,23 @@ export default function LibraryScreen() {
   };
 
   function openItem(item: LibraryItem) {
+    if (item.kind === 'insight') {
+      setViewInsight(item);
+      return;
+    }
     if (item.kind === 'reflection') {
       openEditReflection(item);
       return;
     }
     setVerseTarget(item.verse);
     setLastRead({ bookId: item.bookId, chapter: item.chapter });
+    router.navigate('/(tabs)/bible');
+  }
+
+  function openInsightPassage(passage: SavedInsight['passages'][number]) {
+    setVerseTarget(passage.verse);
+    setLastRead({ bookId: passage.bookId, chapter: passage.chapter });
+    setViewInsight(null);
     router.navigate('/(tabs)/bible');
   }
 
@@ -223,11 +260,17 @@ export default function LibraryScreen() {
   }
 
   function renderItem({ item }: { item: LibraryItem }) {
-    const ref = item.kind === 'reflection' ? `${item.bookName} ${item.chapter}` : `${item.bookName} ${item.chapter}:${item.verse}`;
+    const firstPassage = item.kind === 'insight' ? item.passages[0] : null;
+    const ref = item.kind === 'reflection'
+      ? `${item.bookName} ${item.chapter}`
+      : item.kind === 'insight'
+        ? firstPassage ? `${firstPassage.bookName} ${firstPassage.chapter}:${firstPassage.verse}` : 'Insight'
+        : `${item.bookName} ${item.chapter}:${item.verse}`;
     const color = itemColor(item);
     const isNote = item.kind === 'note';
     const isReflection = item.kind === 'reflection';
-    const verseText = isReflection ? '' : item.verseText.trim().replace(/\s*\n\s*/g, ' ');
+    const isInsight = item.kind === 'insight';
+    const verseText = isReflection || isInsight ? '' : item.verseText.trim().replace(/\s*\n\s*/g, ' ');
     const firstAnsweredIndex = isReflection ? item.answers.findIndex(answer => answer.trim()) : -1;
     const reflectionPreview = isReflection && firstAnsweredIndex >= 0
       ? {
@@ -246,7 +289,12 @@ export default function LibraryScreen() {
           {/* Ref row */}
           <View style={styles.cardRefRow}>
             <Text style={[styles.cardRef, { color }]}>{ref}</Text>
-            {isReflection ? (
+          {isInsight ? (
+            <View style={[styles.noteTag, { backgroundColor: INSIGHT_COLOR + '20' }]}>
+              <Ionicons name="bookmark-outline" size={10} color={INSIGHT_COLOR} />
+              <Text style={[styles.noteTagText, { color: INSIGHT_COLOR }]}>Insight</Text>
+            </View>
+          ) : isReflection ? (
               <View style={[styles.noteTag, { backgroundColor: REFLECTION_COLOR + '20' }]}>
                 <Ionicons name="heart-outline" size={10} color={REFLECTION_COLOR} />
                 <Text style={[styles.noteTagText, { color: REFLECTION_COLOR }]}>Reflection</Text>
@@ -264,7 +312,19 @@ export default function LibraryScreen() {
             )}
           </View>
 
-          {isReflection ? (
+          {isInsight ? (
+            <>
+              <View style={styles.cardNoteRow}>
+                <Ionicons name="search-outline" size={11} color={colors.textSecondary} style={{ marginTop: 3 }} />
+                <Text style={[styles.cardNoteBody, { color: colors.textSecondary }]} numberOfLines={2}>
+                  {(item as SavedInsight).question}
+                </Text>
+              </View>
+              <Text style={[styles.cardText, { color: colors.text }]} numberOfLines={3}>
+                {(item as SavedInsight).answer}
+              </Text>
+            </>
+          ) : isReflection ? (
             <>
               <View style={styles.cardNoteRow}>
                 <Ionicons name="chatbubble-ellipses-outline" size={11} color={colors.textSecondary} style={{ marginTop: 3 }} />
@@ -401,6 +461,7 @@ export default function LibraryScreen() {
             { key: 'highlight',  label: 'Highlights',  icon: 'color-fill-outline', color: colors.accent },
             { key: 'note',       label: 'Notes',       icon: 'pencil-outline',     color: NOTE_COLOR },
             { key: 'reflection', label: 'Reflections', icon: 'heart-outline',      color: REFLECTION_COLOR },
+            { key: 'insight',    label: 'Insights',    icon: 'bookmark-outline',   color: INSIGHT_COLOR },
           ] as { key: string; label: string; icon: string; color: string }[]).map(opt => {
             const active = typeFilter === opt.key;
             return (
@@ -463,7 +524,7 @@ export default function LibraryScreen() {
             </Text>
             <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
               {totalItems === 0 && !searchQuery
-                ? 'Highlights, notes, and reflections from your reading will appear here.'
+                ? 'Highlights, notes, reflections, and insights from your study will appear here.'
                 : 'Try adjusting your search or filters.'}
             </Text>
           </View>
@@ -671,6 +732,79 @@ export default function LibraryScreen() {
             >
               <Ionicons name="trash-outline" size={17} color="#D4929A" />
               <Text style={styles.deleteBtnText}>Delete reflection</Text>
+            </Pressable>
+          )}
+        </View>
+      </Modal>
+
+      {/* Insight modal */}
+      <Modal
+        visible={viewInsight !== null}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setViewInsight(null)}
+      >
+        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+          <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
+            <View style={styles.modalSideBtn} />
+            <Text style={[styles.modalTitle, { color: colors.text }]}>Saved Insight</Text>
+            <Pressable onPress={() => setViewInsight(null)} hitSlop={12} style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}>
+              <Text style={[styles.modalDone, { color: colors.accent }]}>Done</Text>
+            </Pressable>
+          </View>
+
+          {viewInsight && (
+            <ScrollView
+              contentContainerStyle={styles.insightBody}
+              showsVerticalScrollIndicator={false}
+            >
+              <Text style={[styles.insightKicker, { color: INSIGHT_COLOR }]}>
+                INSIGHT · {viewInsight.translation.toUpperCase()}
+              </Text>
+              <Text style={[styles.insightQuestion, { color: colors.text }]}>
+                {viewInsight.question}
+              </Text>
+              <Text style={[styles.insightAnswer, { color: colors.text }]}>
+                {viewInsight.answer}
+              </Text>
+
+              <Text style={[styles.insightSectionLabel, { color: colors.textSecondary }]}>Passages</Text>
+              {viewInsight.passages.map(passage => (
+                <View
+                  key={`${passage.bookId}-${passage.chapter}-${passage.verse}`}
+                  style={[styles.insightPassageCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}
+                >
+                  <View style={styles.insightPassageHeader}>
+                    <Text style={[styles.insightPassageRef, { color: colors.accent }]}>
+                      {passage.bookName} {passage.chapter}:{passage.verse}
+                    </Text>
+                    <Pressable
+                      onPress={() => openInsightPassage(passage)}
+                      hitSlop={8}
+                      style={({ pressed }) => [styles.insightReadBtn, { opacity: pressed ? 0.62 : 1 }]}
+                    >
+                      <Ionicons name="book-outline" size={13} color={colors.accent} />
+                      <Text style={[styles.insightReadText, { color: colors.accent }]}>Read</Text>
+                    </Pressable>
+                  </View>
+                  <Text style={[styles.insightPassageText, { color: colors.text }]}>
+                    {'"'}{passage.text}{'"'}
+                  </Text>
+                  <Text style={[styles.insightPassageNote, { color: colors.textSecondary }]}>
+                    {passage.relevanceNote}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+          )}
+
+          {viewInsight && (
+            <Pressable
+              onPress={() => { deleteInsight(viewInsight.id); setViewInsight(null); }}
+              style={[styles.deleteBtn, { borderTopColor: colors.tabBarBorder }]}
+            >
+              <Ionicons name="trash-outline" size={17} color="#D4929A" />
+              <Text style={styles.deleteBtnText}>Delete insight</Text>
             </Pressable>
           )}
         </View>
@@ -1031,6 +1165,69 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
     fontFamily: 'SourceSerif4_400Regular',
+  },
+  insightBody: {
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 28,
+    gap: 12,
+  },
+  insightKicker: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+    textAlign: 'center',
+  },
+  insightQuestion: {
+    fontSize: 20,
+    lineHeight: 27,
+    fontFamily: 'SourceSerif4_600SemiBold',
+  },
+  insightAnswer: {
+    fontSize: 16,
+    lineHeight: 24,
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  insightSectionLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+    marginTop: 8,
+    textTransform: 'uppercase',
+  },
+  insightPassageCard: {
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 14,
+    gap: 6,
+  },
+  insightPassageHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  insightPassageRef: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  insightReadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  insightReadText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  insightPassageText: {
+    fontSize: 15,
+    lineHeight: 22,
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  insightPassageNote: {
+    fontSize: 13,
+    lineHeight: 19,
   },
   deleteBtn: {
     flexDirection: 'row',

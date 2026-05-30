@@ -25,6 +25,14 @@ class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
     }
 
     private func _install(tabs: [[String: String]]) {
+        if let tbc = tabBarController {
+            tbc.viewControllers = makeViewControllers(tabs: tabs)
+            if tbc.selectedIndex >= tabs.count {
+                tbc.selectedIndex = max(tabs.count - 1, 0)
+            }
+            return
+        }
+
         guard tabBarController == nil,
               let window = Self.keyWindow(),
               let rootVC = window.rootViewController else { return }
@@ -33,17 +41,7 @@ class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
         tbc.delegate = self
         tbc.tabBar.tintColor = UIColor(red: 0.769, green: 0.514, blue: 0.290, alpha: 1) // #C4834A terracotta
 
-        tbc.viewControllers = tabs.map { tab in
-            let vc = UIViewController()
-            vc.view.backgroundColor = .clear
-            vc.view.isUserInteractionEnabled = false
-            vc.tabBarItem = UITabBarItem(
-                title: tab["title"],
-                image: UIImage(systemName: tab["icon"] ?? ""),
-                selectedImage: UIImage(systemName: tab["selectedIcon"] ?? tab["icon"] ?? "")
-            )
-            return vc
-        }
+        tbc.viewControllers = makeViewControllers(tabs: tabs)
 
         let container = TabBarContainerView(frame: rootVC.view.bounds)
         container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -59,6 +57,20 @@ class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
 
         container.tabBar = tbc.tabBar
         self.tabBarController = tbc
+    }
+
+    private func makeViewControllers(tabs: [[String: String]]) -> [UIViewController] {
+        tabs.map { tab in
+            let vc = UIViewController()
+            vc.view.backgroundColor = .clear
+            vc.view.isUserInteractionEnabled = false
+            vc.tabBarItem = UITabBarItem(
+                title: tab["title"],
+                image: UIImage(systemName: tab["icon"] ?? ""),
+                selectedImage: UIImage(systemName: tab["selectedIcon"] ?? tab["icon"] ?? "")
+            )
+            return vc
+        }
     }
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {

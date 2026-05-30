@@ -8,6 +8,7 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 const TABS = [
   { title: 'Home',    icon: 'house',        selectedIcon: 'house.fill'        },
   { title: 'Bible',   icon: 'book',         selectedIcon: 'book.fill'         },
+  { title: 'Ask',     icon: 'questionmark.bubble', selectedIcon: 'questionmark.bubble.fill' },
   { title: 'Library', icon: 'book.closed', selectedIcon: 'book.closed.fill' },
   { title: 'Account', icon: 'person.circle', selectedIcon: 'person.circle.fill' },
 ];
@@ -62,6 +63,7 @@ export default function TabLayout() {
     >
       <Tabs.Screen name="index" />
       <Tabs.Screen name="bible" />
+      <Tabs.Screen name="ask" />
       <Tabs.Screen name="study" />
       <Tabs.Screen name="account" />
     </Tabs>

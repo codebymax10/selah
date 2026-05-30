@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { Settings } from 'react-native';
+import type { AskPassage } from '@/lib/bibleAsk';
 
 export interface SavedHighlight {
   id: string;
@@ -37,9 +38,19 @@ export interface SavedReflection {
   savedAt: number;
 }
 
+export interface SavedInsight {
+  id: string;
+  question: string;
+  answer: string;
+  passages: AskPassage[];
+  translation: string;
+  savedAt: number;
+}
+
 const HIGHLIGHTS_KEY = 'bible_highlights_v2';
 const NOTES_KEY = 'bible_notes_v1';
 const REFLECTIONS_KEY = 'bible_reflections_v1';
+const INSIGHTS_KEY = 'bible_saved_insights_v1';
 
 function loadHighlights(): SavedHighlight[] {
   try {
@@ -68,6 +79,15 @@ function loadReflections(): SavedReflection[] {
   }
 }
 
+function loadInsights(): SavedInsight[] {
+  try {
+    const raw = Settings.get(INSIGHTS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
 function persistHighlights(items: SavedHighlight[]) {
   Settings.set({ [HIGHLIGHTS_KEY]: JSON.stringify(items) });
 }
@@ -80,10 +100,15 @@ function persistReflections(items: SavedReflection[]) {
   Settings.set({ [REFLECTIONS_KEY]: JSON.stringify(items) });
 }
 
+function persistInsights(items: SavedInsight[]) {
+  Settings.set({ [INSIGHTS_KEY]: JSON.stringify(items) });
+}
+
 export function useLibrary() {
   const [highlights, setHighlights] = useState<SavedHighlight[]>(loadHighlights);
   const [notes, setNotes] = useState<SavedNote[]>(loadNotes);
   const [reflections, setReflections] = useState<SavedReflection[]>(loadReflections);
+  const [insights, setInsights] = useState<SavedInsight[]>(loadInsights);
 
   const saveHighlight = useCallback((h: Omit<SavedHighlight, 'id' | 'savedAt'>) => {
     setHighlights(prev => {
@@ -168,16 +193,35 @@ export function useLibrary() {
     });
   }, []);
 
+  const saveInsight = useCallback((i: Omit<SavedInsight, 'id' | 'savedAt'>) => {
+    setInsights(prev => {
+      const id = `insight-${Date.now()}`;
+      const next = [{ ...i, id, savedAt: Date.now() }, ...prev];
+      persistInsights(next);
+      return next;
+    });
+  }, []);
+
+  const deleteInsight = useCallback((id: string) => {
+    setInsights(prev => {
+      const next = prev.filter(x => x.id !== id);
+      persistInsights(next);
+      return next;
+    });
+  }, []);
+
   const refresh = useCallback(() => {
     setHighlights(loadHighlights());
     setNotes(loadNotes());
     setReflections(loadReflections());
+    setInsights(loadInsights());
   }, []);
 
   return {
     highlights,
     notes,
     reflections,
+    insights,
     saveHighlight,
     deleteHighlight,
     saveNote,
@@ -186,6 +230,8 @@ export function useLibrary() {
     saveReflection,
     updateReflection,
     deleteReflection,
+    saveInsight,
+    deleteInsight,
     refresh,
   };
 }
