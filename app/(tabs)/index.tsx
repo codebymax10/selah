@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -187,8 +188,18 @@ export default function HomeScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: p.bg }]}>
-      <Image source={BACKGROUND_TEXTURE} contentFit="cover" style={StyleSheet.absoluteFillObject} transition={0} />
-      <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.bgOverlay }]} />
+      {scheme === 'dark' ? (
+        <LinearGradient
+          colors={['#1A1612', '#131110', '#0E0C0B']}
+          locations={[0, 0.45, 1]}
+          style={StyleSheet.absoluteFillObject}
+        />
+      ) : (
+        <>
+          <Image source={BACKGROUND_TEXTURE} contentFit="cover" style={StyleSheet.absoluteFillObject} transition={0} />
+          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.bgOverlay }]} />
+        </>
+      )}
 
       <ScrollView
         style={styles.scroll}
@@ -355,18 +366,18 @@ const palette = {
     ruleWarm: 'rgba(160, 130, 100, 0.28)',
   },
   dark: {
-    bg: '#17120E',
-    bgOverlay: 'rgba(18, 13, 9, 0.76)',
-    paperWarm: 'rgba(38, 28, 18, 0.55)',
-    ink: '#E4D8C8',
-    ink2: '#C0AD98',
-    ink3: '#937E6A',
-    ink4: '#62524A',
+    bg: '#0E0C0B',
+    bgOverlay: 'transparent',
+    paperWarm: 'rgba(220, 185, 140, 0.08)',
+    ink: '#EDE4D6',
+    ink2: '#CBBA9E',
+    ink3: '#A8907A',
+    ink4: '#8A7870',
     accent: '#C97848',
-    accentDeep: '#B06438',
+    accentDeep: '#B86030',
     rule: 'rgba(255,255,255,0.10)',
     ruleSoft: 'rgba(255,255,255,0.08)',
-    ruleWarm: 'rgba(255,255,255,0.08)',
+    ruleWarm: 'rgba(200, 148, 80, 0.18)',
   },
 } as const;
 
@@ -394,11 +405,12 @@ const styles = StyleSheet.create({
     fontSize: 34,
     lineHeight: 36,
     letterSpacing: -0.5,
+    includeFontPadding: false,
   },
   greetingMeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 4,
+    marginTop: 3,
     flexWrap: 'wrap',
     gap: 0,
   },
@@ -422,7 +434,7 @@ const styles = StyleSheet.create({
 
   // ── Section cap label
   section: {
-    marginTop: 36,
+    marginTop: 30,
   },
   cap: {
     flexDirection: 'row',
