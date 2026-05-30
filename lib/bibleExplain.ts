@@ -1,4 +1,10 @@
 import type { Translation } from '@/constants/BibleBooks';
+import { BIBLE_EXPLANATION_SYSTEM_PROMPT } from '@/lib/aiPrompts/bibleExplanationPrompt';
+import { BIBLE_PASSAGE_CHAT_SYSTEM_PROMPT } from '@/lib/aiPrompts/biblePassageChatPrompt';
+import {
+  BIBLE_REFLECTION_QUESTION_COUNT,
+  BIBLE_REFLECTION_SYSTEM_PROMPT,
+} from '@/lib/aiPrompts/bibleReflectionPrompt';
 
 type ExplainKind = 'chapter' | 'verse';
 
@@ -9,49 +15,37 @@ type ExplainOptions = {
   translation: Translation;
 };
 
+type ReflectOptions = {
+  reference: string;
+  passageText: string;
+  translation: Translation;
+};
+
 export type BibleChatMessage = {
   role: 'user' | 'assistant';
   content: string;
 };
-
-const SYSTEM_PROMPT = `You are a careful Bible teacher inside a mobile Bible app.
-
-Explain the selected Bible passage in a natural, spiritually meaningful way. Sound like a thoughtful Bible teacher speaking gently and clearly, not a lecturer.
-
-Format the answer exactly like this, using plain text:
-Meaning
-2 short sentences that explain the heart of the passage.
-
-Context
-1-2 short sentences that show what is happening or why it matters in Scripture.
-
-For today
-1-2 short sentences that help the reader carry the passage into prayer, faith, or daily life.
-
-Rules:
-- Do not use markdown.
-- Do not make denominational claims.
-- Do not invent historical details.
-- Keep the tone warm, reverent, and human.
-- Keep the whole response under 160 words.`;
-
-const CHAT_SYSTEM_PROMPT = `You are a warm, concise Bible assistant inside a Bible app.
-
-Answer naturally and directly. Keep replies short unless the user asks for detail.
-
-Rules:
-- Use the selected passage as context when helpful.
-- Do not use markdown headings.
-- Do not make denominational claims.
-- Do not invent historical details.
-- If you are unsure, say so plainly.
-- Keep most replies to 1-2 short paragraphs.`;
 
 const MAX_PASSAGE_CHARS = 18000;
 
 function truncatePassage(text: string) {
   if (text.length <= MAX_PASSAGE_CHARS) return text;
   return `${text.slice(0, MAX_PASSAGE_CHARS)}\n\n[Passage shortened because it is very long.]`;
+}
+
+function parseReflectionQuestions(content: string): string[] {
+  const clean = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+  const parsed = JSON.parse(clean) as { questions?: unknown };
+  if (!Array.isArray(parsed.questions)) throw new Error('Invalid reflection response');
+
+  const questions = parsed.questions
+    .filter((q): q is string => typeof q === 'string')
+    .map(q => q.trim())
+    .filter(Boolean)
+    .slice(0, BIBLE_REFLECTION_QUESTION_COUNT);
+
+  if (questions.length !== BIBLE_REFLECTION_QUESTION_COUNT) throw new Error('Invalid reflection response');
+  return questions;
 }
 
 async function callOpenRouter(body: object, errorLabel: string): Promise<string> {
@@ -87,17 +81,42 @@ export async function explainBiblePassage({
 }: ExplainOptions): Promise<string> {
   const label = kind === 'chapter' ? 'chapter' : 'verse selection';
   return callOpenRouter({
-    model: 'google/gemini-2.5-flash',
+    model: 'deepseek/deepseek-v4-flash',
     max_tokens: 360,
     temperature: 0.4,
     messages: [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: BIBLE_EXPLANATION_SYSTEM_PROMPT },
       {
         role: 'user',
         content: `Explain this ${label} from the ${translation.toUpperCase()} translation.\n\nReference: ${reference}\n\nPassage:\n${truncatePassage(passageText)}`,
       },
     ],
   }, 'Explanation request failed');
+}
+
+export async function generateBibleReflectionQuestions({
+  reference,
+  passageText,
+  translation,
+}: ReflectOptions): Promise<string[]> {
+  const content = await callOpenRouter({
+    model: 'deepseek/deepseek-v4-flash',
+    max_tokens: 280,
+    temperature: 0.72,
+    messages: [
+      { role: 'system', content: BIBLE_REFLECTION_SYSTEM_PROMPT },
+      {
+        role: 'user',
+        content: `Create reflection questions for this Bible chapter from the ${translation.toUpperCase()} translation.\n\nReference: ${reference}\n\nPassage:\n${truncatePassage(passageText)}`,
+      },
+    ],
+  }, 'Reflection request failed');
+
+  try {
+    return parseReflectionQuestions(content);
+  } catch {
+    throw new Error('Reflection request failed: the response was not usable. Please try again.');
+  }
 }
 
 export async function chatAboutBiblePassage({
@@ -112,11 +131,11 @@ export async function chatAboutBiblePassage({
   messages: BibleChatMessage[];
 }): Promise<string> {
   return callOpenRouter({
-    model: 'google/gemini-2.5-flash',
+    model: 'deepseek/deepseek-v4-flash',
     max_tokens: 450,
     temperature: 0.55,
     messages: [
-      { role: 'system', content: CHAT_SYSTEM_PROMPT },
+      { role: 'system', content: BIBLE_PASSAGE_CHAT_SYSTEM_PROMPT },
       {
         role: 'user',
         content: `Use this Bible passage as context when helpful.\n\nReference: ${reference}\nTranslation: ${translation.toUpperCase()}\n\nPassage:\n${truncatePassage(passageText)}`,

@@ -2,6 +2,7 @@ import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
+  ScrollView,
   SectionList,
   Pressable,
   Modal,
@@ -16,12 +17,12 @@ import { router, useFocusEffect } from 'expo-router';
 import { Colors } from '@/constants/Colors';
 import { OLD_TESTAMENT, NEW_TESTAMENT } from '@/constants/BibleBooks';
 import { useLibrary } from '@/lib/useLibrary';
-import type { SavedHighlight, SavedNote } from '@/lib/useLibrary';
+import type { SavedHighlight, SavedNote, SavedReflection } from '@/lib/useLibrary';
 import { useLastRead } from '@/lib/useLastRead';
 import { setVerseTarget } from '@/lib/verseTarget';
 
 type ScopeFilter = 'all' | 'book' | 'collection';
-type TypeFilter = 'all' | 'highlight' | 'note';
+type TypeFilter = 'all' | 'highlight' | 'note' | 'reflection';
 type SortOrder = 'newest' | 'oldest' | 'canonical';
 
 const BOOK_SECTIONS_DATA = [
@@ -31,15 +32,23 @@ const BOOK_SECTIONS_DATA = [
 
 const BOOK_ORDER = [...OLD_TESTAMENT, ...NEW_TESTAMENT].map(b => b.id);
 const NOTE_COLOR = '#87A082'; // sage green for notes
+const REFLECTION_COLOR = '#A89EC2';
 
 type LibraryItem =
   | ({ kind: 'highlight' } & SavedHighlight)
-  | ({ kind: 'note' } & SavedNote);
+  | ({ kind: 'note' } & SavedNote)
+  | ({ kind: 'reflection' } & SavedReflection);
 
 type Section = { title: string; data: LibraryItem[] };
 
 function itemColor(item: LibraryItem): string {
-  return item.kind === 'highlight' ? item.color : NOTE_COLOR;
+  if (item.kind === 'highlight') return item.color;
+  if (item.kind === 'reflection') return REFLECTION_COLOR;
+  return NOTE_COLOR;
+}
+
+function itemVerseForSort(item: LibraryItem): number {
+  return item.kind === 'reflection' ? 0 : item.verse;
 }
 
 function getTimeGroup(ts: number): string {
@@ -70,7 +79,16 @@ export default function LibraryScreen() {
   const insets = useSafeAreaInsets();
   const [, setLastRead] = useLastRead();
 
-  const { highlights, notes, saveNote, deleteNote, refresh } = useLibrary();
+  const {
+    highlights,
+    notes,
+    reflections,
+    saveNote,
+    deleteNote,
+    updateReflection,
+    deleteReflection,
+    refresh,
+  } = useLibrary();
 
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
@@ -85,16 +103,20 @@ export default function LibraryScreen() {
 
   const [editNote, setEditNote] = useState<SavedNote | null>(null);
   const [editDraft, setEditDraft] = useState('');
+  const [editReflection, setEditReflection] = useState<SavedReflection | null>(null);
+  const [editReflectionAnswers, setEditReflectionAnswers] = useState<string[]>([]);
   const [headerH, setHeaderH] = useState(200);
 
   const sections = useMemo<Section[]>(() => {
     const allHighlights: LibraryItem[] = highlights.map(h => ({ kind: 'highlight', ...h }));
     const allNotes: LibraryItem[] = notes.map(n => ({ kind: 'note', ...n }));
+    const allReflections: LibraryItem[] = reflections.map(r => ({ kind: 'reflection', ...r }));
 
-    let combined = [...allHighlights, ...allNotes];
+    let combined = [...allHighlights, ...allNotes, ...allReflections];
 
     if (typeFilter === 'highlight') combined = combined.filter(i => i.kind === 'highlight');
     else if (typeFilter === 'note') combined = combined.filter(i => i.kind === 'note');
+    else if (typeFilter === 'reflection') combined = combined.filter(i => i.kind === 'reflection');
 
     if (scopeFilter === 'book' && bookFilter) {
       combined = combined.filter(i => i.bookId === bookFilter);
@@ -103,8 +125,12 @@ export default function LibraryScreen() {
     const q = searchQuery.trim().toLowerCase();
     if (q) {
       combined = combined.filter(i => {
-        const text = i.kind === 'note' ? `${i.noteText} ${i.verseText}` : i.verseText;
-        const ref = `${i.bookName} ${i.chapter}:${i.verse}`;
+        const text = i.kind === 'note'
+          ? `${i.noteText} ${i.verseText}`
+          : i.kind === 'reflection'
+            ? `${i.questions.join(' ')} ${i.answers.join(' ')} ${i.chapterText}`
+            : i.verseText;
+        const ref = i.kind === 'reflection' ? `${i.bookName} ${i.chapter}` : `${i.bookName} ${i.chapter}:${i.verse}`;
         return text.toLowerCase().includes(q) || ref.toLowerCase().includes(q);
       });
     }
@@ -115,7 +141,7 @@ export default function LibraryScreen() {
         const bi = BOOK_ORDER.indexOf(b.bookId);
         if (ai !== bi) return ai - bi;
         if (a.chapter !== b.chapter) return a.chapter - b.chapter;
-        return a.verse - b.verse;
+        return itemVerseForSort(a) - itemVerseForSort(b);
       });
       return combined.length > 0 ? [{ title: 'ALL', data: combined }] : [];
     }
@@ -134,7 +160,7 @@ export default function LibraryScreen() {
     return TIME_GROUP_ORDER
       .filter(g => groups[g]?.length)
       .map(g => ({ title: g, data: groups[g] }));
-  }, [highlights, notes, typeFilter, scopeFilter, bookFilter, searchQuery, sortOrder]);
+  }, [highlights, notes, reflections, typeFilter, scopeFilter, bookFilter, searchQuery, sortOrder]);
 
   const bookFilterName = bookFilter
     ? [...OLD_TESTAMENT, ...NEW_TESTAMENT].find(b => b.id === bookFilter)?.name ?? bookFilter
@@ -147,6 +173,10 @@ export default function LibraryScreen() {
   };
 
   function openItem(item: LibraryItem) {
+    if (item.kind === 'reflection') {
+      openEditReflection(item);
+      return;
+    }
     setVerseTarget(item.verse);
     setLastRead({ bookId: item.bookId, chapter: item.chapter });
     router.navigate('/(tabs)/bible');
@@ -173,11 +203,38 @@ export default function LibraryScreen() {
     setEditNote(null);
   }
 
+  function openEditReflection(reflection: SavedReflection) {
+    setEditReflection(reflection);
+    setEditReflectionAnswers(reflection.answers);
+  }
+
+  function saveEditReflection() {
+    if (!editReflection) return;
+    updateReflection(editReflection.id, editReflectionAnswers.map(answer => answer.trim()));
+    setEditReflection(null);
+  }
+
+  function updateEditReflectionAnswer(index: number, text: string) {
+    setEditReflectionAnswers(prev => {
+      const next = [...prev];
+      next[index] = text;
+      return next;
+    });
+  }
+
   function renderItem({ item }: { item: LibraryItem }) {
-    const ref = `${item.bookName} ${item.chapter}:${item.verse}`;
+    const ref = item.kind === 'reflection' ? `${item.bookName} ${item.chapter}` : `${item.bookName} ${item.chapter}:${item.verse}`;
     const color = itemColor(item);
     const isNote = item.kind === 'note';
-    const verseText = item.verseText.trim().replace(/\s*\n\s*/g, ' ');
+    const isReflection = item.kind === 'reflection';
+    const verseText = isReflection ? '' : item.verseText.trim().replace(/\s*\n\s*/g, ' ');
+    const firstAnsweredIndex = isReflection ? item.answers.findIndex(answer => answer.trim()) : -1;
+    const reflectionPreview = isReflection && firstAnsweredIndex >= 0
+      ? {
+          question: item.questions[firstAnsweredIndex] ?? 'Reflection',
+          answer: item.answers[firstAnsweredIndex],
+        }
+      : null;
 
     return (
       <Pressable
@@ -189,7 +246,12 @@ export default function LibraryScreen() {
           {/* Ref row */}
           <View style={styles.cardRefRow}>
             <Text style={[styles.cardRef, { color }]}>{ref}</Text>
-            {isNote ? (
+            {isReflection ? (
+              <View style={[styles.noteTag, { backgroundColor: REFLECTION_COLOR + '20' }]}>
+                <Ionicons name="heart-outline" size={10} color={REFLECTION_COLOR} />
+                <Text style={[styles.noteTagText, { color: REFLECTION_COLOR }]}>Reflection</Text>
+              </View>
+            ) : isNote ? (
               <View style={[styles.noteTag, { backgroundColor: NOTE_COLOR + '20' }]}>
                 <Ionicons name="pencil-outline" size={10} color={NOTE_COLOR} />
                 <Text style={[styles.noteTagText, { color: NOTE_COLOR }]}>Note</Text>
@@ -202,10 +264,22 @@ export default function LibraryScreen() {
             )}
           </View>
 
-          {isNote ? (
+          {isReflection ? (
+            <>
+              <View style={styles.cardNoteRow}>
+                <Ionicons name="chatbubble-ellipses-outline" size={11} color={colors.textSecondary} style={{ marginTop: 3 }} />
+                <Text style={[styles.cardNoteBody, { color: colors.textSecondary }]} numberOfLines={2}>
+                  {reflectionPreview?.question ?? 'Personal reflection'}
+                </Text>
+              </View>
+              <Text style={[styles.cardText, { color: colors.text }]} numberOfLines={3}>
+                {reflectionPreview?.answer ?? 'No answer saved'}
+              </Text>
+            </>
+          ) : isNote ? (
             <>
               <Text style={[styles.cardText, { color: colors.text }]} numberOfLines={3}>
-                "{verseText}"
+                {'"'}{verseText}{'"'}
               </Text>
               <View style={styles.cardNoteRow}>
                 <Ionicons name="pencil-outline" size={11} color={colors.textSecondary} style={{ marginTop: 2 }} />
@@ -216,7 +290,7 @@ export default function LibraryScreen() {
             </>
           ) : (
             <Text style={[styles.cardText, { color: colors.text }]}>
-              "{verseText}"
+              {'"'}{verseText}{'"'}
             </Text>
           )}
 
@@ -257,7 +331,7 @@ export default function LibraryScreen() {
           <Ionicons name="search" size={15} color={colors.textSecondary} />
           <TextInput
             style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Search highlights and notes..."
+            placeholder="Search library..."
             placeholderTextColor={colors.textSecondary}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -317,11 +391,16 @@ export default function LibraryScreen() {
 
         {/* Filter By Type */}
         <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 12 }]}>Filter by type</Text>
-        <View style={styles.filterRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.typeFilterRow}
+        >
           {([
-            { key: 'all',       label: 'All',        icon: 'apps-outline',       color: colors.accent },
-            { key: 'highlight', label: 'Highlights',  icon: 'color-fill-outline', color: colors.accent },
-            { key: 'note',      label: 'Notes',       icon: 'pencil-outline',     color: NOTE_COLOR },
+            { key: 'all',        label: 'All',         icon: 'apps-outline',       color: colors.accent },
+            { key: 'highlight',  label: 'Highlights',  icon: 'color-fill-outline', color: colors.accent },
+            { key: 'note',       label: 'Notes',       icon: 'pencil-outline',     color: NOTE_COLOR },
+            { key: 'reflection', label: 'Reflections', icon: 'heart-outline',      color: REFLECTION_COLOR },
           ] as { key: string; label: string; icon: string; color: string }[]).map(opt => {
             const active = typeFilter === opt.key;
             return (
@@ -348,7 +427,7 @@ export default function LibraryScreen() {
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
       </View>
 
       {/* List */}
@@ -384,7 +463,7 @@ export default function LibraryScreen() {
             </Text>
             <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
               {totalItems === 0 && !searchQuery
-                ? 'Highlights and notes from your reading will appear here.'
+                ? 'Highlights, notes, and reflections from your reading will appear here.'
                 : 'Try adjusting your search or filters.'}
             </Text>
           </View>
@@ -529,6 +608,73 @@ export default function LibraryScreen() {
           )}
         </View>
       </Modal>
+
+      {/* Edit reflection modal */}
+      <Modal
+        visible={editReflection !== null}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setEditReflection(null)}
+      >
+        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+          <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
+            <Pressable onPress={() => setEditReflection(null)} hitSlop={12} style={styles.modalSideBtn}>
+              <Text style={[styles.modalDone, { color: colors.textSecondary, fontWeight: '400' }]}>Cancel</Text>
+            </Pressable>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              {editReflection ? `${editReflection.bookName} ${editReflection.chapter}` : ''}
+            </Text>
+            <Pressable onPress={saveEditReflection} hitSlop={12} style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}>
+              <Text style={[styles.modalDone, { color: colors.accent }]}>Save</Text>
+            </Pressable>
+          </View>
+
+          {editReflection && (
+            <ScrollView
+              contentContainerStyle={styles.reflectionEditBody}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <Text style={[styles.reflectionEditKicker, { color: REFLECTION_COLOR }]}>
+                REFLECTION · {editReflection.translation.toUpperCase()}
+              </Text>
+              {editReflection.questions.map((question, index) => (
+                <View key={`${question}-${index}`} style={styles.reflectionEditItem}>
+                  <Text style={[styles.reflectionEditQuestion, { color: colors.text }]}>
+                    {question}
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.reflectionEditInput,
+                      {
+                        color: colors.text,
+                        backgroundColor: colors.surface,
+                        borderColor: colors.tabBarBorder,
+                      },
+                    ]}
+                    placeholder="Write your response..."
+                    placeholderTextColor={colors.textSecondary}
+                    value={editReflectionAnswers[index] ?? ''}
+                    onChangeText={(text) => updateEditReflectionAnswer(index, text)}
+                    multiline
+                    textAlignVertical="top"
+                  />
+                </View>
+              ))}
+            </ScrollView>
+          )}
+
+          {editReflection && (
+            <Pressable
+              onPress={() => { deleteReflection(editReflection.id); setEditReflection(null); }}
+              style={[styles.deleteBtn, { borderTopColor: colors.tabBarBorder }]}
+            >
+              <Ionicons name="trash-outline" size={17} color="#D4929A" />
+              <Text style={styles.deleteBtnText}>Delete reflection</Text>
+            </Pressable>
+          )}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -594,6 +740,12 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+    gap: 7,
+  },
+  typeFilterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 18,
@@ -848,6 +1000,36 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
     fontSize: 16,
     lineHeight: 26,
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  reflectionEditBody: {
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 28,
+    gap: 18,
+  },
+  reflectionEditKicker: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+    textAlign: 'center',
+  },
+  reflectionEditItem: {
+    gap: 10,
+  },
+  reflectionEditQuestion: {
+    fontSize: 18,
+    lineHeight: 25,
+    fontFamily: 'SourceSerif4_600SemiBold',
+  },
+  reflectionEditInput: {
+    minHeight: 120,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 16,
+    lineHeight: 24,
     fontFamily: 'SourceSerif4_400Regular',
   },
   deleteBtn: {

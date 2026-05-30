@@ -41,7 +41,7 @@ import { useLibrary } from '@/lib/useLibrary';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { searchVerses } from '@/lib/bibleSearch';
 import type { SearchResult } from '@/lib/bibleSearch';
-import { chatAboutBiblePassage, explainBiblePassage } from '@/lib/bibleExplain';
+import { chatAboutBiblePassage, explainBiblePassage, generateBibleReflectionQuestions } from '@/lib/bibleExplain';
 import type { BibleChatMessage } from '@/lib/bibleExplain';
 import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
 
@@ -134,7 +134,14 @@ export default function BibleScreen() {
   const [translation, setTranslation] = useTranslation();
   const [{ bookId, chapter }, setLastRead] = useLastRead();
 
-  const { highlights: libraryHighlights, notes: libraryNotes, saveHighlight, deleteHighlight, saveNote } = useLibrary();
+  const {
+    highlights: libraryHighlights,
+    notes: libraryNotes,
+    saveHighlight,
+    deleteHighlight,
+    saveNote,
+    saveReflection,
+  } = useLibrary();
   const libraryHighlightsRef = useRef(libraryHighlights);
   libraryHighlightsRef.current = libraryHighlights;
 
@@ -154,6 +161,8 @@ export default function BibleScreen() {
   const tabBarWasShown = useRef(false);
   const aiTabBarWasShown = useRef(false);
   const aiRequestId = useRef(0);
+  const reflectTabBarWasShown = useRef(false);
+  const reflectRequestId = useRef(0);
   const popupAnim = useSharedValue(0);
   const headerCollapsed = useSharedValue(0);
   const headerCollapsedRef = useRef(false);
@@ -235,6 +244,13 @@ export default function BibleScreen() {
   const [aiChatInput, setAiChatInput] = useState('');
   const [aiChatLoading, setAiChatLoading] = useState(false);
   const [aiChatError, setAiChatError] = useState<string | null>(null);
+
+  const [reflectVisible, setReflectVisible] = useState(false);
+  const [reflectQuestions, setReflectQuestions] = useState<string[]>([]);
+  const [reflectAnswers, setReflectAnswers] = useState<string[]>([]);
+  const [reflectIndex, setReflectIndex] = useState(0);
+  const [reflectLoading, setReflectLoading] = useState(false);
+  const [reflectError, setReflectError] = useState<string | null>(null);
 
   const bookMeta = BIBLE_BOOKS.find(b => b.id === bookId);
   const bookName = bookMeta?.name ?? bookId;
@@ -347,9 +363,13 @@ export default function BibleScreen() {
     return {
       kind: 'chapter',
       reference: `${bookName} ${chapter}`,
-      passageText: verses.map(v => `${v.verse}. ${cleanVerseText(v.text)}`).join('\n'),
+      passageText: buildChapterPassageText(),
       preview: `${verses.length} verses in ${translation.toUpperCase()}`,
     };
+  }
+
+  function buildChapterPassageText() {
+    return verses.map(v => `${v.verse}. ${cleanVerseText(v.text)}`).join('\n');
   }
 
   async function startAiExplanation(request: AiExplainRequest, restoreTabBar: boolean) {
@@ -402,6 +422,80 @@ export default function BibleScreen() {
     if (verses.length === 0) return;
     setMoreMenuVisible(false);
     startAiExplanation(buildChapterAiRequest(), tabBarShown.current);
+  }
+
+  async function startReflection() {
+    if (verses.length === 0) return;
+
+    const requestId = reflectRequestId.current + 1;
+    reflectRequestId.current = requestId;
+    reflectTabBarWasShown.current = tabBarShown.current;
+
+    setMoreMenuVisible(false);
+    setReflectVisible(true);
+    setReflectQuestions([]);
+    setReflectAnswers([]);
+    setReflectIndex(0);
+    setReflectError(null);
+    setReflectLoading(true);
+
+    if (Platform.OS === 'ios' && tabBarShown.current) {
+      tabBarShown.current = false;
+      NativeTabBar.setVisible(false, true);
+    }
+
+    try {
+      const questions = await generateBibleReflectionQuestions({
+        reference: `${bookName} ${chapter}`,
+        passageText: buildChapterPassageText(),
+        translation,
+      });
+      if (reflectRequestId.current === requestId) {
+        setReflectQuestions(questions);
+        setReflectAnswers(Array.from({ length: questions.length }, () => ''));
+      }
+    } catch (e: unknown) {
+      if (reflectRequestId.current === requestId) {
+        setReflectError(e instanceof Error ? e.message : 'Reflection failed - please try again');
+      }
+    } finally {
+      if (reflectRequestId.current === requestId) setReflectLoading(false);
+    }
+  }
+
+  function closeReflectModal() {
+    reflectRequestId.current += 1;
+    setReflectVisible(false);
+    setReflectLoading(false);
+    setReflectError(null);
+    if (reflectTabBarWasShown.current && Platform.OS === 'ios') {
+      tabBarShown.current = true;
+      NativeTabBar.setVisible(true, true);
+    }
+  }
+
+  function updateReflectAnswer(text: string) {
+    setReflectAnswers(prev => {
+      const next = [...prev];
+      next[reflectIndex] = text;
+      return next;
+    });
+  }
+
+  function saveCurrentReflection() {
+    const trimmedAnswers = reflectAnswers.map(answer => answer.trim());
+    if (!trimmedAnswers.some(Boolean) || reflectQuestions.length === 0) return;
+
+    saveReflection({
+      bookId,
+      bookName,
+      chapter,
+      chapterText: buildChapterPassageText(),
+      questions: reflectQuestions,
+      answers: trimmedAnswers,
+      translation,
+    });
+    closeReflectModal();
   }
 
   function closeAiModal() {
@@ -560,6 +654,11 @@ export default function BibleScreen() {
     setHeaderH(e.nativeEvent.layout.height);
   }
 
+  const currentReflectQuestion = reflectQuestions[reflectIndex] ?? '';
+  const currentReflectAnswer = reflectAnswers[reflectIndex] ?? '';
+  const canSaveReflection = reflectAnswers.some(answer => answer.trim().length > 0);
+  const isLastReflectQuestion = reflectIndex >= reflectQuestions.length - 1;
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
@@ -704,9 +803,21 @@ export default function BibleScreen() {
               <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Prev</Text>
             </Pressable>
 
-            <Text style={[styles.navChapter, { color: colors.textSecondary }]}>
-              {chapter} / {totalChapters}
-            </Text>
+            <View style={styles.navCenter}>
+              <Pressable
+                onPress={startReflection}
+                style={({ pressed }) => [
+                  styles.navReflectBtn,
+                  {
+                    borderColor: colors.accent + '80',
+                    backgroundColor: 'transparent',
+                    opacity: pressed ? 0.62 : 1,
+                  },
+                ]}
+              >
+                <Text style={[styles.navReflectText, { color: colors.accent }]}>Reflect</Text>
+              </Pressable>
+            </View>
 
             <Pressable
               onPress={() => goChapter(1)}
@@ -1209,6 +1320,14 @@ export default function BibleScreen() {
                 <Ionicons name="sparkles-outline" size={17} color={colors.accent} />
                 <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Explain chapter</Text>
               </Pressable>
+              <View style={[styles.moreMenuDivider, { backgroundColor: colors.tabBarBorder }]} />
+              <Pressable
+                onPress={startReflection}
+                style={({ pressed }) => [styles.moreMenuItem, { opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Ionicons name="heart-outline" size={17} color={colors.accent} />
+                <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Reflect</Text>
+              </Pressable>
             </BlurView>
           </Pressable>
         </Pressable>
@@ -1275,6 +1394,139 @@ export default function BibleScreen() {
             textAlignVertical="top"
           />
         </View>
+      </Modal>
+
+      {/* ── Reflection modal ── */}
+      <Modal
+        visible={reflectVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={closeReflectModal}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={[styles.modalContainer, { backgroundColor: colors.background }]}
+        >
+          <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
+            <Pressable onPress={closeReflectModal} hitSlop={12} style={styles.modalSideBtn}>
+              <Text style={[styles.modalDone, { color: colors.textSecondary, fontWeight: '400' }]}>Cancel</Text>
+            </Pressable>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>Reflect</Text>
+            <Pressable
+              onPress={saveCurrentReflection}
+              disabled={!canSaveReflection || reflectLoading || !!reflectError}
+              hitSlop={12}
+              style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}
+            >
+              <Text
+                style={[
+                  styles.modalDone,
+                  { color: canSaveReflection && !reflectLoading && !reflectError ? colors.accent : colors.textSecondary },
+                ]}
+              >
+                Save
+              </Text>
+            </Pressable>
+          </View>
+
+          {reflectLoading ? (
+            <View style={styles.aiState}>
+              <ActivityIndicator size="large" color={colors.accent} />
+              <Text style={[styles.aiStateText, { color: colors.textSecondary }]}>Preparing reflection...</Text>
+            </View>
+          ) : reflectError ? (
+            <View style={[styles.centered, { paddingHorizontal: 24 }]}>
+              <View style={[styles.aiErrorBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+                <Ionicons name="alert-circle-outline" size={30} color={colors.textSecondary} />
+                <Text style={[styles.errorText, { color: colors.text }]}>{reflectError}</Text>
+                <Pressable
+                  onPress={startReflection}
+                  style={[styles.retryButton, { backgroundColor: colors.accentSubtle }]}
+                >
+                  <Text style={[styles.retryLabel, { color: colors.accent }]}>Try again</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <ScrollView
+              contentContainerStyle={[styles.reflectBody, { paddingBottom: insets.bottom + 28 }]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.reflectProgressRow}>
+                {reflectQuestions.map((_, index) => (
+                  <View
+                    key={index}
+                    style={[
+                      styles.reflectProgressDot,
+                      { backgroundColor: index <= reflectIndex ? colors.accent : colors.accentSubtle },
+                    ]}
+                  />
+                ))}
+              </View>
+
+              <Text style={[styles.reflectReference, { color: colors.accent }]}>
+                {bookName} {chapter} · {translation.toUpperCase()}
+              </Text>
+              <Text style={[styles.reflectQuestion, { color: colors.text }]}>
+                {currentReflectQuestion}
+              </Text>
+
+              <TextInput
+                style={[
+                  styles.reflectInput,
+                  {
+                    color: colors.text,
+                    backgroundColor: colors.surface,
+                    borderColor: colors.tabBarBorder,
+                  },
+                ]}
+                placeholder="Write what comes to mind..."
+                placeholderTextColor={colors.textSecondary}
+                value={currentReflectAnswer}
+                onChangeText={updateReflectAnswer}
+                multiline
+                autoFocus
+                textAlignVertical="top"
+              />
+
+              <View style={styles.reflectFooter}>
+                <Pressable
+                  onPress={() => setReflectIndex(i => Math.max(0, i - 1))}
+                  disabled={reflectIndex === 0}
+                  style={({ pressed }) => [
+                    styles.reflectSecondaryButton,
+                    {
+                      borderColor: colors.accent + '55',
+                      opacity: reflectIndex === 0 ? 0.35 : pressed ? 0.65 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons name="chevron-back" size={16} color={colors.accent} />
+                  <Text style={[styles.reflectSecondaryText, { color: colors.accent }]}>Back</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    if (isLastReflectQuestion) saveCurrentReflection();
+                    else setReflectIndex(i => Math.min(reflectQuestions.length - 1, i + 1));
+                  }}
+                  disabled={!currentReflectAnswer.trim()}
+                  style={({ pressed }) => [
+                    styles.reflectPrimaryButton,
+                    {
+                      backgroundColor: colors.accent,
+                      opacity: !currentReflectAnswer.trim() ? 0.38 : pressed ? 0.78 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={styles.reflectPrimaryText}>{isLastReflectQuestion ? 'Save reflection' : 'Next question'}</Text>
+                  {!isLastReflectQuestion && <Ionicons name="chevron-forward" size={16} color="#fff" />}
+                </Pressable>
+              </View>
+            </ScrollView>
+          )}
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ── Translation picker modal ── */}
@@ -1397,6 +1649,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '500',
   },
+  moreMenuDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginHorizontal: 12,
+  },
 
   // ── Verse popup ──
   versePopup: {
@@ -1469,7 +1725,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Newsreader_600SemiBold',
     lineHeight: 32,
   },
-
   // ── Centered states ──
   centered: {
     flex: 1,
@@ -1550,9 +1805,22 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '500',
   },
-  navChapter: {
+  navCenter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 70,
+  },
+  navReflectBtn: {
+    minHeight: 32,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navReflectText: {
     fontSize: 13,
-    fontWeight: '400',
+    fontWeight: '600',
   },
 
   // ── Modal shared ──
@@ -1773,6 +2041,85 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  // ── Reflection modal ──
+  reflectBody: {
+    paddingHorizontal: 20,
+    paddingTop: 26,
+  },
+  reflectProgressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    marginBottom: 24,
+  },
+  reflectProgressDot: {
+    width: 28,
+    height: 4,
+    borderRadius: 2,
+  },
+  reflectReference: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+    marginBottom: 14,
+  },
+  reflectQuestion: {
+    fontSize: 26,
+    lineHeight: 34,
+    textAlign: 'center',
+    fontFamily: 'SourceSerif4_600SemiBold',
+    marginBottom: 24,
+  },
+  reflectInput: {
+    minHeight: 180,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontSize: 17,
+    lineHeight: 25,
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  reflectFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 20,
+  },
+  reflectSecondaryButton: {
+    minHeight: 46,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  reflectSecondaryText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  reflectPrimaryButton: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 999,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  reflectPrimaryText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '700',
   },
 
   // ── Book list in modal ──

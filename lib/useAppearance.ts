@@ -14,7 +14,9 @@ export function readPersistedMode(): AppearanceMode {
 }
 
 export function applyAppearanceMode(mode: AppearanceMode) {
-  Appearance.setColorScheme(mode === 'system' ? null : mode);
+  if (typeof Appearance.setColorScheme === 'function') {
+    Appearance.setColorScheme(mode === 'system' ? null : mode);
+  }
 }
 
 export function useAppearance(): [AppearanceMode, (m: AppearanceMode) => void] {

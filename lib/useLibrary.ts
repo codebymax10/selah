@@ -25,8 +25,21 @@ export interface SavedNote {
   savedAt: number;
 }
 
+export interface SavedReflection {
+  id: string;
+  bookId: string;
+  bookName: string;
+  chapter: number;
+  chapterText: string;
+  questions: string[];
+  answers: string[];
+  translation: string;
+  savedAt: number;
+}
+
 const HIGHLIGHTS_KEY = 'bible_highlights_v2';
 const NOTES_KEY = 'bible_notes_v1';
+const REFLECTIONS_KEY = 'bible_reflections_v1';
 
 function loadHighlights(): SavedHighlight[] {
   try {
@@ -46,6 +59,15 @@ function loadNotes(): SavedNote[] {
   }
 }
 
+function loadReflections(): SavedReflection[] {
+  try {
+    const raw = Settings.get(REFLECTIONS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
 function persistHighlights(items: SavedHighlight[]) {
   Settings.set({ [HIGHLIGHTS_KEY]: JSON.stringify(items) });
 }
@@ -54,9 +76,14 @@ function persistNotes(items: SavedNote[]) {
   Settings.set({ [NOTES_KEY]: JSON.stringify(items) });
 }
 
+function persistReflections(items: SavedReflection[]) {
+  Settings.set({ [REFLECTIONS_KEY]: JSON.stringify(items) });
+}
+
 export function useLibrary() {
   const [highlights, setHighlights] = useState<SavedHighlight[]>(loadHighlights);
   const [notes, setNotes] = useState<SavedNote[]>(loadNotes);
+  const [reflections, setReflections] = useState<SavedReflection[]>(loadReflections);
 
   const saveHighlight = useCallback((h: Omit<SavedHighlight, 'id' | 'savedAt'>) => {
     setHighlights(prev => {
@@ -116,10 +143,49 @@ export function useLibrary() {
     });
   }, []);
 
+  const saveReflection = useCallback((r: Omit<SavedReflection, 'id' | 'savedAt'>) => {
+    setReflections(prev => {
+      const id = `reflection-${r.bookId}-${r.chapter}-${Date.now()}`;
+      const next = [...prev, { ...r, id, savedAt: Date.now() }];
+      persistReflections(next);
+      return next;
+    });
+  }, []);
+
+  const updateReflection = useCallback((id: string, answers: string[]) => {
+    setReflections(prev => {
+      const next = prev.map(x => x.id === id ? { ...x, answers, savedAt: Date.now() } : x);
+      persistReflections(next);
+      return next;
+    });
+  }, []);
+
+  const deleteReflection = useCallback((id: string) => {
+    setReflections(prev => {
+      const next = prev.filter(x => x.id !== id);
+      persistReflections(next);
+      return next;
+    });
+  }, []);
+
   const refresh = useCallback(() => {
     setHighlights(loadHighlights());
     setNotes(loadNotes());
+    setReflections(loadReflections());
   }, []);
 
-  return { highlights, notes, saveHighlight, deleteHighlight, saveNote, deleteNote, updateNote, refresh };
+  return {
+    highlights,
+    notes,
+    reflections,
+    saveHighlight,
+    deleteHighlight,
+    saveNote,
+    deleteNote,
+    updateNote,
+    saveReflection,
+    updateReflection,
+    deleteReflection,
+    refresh,
+  };
 }

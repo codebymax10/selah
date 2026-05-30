@@ -1,5 +1,6 @@
 import { BIBLE_BOOKS } from '@/constants/BibleBooks';
 import type { BibleBook, Translation } from '@/constants/BibleBooks';
+import { BIBLE_SEARCH_SYSTEM_PROMPT } from '@/lib/aiPrompts/bibleSearchPrompt';
 import { fetchChapter } from '@/lib/bibleApi';
 
 export type SearchResult = {
@@ -59,26 +60,6 @@ function findBook(name: string): BibleBook | undefined {
   return BOOK_LOOKUP.get(normalise(name));
 }
 
-const SYSTEM_PROMPT = `You are a Bible scholar. Given a user query, find the 5 most relevant Bible verses that address the theme, concept, or situation — even if the query uses modern language the Bible doesn't use literally (e.g. "school anxiety" → verses about fear, trust, and God's peace).
-
-Respond with ONLY valid JSON, no other text:
-{
-  "results": [
-    {
-      "book": "Philippians",
-      "chapter": 4,
-      "verse": 6,
-      "relevanceNote": "Directly addresses anxiety — 'be anxious for nothing'"
-    }
-  ]
-}
-
-Rules:
-- Use standard English book names (e.g. Genesis, 1 Samuel, Song of Solomon, Revelation)
-- Return exactly 5 results ordered by relevance
-- One sentence for relevanceNote
-- No markdown, no text outside the JSON object`;
-
 export async function searchVerses(
   query: string,
   translation: Translation,
@@ -93,10 +74,10 @@ export async function searchVerses(
       'content-type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'google/gemini-2.5-flash',
+      model: 'deepseek/deepseek-v4-flash',
       max_tokens: 600,
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: BIBLE_SEARCH_SYSTEM_PROMPT },
         { role: 'user', content: query },
       ],
     }),

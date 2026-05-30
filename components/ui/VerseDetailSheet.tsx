@@ -68,7 +68,7 @@ export default function VerseDetailSheet({
 
           {/* Verse text */}
           <Text style={[styles.verseText, { color: colors.text }]}>
-            "{cleanText}"
+            {'"'}{cleanText}{'"'}
           </Text>
 
           {/* Note callout */}
