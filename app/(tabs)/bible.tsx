@@ -254,10 +254,18 @@ export default function BibleScreen() {
   }, []);
 
   useEffect(() => {
+    // Restore tab bar if the popup was hiding it when the chapter changed
+    if (Platform.OS === 'ios' && !tabBarShown.current) {
+      tabBarShown.current = true;
+      NativeTabBar.setVisible(true, false);
+    }
+    tabBarWasShown.current = false;
+
+    const target = consumeVerseTarget();
     selectedVersesRef.current = new Set();
     popupOpenRef.current = false;
     setSelectedVerses([]);
-    setFocusVerse(null);
+    setFocusVerse(target);
     setPopupOpen(false);
     popupAnim.value = 0;
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -443,6 +451,14 @@ export default function BibleScreen() {
     }
   }
 
+  function closeNoteModal() {
+    setNoteModalVisible(false);
+    if (tabBarWasShown.current && Platform.OS === 'ios') {
+      tabBarShown.current = true;
+      NativeTabBar.setVisible(true, true);
+    }
+  }
+
   function goChapter(delta: number) {
     const next = chapter + delta;
     if (next < 1 || next > totalChapters) return;
@@ -509,8 +525,11 @@ export default function BibleScreen() {
       })
       .filter(Boolean)
       .join('\n');
-    await Share.share({ message: text });
-    closePopup();
+    try {
+      await Share.share({ message: text });
+    } finally {
+      closePopup();
+    }
   }
 
   function handleScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
@@ -626,7 +645,7 @@ export default function BibleScreen() {
         <View style={[styles.passageFocus, { paddingTop: headerH, paddingBottom: insets.bottom + 60 }]}>
           {verses.filter(v => v.verse === focusVerse).map((v) => {
             const isSelected = selectedVerses.includes(v.verse);
-            const cleanText = v.text.trim().replace(/\s*\n\s*/g, ' ');
+            const cleanText = cleanVerseText(v.text);
             return (
               <VerseRow
                 key={v.verse}
@@ -660,7 +679,7 @@ export default function BibleScreen() {
         >
           {verses.map((v) => {
             const isSelected = selectedVerses.includes(v.verse);
-            const cleanText = v.text.trim().replace(/\s*\n\s*/g, ' ');
+            const cleanText = cleanVerseText(v.text);
             return (
               <VerseRow
                 key={v.verse}
@@ -1200,24 +1219,12 @@ export default function BibleScreen() {
         visible={noteModalVisible}
         animationType="slide"
         presentationStyle="pageSheet"
-        onRequestClose={() => {
-          setNoteModalVisible(false);
-          if (tabBarWasShown.current && Platform.OS === 'ios') {
-            tabBarShown.current = true;
-            NativeTabBar.setVisible(true, true);
-          }
-        }}
+        onRequestClose={closeNoteModal}
       >
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
             <Pressable
-              onPress={() => {
-                setNoteModalVisible(false);
-                if (tabBarWasShown.current && Platform.OS === 'ios') {
-                  tabBarShown.current = true;
-                  NativeTabBar.setVisible(true, true);
-                }
-              }}
+              onPress={closeNoteModal}
               hitSlop={12}
               style={styles.modalSideBtn}
             >
@@ -1240,11 +1247,7 @@ export default function BibleScreen() {
                     translation,
                   });
                 }
-                setNoteModalVisible(false);
-                if (tabBarWasShown.current && Platform.OS === 'ios') {
-                  tabBarShown.current = true;
-                  NativeTabBar.setVisible(true, true);
-                }
+                closeNoteModal();
               }}
               hitSlop={12}
               style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}

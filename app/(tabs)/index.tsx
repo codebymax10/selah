@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,9 @@ import {
   useColorScheme,
   Pressable,
   ScrollView,
+  TextInput,
+  Platform,
+  Settings,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -16,8 +19,6 @@ import Animated, {
   useAnimatedStyle,
   withTiming,
   withDelay,
-  withRepeat,
-  withSequence,
   Easing,
 } from 'react-native-reanimated';
 import { useLastRead } from '@/lib/useLastRead';
@@ -25,6 +26,7 @@ import { useLibrary } from '@/lib/useLibrary';
 import { BIBLE_BOOKS } from '@/constants/BibleBooks';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
+const CHECKIN_DRAFT_KEY = 'home_checkin_draft_v1';
 
 const DAILY_VERSES = [
   { text: 'For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.', ref: 'John 3:16' },
@@ -92,14 +94,6 @@ function getDayPart(): string {
   return 'this evening';
 }
 
-function getDateString(): string {
-  return new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase();
-}
-
-function getDayOfWeek(): string {
-  return new Date().toLocaleDateString('en-US', { weekday: 'long' });
-}
-
 function getCheckinQuestion(): string {
   const h = new Date().getHours();
   if (h < 12) return 'How is your soul this morning?';
@@ -119,6 +113,19 @@ function toRoman(n: number): string {
 
 const EASE = { duration: 680, easing: Easing.out(Easing.cubic) };
 
+function loadCheckinDraft(): string {
+  if (Platform.OS !== 'ios') return '';
+
+  const draft = Settings.get(CHECKIN_DRAFT_KEY);
+  return typeof draft === 'string' ? draft : '';
+}
+
+function persistCheckinDraft(text: string) {
+  if (Platform.OS === 'ios') {
+    Settings.set({ [CHECKIN_DRAFT_KEY]: text });
+  }
+}
+
 export default function HomeScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
@@ -126,6 +133,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const [lastRead] = useLastRead();
   const { highlights, notes } = useLibrary();
+  const [checkinText, setCheckinText] = useState(loadCheckinDraft);
 
   const book = BIBLE_BOOKS.find(b => b.id === lastRead.bookId) ?? BIBLE_BOOKS[0];
   const verse = DAILY_VERSES[getDayOfYear() % DAILY_VERSES.length];
@@ -156,37 +164,26 @@ export default function HomeScreen() {
 
   // entry animations
   const a0 = useSharedValue(0);
-  const a1 = useSharedValue(0);
   const a2 = useSharedValue(0);
   const a3 = useSharedValue(0);
   const a4 = useSharedValue(0);
 
-  // blinking caret
-  const caretOpacity = useSharedValue(1);
-
   useEffect(() => {
     a0.value = withDelay(0, withTiming(1, EASE));
-    a1.value = withDelay(100, withTiming(1, EASE));
     a2.value = withDelay(200, withTiming(1, EASE));
     a3.value = withDelay(300, withTiming(1, EASE));
     a4.value = withDelay(400, withTiming(1, EASE));
-    caretOpacity.value = withRepeat(
-      withSequence(
-        withTiming(0, { duration: 0 }),
-        withTiming(0, { duration: 550 }),
-        withTiming(1, { duration: 0 }),
-        withTiming(1, { duration: 550 }),
-      ),
-      -1,
-    );
-  }, [a0, a1, a2, a3, a4, caretOpacity]);
+  }, [a0, a2, a3, a4]);
 
   const s0 = useAnimatedStyle(() => ({ opacity: a0.value, transform: [{ translateY: (1 - a0.value) * 10 }] }));
-  const s1 = useAnimatedStyle(() => ({ opacity: a1.value, transform: [{ translateY: (1 - a1.value) * 14 }] }));
   const s2 = useAnimatedStyle(() => ({ opacity: a2.value, transform: [{ translateY: (1 - a2.value) * 14 }] }));
   const s3 = useAnimatedStyle(() => ({ opacity: a3.value, transform: [{ translateY: (1 - a3.value) * 14 }] }));
   const s4 = useAnimatedStyle(() => ({ opacity: a4.value, transform: [{ translateY: (1 - a4.value) * 14 }] }));
-  const caretStyle = useAnimatedStyle(() => ({ opacity: caretOpacity.value }));
+
+  const handleCheckinChange = (text: string) => {
+    setCheckinText(text);
+    persistCheckinDraft(text);
+  };
 
   return (
     <View style={[styles.root, { backgroundColor: p.bg }]}>
@@ -223,9 +220,23 @@ export default function HomeScreen() {
             <View style={[styles.capLine, { backgroundColor: p.ruleSoft }]} />
           </View>
           <Text style={[styles.checkinQ, { color: p.ink }]}>{getCheckinQuestion()}</Text>
-          <View style={styles.checkinField}>
-            <Text style={[styles.checkinPlaceholder, { color: p.ink4 }]}>A few honest words…</Text>
-            <Animated.View style={[styles.caret, { backgroundColor: p.accent }, caretStyle]} />
+          <View
+            style={[
+              styles.checkinField,
+              { borderBottomColor: p.ruleSoft },
+            ]}
+          >
+            <TextInput
+              style={[styles.checkinInput, { color: p.ink2 }]}
+              value={checkinText}
+              onChangeText={handleCheckinChange}
+              placeholder="A few honest words..."
+              placeholderTextColor={p.ink4}
+              multiline
+              textAlignVertical="top"
+              selectionColor={p.accent}
+              scrollEnabled={false}
+            />
           </View>
         </Animated.View>
 
@@ -381,13 +392,13 @@ const styles = StyleSheet.create({
   greetingLine: {
     fontFamily: 'Newsreader_400Regular_Italic',
     fontSize: 34,
-    lineHeight: 40,
+    lineHeight: 36,
     letterSpacing: -0.5,
   },
   greetingMeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 10,
+    marginTop: 4,
     flexWrap: 'wrap',
     gap: 0,
   },
@@ -439,21 +450,16 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   checkinField: {
-    paddingTop: 0,
-    paddingBottom: 2,
-    flexDirection: 'row',
-    alignItems: 'center',
+    minHeight: 74,
+    paddingBottom: 6,
+    borderBottomWidth: 1,
   },
-  checkinPlaceholder: {
+  checkinInput: {
     fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  caret: {
-    width: 1.5,
-    height: 17,
-    marginLeft: 2,
-    marginTop: -1,
+    fontSize: 20,
+    lineHeight: 31,
+    minHeight: 68,
+    padding: 0,
   },
 
   // ── Reflection letter

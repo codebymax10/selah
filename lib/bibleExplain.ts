@@ -54,46 +54,50 @@ function truncatePassage(text: string) {
   return `${text.slice(0, MAX_PASSAGE_CHARS)}\n\n[Passage shortened because it is very long.]`;
 }
 
-export async function explainBiblePassage({
-  kind,
-  reference,
-  passageText,
-  translation,
-}: ExplainOptions): Promise<string> {
+async function callOpenRouter(body: object, errorLabel: string): Promise<string> {
   const apiKey = process.env.EXPO_PUBLIC_OPENROUTER_API_KEY;
   if (!apiKey) throw new Error('No API key - add EXPO_PUBLIC_OPENROUTER_API_KEY to your .env file');
 
-  const label = kind === 'chapter' ? 'chapter' : 'verse selection';
   const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'content-type': 'application/json',
     },
-    body: JSON.stringify({
-      model: 'google/gemini-2.5-flash',
-      max_tokens: 360,
-      temperature: 0.4,
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        {
-          role: 'user',
-          content: `Explain this ${label} from the ${translation.toUpperCase()} translation.\n\nReference: ${reference}\n\nPassage:\n${truncatePassage(passageText)}`,
-        },
-      ],
-    }),
+    body: JSON.stringify(body),
   });
 
   if (!res.ok) {
-    const body = await res.text().catch(() => res.statusText);
-    throw new Error(`Explanation request failed (${res.status}): ${body}`);
+    const text = await res.text().catch(() => res.statusText);
+    throw new Error(`${errorLabel} (${res.status}): ${text}`);
   }
 
   const data = await res.json() as { choices?: { message?: { content?: string } }[] };
   const content = data.choices?.[0]?.message?.content?.trim();
-  if (!content) throw new Error('No explanation returned - please try again');
+  if (!content) throw new Error('No response returned - please try again');
 
   return content.replace(/^```(?:text)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+}
+
+export async function explainBiblePassage({
+  kind,
+  reference,
+  passageText,
+  translation,
+}: ExplainOptions): Promise<string> {
+  const label = kind === 'chapter' ? 'chapter' : 'verse selection';
+  return callOpenRouter({
+    model: 'google/gemini-2.5-flash',
+    max_tokens: 360,
+    temperature: 0.4,
+    messages: [
+      { role: 'system', content: SYSTEM_PROMPT },
+      {
+        role: 'user',
+        content: `Explain this ${label} from the ${translation.toUpperCase()} translation.\n\nReference: ${reference}\n\nPassage:\n${truncatePassage(passageText)}`,
+      },
+    ],
+  }, 'Explanation request failed');
 }
 
 export async function chatAboutBiblePassage({
@@ -107,45 +111,24 @@ export async function chatAboutBiblePassage({
   translation: Translation;
   messages: BibleChatMessage[];
 }): Promise<string> {
-  const apiKey = process.env.EXPO_PUBLIC_OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error('No API key - add EXPO_PUBLIC_OPENROUTER_API_KEY to your .env file');
-
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'google/gemini-2.5-flash',
-      max_tokens: 450,
-      temperature: 0.55,
-      messages: [
-        { role: 'system', content: CHAT_SYSTEM_PROMPT },
-        {
-          role: 'user',
-          content: `Use this Bible passage as context when helpful.\n\nReference: ${reference}\nTranslation: ${translation.toUpperCase()}\n\nPassage:\n${truncatePassage(passageText)}`,
-        },
-        {
-          role: 'assistant',
-          content: 'Got it. What would you like to ask about it?',
-        },
-        ...messages.map(message => ({
-          role: message.role,
-          content: message.content,
-        })),
-      ],
-    }),
-  });
-
-  if (!res.ok) {
-    const body = await res.text().catch(() => res.statusText);
-    throw new Error(`Chat request failed (${res.status}): ${body}`);
-  }
-
-  const data = await res.json() as { choices?: { message?: { content?: string } }[] };
-  const content = data.choices?.[0]?.message?.content?.trim();
-  if (!content) throw new Error('No answer returned - please try again');
-
-  return content.replace(/^```(?:text)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+  return callOpenRouter({
+    model: 'google/gemini-2.5-flash',
+    max_tokens: 450,
+    temperature: 0.55,
+    messages: [
+      { role: 'system', content: CHAT_SYSTEM_PROMPT },
+      {
+        role: 'user',
+        content: `Use this Bible passage as context when helpful.\n\nReference: ${reference}\nTranslation: ${translation.toUpperCase()}\n\nPassage:\n${truncatePassage(passageText)}`,
+      },
+      {
+        role: 'assistant',
+        content: 'Got it. What would you like to ask about it?',
+      },
+      ...messages.map(message => ({
+        role: message.role,
+        content: message.content,
+      })),
+    ],
+  }, 'Chat request failed');
 }
