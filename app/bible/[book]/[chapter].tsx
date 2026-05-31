@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
   },
   verseNumber: {
     fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'Newsreader_600SemiBold',
     width: 22,
     paddingTop: 4,
     textAlign: 'right',
@@ -191,6 +191,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 17,
     lineHeight: 28,
-    fontWeight: '400',
+    fontFamily: 'Newsreader_400Regular',
   },
 });

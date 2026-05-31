@@ -210,7 +210,7 @@ export default function AskScreen() {
   const mainSaved = result ? savedInsightByKey.has(insightKey(result.question, result.answer)) : false;
   const inputValue = result ? followUpText : query;
   const inputLoading = result ? followUpLoading : loading;
-  const inputPlaceholder = result ? 'Ask a follow-up...' : 'Search Scripture by question or theme...';
+  const inputPlaceholder = result ? 'Ask a follow-up...' : 'Search Scripture...';
   const inputDisabled = !inputValue.trim() || inputLoading;
 
   return (
@@ -533,7 +533,7 @@ const styles = StyleSheet.create({
   },
   suggestionText: {
     fontSize: 13,
-    fontWeight: '500',
+    fontFamily: 'SourceSerif4_400Regular',
   },
   stateBox: {
     alignItems: 'center',
@@ -654,7 +654,7 @@ const styles = StyleSheet.create({
   followUpQuestion: {
     fontSize: 15,
     lineHeight: 21,
-    fontWeight: '700',
+    fontFamily: 'SourceSerif4_600SemiBold',
   },
   followUpAnswer: {
     fontSize: 14,
@@ -680,7 +680,7 @@ const styles = StyleSheet.create({
   recentQuestion: {
     fontSize: 15,
     lineHeight: 20,
-    fontWeight: '600',
+    fontFamily: 'SourceSerif4_600SemiBold',
   },
   recentMeta: {
     fontSize: 12,

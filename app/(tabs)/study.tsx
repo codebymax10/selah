@@ -338,7 +338,7 @@ export default function LibraryScreen() {
             </>
           ) : isNote ? (
             <>
-              <Text style={[styles.cardText, { color: colors.text }]} numberOfLines={3}>
+              <Text style={[styles.cardText, styles.cardScriptureText, { color: colors.text }]} numberOfLines={3}>
                 {'"'}{verseText}{'"'}
               </Text>
               <View style={styles.cardNoteRow}>
@@ -349,7 +349,7 @@ export default function LibraryScreen() {
               </View>
             </>
           ) : (
-            <Text style={[styles.cardText, { color: colors.text }]}>
+            <Text style={[styles.cardText, styles.cardScriptureText, { color: colors.text }]}>
               {'"'}{verseText}{'"'}
             </Text>
           )}
@@ -864,6 +864,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 15,
+    fontFamily: 'SourceSerif4_400Regular',
     paddingVertical: 0,
   },
 
@@ -981,6 +982,9 @@ const styles = StyleSheet.create({
   cardText: {
     fontSize: 15,
     lineHeight: 22,
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  cardScriptureText: {
     fontFamily: 'SourceSerif4_400Regular',
   },
   cardNoteRow: {

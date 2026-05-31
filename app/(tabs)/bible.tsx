@@ -1053,7 +1053,14 @@ export default function BibleScreen() {
                 {aiRequest?.kind === 'chapter' ? 'Chapter insight' : 'Verse insight'}
               </Text>
               <Text style={[styles.aiReference, { color: colors.text }]}>{aiRequest?.reference}</Text>
-              <Text style={[styles.aiPreview, { color: colors.textSecondary }]} numberOfLines={aiRequest?.kind === 'chapter' ? 1 : 4}>
+              <Text
+                style={[
+                  styles.aiPreview,
+                  aiRequest?.kind === 'verse' && styles.aiScripturePreview,
+                  { color: colors.textSecondary },
+                ]}
+                numberOfLines={aiRequest?.kind === 'chapter' ? 1 : 4}
+              >
                 {aiRequest?.preview}
               </Text>
             </View>
@@ -1899,6 +1906,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  aiScripturePreview: {
     fontFamily: 'SourceSerif4_400Regular',
   },
   aiState: {
