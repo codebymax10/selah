@@ -56,7 +56,7 @@ export default function AskScreen() {
   const [query, setQuery] = useState('');
   const [current, setCurrent] = useState<AskHistoryItem | null>(null);
   const [loading, setLoading] = useState(false);
-  const [loadingLabel, setLoadingLabel] = useState('Searching the Scriptures...');
+  const [loadingLabel, setLoadingLabel] = useState('Finding relevant passages...');
   const [error, setError] = useState<string | null>(null);
   const [followUpText, setFollowUpText] = useState('');
   const [followUpLoading, setFollowUpLoading] = useState(false);
@@ -99,12 +99,12 @@ export default function AskScreen() {
     setQuery(question);
     setError(null);
     setLoading(true);
-    setLoadingLabel('Searching the Scriptures...');
+    setLoadingLabel('Finding relevant passages...');
     setFollowUpText('');
     setFollowUpError(null);
 
     try {
-      setLoadingLabel('Drawing from the Word...');
+      setLoadingLabel('Reviewing the references...');
       const result = await askBibleQuestion(question, translation);
       const item = saveResult(result);
       setCurrent(item);
@@ -210,7 +210,7 @@ export default function AskScreen() {
   const mainSaved = result ? savedInsightByKey.has(insightKey(result.question, result.answer)) : false;
   const inputValue = result ? followUpText : query;
   const inputLoading = result ? followUpLoading : loading;
-  const inputPlaceholder = result ? 'Ask about these passages...' : 'Ask a Bible question...';
+  const inputPlaceholder = result ? 'Ask a follow-up...' : 'Search Scripture by question or theme...';
   const inputDisabled = !inputValue.trim() || inputLoading;
 
   return (
@@ -289,8 +289,6 @@ export default function AskScreen() {
             onChangeText={result ? setFollowUpText : setQuery}
             onSubmitEditing={() => result ? submitFollowUp() : submitQuestion()}
             returnKeyType="search"
-            multiline
-            textAlignVertical="top"
           />
           <Pressable
             onPress={() => result ? submitFollowUp() : submitQuestion()}
@@ -306,7 +304,7 @@ export default function AskScreen() {
             {inputLoading ? (
               <ActivityIndicator size="small" color="#fff" />
             ) : (
-              <Ionicons name="arrow-up" size={18} color="#fff" />
+              <Ionicons name="search" size={17} color="#fff" />
             )}
           </Pressable>
         </View>
@@ -487,34 +485,39 @@ const styles = StyleSheet.create({
     fontFamily: 'SourceSerif4_600SemiBold',
   },
   askBox: {
-    minHeight: 104,
-    borderRadius: 16,
+    minHeight: 64,
+    borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 10,
+    alignItems: 'center',
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.06,
+    shadowRadius: 22,
+    elevation: 2,
   },
   followUpSearchBox: {
-    minHeight: 78,
+    minHeight: 58,
   },
   askInput: {
     flex: 1,
-    minHeight: 74,
-    maxHeight: 132,
-    fontSize: 17,
-    lineHeight: 24,
+    minHeight: 40,
+    fontSize: 16,
+    lineHeight: 21,
     fontFamily: 'SourceSerif4_400Regular',
     paddingVertical: 0,
   },
   followUpAskInput: {
-    minHeight: 48,
-    fontSize: 16,
+    minHeight: 38,
+    fontSize: 15,
   },
   askSubmit: {
-    width: 36,
-    height: 36,
-    borderRadius: 999,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
