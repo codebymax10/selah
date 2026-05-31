@@ -20,7 +20,7 @@ import { useLibrary } from '@/lib/useLibrary';
 import { useLastRead } from '@/lib/useLastRead';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { askBibleFollowUp, askBibleQuestion, type AskPassage } from '@/lib/bibleAsk';
-import { useAskHistory, type AskFollowUp, type AskHistoryItem } from '@/lib/useAskHistory';
+import { useAskHistory, type AskHistoryItem } from '@/lib/useAskHistory';
 
 const SUGGESTIONS = [
   'What does the Bible say about anxiety?',
@@ -43,6 +43,27 @@ function insightKey(question: string, answer: string) {
   return `${question.trim()}\n${answer.trim()}`;
 }
 
+type AnswerEntry = {
+  id: string;
+  question: string;
+  answer: string;
+};
+
+function getAnswerEntries(item: AskHistoryItem): AnswerEntry[] {
+  return [
+    {
+      id: item.id,
+      question: item.question,
+      answer: item.answer,
+    },
+    ...item.followUps.map(followUp => ({
+      id: followUp.id,
+      question: followUp.question,
+      answer: followUp.answer,
+    })),
+  ];
+}
+
 export default function AskScreen() {
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
@@ -61,6 +82,8 @@ export default function AskScreen() {
   const [followUpText, setFollowUpText] = useState('');
   const [followUpLoading, setFollowUpLoading] = useState(false);
   const [followUpError, setFollowUpError] = useState<string | null>(null);
+  const [selectedAnswerId, setSelectedAnswerId] = useState<string | null>(null);
+  const [expandedAnswerId, setExpandedAnswerId] = useState<string | null>(null);
 
   useFocusEffect(useCallback(() => {
     refreshHistory();
@@ -108,6 +131,8 @@ export default function AskScreen() {
       const result = await askBibleQuestion(question, translation);
       const item = saveResult(result);
       setCurrent(item);
+      setSelectedAnswerId(null);
+      setExpandedAnswerId(item.id);
       setQuery('');
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Ask failed - please try again');
@@ -120,6 +145,9 @@ export default function AskScreen() {
     if (!current || followUpLoading) return;
     const question = followUpText.trim();
     if (!question) return;
+    const answerEntries = getAnswerEntries(current);
+    const activeAnswer = answerEntries.find(entry => entry.id === selectedAnswerId) ?? answerEntries[answerEntries.length - 1];
+    if (!activeAnswer) return;
 
     setFollowUpLoading(true);
     setFollowUpError(null);
@@ -127,13 +155,15 @@ export default function AskScreen() {
     try {
       const answer = await askBibleFollowUp({
         originalQuestion: current.question,
-        previousAnswer: current.answer,
+        previousAnswer: activeAnswer.answer,
         passages: current.passages,
         followUpQuestion: question,
         translation: current.translation,
       });
       const followUp = addFollowUp(current.id, question, answer);
       setCurrent({ ...current, followUps: [...current.followUps, followUp] });
+      setSelectedAnswerId(followUp.id);
+      setExpandedAnswerId(followUp.id);
       setFollowUpText('');
     } catch (e: unknown) {
       setFollowUpError(e instanceof Error ? e.message : 'Follow-up failed - please try again');
@@ -149,20 +179,18 @@ export default function AskScreen() {
     setFollowUpText('');
     setFollowUpError(null);
     setFollowUpLoading(false);
+    setSelectedAnswerId(null);
+    setExpandedAnswerId(null);
   }
 
-  function renderPassage(passage: AskPassage) {
+  function renderInlinePassage(passage: AskPassage) {
     return (
       <Pressable
         key={`${passage.bookId}-${passage.chapter}-${passage.verse}`}
         onPress={() => openPassage(passage)}
         style={({ pressed }) => [
-          styles.passageCard,
-          {
-            backgroundColor: colors.surface,
-            borderColor: colors.tabBarBorder,
-            opacity: pressed ? 0.72 : 1,
-          },
+          styles.inlinePassage,
+          { borderTopColor: colors.tabBarBorder, opacity: pressed ? 0.72 : 1 },
         ]}
       >
         <View style={styles.passageHeader}>
@@ -174,7 +202,7 @@ export default function AskScreen() {
             <Text style={[styles.readBtnText, { color: colors.accent }]}>Read</Text>
           </View>
         </View>
-        <Text style={[styles.passageText, { color: colors.text }]}>
+        <Text style={[styles.passageText, styles.inlinePassageText, { color: colors.text }]}>
           {'"'}{passage.text}{'"'}
         </Text>
         <Text style={[styles.passageNote, { color: colors.textSecondary }]}>
@@ -184,30 +212,49 @@ export default function AskScreen() {
     );
   }
 
-  function renderFollowUp(followUp: AskFollowUp, passages: AskPassage[]) {
-    const saved = savedInsightByKey.has(insightKey(followUp.question, followUp.answer));
+  function renderAnswerEntry(entry: AnswerEntry) {
+    const selected = activeAnswer?.id === entry.id;
+    const expanded = expandedAnswerId === entry.id;
     return (
-      <View key={followUp.id} style={[styles.followUpCard, { borderColor: colors.tabBarBorder }]}>
-        <Text style={[styles.followUpQuestion, { color: colors.text }]}>{followUp.question}</Text>
-        <Text style={[styles.followUpAnswer, { color: colors.textSecondary }]}>{followUp.answer}</Text>
+      <View key={entry.id} style={[styles.answerEntryCard, selected && styles.answerEntryCardSelected, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
         <Pressable
-          onPress={() => toggleInsight(followUp.question, followUp.answer, passages)}
-          style={({ pressed }) => [
-            styles.secondaryAction,
-            { borderColor: colors.accent + '66', opacity: pressed ? 0.65 : 1 },
-          ]}
+          onPress={() => {
+            setSelectedAnswerId(entry.id);
+            setExpandedAnswerId(expanded ? null : entry.id);
+          }}
+          style={({ pressed }) => [styles.answerEntryHeader, { opacity: pressed ? 0.68 : 1 }]}
         >
-          <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={14} color={colors.accent} />
-          <Text style={[styles.secondaryActionText, { color: colors.accent }]}>
-            {saved ? 'Saved to Library' : 'Save Insight'}
-          </Text>
+          <View style={styles.answerEntryTitleWrap}>
+            <Text style={[styles.answerEntryQuestion, { color: colors.text }]} numberOfLines={expanded ? undefined : 1}>
+              {entry.question}
+            </Text>
+          </View>
+          <Ionicons name={expanded ? 'chevron-down' : 'chevron-forward'} size={16} color={colors.textSecondary} />
         </Pressable>
+
+        {expanded && result && (
+          <View style={styles.answerEntryBody}>
+            <View style={styles.answerEntryAnswer}>
+              <Text style={[styles.resultKicker, { color: colors.accent }]}>Answer</Text>
+              <Text style={[styles.answerText, { color: colors.text }]}>{entry.answer}</Text>
+            </View>
+
+            <View style={styles.sectionBlock}>
+              <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Passages</Text>
+              <View style={styles.inlinePassageList}>
+                {result.passages.map(renderInlinePassage)}
+              </View>
+            </View>
+          </View>
+        )}
       </View>
     );
   }
 
   const result = current;
-  const mainSaved = result ? savedInsightByKey.has(insightKey(result.question, result.answer)) : false;
+  const answerEntries = result ? getAnswerEntries(result) : [];
+  const activeAnswer = answerEntries.find(entry => entry.id === selectedAnswerId) ?? answerEntries[answerEntries.length - 1] ?? null;
+  const mainSaved = activeAnswer ? savedInsightByKey.has(insightKey(activeAnswer.question, activeAnswer.answer)) : false;
   const inputValue = result ? followUpText : query;
   const inputLoading = result ? followUpLoading : loading;
   const inputPlaceholder = result ? 'Ask a follow-up...' : 'Search Scripture...';
@@ -238,7 +285,7 @@ export default function AskScreen() {
           {result ? (
             <View style={styles.headerActions}>
               <Pressable
-                onPress={() => toggleInsight(result.question, result.answer, result.passages)}
+                onPress={() => activeAnswer && toggleInsight(activeAnswer.question, activeAnswer.answer, result.passages)}
                 accessibilityLabel={mainSaved ? 'Unsave insight' : 'Save insight'}
                 style={({ pressed }) => [
                   styles.headerActionPill,
@@ -271,12 +318,12 @@ export default function AskScreen() {
           )}
         </View>
 
-        {result && (
+        {result && activeAnswer && (
           <View style={[styles.topicBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
             <View style={styles.topicHeader}>
-              <Text style={[styles.topicLabel, { color: colors.accent }]}>Current question</Text>
+              <Text style={[styles.topicLabel, { color: colors.accent }]}>Question</Text>
             </View>
-            <Text style={[styles.topicQuestion, { color: colors.text }]}>{result.question}</Text>
+            <Text style={[styles.topicQuestion, { color: colors.text }]}>{activeAnswer.question}</Text>
           </View>
         )}
 
@@ -350,24 +397,11 @@ export default function AskScreen() {
           </View>
         )}
 
-        {result && !loading && (
-            <View style={styles.resultWrap}>
-              <View style={[styles.answerCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
-                <Text style={[styles.resultKicker, { color: colors.accent }]}>Scripture answer</Text>
-                <Text style={[styles.answerText, { color: colors.text }]}>{result.answer}</Text>
-              </View>
-
-            <View style={styles.sectionBlock}>
-              <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Passages</Text>
-              {result.passages.map(renderPassage)}
+        {result && activeAnswer && !loading && (
+          <View style={styles.resultWrap}>
+            <View style={styles.answerEntriesStack}>
+              {answerEntries.map(renderAnswerEntry)}
             </View>
-
-            {result.followUps.length > 0 && (
-              <View style={styles.sectionBlock}>
-                <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Follow-ups</Text>
-                {result.followUps.map(followUp => renderFollowUp(followUp, result.passages))}
-              </View>
-            )}
           </View>
         )}
 
@@ -383,6 +417,8 @@ export default function AskScreen() {
                     setError(null);
                     setFollowUpText('');
                     setFollowUpError(null);
+                    setSelectedAnswerId(null);
+                    setExpandedAnswerId(null);
                   }}
                   style={({ pressed }) => [
                     styles.recentRow,
@@ -566,13 +602,49 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   resultWrap: {
+    gap: 12,
+  },
+  answerEntriesStack: {
+    gap: 10,
+  },
+  answerEntryCard: {
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.04,
+    shadowRadius: 16,
+    elevation: 1,
+  },
+  answerEntryCardSelected: {
+    borderRadius: 16,
+  },
+  answerEntryHeader: {
+    minHeight: 58,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  answerEntryTitleWrap: {
+    flex: 1,
+  },
+  answerEntryQuestion: {
+    fontSize: 16,
+    lineHeight: 23,
+    fontFamily: 'SourceSerif4_600SemiBold',
+  },
+  answerEntryBody: {
+    paddingHorizontal: 16,
+    paddingBottom: 16,
     gap: 18,
   },
-  answerCard: {
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 16,
+  answerEntryAnswer: {
     gap: 10,
+    paddingTop: 2,
   },
   resultKicker: {
     fontSize: 11,
@@ -599,19 +671,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   sectionBlock: {
-    gap: 8,
+    gap: 10,
   },
   sectionLabel: {
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 1.1,
     textTransform: 'uppercase',
-  },
-  passageCard: {
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 14,
-    gap: 6,
   },
   passageHeader: {
     flexDirection: 'row',
@@ -637,6 +703,18 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontFamily: 'SourceSerif4_400Regular',
   },
+  inlinePassageList: {
+    gap: 0,
+  },
+  inlinePassage: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 13,
+    gap: 6,
+  },
+  inlinePassageText: {
+    fontSize: 15.5,
+    lineHeight: 23,
+  },
   passageNote: {
     fontSize: 13,
     lineHeight: 19,
@@ -644,21 +722,6 @@ const styles = StyleSheet.create({
   followUpError: {
     fontSize: 13,
     lineHeight: 18,
-  },
-  followUpCard: {
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 13,
-    gap: 7,
-  },
-  followUpQuestion: {
-    fontSize: 15,
-    lineHeight: 21,
-    fontFamily: 'SourceSerif4_600SemiBold',
-  },
-  followUpAnswer: {
-    fontSize: 14,
-    lineHeight: 21,
   },
   recentBlock: {
     gap: 8,
