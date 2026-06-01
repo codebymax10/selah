@@ -1,7 +1,9 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -21,6 +23,12 @@ import { useLastRead } from '@/lib/useLastRead';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { askBibleFollowUp, askBibleQuestion, type AskPassage } from '@/lib/bibleAsk';
 import { useAskHistory, type AskHistoryItem } from '@/lib/useAskHistory';
+import type { Translation } from '@/constants/BibleBooks';
+
+const TRANSLATIONS: { label: string; value: Translation }[] = [
+  { label: 'KJV', value: 'kjv' },
+  { label: 'WEB', value: 'web' },
+];
 
 const SUGGESTIONS = [
   'What does the Bible say about anxiety?',
@@ -69,10 +77,10 @@ export default function AskScreen() {
   const colors = Colors[scheme];
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const [translation] = useTranslation();
+  const [translation, setTranslation] = useTranslation();
   const [, setLastRead] = useLastRead();
   const { insights, saveInsight, deleteInsight, refresh: refreshLibrary } = useLibrary();
-  const { items, saveResult, addFollowUp, refresh: refreshHistory } = useAskHistory();
+  const { items, saveResult, addFollowUp, deleteItem, refresh: refreshHistory } = useAskHistory();
 
   const [query, setQuery] = useState('');
   const [current, setCurrent] = useState<AskHistoryItem | null>(null);
@@ -84,6 +92,7 @@ export default function AskScreen() {
   const [followUpError, setFollowUpError] = useState<string | null>(null);
   const [selectedAnswerId, setSelectedAnswerId] = useState<string | null>(null);
   const [expandedAnswerId, setExpandedAnswerId] = useState<string | null>(null);
+  const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
 
   useFocusEffect(useCallback(() => {
     refreshHistory();
@@ -183,6 +192,24 @@ export default function AskScreen() {
     setExpandedAnswerId(null);
   }
 
+  function confirmDeleteRecent(item: AskHistoryItem) {
+    Alert.alert(
+      'Delete question?',
+      'This will remove it from recent questions.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            deleteItem(item.id);
+            if (current?.id === item.id) startNewQuestion();
+          },
+        },
+      ],
+    );
+  }
+
   function renderInlinePassage(passage: AskPassage) {
     return (
       <Pressable
@@ -273,13 +300,27 @@ export default function AskScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.titleRow}>
-          <View>
-            <Text style={[styles.title, { color: colors.text }]}>Ask</Text>
+        <View style={[styles.titleRow, !result && styles.askLandingHeader]}>
+          <View style={!result && styles.askLandingTitleWrap}>
+            <Text style={[styles.title, !result && styles.askLandingTitle, { color: colors.text }]}>Ask</Text>
             {!result && (
-              <Text style={[styles.titleMeta, { color: colors.textSecondary }]}>
+              <Text style={[styles.titleMeta, styles.askLandingMeta, { color: colors.textSecondary }]}>
                 Scripture search · {translation.toUpperCase()}
               </Text>
+            )}
+            {!result && (
+              <Pressable
+                onPress={() => setTranslationPickerVisible(true)}
+                hitSlop={8}
+                accessibilityLabel="Change Bible version"
+                style={({ pressed }) => [
+                  styles.translationPill,
+                  { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.65 : 1 },
+                ]}
+              >
+                <Text style={[styles.translationText, { color: colors.accent }]}>{translation.toUpperCase()}</Text>
+                <Ionicons name="chevron-down" size={13} color={colors.accent} />
+              </Pressable>
             )}
           </View>
           {result ? (
@@ -311,11 +352,7 @@ export default function AskScreen() {
                 <Text style={[styles.headerActionText, { color: colors.accent }]}>New</Text>
               </Pressable>
             </View>
-          ) : (
-            <View style={[styles.translationPill, { backgroundColor: colors.accentSubtle }]}>
-              <Text style={[styles.translationText, { color: colors.accent }]}>{translation.toUpperCase()}</Text>
-            </View>
-          )}
+          ) : null}
         </View>
 
         {result && activeAnswer && (
@@ -327,7 +364,7 @@ export default function AskScreen() {
           </View>
         )}
 
-        <View style={[styles.askBox, result && styles.followUpSearchBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+        <View style={[styles.askBox, !result && styles.askLandingBox, result && styles.followUpSearchBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
           <TextInput
             style={[styles.askInput, result && styles.followUpAskInput, { color: colors.text }]}
             placeholder={inputPlaceholder}
@@ -420,6 +457,8 @@ export default function AskScreen() {
                     setSelectedAnswerId(null);
                     setExpandedAnswerId(null);
                   }}
+                  onLongPress={() => confirmDeleteRecent(item)}
+                  delayLongPress={350}
                   style={({ pressed }) => [
                     styles.recentRow,
                     {
@@ -444,6 +483,38 @@ export default function AskScreen() {
           </View>
         )}
       </ScrollView>
+      <Modal
+        visible={translationPickerVisible}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setTranslationPickerVisible(false)}
+      >
+        <Pressable style={styles.overlay} onPress={() => setTranslationPickerVisible(false)}>
+          <View style={[styles.translationSheet, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.translationSheetTitle, { color: colors.textSecondary }]}>
+              BIBLE VERSION
+            </Text>
+            {TRANSLATIONS.map(({ label, value }) => {
+              const active = translation === value;
+              return (
+                <Pressable
+                  key={value}
+                  onPress={() => {
+                    setTranslation(value);
+                    setTranslationPickerVisible(false);
+                  }}
+                  style={({ pressed }) => [styles.translationRow, { opacity: pressed ? 0.7 : 1 }]}
+                >
+                  <Text style={[styles.translationRowLabel, { color: active ? colors.accent : colors.text }]}>
+                    {label}
+                  </Text>
+                  {active && <Ionicons name="checkmark" size={18} color={colors.accent} />}
+                </Pressable>
+              );
+            })}
+          </View>
+        </Pressable>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -460,16 +531,37 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
+  askLandingHeader: {
+    justifyContent: 'center',
+    marginTop: 46,
+    marginBottom: 4,
+  },
+  askLandingTitleWrap: {
+    alignItems: 'center',
+  },
   title: {
     fontSize: 22,
     fontFamily: 'SourceSerif4_600SemiBold',
+  },
+  askLandingTitle: {
+    fontSize: 30,
+    lineHeight: 36,
   },
   titleMeta: {
     fontSize: 12,
     marginTop: 2,
     fontWeight: '500',
   },
+  askLandingMeta: {
+    marginTop: 4,
+    textAlign: 'center',
+  },
   translationPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: 3,
+    marginTop: 10,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
@@ -535,6 +627,11 @@ const styles = StyleSheet.create({
     shadowRadius: 22,
     elevation: 2,
   },
+  askLandingBox: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+  },
   followUpSearchBox: {
     minHeight: 58,
   },
@@ -560,6 +657,9 @@ const styles = StyleSheet.create({
   suggestions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    maxWidth: 560,
     gap: 8,
   },
   suggestionChip: {
@@ -747,5 +847,42 @@ const styles = StyleSheet.create({
   },
   recentMeta: {
     fontSize: 12,
+  },
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  translationSheet: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: 20,
+    paddingTop: 20,
+    paddingBottom: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  translationSheetTitle: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 1.2,
+    paddingHorizontal: 20,
+    marginBottom: 8,
+  },
+  translationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  translationRowLabel: {
+    fontSize: 16,
+    fontWeight: '500',
   },
 });

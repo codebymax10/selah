@@ -77,9 +77,17 @@ export function useAskHistory() {
     return followUp;
   }, []);
 
+  const deleteItem = useCallback((itemId: string) => {
+    setItems(prev => {
+      const next = prev.filter(item => item.id !== itemId);
+      persistAskHistory(next);
+      return next;
+    });
+  }, []);
+
   const refresh = useCallback(() => {
     setItems(loadAskHistory());
   }, []);
 
-  return { items, saveResult, addFollowUp, refresh };
+  return { items, saveResult, addFollowUp, deleteItem, refresh };
 }
