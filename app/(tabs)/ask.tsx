@@ -302,10 +302,10 @@ export default function AskScreen() {
       >
         <View style={[styles.titleRow, !result && styles.askLandingHeader]}>
           <View style={!result && styles.askLandingTitleWrap}>
-            <Text style={[styles.title, !result && styles.askLandingTitle, { color: colors.text }]}>Ask</Text>
+            <Text style={[styles.title, !result && styles.askLandingTitle, { color: colors.text }]}>Ask Selah</Text>
             {!result && (
               <Text style={[styles.titleMeta, styles.askLandingMeta, { color: colors.textSecondary }]}>
-                Scripture search · {translation.toUpperCase()}
+                Scripture search
               </Text>
             )}
             {!result && (
@@ -843,7 +843,7 @@ const styles = StyleSheet.create({
   recentQuestion: {
     fontSize: 15,
     lineHeight: 20,
-    fontFamily: 'SourceSerif4_600SemiBold',
+    fontFamily: 'SourceSerif4_400Regular',
   },
   recentMeta: {
     fontSize: 12,
