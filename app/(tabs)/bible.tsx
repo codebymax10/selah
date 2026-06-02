@@ -141,6 +141,7 @@ export default function BibleScreen() {
     deleteHighlight,
     saveNote,
     saveReflection,
+    refresh: refreshLibrary,
   } = useLibrary();
   const libraryHighlightsRef = useRef(libraryHighlights);
   libraryHighlightsRef.current = libraryHighlights;
@@ -215,13 +216,15 @@ export default function BibleScreen() {
     const target = consumeVerseTarget();
     if (target !== null) setFocusVerse(target);
 
+    refreshLibrary();
+
     return () => {
       if (Platform.OS === 'ios') {
         NativeTabBar.setVisible(true, false);
         tabBarShown.current = true;
       }
     };
-  }, [headerCollapsed]));
+  }, [headerCollapsed, refreshLibrary]));
 
   const [bookPickerVisible, setBookPickerVisible] = useState(false);
   const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
@@ -299,6 +302,16 @@ export default function BibleScreen() {
       if (chapter < totalChapters) fetchChapter(bookId, chapter + 1, translation).catch(() => {});
     });
   }, [bookId, chapter, translation, load, popupAnim, totalChapters]);
+
+  // Re-sync highlight map whenever the library changes (e.g. deleted from the Library screen)
+  useEffect(() => {
+    const chapterHighlights = libraryHighlights.filter(
+      h => h.bookId === bookId && h.chapter === chapter
+    );
+    const highlightMap: Record<number, string> = {};
+    chapterHighlights.forEach(h => { highlightMap[h.verse] = h.color; });
+    setHighlights(highlightMap);
+  }, [libraryHighlights, bookId, chapter]);
 
   async function executeSearch(query: string) {
     if (!query.trim()) return;

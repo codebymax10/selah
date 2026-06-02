@@ -12,6 +12,7 @@ import {
   useColorScheme,
   type LayoutChangeEvent,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -486,44 +487,53 @@ export default function LibraryScreen() {
 
         {/* Filter By Type */}
         <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 12 }]}>Filter by type</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.typeFilterRow}
-        >
-          {([
-            { key: 'all',        label: 'All',         icon: 'apps-outline',       color: colors.accent },
-            { key: 'highlight',  label: 'Highlights',  icon: 'color-fill-outline', color: colors.accent },
-            { key: 'note',       label: 'Notes',       icon: 'pencil-outline',     color: NOTE_COLOR },
-            { key: 'reflection', label: 'Reflections', icon: 'heart-outline',      color: REFLECTION_COLOR },
-            { key: 'insight',    label: 'Insights',    icon: 'bookmark-outline',   color: INSIGHT_COLOR },
-          ] as { key: string; label: string; icon: string; color: string }[]).map(opt => {
-            const active = typeFilter === opt.key;
-            return (
-              <Pressable
-                key={opt.key}
-                onPress={() => {
-                  setTypeFilter(active && opt.key !== 'all' ? 'all' : opt.key as TypeFilter);
-                }}
-                style={[
-                  styles.typeChip,
-                  active
-                    ? { backgroundColor: opt.color + '22', borderColor: opt.color }
-                    : { backgroundColor: 'transparent', borderColor: colors.tabBarBorder },
-                ]}
-              >
-                <Ionicons
-                  name={opt.icon as never}
-                  size={13}
-                  color={active ? opt.color : colors.textSecondary}
-                />
-                <Text style={[styles.typeChipText, { color: active ? opt.color : colors.textSecondary }]}>
-                  {opt.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <View style={styles.typeFilterWrap}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.typeFilterRow}
+          >
+            {([
+              { key: 'all',        label: 'All',         icon: 'apps-outline',       color: colors.accent },
+              { key: 'highlight',  label: 'Highlights',  icon: 'color-fill-outline', color: colors.accent },
+              { key: 'note',       label: 'Notes',       icon: 'pencil-outline',     color: NOTE_COLOR },
+              { key: 'reflection', label: 'Reflections', icon: 'heart-outline',      color: REFLECTION_COLOR },
+              { key: 'insight',    label: 'Insights',    icon: 'bookmark-outline',   color: INSIGHT_COLOR },
+            ] as { key: string; label: string; icon: string; color: string }[]).map(opt => {
+              const active = typeFilter === opt.key;
+              return (
+                <Pressable
+                  key={opt.key}
+                  onPress={() => {
+                    setTypeFilter(active && opt.key !== 'all' ? 'all' : opt.key as TypeFilter);
+                  }}
+                  style={[
+                    styles.typeChip,
+                    active
+                      ? { backgroundColor: opt.color + '22', borderColor: opt.color }
+                      : { backgroundColor: 'transparent', borderColor: colors.tabBarBorder },
+                  ]}
+                >
+                  <Ionicons
+                    name={opt.icon as never}
+                    size={13}
+                    color={active ? opt.color : colors.textSecondary}
+                  />
+                  <Text style={[styles.typeChipText, { color: active ? opt.color : colors.textSecondary }]}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <LinearGradient
+            colors={[colors.background + '00', colors.background]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.typeFilterFade}
+            pointerEvents="none"
+          />
+        </View>
       </View>
 
       {/* List */}
@@ -933,6 +943,17 @@ const styles = StyleSheet.create({
   scopeChipText: {
     fontSize: 14,
     fontWeight: '600',
+  },
+
+  typeFilterWrap: {
+    position: 'relative',
+  },
+  typeFilterFade: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    width: 48,
   },
 
   // Filter By Type chips — outlined style
