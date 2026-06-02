@@ -104,12 +104,6 @@ function getCheckinQuestion(): string {
   return 'How is your soul this evening?';
 }
 
-function getDateline(): string {
-  return new Date()
-    .toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
-    .toUpperCase();
-}
-
 const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
 
 function loadCheckinDraft(): string {
@@ -200,8 +194,9 @@ export default function HomeScreen() {
         <Animated.View style={[styles.hero, s0]}>
           <View style={styles.datelineRow}>
             <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />
-            <Text style={[styles.dateline, { color: p.ink4 }]}>{getDateline()}</Text>
-            <Text style={[styles.dateline, { color: p.ink4 }]}>·  DAY {getDayOfYear()}</Text>
+            <Text style={[styles.dateline, { color: p.ink4 }]}>
+              DAY {getDayOfYear()} <Text style={{ color: p.ink3 }}>WITH SELAH</Text>
+            </Text>
           </View>
           <Text style={[styles.heroText, { color: p.ink }]}>
             {getGreeting()}, {READER_NAME} — {insight.lead}{' '}
@@ -220,7 +215,7 @@ export default function HomeScreen() {
             <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.verseFill }]} />
             <View style={styles.kickerRow}>
               <View style={[styles.eyebrowDot, { backgroundColor: p.accent }]} />
-              <Text style={[styles.kicker, { color: p.accent }]}>VERSE OF THE DAY</Text>
+              <Text style={[styles.kicker, { color: p.accent }]}>Verse for today</Text>
             </View>
             <Text style={[styles.verseText, { color: p.ink }]}>{verse.text}</Text>
             <View style={styles.verseRefRow}>
@@ -238,7 +233,7 @@ export default function HomeScreen() {
             style={[styles.card, { borderColor: p.cardBorder, shadowColor: p.shadow }]}
           >
             <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.cardFill }]} />
-            <Text style={[styles.kicker, styles.kickerSpaced, { color: p.ink4 }]}>CONTINUE READING</Text>
+            <Text style={[styles.kicker, styles.kickerSpaced, { color: p.ink3 }]}>Continue reading</Text>
             <View style={styles.readRow}>
               <View style={styles.readTitleWrap}>
                 <Text style={[styles.readTitle, { color: p.ink }]} numberOfLines={1}>
@@ -272,7 +267,7 @@ export default function HomeScreen() {
             style={[styles.card, { borderColor: p.cardBorder, shadowColor: p.shadow }]}
           >
             <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.cardFill }]} />
-            <Text style={[styles.kicker, styles.kickerSpaced, { color: p.ink4 }]}>CHECK-IN</Text>
+            <Text style={[styles.kicker, styles.kickerSpaced, { color: p.ink3 }]}>A quiet check-in</Text>
             <Text style={[styles.checkinQ, { color: p.ink }]}>{getCheckinQuestion()}</Text>
             <View style={[styles.checkinField, { backgroundColor: p.field, borderColor: p.cardBorder }]}>
               <TextInput
@@ -298,10 +293,10 @@ const palette = {
   light: {
     bg: '#F5EFE5',
     bgOverlay: 'rgba(252, 247, 240, 0.30)',
-    cardFill: 'rgba(255, 253, 249, 0.82)',
-    verseFill: 'rgba(255, 251, 243, 0.90)',
-    cardBorder: 'rgba(255, 255, 255, 0.55)',
-    shadow: '#4A3220',
+    cardFill: 'rgba(255, 252, 247, 0.72)',
+    verseFill: 'rgba(255, 250, 242, 0.80)',
+    cardBorder: 'rgba(74, 52, 32, 0.09)',
+    shadow: '#3A2716',
     field: 'rgba(120, 92, 60, 0.05)',
     track: 'rgba(120, 92, 60, 0.13)',
     rule: 'rgba(120, 92, 60, 0.22)',
@@ -315,9 +310,9 @@ const palette = {
   dark: {
     bg: '#0A0B0D',
     bgOverlay: 'transparent',
-    cardFill: 'rgba(255, 255, 255, 0.055)',
-    verseFill: 'rgba(206, 123, 69, 0.08)',
-    cardBorder: 'rgba(255, 255, 255, 0.08)',
+    cardFill: 'rgba(255, 255, 255, 0.05)',
+    verseFill: 'rgba(206, 123, 69, 0.075)',
+    cardBorder: 'rgba(255, 255, 255, 0.07)',
     shadow: '#000000',
     field: 'rgba(255, 255, 255, 0.05)',
     track: 'rgba(255, 255, 255, 0.11)',
@@ -377,17 +372,17 @@ const styles = StyleSheet.create({
 
   // ── Card shell (frosted glass)
   card: {
-    borderRadius: 26,
-    borderWidth: 1,
+    borderRadius: 22,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 24,
     paddingTop: 22,
     paddingBottom: 24,
-    marginTop: 18,
+    marginTop: 16,
     overflow: 'hidden',
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.09,
-    shadowRadius: 30,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 18,
+    elevation: 3,
   },
   kickerRow: {
     flexDirection: 'row',
@@ -401,12 +396,12 @@ const styles = StyleSheet.create({
     borderRadius: 2.5,
   },
   kicker: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 10.5,
-    letterSpacing: 2.2,
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 15,
+    letterSpacing: 0.1,
   },
   kickerSpaced: {
-    marginBottom: 18,
+    marginBottom: 16,
   },
 
   // ── Verse card (featured)
@@ -431,10 +426,9 @@ const styles = StyleSheet.create({
     height: 1,
   },
   verseRef: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 11,
-    letterSpacing: 2,
-    textTransform: 'uppercase',
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 15,
+    letterSpacing: 0.2,
   },
 
   // ── Continue reading
@@ -448,16 +442,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   readTitle: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 27,
-    lineHeight: 32,
-    letterSpacing: -0.4,
+    fontFamily: 'Newsreader_300Light',
+    fontSize: 29,
+    lineHeight: 34,
+    letterSpacing: -0.5,
   },
   readSub: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 13.5,
-    letterSpacing: 0.2,
-    marginTop: 5,
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 15,
+    letterSpacing: 0.1,
+    marginTop: 6,
   },
   resumeBtn: {
     borderRadius: 20,
@@ -465,9 +459,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   resumeText: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 14,
-    letterSpacing: 0.3,
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 15,
+    letterSpacing: 0.2,
   },
   progressTrack: {
     height: 4,
