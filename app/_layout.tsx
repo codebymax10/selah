@@ -19,7 +19,7 @@ import {
 } from '@expo-google-fonts/newsreader';
 
 export default function RootLayout() {
-  useFonts({
+  const [fontsLoaded] = useFonts({
     SourceSerif4_400Regular,
     SourceSerif4_600SemiBold,
     Newsreader_300Light,
@@ -31,6 +31,10 @@ export default function RootLayout() {
     Newsreader_600SemiBold,
     Newsreader_600SemiBold_Italic,
   });
+
+  // Don't render until custom fonts are ready, otherwise text falls back
+  // to the system font (San Francisco) and the serif design breaks.
+  if (!fontsLoaded) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

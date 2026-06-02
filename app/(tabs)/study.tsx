@@ -7,6 +7,7 @@ import {
   Pressable,
   Modal,
   TextInput,
+  Alert,
   StyleSheet,
   useColorScheme,
   type LayoutChangeEvent,
@@ -97,6 +98,7 @@ export default function LibraryScreen() {
     reflections,
     insights,
     saveNote,
+    deleteHighlight,
     deleteNote,
     updateReflection,
     deleteReflection,
@@ -259,6 +261,37 @@ export default function LibraryScreen() {
     });
   }
 
+  function deleteItem(item: LibraryItem) {
+    const labels: Record<LibraryItem['kind'], string> = {
+      highlight: 'highlight',
+      note: 'note',
+      reflection: 'reflection',
+      insight: 'insight',
+    };
+    Alert.alert(
+      `Delete ${labels[item.kind]}?`,
+      'This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            if (item.kind === 'highlight') {
+              deleteHighlight(item.bookId, item.chapter, item.verse);
+            } else if (item.kind === 'note') {
+              deleteNote(item.id);
+            } else if (item.kind === 'reflection') {
+              deleteReflection(item.id);
+            } else {
+              deleteInsight(item.id);
+            }
+          },
+        },
+      ],
+    );
+  }
+
   function renderItem({ item }: { item: LibraryItem }) {
     const firstPassage = item.kind === 'insight' ? item.passages[0] : null;
     const ref = item.kind === 'reflection'
@@ -282,6 +315,8 @@ export default function LibraryScreen() {
     return (
       <Pressable
         onPress={() => item.kind === 'note' ? openEditNote(item) : openItem(item)}
+        onLongPress={() => deleteItem(item)}
+        delayLongPress={400}
         style={({ pressed }) => [styles.card, { backgroundColor: colors.surface, opacity: pressed ? 0.78 : 1 }]}
       >
         <View style={[styles.cardBorder, { backgroundColor: color }]} />
