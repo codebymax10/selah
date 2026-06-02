@@ -8,8 +8,12 @@ import { applyAppearanceMode, readPersistedMode } from '@/lib/useAppearance';
 applyAppearanceMode(readPersistedMode());
 import { useFonts, SourceSerif4_400Regular, SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4';
 import {
+  Newsreader_300Light,
+  Newsreader_300Light_Italic,
   Newsreader_400Regular,
   Newsreader_400Regular_Italic,
+  Newsreader_500Medium,
+  Newsreader_500Medium_Italic,
   Newsreader_600SemiBold,
   Newsreader_600SemiBold_Italic,
 } from '@expo-google-fonts/newsreader';
@@ -18,8 +22,12 @@ export default function RootLayout() {
   useFonts({
     SourceSerif4_400Regular,
     SourceSerif4_600SemiBold,
+    Newsreader_300Light,
+    Newsreader_300Light_Italic,
     Newsreader_400Regular,
     Newsreader_400Regular_Italic,
+    Newsreader_500Medium,
+    Newsreader_500Medium_Italic,
     Newsreader_600SemiBold,
     Newsreader_600SemiBold_Italic,
   });
