@@ -25,10 +25,10 @@ import Animated, {
 import { useLastRead } from '@/lib/useLastRead';
 import { useLibrary } from '@/lib/useLibrary';
 import { BIBLE_BOOKS } from '@/constants/BibleBooks';
+import { GOAL_LABELS, NEED_LABELS, REASON_LABELS, useOnboardingProfile } from '@/lib/useOnboardingProfile';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const CHECKIN_DRAFT_KEY = 'home_checkin_draft_v1';
-const READER_NAME = 'Maksim';
 
 const DAILY_VERSES = [
   { text: 'For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.', ref: 'John 3:16' },
@@ -125,6 +125,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const [lastRead] = useLastRead();
   const { highlights, notes } = useLibrary();
+  const { profile } = useOnboardingProfile();
   const [checkinText, setCheckinText] = useState(loadCheckinDraft);
 
   const book = BIBLE_BOOKS.find(b => b.id === lastRead.bookId) ?? BIBLE_BOOKS[0];
@@ -140,6 +141,13 @@ export default function HomeScreen() {
     if (!savedText.trim()) return DEFAULT_INSIGHT;
     return INSIGHT_THEMES.find(t => t.keys.some(k => savedText.includes(k))) ?? DEFAULT_INSIGHT;
   }, [highlights, notes]);
+
+  const readerName = profile?.name ?? 'friend';
+  const personalizedInsight = useMemo(() => {
+    if (!profile) return insight.body;
+    const needsText = profile.needs.map(item => NEED_LABELS[item].toLowerCase()).join(', ');
+    return `${insight.body} Your ${GOAL_LABELS[profile.goal].toLowerCase()} rhythm is shaped around ${needsText}, with Selah tuned to ${REASON_LABELS[profile.reason].toLowerCase()}.`;
+  }, [insight.body, profile]);
 
   // staggered entry
   const a0 = useSharedValue(0);
@@ -199,10 +207,10 @@ export default function HomeScreen() {
             </Text>
           </View>
           <Text style={[styles.heroText, { color: p.ink }]}>
-            {getGreeting()}, {READER_NAME} — {insight.lead}{' '}
+            {getGreeting()}, {readerName} — {insight.lead}{' '}
             <Text style={[styles.heroWord, { color: p.accent }]}>{insight.word}</Text>.
           </Text>
-          <Text style={[styles.heroBody, { color: p.ink2 }]}>{insight.body}</Text>
+          <Text style={[styles.heroBody, { color: p.ink2 }]}>{personalizedInsight}</Text>
         </Animated.View>
 
         {/* ───────── Verse of the day — featured ───────── */}

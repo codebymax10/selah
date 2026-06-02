@@ -3,9 +3,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { applyAppearanceMode, readPersistedMode } from '@/lib/useAppearance';
-
-// Apply before first render so there's no flash on launch
-applyAppearanceMode(readPersistedMode());
 import { useFonts, SourceSerif4_400Regular, SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4';
 import {
   Newsreader_300Light,
@@ -17,6 +14,9 @@ import {
   Newsreader_600SemiBold,
   Newsreader_600SemiBold_Italic,
 } from '@expo-google-fonts/newsreader';
+
+// Apply before first render so there's no flash on launch
+applyAppearanceMode(readPersistedMode());
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({

@@ -52,6 +52,10 @@ function IOSNativeTabBar({ navigation, state }: BottomTabBarProps) {
 }
 
 export default function TabLayout() {
+  useEffect(() => {
+    if (Platform.OS === 'ios') NativeTabBar.setVisible(true, false);
+  }, []);
+
   return (
     <Tabs
       tabBar={
