@@ -5,7 +5,7 @@ description: Design refined, premium, editorial-feeling React Native / Expo scre
 
 # Premium Editorial Design
 
-A playbook for making screens that read as *expensive, calm, and intentional* — the opposite of the default "stack of bordered cards with bold text and outline icons" look. Built from the Selah home-screen redesign.
+A playbook for making screens that read as _expensive, calm, and intentional_ — the opposite of the default "stack of bordered cards with bold text and outline icons" look. Built from the Selah home-screen redesign.
 
 The north star: **it should look like a finely typeset literary journal or a luxury app, made by someone with 15+ years of taste — not a Bootstrap/AI template.**
 
@@ -15,39 +15,40 @@ The north star: **it should look like a finely typeset literary journal or a lux
 
 **Build hierarchy with size, weight-contrast, color, and whitespace — almost never with heavy font weights or borders.**
 
-Cheap designs shout: bold everything, hard borders, bright filled buttons, loud icons. Premium designs whisper: light large type, generous space, one quiet accent, barely-there edges. When in doubt, *remove* weight and chrome, *add* space and size contrast.
+Cheap designs shout: bold everything, hard borders, bright filled buttons, loud icons. Premium designs whisper: light large type, generous space, one quiet accent, barely-there edges. When in doubt, _remove_ weight and chrome, _add_ space and size contrast.
 
 ---
 
 ## Typography (the highest-leverage lever)
 
-Use **one serif family** across the whole screen (here: Newsreader). Coherence comes from staying in one voice. Create the hierarchy through *size and style*, not by switching fonts or piling on weight.
+Use **one serif family** across the whole screen (here: Newsreader). Coherence comes from staying in one voice. Create the hierarchy through _size and style_, not by switching fonts or piling on weight.
 
 The system that worked:
 
-| Role | Weight / style | Notes |
-|---|---|---|
-| Large display (hero, titles, headline numbers) | **Light (300)**, roman | Light at large sizes has high thick/thin contrast → looks elegant & calm. Heavy/Medium at large sizes looks like a blog. |
-| Quotes, questions, emphasis words | **Light Italic (300)** | The "voice" of the page. Verse text, the check-in question, the emphasized word in the hero. |
-| Running body text | **Regular (400)**, roman | Readable paragraphs. |
-| Kickers / eyebrows / meta labels | **Regular Italic (400)**, title case | e.g. *Verse for today*, *Continue reading*. NOT uppercase-tracked Medium caps — those read techy and clash with a light serif. |
-| Tiny masthead labels only | **Medium (500)**, uppercase, wide tracking | Reserve the only "weighty" small-caps for one masthead element (a dateline / streak line). Used sparingly it reads as a refined detail; everywhere it reads cheap. |
+| Role                                           | Weight / style                             | Notes                                                                                                                                                              |
+| ---------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Large display (hero, titles, headline numbers) | **Light (300)**, roman                     | Light at large sizes has high thick/thin contrast → looks elegant & calm. Heavy/Medium at large sizes looks like a blog.                                           |
+| Quotes, questions, emphasis words              | **Light Italic (300)**                     | The "voice" of the page. Verse text, the check-in question, the emphasized word in the hero.                                                                       |
+| Running body text                              | **Regular (400)**, roman                   | Readable paragraphs.                                                                                                                                               |
+| Kickers / eyebrows / meta labels               | **Regular Italic (400)**, title case       | e.g. _Verse for today_, _Continue reading_. NOT uppercase-tracked Medium caps — those read techy and clash with a light serif.                                     |
+| Tiny masthead labels only                      | **Medium (500)**, uppercase, wide tracking | Reserve the only "weighty" small-caps for one masthead element (a dateline / streak line). Used sparingly it reads as a refined detail; everywhere it reads cheap. |
 
 Rules of thumb:
+
 - **Never** put SemiBold/Bold on anything large. If a short word in Light looks weak, bump it to Regular — not Medium/Semibold.
 - Large display: tighten tracking (`letterSpacing: -0.4 to -0.6`) and keep line-height generous (`~1.3×`).
 - Body: `letterSpacing` near `0`, line-height `~1.55×`.
 - Tiny labels: only place you go positive-tracking (`+1.8 to +2.4`) and uppercase.
 - Match font sizes across sibling sections so they feel like one system (e.g. all kickers 15px italic, all big display ~25–32px Light).
 
-Anti-pattern we hit and fixed: mixing Medium-uppercase-caps labels + Regular titles next to a Light hero made it feel like 3 different fonts. Fix was to pull *every* supporting label/meta into Regular-Italic and push titles to Light.
+Anti-pattern we hit and fixed: mixing Medium-uppercase-caps labels + Regular titles next to a Light hero made it feel like 3 different fonts. Fix was to pull _every_ supporting label/meta into Regular-Italic and push titles to Light.
 
 ---
 
 ## Color
 
 - Use a **warm, low-contrast palette** with named tokens (`bg`, `cardFill`, `ink`/`ink2`/`ink3`/`ink4` ramp, `accent`, `rule`, `track`). Never hardcode hex in components.
-- A **single restrained accent** (terracotta here). Use it as a thin line, a small dot, italic link text, a progress fill — *not* as big filled buttons or large fills. Accent is punctuation, not paint.
+- A **single restrained accent** (terracotta here). Use it as a thin line, a small dot, italic link text, a progress fill — _not_ as big filled buttons or large fills. Accent is punctuation, not paint.
 - Text is a **4-step ink ramp** (darkest for display, lightest for muted meta), all warm-tinted — never pure `#000`/`#888` grey.
 - Always support light + dark via a `palette[scheme]` object; `useColorScheme() ?? 'light'`.
 
@@ -55,13 +56,15 @@ Anti-pattern we hit and fixed: mixing Medium-uppercase-caps labels + Regular tit
 
 ## Surfaces / cards
 
-If you use cards, make them feel like *material*, not stickers.
+If you use cards, make them feel like _material_, not stickers.
 
 **Frosted glass (preferred on a textured background):**
+
 - `BlurView` with a **low-opacity warm fill overlay** (~0.70–0.80) so the blur actually shows as depth. A fill at 0.85+ kills the glass and you're back to a flat box.
 - `overflow: 'hidden'` so the blur clips to the radius.
 
 **Edges & elevation — this is where "cheap" lives:**
+
 - **Never a bright white border.** A `rgba(255,255,255,0.5)` ring screams default-modal/sticker. Use a **soft warm hairline**: `borderColor: 'rgba(74,52,32,0.09)'`, `borderWidth: StyleSheet.hairlineWidth`. In dark mode a faint white hairline (`~0.07`) is fine.
 - **Soft, warm, close shadow**, not a big floaty drop: `shadowOffset {0,8}`, `shadowOpacity ~0.08`, `shadowRadius ~18`, warm `shadowColor` (`#3A2716`), `elevation 3`.
 - **Corner radius ~20–22.** 26+ gets bubbly; <16 gets boxy.

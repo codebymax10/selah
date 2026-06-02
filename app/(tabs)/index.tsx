@@ -25,7 +25,7 @@ import Animated, {
 import { useLastRead } from '@/lib/useLastRead';
 import { useLibrary } from '@/lib/useLibrary';
 import { BIBLE_BOOKS } from '@/constants/BibleBooks';
-import { GOAL_LABELS, NEED_LABELS, REASON_LABELS, useOnboardingProfile } from '@/lib/useOnboardingProfile';
+import { NEED_LABELS, REASON_LABELS, useOnboardingProfile } from '@/lib/useOnboardingProfile';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const CHECKIN_DRAFT_KEY = 'home_checkin_draft_v1';
@@ -146,7 +146,7 @@ export default function HomeScreen() {
   const personalizedInsight = useMemo(() => {
     if (!profile) return insight.body;
     const needsText = profile.needs.map(item => NEED_LABELS[item].toLowerCase()).join(', ');
-    return `${insight.body} Your ${GOAL_LABELS[profile.goal].toLowerCase()} rhythm is shaped around ${needsText}, with Selah tuned to ${REASON_LABELS[profile.reason].toLowerCase()}.`;
+    return `${insight.body} Selah is tuned to help you ${REASON_LABELS[profile.reason].toLowerCase()}, with an eye toward ${needsText}.`;
   }, [insight.body, profile]);
 
   // staggered entry

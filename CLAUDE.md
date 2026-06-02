@@ -27,14 +27,18 @@ cd ios && pod install
 
 ```
 app/
-  _layout.tsx          — Root layout: GestureHandlerRootView + SafeAreaProvider + Stack, loads fonts
-  index.tsx            — Redirect to /(tabs)
+  _layout.tsx          — Root layout: providers + fonts + AuthProvider + auth gate (useProtectedRoute)
+  index.tsx            — Blank splash (no routing; the gate decides)
+  onboarding.tsx       — First-run personalization; calls completeOnboarding() to hand off to the gate
+  (auth)/
+    _layout.tsx        — Stack for the signed-out gate
+    sign-in.tsx        — Apple / Google OAuth + "Continue as guest" (editorial style)
   (tabs)/
     _layout.tsx        — Tab layout: native tab bar on iOS, LiquidGlassTabBar on Android
     index.tsx          — Home screen
     bible.tsx          — Main Bible reading screen (most complex file)
-    study.tsx          — Study tab (placeholder)
-    account.tsx        — Account tab (placeholder)
+    study.tsx          — Library screen (saved highlights/notes/reflections/insights)
+    account.tsx        — Account: identity, reading stats, rhythm, settings, sign out
   bible/[book]/
     chapters.tsx       — Chapter grid (not navigated to from the main app)
     [chapter].tsx      — Read-only chapter view (not navigated to from the main app)
@@ -47,9 +51,13 @@ constants/
   BibleBooks.ts        — 66-book list with chapter counts and URL-safe IDs
 
 lib/
+  supabase.ts          — Supabase client (AsyncStorage session, PKCE, AppState auto-refresh)
+  AuthContext.tsx      — AuthProvider + useAuth (session, OAuth sign-in, sign-out, display name)
+  GateContext.tsx      — GateProvider + useGate (onboarded/guest state + the routing state machine inputs)
   bibleApi.ts          — fetch + in-memory cache for bible-api.com
   useLastRead.ts       — iOS Settings persistence for last-read book/chapter
   useTranslation.ts    — iOS Settings persistence for chosen translation
+  useOnboardingProfile.ts — AsyncStorage onboarding profile (name/reason/needs/style/goal) + update helper
 
 modules/liquid-glass/
   index.ts             — JS exports: LiquidGlassView + NativeTabBar
@@ -64,8 +72,21 @@ modules/liquid-glass/
 
 ### Navigation
 
-- **Expo Router v6** file-based routing. Root layout renders a `<Stack>`; `app/index.tsx` redirects to `/(tabs)`.
+- **Expo Router v6** file-based routing. Root layout renders a `<Stack>`; `app/index.tsx` is a splash that, **once a session exists**, redirects to `/(tabs)` (onboarded) or `/onboarding`.
 - Tab layout installs the native tab bar on iOS; falls back to `LiquidGlassTabBar` on Android.
+
+### Authentication (Supabase) + routing state machine
+
+- **One gate, three states.** `app/_layout.tsx` wraps the tree in `AuthProvider` (`lib/AuthContext.tsx`) → `GateProvider` (`lib/GateContext.tsx`) and runs `useProtectedRoute`, the single place every redirect happens:
+  - **not onboarded** → `/onboarding` (personalization always comes first, signed in or not)
+  - **onboarded, no session and not guest** → `/(auth)/sign-in`
+  - **onboarded + (session or guest)** → `/(tabs)`
+  The root renders a blank screen while auth + gate state hydrate, so no wrong screen flashes. `app/index.tsx` is now just a blank splash — it does no routing.
+- **Guest mode.** The sign-in screen has a subtle "Continue as guest"; `GateContext.continueAsGuest()` persists `selah_guest_mode_v1` in AsyncStorage and the gate lets them into the tabs. A real session supersedes guest (the flag is cleared on sign-in). `exitGuest()` (Account → "Sign in or create account") drops guest mode so the gate routes back to sign-in. `completeOnboarding()` / `restartOnboarding()` flip the onboarded state that the gate reads.
+- **Screens hand off to the gate, never navigate themselves:** `onboarding.tsx` calls `completeOnboarding()` (not `router.replace`); sign-in relies on the session/guest change to trigger the redirect; Account's "Restart setup" calls `restartOnboarding()`.
+- **OAuth via web flow**, not native SDKs (keeps the committed `ios/` free of entitlement/Info.plist edits — see Prebuild note). `signInWith{Apple,Google}` call `supabase.auth.signInWithOAuth({ skipBrowserRedirect: true })`, open `WebBrowser.openAuthSessionAsync` against `Linking.createURL('/auth/callback')`, then `exchangeCodeForSession(queryParams.code)` (PKCE). Native `expo-apple-authentication` is a deferred follow-up for App Store guideline 4.8.
+- **Client:** `lib/supabase.ts` — `createClient` with `AsyncStorage` persistence, PKCE, `detectSessionInUrl: false`, and an `AppState` auto-refresh toggle. Requires `EXPO_PUBLIC_SUPABASE_URL` + `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `.env`; the Supabase project must enable Apple+Google providers and allow-list the `bibleapp://auth/callback` redirect.
+- **Display name:** edited on the Account screen; written to the **local onboarding profile** (what Home reads) and mirrored to Supabase `user_metadata.full_name`. `useAuth().displayName` derives from `user_metadata` → email.
 
 ### Fonts
 

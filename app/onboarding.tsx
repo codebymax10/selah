@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -20,70 +19,70 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
   withTiming,
 } from 'react-native-reanimated';
 import {
+  EXPERIENCE_LABELS,
   NEED_LABELS,
+  REASON_LABELS,
   saveOnboardingProfile,
   type CurrentNeed,
   type ExperienceLevel,
-  type ExplanationStyle,
   type JoinReason,
-  type ReadingGoal,
 } from '@/lib/useOnboardingProfile';
+import { useGate } from '@/lib/GateContext';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
 const BACKGROUND_TEXTURE = require('../assets/images/home-parchment-bg.png');
 const EASE = { duration: 520, easing: Easing.out(Easing.cubic) };
-const TOTAL_STEPS = 8;
+const TOTAL_STEPS = 6;
+const BUILD_MS = 1500;
 
 type Choice<T extends string> = { value: T; inline: string };
 
+// Step 1 — emotional reason (why they came)
 const REASON_CHOICES: Choice<JoinReason>[] = [
-  { value: 'understand', inline: 'understand the Bible' },
-  { value: 'closer', inline: 'grow closer to God' },
-  { value: 'habit', inline: 'build a daily habit' },
-  { value: 'guidance', inline: 'find guidance' },
-  { value: 'deeper', inline: 'go deeper in faith' },
+  { value: 'understand', inline: 'I want to understand the Bible' },
+  { value: 'closer', inline: 'I want to feel closer to God' },
+  { value: 'habit', inline: 'I want to build a real habit' },
+  { value: 'guidance', inline: "I'm looking for guidance" },
+  { value: 'deeper', inline: 'I want to go deeper' },
 ];
 
-const EXPERIENCE_CHOICES: Choice<ExperienceLevel>[] = [
-  { value: 'new', inline: "I'm brand new to it" },
-  { value: 'some', inline: 'I know a little' },
-  { value: 'sometimes', inline: 'I read it sometimes' },
-  { value: 'regularly', inline: 'I read it regularly' },
-];
-
+// Step 2 — desired help (what they need most)
 const NEED_CHOICES: Choice<CurrentNeed>[] = [
-  { value: 'anxiety', inline: 'anxiety' },
-  { value: 'purpose', inline: 'purpose' },
-  { value: 'discipline', inline: 'discipline' },
-  { value: 'doubt', inline: 'doubt' },
-  { value: 'relationships', inline: 'relationships' },
+  { value: 'anxiety', inline: 'peace in anxiety' },
+  { value: 'purpose', inline: 'a sense of purpose' },
+  { value: 'discipline', inline: 'self-discipline' },
+  { value: 'doubt', inline: 'room for doubt' },
+  { value: 'relationships', inline: 'help with relationships' },
   { value: 'forgiveness', inline: 'forgiveness' },
   { value: 'consistency', inline: 'consistency' },
 ];
 
-const STYLE_CHOICES: Choice<ExplanationStyle>[] = [
-  { value: 'simple', inline: 'keep it simple' },
-  { value: 'practical', inline: 'make it practical' },
-  { value: 'deep', inline: 'go deep, but clear' },
-  { value: 'devotional', inline: 'keep it devotional' },
-  { value: 'direct', inline: 'be direct with me' },
+// Step 3 — faith journey stage
+const EXPERIENCE_CHOICES: Choice<ExperienceLevel>[] = [
+  { value: 'new', inline: "I'm just starting out" },
+  { value: 'some', inline: 'I know the basics' },
+  { value: 'sometimes', inline: 'I read on and off' },
+  { value: 'regularly', inline: 'I read regularly' },
 ];
 
-const GOAL_CHOICES: Choice<ReadingGoal>[] = [
-  { value: '2min', inline: 'a couple of minutes' },
-  { value: '5min', inline: 'about five minutes' },
-  { value: '10min', inline: 'around ten minutes' },
-  { value: '15min', inline: 'fifteen or more' },
-];
+// Personalization copy
+const REASON_CLAUSE: Record<JoinReason, string> = {
+  understand: 'understand the Bible',
+  closer: 'feel closer to God',
+  habit: 'build a lasting habit',
+  guidance: 'find guidance',
+  deeper: 'go deeper in faith',
+};
 
-const GOAL_SHORT: Record<ReadingGoal, string> = {
-  '2min': 'two minutes',
-  '5min': 'five minutes',
-  '10min': 'ten minutes',
-  '15min': 'fifteen-plus minutes',
+const PACE_CLAUSE: Record<ExperienceLevel, string> = {
+  new: "Since you're just beginning, we'll start gently and assume nothing.",
+  some: "You already know the basics, so we'll build from there.",
+  sometimes: "You read on and off — together we'll make it steady.",
+  regularly: 'Scripture is familiar ground, so we can reach for depth.',
 };
 
 const palette = {
@@ -115,17 +114,6 @@ const palette = {
 
 type Pal = (typeof palette)[keyof typeof palette];
 
-const EYEBROWS = [
-  'WELCOME TO SELAH',
-  'INTRODUCTIONS',
-  "WHY YOU'RE HERE",
-  "WHERE YOU'RE STARTING",
-  'WHAT YOU CARRY',
-  "HOW I'LL EXPLAIN",
-  'YOUR DAILY RHYTHM',
-  "YOU'RE READY",
-];
-
 function joinNatural(items: string[]): string {
   if (items.length <= 1) return items.join('');
   if (items.length === 2) return `${items[0]} and ${items[1]}`;
@@ -136,43 +124,68 @@ export default function OnboardingScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeAreaInsets();
+  const { completeOnboarding } = useGate();
 
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [reason, setReason] = useState<JoinReason | null>(null);
-  const [experience, setExperience] = useState<ExperienceLevel | null>(null);
   const [needs, setNeeds] = useState<CurrentNeed[]>([]);
-  const [style, setStyle] = useState<ExplanationStyle | null>(null);
-  const [goal, setGoal] = useState<ReadingGoal | null>(null);
+  const [experience, setExperience] = useState<ExperienceLevel | null>(null);
+  const [building, setBuilding] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const entry = useSharedValue(1);
+  const reveal = useSharedValue(0);
+  const pulse = useSharedValue(0.35);
 
-  // Footer (a manual button) shows only on steps without auto-advance.
-  const footerStep = step === 0 || step === 1 || step === 4 || step === 7;
+  // Statement / "moment" screens are centered; the question steps are left-aligned.
+  const centered = step === 0 || step === 4 || step === 5;
+  const footerStep = step === 0 || step === 2 || step === 3 || (step === 4 && !building) || step === 5;
   const canContinue = useMemo(() => {
-    if (step === 1) return name.trim().length >= 2;
-    if (step === 4) return needs.length > 0;
+    if (step === 2) return needs.length > 0;
+    if (step === 3) return name.trim().length >= 2 && !!experience;
     return true;
-  }, [name, needs.length, step]);
+  }, [experience, name, needs.length, step]);
 
   useEffect(() => {
+    // The native iOS tab bar is a persistent overlay; hide it while onboarding
+    // (e.g. when restarting setup from Account). No-op on first run.
     if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
     return () => {
       if (advanceTimer.current) clearTimeout(advanceTimer.current);
     };
   }, []);
 
+  // Per-step entry animation.
   useEffect(() => {
     entry.value = 0;
     entry.value = withTiming(1, EASE);
   }, [entry, step]);
 
+  // Step 4 — "build" the journey, then reveal the personalized overview.
+  useEffect(() => {
+    if (step !== 4) return;
+    setBuilding(true);
+    reveal.value = 0;
+    pulse.value = withRepeat(withTiming(1, { duration: 720, easing: Easing.inOut(Easing.quad) }), -1, true);
+    const t = setTimeout(() => {
+      setBuilding(false);
+      reveal.value = withTiming(1, { duration: 560, easing: Easing.out(Easing.cubic) });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }, BUILD_MS);
+    return () => clearTimeout(t);
+  }, [step, reveal, pulse]);
+
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: entry.value,
     transform: [{ translateY: (1 - entry.value) * 14 }],
   }));
+  const revealStyle = useAnimatedStyle(() => ({
+    opacity: reveal.value,
+    transform: [{ translateY: (1 - reveal.value) * 12 }],
+  }));
+  const pulseStyle = useAnimatedStyle(() => ({ opacity: pulse.value }));
 
   function advance() {
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
@@ -196,13 +209,17 @@ export default function OnboardingScreen() {
     setStep(s => s - 1);
   }
 
-  // Single-select: register the answer, then drift to the next step so it
-  // feels like Selah is listening and moving the conversation along.
-  function selectSingle<T extends string>(setter: (v: T) => void, value: T) {
+  // Single-select that drifts forward, so it feels like Selah is listening.
+  function pickReason(value: JoinReason) {
     Haptics.selectionAsync();
-    setter(value);
+    setReason(value);
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
     advanceTimer.current = setTimeout(advance, 280);
+  }
+
+  function pickExperience(value: ExperienceLevel) {
+    Haptics.selectionAsync();
+    setExperience(value);
   }
 
   function toggleNeed(value: CurrentNeed) {
@@ -215,25 +232,43 @@ export default function OnboardingScreen() {
   }
 
   async function complete() {
-    if (!reason || !experience || !style || !goal || needs.length === 0) return;
+    if (!reason || !experience || needs.length === 0) return;
     setSaving(true);
     try {
-      await saveOnboardingProfile({ name, reason, experience, needs, style, goal });
+      await saveOnboardingProfile({ name, reason, experience, needs });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.replace('/(tabs)');
+      // Hand off to the gate — it routes to sign-in (to save the path).
+      completeOnboarding();
     } finally {
       setSaving(false);
     }
   }
 
-  const closingLine = useMemo(() => {
-    if (!style || !goal || needs.length === 0) return '';
+  const overview = useMemo(() => {
+    if (!reason || !experience) return null;
     const needText = joinNatural(needs.map(n => NEED_LABELS[n].toLowerCase()));
-    const styleInline = STYLE_CHOICES.find(c => c.value === style)!.inline;
-    return `We'll ${styleInline}, about ${GOAL_SHORT[goal]} a day, with an eye toward ${needText}.`;
-  }, [goal, needs, style]);
+    return {
+      title: `${name.trim()}, here's your path.`,
+      body: `You came to Selah to ${REASON_CLAUSE[reason]}. ${PACE_CLAUSE[experience]} When ${needText} weigh on you, Selah keeps the right words close — chosen for exactly that.`,
+      focus: [
+        { label: 'DRAWN TO', value: REASON_LABELS[reason] },
+        { label: 'STARTING FROM', value: EXPERIENCE_LABELS[experience] },
+        { label: 'TENDING TO', value: needs.map(n => NEED_LABELS[n]).join('  ·  ') },
+      ],
+    };
+  }, [experience, name, needs, reason]);
+
+  const eyebrow = [
+    'WELCOME TO SELAH',
+    "WHY YOU'RE HERE",
+    'WHAT YOU NEED',
+    'A LITTLE ABOUT YOU',
+    building ? 'CREATING YOUR BIBLE JOURNEY' : 'YOUR BIBLE JOURNEY',
+    'YOUR PATH IS READY',
+  ][step];
 
   const progress = (step + 1) / TOTAL_STEPS;
+  const ctaLabel = step === 0 ? 'Begin' : step === 5 ? (saving ? 'Saving…' : 'Save my path') : 'Continue';
 
   return (
     <KeyboardAvoidingView
@@ -262,39 +297,83 @@ export default function OnboardingScreen() {
         >
           <Ionicons name="chevron-back" size={22} color={p.ink3} />
         </Pressable>
-        <View style={[styles.progressTrack, { backgroundColor: p.rule }]}>
-          <View style={[styles.progressFill, { backgroundColor: p.accent, width: `${progress * 100}%` }]} />
-        </View>
+        {step > 0 ? (
+          <View style={[styles.progressTrack, { backgroundColor: p.rule }]}>
+            <View style={[styles.progressFill, { backgroundColor: p.accent, width: `${progress * 100}%` }]} />
+          </View>
+        ) : (
+          <View style={{ flex: 1 }} />
+        )}
         <View style={styles.backButton} />
       </View>
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
+        contentContainerStyle={[
+          styles.content,
+          centered && styles.contentCentered,
+          { paddingBottom: insets.bottom + 40 },
+        ]}
       >
         <Animated.View style={animatedStyle}>
-          <View style={styles.datelineRow}>
-            <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />
-            <Text style={[styles.dateline, { color: p.ink4 }]}>{EYEBROWS[step]}</Text>
-          </View>
+          {step !== 0 && (
+            <View style={[styles.datelineRow, centered && styles.datelineRowCentered]}>
+              <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />
+              <Text style={[styles.dateline, { color: p.ink4 }]}>{eyebrow}</Text>
+            </View>
+          )}
 
+          {/* 0 — Welcome */}
           {step === 0 && (
-            <View>
-              <View style={[styles.mark, { borderColor: p.border }]}>
-                <Text style={[styles.markText, { color: p.accent }]}>S</Text>
+            <View style={styles.center}>
+              <View style={styles.masthead}>
+                <View style={[styles.mastheadRule, { backgroundColor: p.accent }]} />
+                <Text style={[styles.mastheadWord, { color: p.ink3 }]}>SELAH</Text>
+                <View style={[styles.mastheadRule, { backgroundColor: p.accent }]} />
               </View>
-              <Text style={[styles.headline, { color: p.ink }]}>Scripture, slowed down.</Text>
-              <Text style={[styles.lead, { color: p.ink2 }]}>
-                Selah helps you read the Bible a little each day, ask it honest questions, and return to
-                the words that stay with you.
+              <Text style={[styles.welcomeTitle, { color: p.ink }]}>
+                Meet <Text style={styles.welcomeTitleEm}>Scripture</Text>{'\n'}where you are.
+              </Text>
+              <Text style={[styles.subheading, { color: p.ink2 }]}>
+                Selah helps you understand the Bible, ask honest questions, and find guidance for what
+                you’re walking through.
               </Text>
             </View>
           )}
 
+          {/* 1 — Emotional reason */}
           {step === 1 && (
             <View>
-              <Text style={[styles.prompt, { color: p.ink }]}>First — what may I call you?</Text>
+              <Text style={[styles.prompt, { color: p.ink }]}>What brought you here?</Text>
+              <Text style={[styles.helper, { color: p.ink4 }]}>There’s no wrong answer.</Text>
+              <ChoiceList
+                p={p}
+                choices={REASON_CHOICES}
+                isSelected={v => reason === v}
+                onSelect={pickReason}
+              />
+            </View>
+          )}
+
+          {/* 2 — Desired help */}
+          {step === 2 && (
+            <View>
+              <Text style={[styles.prompt, { color: p.ink }]}>What do you most need right now?</Text>
+              <Text style={[styles.helper, { color: p.ink4 }]}>Choose up to three.  {needs.length}/3</Text>
+              <ChoiceList
+                p={p}
+                choices={NEED_CHOICES}
+                isSelected={v => needs.includes(v)}
+                onSelect={toggleNeed}
+              />
+            </View>
+          )}
+
+          {/* 3 — Name + faith stage */}
+          {step === 3 && (
+            <View>
+              <Text style={[styles.prompt, { color: p.ink }]}>What should I call you?</Text>
               <View style={styles.nameWrap}>
                 <TextInput
                   value={name}
@@ -304,94 +383,74 @@ export default function OnboardingScreen() {
                   selectionColor={p.accent}
                   autoCapitalize="words"
                   autoCorrect={false}
-                  autoFocus
                   returnKeyType="done"
-                  onSubmitEditing={goNext}
                   style={[styles.nameInput, { color: p.ink }]}
                 />
                 <View style={[styles.nameRule, { backgroundColor: name.trim() ? p.accent : p.rule }]} />
               </View>
+
+              <Text style={[styles.subPrompt, { color: p.ink }]}>And where are you in your faith?</Text>
+              <ChoiceList
+                p={p}
+                choices={EXPERIENCE_CHOICES}
+                isSelected={v => experience === v}
+                onSelect={pickExperience}
+              />
             </View>
           )}
 
-          {step === 2 && (
-            <ChoiceStep
-              p={p}
-              prompt="What brings you here?"
-              choices={REASON_CHOICES}
-              isSelected={v => reason === v}
-              onSelect={v => selectSingle(setReason, v)}
-            />
+          {/* 4 — Personalization moment */}
+          {step === 4 && building && (
+            <View style={styles.center}>
+              <Text style={[styles.buildingText, { color: p.ink2 }]}>Shaping your path…</Text>
+              <Animated.View style={[styles.buildingRule, { backgroundColor: p.accent }, pulseStyle]} />
+            </View>
+          )}
+          {step === 4 && !building && overview && (
+            <Animated.View style={[styles.center, revealStyle]}>
+              <Text style={[styles.journeyTitle, { color: p.ink }]}>{overview.title}</Text>
+              <Text style={[styles.journeyBody, styles.centerText, { color: p.ink2 }]}>{overview.body}</Text>
+              <View style={[styles.focusRule, { backgroundColor: p.rule }]} />
+              <View style={styles.focusList}>
+                {overview.focus.map(item => (
+                  <View key={item.label} style={styles.focusItem}>
+                    <Text style={[styles.focusLabel, { color: p.ink4 }]}>{item.label}</Text>
+                    <Text style={[styles.focusValue, { color: p.ink }]}>{item.value}</Text>
+                  </View>
+                ))}
+              </View>
+            </Animated.View>
           )}
 
-          {step === 3 && (
-            <ChoiceStep
-              p={p}
-              prompt="How well do you know the Bible?"
-              choices={EXPERIENCE_CHOICES}
-              isSelected={v => experience === v}
-              onSelect={v => selectSingle(setExperience, v)}
-            />
-          )}
-
-          {step === 4 && (
-            <ChoiceStep
-              p={p}
-              prompt="What are you carrying right now?"
-              helper={`Choose what's on your heart — up to three.  ${needs.length}/3`}
-              choices={NEED_CHOICES}
-              multi
-              isSelected={v => needs.includes(v)}
-              onSelect={toggleNeed}
-            />
-          )}
-
+          {/* 5 — Path ready */}
           {step === 5 && (
-            <ChoiceStep
-              p={p}
-              prompt="When something is unclear, how should I explain it?"
-              choices={STYLE_CHOICES}
-              isSelected={v => style === v}
-              onSelect={v => selectSingle(setStyle, v)}
-            />
-          )}
-
-          {step === 6 && (
-            <ChoiceStep
-              p={p}
-              prompt="How much time feels right each day?"
-              choices={GOAL_CHOICES}
-              isSelected={v => goal === v}
-              onSelect={v => selectSingle(setGoal, v)}
-            />
-          )}
-
-          {step === 7 && (
-            <View>
-              <Text style={[styles.prompt, { color: p.ink }]}>{name.trim()}, Selah is ready.</Text>
-              <Text style={[styles.lead, { color: p.ink2 }]}>{closingLine}</Text>
+            <View style={styles.center}>
+              <Text style={[styles.readyTitle, { color: p.ink }]}>Your path is ready.</Text>
+              <Text style={[styles.lead, styles.centerText, { color: p.ink2 }]}>
+                Sign in so your readings, highlights, and reflections are always here — on any device,
+                whenever you return.
+              </Text>
             </View>
           )}
         </Animated.View>
       </ScrollView>
 
       {footerStep && (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 18 }]}>
+        <View style={[styles.footer, { paddingBottom: insets.bottom + 24 }]}>
           <Pressable
             disabled={!canContinue || saving}
             onPress={goNext}
+            hitSlop={14}
             style={({ pressed }) => [
-              styles.primaryButton,
-              {
-                backgroundColor: p.accent,
-                opacity: !canContinue || saving ? 0.4 : pressed ? 0.72 : 1,
-              },
+              styles.cta,
+              { opacity: !canContinue || saving ? 0.32 : pressed ? 0.55 : 1 },
             ]}
           >
-            <Text style={styles.primaryButtonText}>
-              {step === 0 ? 'Begin' : step === 7 ? (saving ? 'Preparing Selah…' : 'Enter Selah') : 'Continue'}
-            </Text>
-            <Ionicons name="arrow-forward" size={17} color="#FFF9F1" />
+            <View style={styles.ctaRow}>
+              <Text style={[styles.ctaText, { color: p.accent }]}>{ctaLabel}</Text>
+              <Text style={[styles.ctaArrow, { color: p.accent }]}>→</Text>
+            </View>
+            <View style={[styles.ctaRule, { backgroundColor: p.accent }]} />
           </Pressable>
         </View>
       )}
@@ -399,46 +458,43 @@ export default function OnboardingScreen() {
   );
 }
 
-function ChoiceStep<T extends string>({
+function ChoiceList<T extends string>({
   p,
-  prompt,
-  helper,
   choices,
   isSelected,
   onSelect,
-  multi,
 }: {
   p: Pal;
-  prompt: string;
-  helper?: string;
   choices: Choice<T>[];
   isSelected: (value: T) => boolean;
   onSelect: (value: T) => void;
-  multi?: boolean;
 }) {
   return (
-    <View>
-      <Text style={[styles.prompt, { color: p.ink }]}>{prompt}</Text>
-      {helper ? <Text style={[styles.helper, { color: p.ink4 }]}>{helper}</Text> : null}
-      <View style={styles.choiceList}>
-        {choices.map(choice => {
-          const selected = isSelected(choice.value);
-          return (
-            <Pressable key={choice.value} onPress={() => onSelect(choice.value)} style={styles.choiceRow}>
-              <View
-                style={[
-                  styles.choiceTick,
-                  { backgroundColor: selected ? p.accent : p.border, width: selected ? 22 : 10 },
-                ]}
-              />
-              <Text style={[styles.choiceText, { color: selected ? p.accent : p.ink2 }]}>
-                {choice.inline}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {multi ? <View style={{ height: 8 }} /> : null}
+    <View style={[styles.choiceList, { borderBottomColor: p.rule }]}>
+      {choices.map(choice => {
+        const selected = isSelected(choice.value);
+        return (
+          <Pressable
+            key={choice.value}
+            onPress={() => onSelect(choice.value)}
+            style={({ pressed }) => [
+              styles.choiceRow,
+              { borderTopColor: p.rule, opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <Text style={[styles.choiceText, { color: selected ? p.accent : p.ink2 }]}>{choice.inline}</Text>
+            <View
+              style={[
+                styles.choiceDot,
+                {
+                  borderColor: selected ? p.accent : p.border,
+                  backgroundColor: selected ? p.accent : 'transparent',
+                },
+              ]}
+            />
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -475,11 +531,24 @@ const styles = StyleSheet.create({
     paddingTop: 44,
     flexGrow: 1,
   },
+  contentCentered: {
+    justifyContent: 'center',
+    paddingTop: 0,
+  },
+  center: {
+    alignItems: 'center',
+  },
+  centerText: {
+    textAlign: 'center',
+  },
   datelineRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
     marginBottom: 22,
+  },
+  datelineRowCentered: {
+    justifyContent: 'center',
   },
   datelineTick: {
     width: 16,
@@ -491,27 +560,58 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     letterSpacing: 2.4,
   },
-  mark: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    borderWidth: 1,
+
+  // Welcome
+  masthead: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 26,
+    gap: 12,
+    marginBottom: 40,
   },
-  markText: {
-    fontFamily: 'Newsreader_300Light_Italic',
-    fontSize: 42,
-    includeFontPadding: false,
+  mastheadRule: {
+    width: 22,
+    height: 1,
   },
-  headline: {
+  mastheadWord: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 12,
+    letterSpacing: 4.5,
+  },
+  welcomeTitle: {
     fontFamily: 'Newsreader_300Light',
-    fontSize: 40,
-    lineHeight: 47,
-    letterSpacing: -0.6,
+    textAlign: 'center',
+    fontSize: 45,
+    lineHeight: 53,
+    letterSpacing: -0.9,
     includeFontPadding: false,
   },
+  welcomeTitleEm: {
+    fontFamily: 'Newsreader_300Light_Italic',
+  },
+  subheading: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 17.5,
+    lineHeight: 29,
+    letterSpacing: 0.1,
+    textAlign: 'center',
+    marginTop: 26,
+    maxWidth: 332,
+  },
+  welcomeRule: {
+    width: 40,
+    height: 1.5,
+    borderRadius: 1,
+    marginTop: 28,
+  },
+  lead: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 17,
+    lineHeight: 28,
+    marginTop: 24,
+  },
+
+  // Question steps
   prompt: {
     fontFamily: 'Newsreader_300Light_Italic',
     fontSize: 33,
@@ -519,11 +619,13 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
     includeFontPadding: false,
   },
-  lead: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 17,
-    lineHeight: 28,
-    marginTop: 20,
+  subPrompt: {
+    fontFamily: 'Newsreader_300Light_Italic',
+    fontSize: 26,
+    lineHeight: 34,
+    letterSpacing: -0.3,
+    marginTop: 42,
+    includeFontPadding: false,
   },
   helper: {
     fontFamily: 'Newsreader_400Regular_Italic',
@@ -532,7 +634,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   nameWrap: {
-    marginTop: 30,
+    marginTop: 28,
   },
   nameInput: {
     fontFamily: 'Newsreader_300Light',
@@ -547,40 +649,126 @@ const styles = StyleSheet.create({
     borderRadius: 1,
   },
   choiceList: {
-    marginTop: 30,
+    marginTop: 24,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   choiceRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    paddingVertical: 13,
-  },
-  choiceTick: {
-    height: 1.5,
-    borderRadius: 1,
+    justifyContent: 'space-between',
+    gap: 18,
+    paddingVertical: 16,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   choiceText: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 24,
-    lineHeight: 30,
-    letterSpacing: -0.2,
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 21,
+    lineHeight: 28,
+    letterSpacing: 0.1,
     flex: 1,
   },
+  choiceDot: {
+    width: 13,
+    height: 13,
+    borderRadius: 7,
+    borderWidth: 1.5,
+  },
+
+  // Personalization moment
+  buildingText: {
+    fontFamily: 'Newsreader_300Light_Italic',
+    fontSize: 27,
+    letterSpacing: -0.2,
+  },
+  buildingRule: {
+    width: 48,
+    height: 1.5,
+    borderRadius: 1,
+    marginTop: 24,
+  },
+  journeyTitle: {
+    fontFamily: 'Newsreader_300Light',
+    textAlign: 'center',
+    fontSize: 36,
+    lineHeight: 44,
+    letterSpacing: -0.6,
+    includeFontPadding: false,
+  },
+  journeyBody: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 17,
+    lineHeight: 28,
+    marginTop: 20,
+  },
+  focusRule: {
+    width: 40,
+    height: 1.5,
+    borderRadius: 1,
+    marginTop: 32,
+  },
+  focusList: {
+    marginTop: 8,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+  },
+  focusItem: {
+    alignItems: 'center',
+    marginTop: 22,
+  },
+  focusLabel: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 10,
+    letterSpacing: 2.2,
+  },
+  focusValue: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 19,
+    lineHeight: 26,
+    textAlign: 'center',
+    marginTop: 7,
+    paddingHorizontal: 12,
+  },
+
+  // Path ready
+  readyTitle: {
+    fontFamily: 'Newsreader_300Light',
+    textAlign: 'center',
+    fontSize: 44,
+    lineHeight: 50,
+    letterSpacing: -0.8,
+    includeFontPadding: false,
+  },
+
+  // Footer CTA (quiet text link)
   footer: {
     paddingHorizontal: 28,
     paddingTop: 12,
+    alignItems: 'center',
   },
-  primaryButton: {
-    minHeight: 56,
-    borderRadius: 28,
+  cta: {
+    alignItems: 'center',
+  },
+  ctaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+    gap: 9,
   },
-  primaryButtonText: {
-    color: '#FFF9F1',
-    fontFamily: 'Newsreader_600SemiBold',
-    fontSize: 17,
+  ctaText: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 22,
+    letterSpacing: 0.2,
+    includeFontPadding: false,
+  },
+  ctaArrow: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 20,
+    lineHeight: 22,
+    includeFontPadding: false,
+  },
+  ctaRule: {
+    width: 54,
+    height: 1.5,
+    borderRadius: 1,
+    marginTop: 11,
   },
 });
