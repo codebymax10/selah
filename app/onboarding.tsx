@@ -25,8 +25,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import {
   EXPERIENCE_LABELS,
-  NEED_LABELS,
-  REASON_LABELS,
   saveOnboardingProfile,
   type CurrentNeed,
   type ExperienceLevel,
@@ -78,19 +76,30 @@ const EXPERIENCE_CHOICES: Choice<ExperienceLevel>[] = [
   },
 ];
 
-const REASON_CLAUSE: Record<Exclude<JoinReason, 'other'>, string> = {
-  understand: 'understand the Bible',
-  closer: 'feel closer to God',
-  habit: 'build a lasting habit',
-  guidance: 'find guidance',
-  deeper: 'go deeper in faith',
+const REASON_INSIGHT: Record<Exclude<JoinReason, 'other'>, string> = {
+  understand: 'The Bible has felt hard to understand.',
+  closer: 'You want Scripture to feel less distant.',
+  habit: 'You want a rhythm you can actually keep.',
+  guidance: 'You need guidance for what you are carrying.',
+  deeper: 'You want more than quick answers.',
 };
 
-const PACE_CLAUSE: Record<ExperienceLevel, string> = {
-  new: "Since you're just starting, we'll use plain language and assume nothing.",
-  some: "Since you've read a little before, we'll connect the stories without skipping confusing parts.",
-  sometimes: "Since you're returning, we'll help you find your footing again without pressure.",
-  regularly: "Since you know the basics, we'll keep the meaning clear and add context when it helps.",
+const REASON_FOCUS: Record<Exclude<JoinReason, 'other'>, string> = {
+  understand: 'Clear Bible understanding',
+  closer: 'Feeling closer to God',
+  habit: 'A steady reading rhythm',
+  guidance: 'Wisdom for daily life',
+  deeper: 'Clearer meaning and context',
+};
+
+const NEED_GUIDANCE: Record<CurrentNeed, string> = {
+  explanations: 'explain confusing passages in normal words',
+  verses: 'find verses for what you are facing',
+  reading_path: 'give you a small next reading',
+  reflection: 'help Scripture sink in with simple questions',
+  prayer: 'turn what you read into simple prayer',
+  answers: 'make room for honest questions',
+  other: 'focus on what you named',
 };
 
 const palette = {
@@ -132,14 +141,8 @@ const palette = {
 
 type Pal = (typeof palette)[keyof typeof palette];
 
-function joinNatural(items: string[]): string {
-  if (items.length <= 1) return items.join('');
-  if (items.length === 2) return `${items[0]} and ${items[1]}`;
-  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
-}
-
-function lcFirst(s: string): string {
-  return s ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+function capFirst(s: string): string {
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
 export default function OnboardingScreen() {
@@ -328,19 +331,27 @@ export default function OnboardingScreen() {
   }
 
   const overview = useMemo(() => {
-    if (!reason || !experience) return null;
-    const reasonClause =
-      reason === 'other' ? lcFirst(customReason.trim()) || 'walk with God' : REASON_CLAUSE[reason];
-    const reasonValue = reason === 'other' ? customReason.trim() || 'Something else' : REASON_LABELS[reason];
-    const needWords = needs.map(n => (n === 'other' ? customNeed.trim() || 'something else' : NEED_LABELS[n].toLowerCase()));
-    const needValues = needs.map(n => (n === 'other' ? customNeed.trim() || 'Something else' : NEED_LABELS[n]));
+    if (!reason || !experience || needs.length === 0) return null;
+    const customReasonText = customReason.trim();
+    const customNeedText = customNeed.trim();
+    const reasonInsight =
+      reason === 'other' && customReasonText
+        ? `You named what you need: "${customReasonText}".`
+        : reason === 'other'
+          ? 'You named something personal.'
+          : REASON_INSIGHT[reason];
+    const reasonFocus = reason === 'other' ? customReasonText || 'What you named' : REASON_FOCUS[reason];
+    const primaryNeed = needs[0];
+    const primaryGuidance =
+      primaryNeed === 'other' && customNeedText ? `focus on ${customNeedText}` : NEED_GUIDANCE[primaryNeed];
+    const primaryHelp = capFirst(primaryGuidance);
     return {
-      title: `${name.trim()}, here's your path.`,
-      body: `You came to Selah to ${reasonClause}. ${PACE_CLAUSE[experience]} Day to day, Selah will lean into ${joinNatural(needWords)} — shaped for exactly where you are.`,
+      title: `${name.trim()}, this is where Selah helps.`,
+      body: `${reasonInsight} Selah will ${primaryGuidance}, without making the Bible feel overwhelming.`,
       focus: [
-        { label: 'DRAWN TO', value: reasonValue },
-        { label: 'STARTING FROM', value: EXPERIENCE_LABELS[experience] },
-        { label: 'FOCUSED ON', value: needValues.join('  ·  ') },
+        { label: 'YOUR FOCUS', value: reasonFocus },
+        { label: 'FIRST HELP', value: primaryHelp },
+        { label: 'BUILT FOR', value: EXPERIENCE_LABELS[experience] },
       ],
     };
   }, [customNeed, customReason, experience, name, needs, reason]);

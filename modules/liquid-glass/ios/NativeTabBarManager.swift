@@ -13,10 +13,11 @@ private class TabBarContainerView: UIView {
     }
 }
 
-class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
+class NativeTabBarManager: NSObject, UITabBarDelegate {
     static let shared = NativeTabBarManager()
 
-    private var tabBarController: UITabBarController?
+    private var tabBar: UITabBar?
+    private weak var containerView: TabBarContainerView?
     private var isSettingProgrammatically = false
     var onTabPress: ((Int) -> Void)?
 
@@ -25,73 +26,80 @@ class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
     }
 
     private func _install(tabs: [[String: String]]) {
-        if let tbc = tabBarController {
-            tbc.viewControllers = makeViewControllers(tabs: tabs)
-            if tbc.selectedIndex >= tabs.count {
-                tbc.selectedIndex = max(tabs.count - 1, 0)
+        if let tabBar {
+            tabBar.items = makeItems(tabs: tabs)
+            if let items = tabBar.items, !items.isEmpty, tabBar.selectedItem == nil {
+                tabBar.selectedItem = items[0]
             }
+            relayout()
             return
         }
 
-        guard tabBarController == nil,
-              let window = Self.keyWindow(),
-              let rootVC = window.rootViewController else { return }
+        guard tabBar == nil,
+              let window = Self.keyWindow() else { return }
 
-        let tbc = UITabBarController()
-        tbc.delegate = self
-        tbc.tabBar.tintColor = UIColor(red: 0.769, green: 0.514, blue: 0.290, alpha: 1) // #C4834A terracotta
+        let nativeTabBar = UITabBar()
+        nativeTabBar.delegate = self
+        nativeTabBar.tintColor = UIColor(red: 0.769, green: 0.514, blue: 0.290, alpha: 1) // #C4834A terracotta
+        nativeTabBar.items = makeItems(tabs: tabs)
+        nativeTabBar.selectedItem = nativeTabBar.items?.first
+        nativeTabBar.translatesAutoresizingMaskIntoConstraints = false
 
-        tbc.viewControllers = makeViewControllers(tabs: tabs)
-
-        let container = TabBarContainerView(frame: rootVC.view.bounds)
-        container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        let container = TabBarContainerView()
+        container.translatesAutoresizingMaskIntoConstraints = false
         container.backgroundColor = .clear
+        window.addSubview(container)
+        NSLayoutConstraint.activate([
+            container.leadingAnchor.constraint(equalTo: window.leadingAnchor),
+            container.trailingAnchor.constraint(equalTo: window.trailingAnchor),
+            container.topAnchor.constraint(equalTo: window.topAnchor),
+            container.bottomAnchor.constraint(equalTo: window.bottomAnchor),
+        ])
 
-        rootVC.addChild(tbc)
-        tbc.view.frame = container.bounds
-        tbc.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        tbc.view.backgroundColor = .clear
-        container.addSubview(tbc.view)
-        tbc.didMove(toParent: rootVC)
-        rootVC.view.addSubview(container)
+        container.addSubview(nativeTabBar)
+        NSLayoutConstraint.activate([
+            nativeTabBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            nativeTabBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            nativeTabBar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
 
-        container.tabBar = tbc.tabBar
-        self.tabBarController = tbc
+        container.tabBar = nativeTabBar
+        self.containerView = container
+        self.tabBar = nativeTabBar
+        relayout()
     }
 
-    private func makeViewControllers(tabs: [[String: String]]) -> [UIViewController] {
+    private func makeItems(tabs: [[String: String]]) -> [UITabBarItem] {
         tabs.map { tab in
-            let vc = UIViewController()
-            vc.view.backgroundColor = .clear
-            vc.view.isUserInteractionEnabled = false
-            vc.tabBarItem = UITabBarItem(
+            UITabBarItem(
                 title: tab["title"],
                 image: UIImage(systemName: tab["icon"] ?? ""),
                 selectedImage: UIImage(systemName: tab["selectedIcon"] ?? tab["icon"] ?? "")
             )
-            return vc
         }
     }
 
-    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+    func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
         guard !isSettingProgrammatically,
-              let index = tabBarController.viewControllers?.firstIndex(of: viewController) else { return }
+              let index = tabBar.items?.firstIndex(of: item) else { return }
         onTabPress?(index)
     }
 
     func setSelectedIndex(_ index: Int) {
         DispatchQueue.main.async {
-            guard let tbc = self.tabBarController,
-                  index < (tbc.viewControllers?.count ?? 0) else { return }
+            guard let tabBar = self.tabBar,
+                  let items = tabBar.items,
+                  index < items.count else { return }
             self.isSettingProgrammatically = true
-            tbc.selectedIndex = index
+            tabBar.selectedItem = items[index]
             self.isSettingProgrammatically = false
         }
     }
 
     func setVisible(_ visible: Bool, animated: Bool) {
         DispatchQueue.main.async {
-            guard let tabBar = self.tabBarController?.tabBar else { return }
+            guard let tabBar = self.tabBar else { return }
+            self.relayout()
             let target: CGAffineTransform = visible ? .identity : CGAffineTransform(translationX: 0, y: 200)
             if animated {
                 UIView.animate(
@@ -105,6 +113,15 @@ class NativeTabBarManager: NSObject, UITabBarControllerDelegate {
                 tabBar.transform = target
             }
         }
+    }
+
+    private func relayout() {
+        containerView?.superview?.setNeedsLayout()
+        containerView?.superview?.layoutIfNeeded()
+        containerView?.setNeedsLayout()
+        containerView?.layoutIfNeeded()
+        tabBar?.setNeedsLayout()
+        tabBar?.layoutIfNeeded()
     }
 
     private static func keyWindow() -> UIWindow? {
