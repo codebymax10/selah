@@ -1,16 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
-export type JoinReason = 'understand' | 'closer' | 'habit' | 'guidance' | 'deeper';
+export type JoinReason = 'understand' | 'closer' | 'habit' | 'guidance' | 'deeper' | 'other';
 export type ExperienceLevel = 'new' | 'some' | 'sometimes' | 'regularly';
 export type CurrentNeed =
-  | 'anxiety'
-  | 'purpose'
-  | 'discipline'
-  | 'doubt'
-  | 'relationships'
-  | 'forgiveness'
-  | 'consistency';
+  | 'explanations'
+  | 'verses'
+  | 'reading_path'
+  | 'reflection'
+  | 'prayer'
+  | 'answers'
+  | 'other';
 
 export type OnboardingProfile = {
   version: 2;
@@ -19,10 +19,13 @@ export type OnboardingProfile = {
   reason: JoinReason;
   experience: ExperienceLevel;
   needs: CurrentNeed[];
+  customReason?: string;
+  customNeed?: string;
   completedAt: number;
 };
 
 export const ONBOARDING_PROFILE_KEY = 'selah_onboarding_profile_v2';
+const CUSTOM_MAX = 120;
 
 export const REASON_LABELS: Record<JoinReason, string> = {
   understand: 'Understand the Bible',
@@ -30,6 +33,7 @@ export const REASON_LABELS: Record<JoinReason, string> = {
   habit: 'Build a habit',
   guidance: 'Find guidance',
   deeper: 'Go deeper',
+  other: 'Something else',
 };
 
 export const EXPERIENCE_LABELS: Record<ExperienceLevel, string> = {
@@ -40,26 +44,40 @@ export const EXPERIENCE_LABELS: Record<ExperienceLevel, string> = {
 };
 
 export const NEED_LABELS: Record<CurrentNeed, string> = {
-  anxiety: 'Anxiety',
-  purpose: 'Purpose',
-  discipline: 'Discipline',
-  doubt: 'Doubt',
-  relationships: 'Relationships',
-  forgiveness: 'Forgiveness',
-  consistency: 'Consistency',
+  explanations: 'Simple explanations',
+  verses: 'Relevant verses',
+  reading_path: 'A daily reading path',
+  reflection: 'Reflection questions',
+  prayer: 'Help with prayer',
+  answers: 'Faith answers',
+  other: 'Something else',
 };
 
-const VALID_REASONS: JoinReason[] = ['understand', 'closer', 'habit', 'guidance', 'deeper'];
+const VALID_REASONS: JoinReason[] = ['understand', 'closer', 'habit', 'guidance', 'deeper', 'other'];
 const VALID_EXPERIENCE: ExperienceLevel[] = ['new', 'some', 'sometimes', 'regularly'];
 const VALID_NEEDS: CurrentNeed[] = [
-  'anxiety',
-  'purpose',
-  'discipline',
-  'doubt',
-  'relationships',
-  'forgiveness',
-  'consistency',
+  'explanations',
+  'verses',
+  'reading_path',
+  'reflection',
+  'prayer',
+  'answers',
+  'other',
 ];
+
+// Display helpers that fall back to the user's own words for an "other" answer.
+export function reasonLabel(p: OnboardingProfile): string {
+  return p.reason === 'other' && p.customReason ? p.customReason : REASON_LABELS[p.reason];
+}
+export function needLabels(p: OnboardingProfile): string[] {
+  return p.needs.map(n => (n === 'other' && p.customNeed ? p.customNeed : NEED_LABELS[n]));
+}
+
+function cleanCustom(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim().slice(0, CUSTOM_MAX);
+  return trimmed.length ? trimmed : undefined;
+}
 
 function normalizeProfile(value: unknown): OnboardingProfile | null {
   if (!value || typeof value !== 'object') return null;
@@ -88,6 +106,8 @@ function normalizeProfile(value: unknown): OnboardingProfile | null {
     reason: profile.reason as JoinReason,
     experience: profile.experience as ExperienceLevel,
     needs,
+    customReason: cleanCustom(profile.customReason),
+    customNeed: cleanCustom(profile.customNeed),
     completedAt: profile.completedAt,
   };
 }
@@ -109,6 +129,8 @@ export async function saveOnboardingProfile(
     ...profile,
     name: profile.name.trim(),
     needs: profile.needs.slice(0, 3),
+    customReason: cleanCustom(profile.customReason),
+    customNeed: cleanCustom(profile.customNeed),
     version: 2,
     completed: true,
     completedAt: Date.now(),

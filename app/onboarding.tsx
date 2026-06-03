@@ -11,7 +11,6 @@ import {
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -40,39 +39,33 @@ const EASE = { duration: 520, easing: Easing.out(Easing.cubic) };
 const TOTAL_STEPS = 6;
 const BUILD_MS = 1500;
 
-type Scheme = 'light' | 'dark';
 type Choice<T extends string> = { value: T; inline: string };
 
-// Step 1 — emotional reason (why they came)
 const REASON_CHOICES: Choice<JoinReason>[] = [
-  { value: 'understand', inline: 'I want to understand the Bible' },
-  { value: 'closer', inline: 'I want to feel closer to God' },
-  { value: 'habit', inline: 'I want to build a real habit' },
-  { value: 'guidance', inline: "I'm looking for guidance" },
-  { value: 'deeper', inline: 'I want to go deeper' },
+  { value: 'understand', inline: 'Understand the Bible' },
+  { value: 'closer', inline: 'Grow closer to God' },
+  { value: 'habit', inline: 'Build a daily habit' },
+  { value: 'guidance', inline: 'Find guidance' },
+  { value: 'deeper', inline: 'Go deeper in faith' },
 ];
 
-// Step 2 — desired help (what they need most)
 const NEED_CHOICES: Choice<CurrentNeed>[] = [
-  { value: 'anxiety', inline: 'Peace in anxiety' },
-  { value: 'purpose', inline: 'A sense of purpose' },
-  { value: 'discipline', inline: 'Self-discipline' },
-  { value: 'doubt', inline: 'Room for doubt' },
-  { value: 'relationships', inline: 'Help with relationships' },
-  { value: 'forgiveness', inline: 'Forgiveness' },
-  { value: 'consistency', inline: 'Consistency' },
+  { value: 'explanations', inline: 'Simple Bible explanations' },
+  { value: 'verses', inline: 'Relevant verses for my situation' },
+  { value: 'reading_path', inline: 'A daily reading path' },
+  { value: 'reflection', inline: 'Reflection questions' },
+  { value: 'prayer', inline: 'Help with prayer' },
+  { value: 'answers', inline: 'Answers to faith questions' },
 ];
 
-// Step 3 — faith journey stage
 const EXPERIENCE_CHOICES: Choice<ExperienceLevel>[] = [
-  { value: 'new', inline: "I'm just starting out" },
-  { value: 'some', inline: 'I know the basics' },
-  { value: 'sometimes', inline: 'I read on and off' },
-  { value: 'regularly', inline: 'I read regularly' },
+  { value: 'new', inline: 'Just beginning' },
+  { value: 'some', inline: 'Know the basics' },
+  { value: 'sometimes', inline: 'Read on and off' },
+  { value: 'regularly', inline: 'Read regularly' },
 ];
 
-// Personalization copy
-const REASON_CLAUSE: Record<JoinReason, string> = {
+const REASON_CLAUSE: Record<Exclude<JoinReason, 'other'>, string> = {
   understand: 'understand the Bible',
   closer: 'feel closer to God',
   habit: 'build a lasting habit',
@@ -91,34 +84,26 @@ const palette = {
   light: {
     bg: '#F5EFE5',
     overlay: 'rgba(252, 247, 240, 0.32)',
-    border: 'rgba(74, 52, 32, 0.12)',
+    border: 'rgba(74, 52, 32, 0.20)',
     rule: 'rgba(120, 92, 60, 0.13)',
-    cardFill: 'rgba(255, 252, 247, 0.60)',
-    cardBorder: 'rgba(74, 52, 32, 0.10)',
-    accentBorder: 'rgba(181, 98, 46, 0.34)',
-    shadow: '#3A2716',
+    highlight: 'rgba(181, 98, 46, 0.13)',
     ink: '#33241A',
     ink2: '#5A4B3B',
     ink3: '#83715F',
     ink4: '#A99888',
     accent: '#B5622E',
-    accentTint: 'rgba(181, 98, 46, 0.11)',
   },
   dark: {
     bg: '#0A0B0D',
     overlay: 'transparent',
-    border: 'rgba(255, 255, 255, 0.12)',
+    border: 'rgba(255, 255, 255, 0.22)',
     rule: 'rgba(255, 255, 255, 0.10)',
-    cardFill: 'rgba(255, 255, 255, 0.05)',
-    cardBorder: 'rgba(255, 255, 255, 0.08)',
-    accentBorder: 'rgba(206, 123, 69, 0.36)',
-    shadow: '#000000',
+    highlight: 'rgba(206, 123, 69, 0.18)',
     ink: '#F1EEE8',
     ink2: '#D1CEC7',
     ink3: '#9A9791',
     ink4: '#74716B',
     accent: '#CE7B45',
-    accentTint: 'rgba(206, 123, 69, 0.14)',
   },
 } as const;
 
@@ -128,6 +113,10 @@ function joinNatural(items: string[]): string {
   if (items.length <= 1) return items.join('');
   if (items.length === 2) return `${items[0]} and ${items[1]}`;
   return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+}
+
+function lcFirst(s: string): string {
+  return s ? s.charAt(0).toLowerCase() + s.slice(1) : s;
 }
 
 export default function OnboardingScreen() {
@@ -141,6 +130,8 @@ export default function OnboardingScreen() {
   const [reason, setReason] = useState<JoinReason | null>(null);
   const [needs, setNeeds] = useState<CurrentNeed[]>([]);
   const [experience, setExperience] = useState<ExperienceLevel | null>(null);
+  const [customReason, setCustomReason] = useState('');
+  const [customNeed, setCustomNeed] = useState('');
   const [building, setBuilding] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -149,31 +140,37 @@ export default function OnboardingScreen() {
   const reveal = useSharedValue(0);
   const pulse = useSharedValue(0.35);
 
-  // Statement / "moment" screens are centered; the question steps are left-aligned.
   const centered = step === 0 || step === 4 || step === 5;
-  const footerStep = step === 0 || step === 2 || step === 3 || (step === 4 && !building) || step === 5;
+  const footerStep =
+    step === 0 ||
+    (step === 1 && reason === 'other') ||
+    step === 2 ||
+    step === 3 ||
+    (step === 4 && !building) ||
+    step === 5;
   const canContinue = useMemo(() => {
-    if (step === 2) return needs.length > 0;
+    if (step === 1) return reason === 'other' ? customReason.trim().length > 0 : reason !== null;
+    if (step === 2) {
+      if (needs.length === 0) return false;
+      if (needs.includes('other')) return customNeed.trim().length > 0;
+      return true;
+    }
     if (step === 3) return name.trim().length >= 2 && !!experience;
     return true;
-  }, [experience, name, needs.length, step]);
+  }, [customNeed, customReason, experience, name, needs, reason, step]);
 
   useEffect(() => {
-    // The native iOS tab bar is a persistent overlay; hide it while onboarding
-    // (e.g. when restarting setup from Account). No-op on first run.
     if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
     return () => {
       if (advanceTimer.current) clearTimeout(advanceTimer.current);
     };
   }, []);
 
-  // Per-step entry animation.
   useEffect(() => {
     entry.value = 0;
     entry.value = withTiming(1, EASE);
   }, [entry, step]);
 
-  // Step 4 — "build" the journey, then reveal the personalized overview.
   useEffect(() => {
     if (step !== 4) return;
     setBuilding(true);
@@ -219,11 +216,12 @@ export default function OnboardingScreen() {
     setStep(s => s - 1);
   }
 
-  // Single-select that drifts forward, so it feels like Selah is listening.
+  // Preset reasons drift forward; "Something else" waits for the typed answer.
   function pickReason(value: JoinReason) {
     Haptics.selectionAsync();
     setReason(value);
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
+    if (value === 'other') return;
     advanceTimer.current = setTimeout(advance, 320);
   }
 
@@ -245,9 +243,15 @@ export default function OnboardingScreen() {
     if (!reason || !experience || needs.length === 0) return;
     setSaving(true);
     try {
-      await saveOnboardingProfile({ name, reason, experience, needs });
+      await saveOnboardingProfile({
+        name,
+        reason,
+        experience,
+        needs,
+        customReason: reason === 'other' ? customReason : undefined,
+        customNeed: needs.includes('other') ? customNeed : undefined,
+      });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      // Hand off to the gate — it routes to sign-in (to save the path).
       completeOnboarding();
     } finally {
       setSaving(false);
@@ -256,22 +260,23 @@ export default function OnboardingScreen() {
 
   const overview = useMemo(() => {
     if (!reason || !experience) return null;
-    const needText = joinNatural(needs.map(n => NEED_LABELS[n].toLowerCase()));
+    const reasonClause =
+      reason === 'other' ? lcFirst(customReason.trim()) || 'walk with God' : REASON_CLAUSE[reason];
+    const reasonValue = reason === 'other' ? customReason.trim() || 'Something else' : REASON_LABELS[reason];
+    const needWords = needs.map(n => (n === 'other' ? customNeed.trim() || 'something else' : NEED_LABELS[n].toLowerCase()));
+    const needValues = needs.map(n => (n === 'other' ? customNeed.trim() || 'Something else' : NEED_LABELS[n]));
     return {
       title: `${name.trim()}, here's your path.`,
-      body: `You came to Selah to ${REASON_CLAUSE[reason]}. ${PACE_CLAUSE[experience]} When ${needText} weigh on you, Selah keeps the right words close — chosen for exactly that.`,
+      body: `You came to Selah to ${reasonClause}. ${PACE_CLAUSE[experience]} Day to day, Selah will lean into ${joinNatural(needWords)} — shaped for exactly where you are.`,
       focus: [
-        { label: 'DRAWN TO', value: REASON_LABELS[reason] },
+        { label: 'DRAWN TO', value: reasonValue },
         { label: 'STARTING FROM', value: EXPERIENCE_LABELS[experience] },
-        { label: 'TENDING TO', value: needs.map(n => NEED_LABELS[n]).join('  ·  ') },
+        { label: 'FOCUSED ON', value: needValues.join('  ·  ') },
       ],
     };
-  }, [experience, name, needs, reason]);
+  }, [customNeed, customReason, experience, name, needs, reason]);
 
-  // Eyebrow only appears on the "moment" screens (4 & 5); the question steps
-  // lead with the question itself so nothing reads as a restatement.
   const eyebrow = step === 4 ? (building ? 'CREATING YOUR PATH' : 'YOUR BIBLE JOURNEY') : 'ALMOST THERE';
-
   const progress = (step + 1) / TOTAL_STEPS;
   const ctaLabel = step === 0 ? 'Begin' : step === 5 ? (saving ? 'Saving…' : 'Save my path') : 'Continue';
 
@@ -350,37 +355,70 @@ export default function OnboardingScreen() {
           {/* 1 — Emotional reason */}
           {step === 1 && (
             <View>
-              <Text style={[styles.prompt, { color: p.ink }]}>What brought you here?</Text>
+              <Text style={[styles.prompt, { color: p.ink }]}>What brought you <Text style={styles.promptEm}>here</Text>?</Text>
               <Text style={[styles.helper, { color: p.ink4 }]}>There’s no wrong answer.</Text>
-              <ChoiceList
-                p={p}
-                scheme={scheme}
-                choices={REASON_CHOICES}
-                isSelected={v => reason === v}
-                onSelect={pickReason}
-              />
+              <View style={styles.optionList}>
+                {REASON_CHOICES.map(c => (
+                  <OptionRow
+                    key={c.value}
+                    label={c.inline}
+                    selected={reason === c.value}
+                    onPress={() => pickReason(c.value)}
+                    p={p}
+                  />
+                ))}
+                <OptionRow
+                  label="Something else…"
+                  muted
+                  selected={reason === 'other'}
+                  onPress={() => pickReason('other')}
+                  p={p}
+                />
+              </View>
+              {reason === 'other' && (
+                <CustomField
+                  value={customReason}
+                  onChangeText={setCustomReason}
+                  onSubmit={goNext}
+                  p={p}
+                />
+              )}
             </View>
           )}
 
           {/* 2 — Desired help */}
           {step === 2 && (
             <View>
-              <Text style={[styles.prompt, { color: p.ink }]}>What do you most need right now?</Text>
+              <Text style={[styles.prompt, { color: p.ink }]}>How should Selah <Text style={styles.promptEm}>help</Text> you?</Text>
               <Text style={[styles.helper, { color: p.ink4 }]}>Choose up to three.  {needs.length}/3</Text>
-              <ChoiceList
-                p={p}
-                scheme={scheme}
-                choices={NEED_CHOICES}
-                isSelected={v => needs.includes(v)}
-                onSelect={toggleNeed}
-              />
+              <View style={styles.optionList}>
+                {NEED_CHOICES.map(c => (
+                  <OptionRow
+                    key={c.value}
+                    label={c.inline}
+                    selected={needs.includes(c.value)}
+                    onPress={() => toggleNeed(c.value)}
+                    p={p}
+                  />
+                ))}
+                <OptionRow
+                  label="Something else…"
+                  muted
+                  selected={needs.includes('other')}
+                  onPress={() => toggleNeed('other')}
+                  p={p}
+                />
+              </View>
+              {needs.includes('other') && (
+                <CustomField value={customNeed} onChangeText={setCustomNeed} p={p} />
+              )}
             </View>
           )}
 
           {/* 3 — Name + faith stage */}
           {step === 3 && (
             <View>
-              <Text style={[styles.prompt, { color: p.ink }]}>What should I call you?</Text>
+              <Text style={[styles.prompt, { color: p.ink }]}>What should I call <Text style={styles.promptEm}>you</Text>?</Text>
               <View style={styles.nameWrap}>
                 <TextInput
                   value={name}
@@ -396,14 +434,18 @@ export default function OnboardingScreen() {
                 <View style={[styles.nameRule, { backgroundColor: name.trim() ? p.accent : p.rule }]} />
               </View>
 
-              <Text style={[styles.subPrompt, { color: p.ink }]}>And where are you in your faith?</Text>
-              <ChoiceList
-                p={p}
-                scheme={scheme}
-                choices={EXPERIENCE_CHOICES}
-                isSelected={v => experience === v}
-                onSelect={pickExperience}
-              />
+              <Text style={[styles.subPrompt, { color: p.ink }]}>And where are you in your <Text style={styles.subPromptEm}>faith</Text>?</Text>
+              <View style={styles.optionList}>
+                {EXPERIENCE_CHOICES.map(c => (
+                  <OptionRow
+                    key={c.value}
+                    label={c.inline}
+                    selected={experience === c.value}
+                    onPress={() => pickExperience(c.value)}
+                    p={p}
+                  />
+                ))}
+              </View>
             </View>
           )}
 
@@ -466,56 +508,69 @@ export default function OnboardingScreen() {
   );
 }
 
-function ChoiceList<T extends string>({
+function OptionRow({
+  label,
+  selected,
+  onPress,
   p,
-  scheme,
-  choices,
-  isSelected,
-  onSelect,
+  muted,
 }: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
   p: Pal;
-  scheme: Scheme;
-  choices: Choice<T>[];
-  isSelected: (value: T) => boolean;
-  onSelect: (value: T) => void;
+  muted?: boolean;
 }) {
-  const intensity = scheme === 'dark' ? 26 : 42;
-  const tint = scheme === 'dark' ? 'dark' : 'light';
   return (
-    <View style={styles.optionList}>
-      {choices.map(choice => {
-        const selected = isSelected(choice.value);
-        return (
-          <Pressable
-            key={choice.value}
-            onPress={() => onSelect(choice.value)}
-            style={({ pressed }) => ({ opacity: pressed ? 0.82 : 1 })}
-          >
-            <BlurView
-              intensity={intensity}
-              tint={tint}
-              style={[
-                styles.optionCard,
-                { borderColor: selected ? p.accentBorder : p.cardBorder, shadowColor: p.shadow },
-              ]}
-            >
-              <View
-                style={[StyleSheet.absoluteFillObject, { backgroundColor: selected ? p.accentTint : p.cardFill }]}
-              />
-              <Text style={[styles.optionText, { color: selected ? p.accent : p.ink }]}>{choice.inline}</Text>
-              <View
-                style={[
-                  styles.optionDot,
-                  {
-                    borderColor: selected ? p.accent : p.border,
-                    backgroundColor: selected ? p.accent : 'transparent',
-                  },
-                ]}
-              />
-            </BlurView>
-          </Pressable>
-        );
-      })}
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.optionRow, { opacity: pressed ? 0.55 : 1 }]}>
+      {selected && (
+        <View pointerEvents="none" style={[styles.optionHighlight, { backgroundColor: p.highlight }]} />
+      )}
+      <Text
+        style={[
+          styles.optionText,
+          { color: selected ? p.accent : muted ? p.ink3 : p.ink },
+        ]}
+      >
+        {label}
+      </Text>
+      <View
+        style={[
+          styles.optionDot,
+          { borderColor: selected ? p.accent : p.border, backgroundColor: selected ? p.accent : 'transparent' },
+        ]}
+      />
+    </Pressable>
+  );
+}
+
+function CustomField({
+  value,
+  onChangeText,
+  onSubmit,
+  p,
+}: {
+  value: string;
+  onChangeText: (t: string) => void;
+  onSubmit?: () => void;
+  p: Pal;
+}) {
+  return (
+    <View style={styles.customWrap}>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder="In your own words…"
+        placeholderTextColor={p.ink4}
+        selectionColor={p.accent}
+        autoFocus
+        autoCapitalize="sentences"
+        returnKeyType="done"
+        onSubmitEditing={onSubmit}
+        maxLength={120}
+        style={[styles.customInput, { color: p.ink }]}
+      />
+      <View style={[styles.customRule, { backgroundColor: value.trim() ? p.accent : p.rule }]} />
     </View>
   );
 }
@@ -628,19 +683,25 @@ const styles = StyleSheet.create({
 
   // Question steps
   prompt: {
-    fontFamily: 'Newsreader_300Light_Italic',
+    fontFamily: 'Newsreader_300Light',
     fontSize: 34,
     lineHeight: 44,
-    letterSpacing: -0.4,
+    letterSpacing: -0.6,
     includeFontPadding: false,
   },
-  subPrompt: {
+  promptEm: {
     fontFamily: 'Newsreader_300Light_Italic',
+  },
+  subPrompt: {
+    fontFamily: 'Newsreader_300Light',
     fontSize: 26,
     lineHeight: 34,
-    letterSpacing: -0.3,
-    marginTop: 44,
+    letterSpacing: -0.4,
+    marginTop: 40,
     includeFontPadding: false,
+  },
+  subPromptEm: {
+    fontFamily: 'Newsreader_300Light_Italic',
   },
   helper: {
     fontFamily: 'Newsreader_400Regular_Italic',
@@ -664,31 +725,31 @@ const styles = StyleSheet.create({
     borderRadius: 1,
   },
 
-  // Frosted-glass option surfaces
+  // Highlight-style options (no boxes — selecting "highlights" the line)
   optionList: {
-    marginTop: 24,
-    marginHorizontal: -16,
-    gap: 10,
+    marginTop: 22,
+    marginHorizontal: -28,
   },
-  optionCard: {
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
+  optionRow: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 14,
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.07,
-    shadowRadius: 14,
-    elevation: 2,
+    paddingVertical: 14,
+    paddingHorizontal: 28,
+  },
+  optionHighlight: {
+    position: 'absolute',
+    top: 3,
+    bottom: 3,
+    left: 16,
+    right: 16,
+    borderRadius: 13,
   },
   optionText: {
     fontFamily: 'Newsreader_400Regular',
-    fontSize: 19,
-    lineHeight: 25,
+    fontSize: 22,
+    lineHeight: 29,
     letterSpacing: 0.1,
     flex: 1,
   },
@@ -697,6 +758,21 @@ const styles = StyleSheet.create({
     height: 13,
     borderRadius: 7,
     borderWidth: 1.5,
+    marginLeft: 16,
+  },
+  customWrap: {
+    marginTop: 18,
+  },
+  customInput: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 22,
+    lineHeight: 30,
+    padding: 0,
+    paddingBottom: 10,
+  },
+  customRule: {
+    height: 1.5,
+    borderRadius: 1,
   },
 
   // Personalization moment

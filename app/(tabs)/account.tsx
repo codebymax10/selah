@@ -30,8 +30,8 @@ import { useTranslation } from '@/lib/useTranslation';
 import { useAppearance } from '@/lib/useAppearance';
 import {
   EXPERIENCE_LABELS,
-  NEED_LABELS,
-  REASON_LABELS,
+  needLabels,
+  reasonLabel,
   useOnboardingProfile,
 } from '@/lib/useOnboardingProfile';
 import type { Translation } from '@/constants/BibleBooks';
@@ -232,9 +232,9 @@ export default function AccountScreen() {
               <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.cardFill }]} />
               <Text style={[styles.kicker, styles.kickerSpaced, { color: p.ink3 }]}>Your rhythm</Text>
 
-              <RhythmRow label="Here to" value={REASON_LABELS[profile.reason]} p={p} />
+              <RhythmRow label="Here to" value={reasonLabel(profile)} p={p} />
               <RhythmRow label="Faith" value={EXPERIENCE_LABELS[profile.experience]} p={p} />
-              <RhythmRow label="Tending to" value={profile.needs.map(n => NEED_LABELS[n]).join(', ')} p={p} last />
+              <RhythmRow label="Tending to" value={needLabels(profile).join(', ')} p={p} last />
 
               <Pressable onPress={confirmRestartOnboarding} hitSlop={8} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
                 <Text style={[styles.rhythmLink, { color: p.accent }]}>Restart setup →</Text>
