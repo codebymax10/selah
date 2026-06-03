@@ -31,8 +31,8 @@ import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
 import {
+  APP_TRANSLATIONS,
   BIBLE_BOOKS,
-  BIBLE_TRANSLATIONS,
   OLD_TESTAMENT,
   NEW_TESTAMENT,
   getVisibleTranslations,
@@ -498,7 +498,7 @@ export default function BibleScreen() {
   const bookName = bookMeta?.name ?? bookId;
   const totalChapters = bookMeta?.chapters ?? 1;
   const translationAvailable = bookMeta ? translationSupportsBook(translation, bookMeta) : true;
-  const visibleTranslations = getVisibleTranslations(BIBLE_TRANSLATIONS, showMoreTranslations);
+  const visibleTranslations = getVisibleTranslations(APP_TRANSLATIONS, showMoreTranslations);
 
   useEffect(() => {
     if (bookMeta && !translationSupportsBook(translation, bookMeta)) {
@@ -1178,7 +1178,7 @@ export default function BibleScreen() {
             onPress={explainSelectedVerses}
             style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}
           >
-            <Ionicons name="sparkles-outline" size={21} color={colors.accent} />
+            <Ionicons name="search" size={21} color={colors.accent} />
             <Text style={[styles.popupActionLabel, { color: colors.text }]}>Explain</Text>
           </Pressable>
           <Pressable
@@ -1606,7 +1606,7 @@ export default function BibleScreen() {
                 onPress={explainChapter}
                 style={({ pressed }) => [styles.moreMenuItem, { opacity: pressed ? 0.6 : 1 }]}
               >
-                <Ionicons name="sparkles-outline" size={17} color={colors.accent} />
+                <Ionicons name="search" size={17} color={colors.accent} />
                 <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Explain chapter</Text>
               </Pressable>
               <View style={[styles.moreMenuDivider, { backgroundColor: colors.tabBarBorder }]} />
@@ -1888,7 +1888,7 @@ export default function BibleScreen() {
                 </Pressable>
               );
             })}
-            {!showMoreTranslations && hasHiddenTranslations(BIBLE_TRANSLATIONS) && (
+            {!showMoreTranslations && hasHiddenTranslations(APP_TRANSLATIONS) && (
               <Pressable
                 onPress={() => setShowMoreTranslations(true)}
                 style={({ pressed }) => [

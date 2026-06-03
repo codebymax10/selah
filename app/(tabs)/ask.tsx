@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -24,9 +23,9 @@ import { setVerseTarget } from '@/lib/verseTarget';
 import { askBibleFollowUp, askBibleQuestion, type AskPassage } from '@/lib/bibleAsk';
 import { useAskHistory, type AskHistoryItem } from '@/lib/useAskHistory';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
-import { BIBLE_TRANSLATIONS, getVisibleTranslations, hasHiddenTranslations } from '@/constants/BibleBooks';
+import { APP_TRANSLATIONS } from '@/constants/BibleBooks';
 
-const ASK_TRANSLATIONS = BIBLE_TRANSLATIONS.filter(t => t.scope !== 'new');
+const DEFAULT_ASK_TRANSLATION = APP_TRANSLATIONS[0];
 
 const SUGGESTIONS = [
   'What does the Bible say about anxiety?',
@@ -91,12 +90,10 @@ export default function AskScreen() {
   const [followUpError, setFollowUpError] = useState<string | null>(null);
   const [selectedAnswerId, setSelectedAnswerId] = useState<string | null>(null);
   const [expandedAnswerId, setExpandedAnswerId] = useState<string | null>(null);
-  const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
-  const [showMoreTranslations, setShowMoreTranslations] = useState(false);
 
   useEffect(() => {
-    if (!ASK_TRANSLATIONS.some(t => t.value === translation)) {
-      setTranslation('kjv');
+    if (!APP_TRANSLATIONS.some(t => t.value === translation)) {
+      setTranslation(DEFAULT_ASK_TRANSLATION.value);
     }
   }, [translation, setTranslation]);
 
@@ -293,7 +290,7 @@ export default function AskScreen() {
   const inputLoading = result ? followUpLoading : loading;
   const inputPlaceholder = result ? 'Ask a follow-up...' : 'Search Scripture...';
   const inputDisabled = !inputValue.trim() || inputLoading;
-  const visibleTranslations = getVisibleTranslations(ASK_TRANSLATIONS, showMoreTranslations);
+  const translationMeta = APP_TRANSLATIONS.find(t => t.value === translation) ?? DEFAULT_ASK_TRANSLATION;
 
   return (
     <KeyboardAvoidingView
@@ -313,22 +310,8 @@ export default function AskScreen() {
             <Text style={[styles.title, !result && styles.askLandingTitle, { color: colors.text }]}>Ask Selah</Text>
             {!result && (
               <Text style={[styles.titleMeta, styles.askLandingMeta, { color: colors.textSecondary }]}>
-                Scripture search
+                Scripture search · {translationMeta.label}
               </Text>
-            )}
-            {!result && (
-              <Pressable
-                onPress={() => setTranslationPickerVisible(true)}
-                hitSlop={8}
-                accessibilityLabel="Change Bible version"
-                style={({ pressed }) => [
-                  styles.translationPill,
-                  { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.65 : 1 },
-                ]}
-              >
-                <Text style={[styles.translationText, { color: colors.accent }]}>{translation.toUpperCase()}</Text>
-                <Ionicons name="chevron-down" size={13} color={colors.accent} />
-              </Pressable>
             )}
           </View>
           {result ? (
@@ -491,65 +474,6 @@ export default function AskScreen() {
           </View>
         )}
       </ScrollView>
-      <Modal
-        visible={translationPickerVisible}
-        animationType="fade"
-        transparent
-        onRequestClose={() => {
-          setTranslationPickerVisible(false);
-          setShowMoreTranslations(false);
-        }}
-      >
-        <Pressable
-          style={styles.overlay}
-          onPress={() => {
-            setTranslationPickerVisible(false);
-            setShowMoreTranslations(false);
-          }}
-        >
-          <View style={[styles.translationSheet, { backgroundColor: colors.surface }]}>
-            <Text style={[styles.translationSheetTitle, { color: colors.textSecondary }]}>
-              BIBLE VERSION
-            </Text>
-            {visibleTranslations.map(({ label, value, description }) => {
-              const active = translation === value;
-              return (
-                <Pressable
-                  key={value}
-                  onPress={() => {
-                    setTranslation(value);
-                    setTranslationPickerVisible(false);
-                    setShowMoreTranslations(false);
-                  }}
-                  style={({ pressed }) => [styles.translationRow, { opacity: pressed ? 0.7 : 1 }]}
-                >
-                  <View style={styles.translationRowText}>
-                    <Text style={[styles.translationRowLabel, { color: active ? colors.accent : colors.text }]}>
-                      {label}
-                    </Text>
-                    <Text style={[styles.translationRowName, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {description}
-                    </Text>
-                  </View>
-                  {active && <Ionicons name="checkmark" size={18} color={colors.accent} />}
-                </Pressable>
-              );
-            })}
-            {!showMoreTranslations && hasHiddenTranslations(ASK_TRANSLATIONS) && (
-              <Pressable
-                onPress={() => setShowMoreTranslations(true)}
-                style={({ pressed }) => [
-                  styles.showMoreTranslationsRow,
-                  { borderTopColor: colors.tabBarBorder, opacity: pressed ? 0.65 : 1 },
-                ]}
-              >
-                <Text style={[styles.showMoreTranslationsText, { color: colors.accent }]}>Show more translations</Text>
-                <Ionicons name="chevron-down" size={15} color={colors.accent} />
-              </Pressable>
-            )}
-          </View>
-        </Pressable>
-      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -590,21 +514,6 @@ const styles = StyleSheet.create({
   askLandingMeta: {
     marginTop: 4,
     textAlign: 'center',
-  },
-  translationPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'center',
-    gap: 3,
-    marginTop: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
-  translationText: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.4,
   },
   headerActions: {
     flexDirection: 'row',
@@ -882,64 +791,5 @@ const styles = StyleSheet.create({
   },
   recentMeta: {
     fontSize: 12,
-  },
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 32,
-  },
-  translationSheet: {
-    width: '100%',
-    maxWidth: 420,
-    borderRadius: 20,
-    paddingTop: 20,
-    paddingBottom: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    elevation: 8,
-  },
-  translationSheetTitle: {
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 1.2,
-    paddingHorizontal: 20,
-    marginBottom: 8,
-  },
-  translationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    gap: 12,
-  },
-  translationRowText: {
-    flex: 1,
-  },
-  translationRowLabel: {
-    fontSize: 16,
-    fontWeight: '500',
-  },
-  translationRowName: {
-    fontSize: 12,
-    lineHeight: 17,
-    marginTop: 2,
-  },
-  showMoreTranslationsRow: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    marginHorizontal: 20,
-    paddingVertical: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  showMoreTranslationsText: {
-    fontSize: 14,
-    fontWeight: '700',
   },
 });

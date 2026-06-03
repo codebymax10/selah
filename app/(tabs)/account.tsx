@@ -16,6 +16,7 @@ import { useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
+import { Ionicons } from '@expo/vector-icons';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -26,11 +27,18 @@ import Animated, {
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { useLibrary } from '@/lib/useLibrary';
+import { useTranslation } from '@/lib/useTranslation';
 import {
   EXPERIENCE_LABELS,
   useOnboardingProfile,
   type ExperienceLevel,
 } from '@/lib/useOnboardingProfile';
+import {
+  APP_TRANSLATIONS,
+  getVisibleTranslations,
+  hasHiddenTranslations,
+  type Translation,
+} from '@/constants/BibleBooks';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
@@ -65,6 +73,7 @@ export default function AccountScreen() {
   const { restartOnboarding, exitGuest } = useGate();
   const { highlights, notes, reflections, insights, refresh, clearAll } = useLibrary();
   const { profile, update: updateProfile } = useOnboardingProfile();
+  const [translation, setTranslation] = useTranslation();
 
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
@@ -73,6 +82,13 @@ export default function AccountScreen() {
   const provider = user?.app_metadata?.provider;
   const memberSince = formatMonthYear(user?.created_at);
   const version = Constants.expoConfig?.version ?? '1.0.0';
+  const translationMeta = APP_TRANSLATIONS.find(t => t.value === translation) ?? APP_TRANSLATIONS[0];
+
+  useEffect(() => {
+    if (!APP_TRANSLATIONS.some(t => t.value === translation)) {
+      setTranslation(APP_TRANSLATIONS[0].value);
+    }
+  }, [translation, setTranslation]);
 
   const booksTouched = useMemo(() => {
     const ids = new Set<string>();
@@ -96,6 +112,13 @@ export default function AccountScreen() {
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
   const [experienceSheet, setExperienceSheet] = useState(false);
+  const [translationSheet, setTranslationSheet] = useState(false);
+  const [showMoreTranslations, setShowMoreTranslations] = useState(false);
+
+  function closeTranslationSheet() {
+    setTranslationSheet(false);
+    setShowMoreTranslations(false);
+  }
 
   function openEditName() {
     setNameDraft(profile?.name ?? displayName ?? '');
@@ -253,6 +276,8 @@ export default function AccountScreen() {
                 {`Across ${booksTouched} ${booksTouched === 1 ? 'book' : 'books'}`}
               </Text>
             )}
+            <View style={[styles.rowRule, { backgroundColor: p.rule }]} />
+            <Row label="Bible version" value={translationMeta.label} onPress={() => setTranslationSheet(true)} p={p} last />
           </Section>
         </Animated.View>
 
@@ -318,6 +343,19 @@ export default function AccountScreen() {
         current={profile?.experience ?? ''}
         onSelect={v => { updateProfile({ experience: v as ExperienceLevel }); setExperienceSheet(false); }}
         onClose={() => setExperienceSheet(false)}
+        p={p}
+      />
+
+      <TranslationSheet
+        visible={translationSheet}
+        current={translation}
+        showMore={showMoreTranslations}
+        onShowMore={() => setShowMoreTranslations(true)}
+        onSelect={(next) => {
+          setTranslation(next);
+          closeTranslationSheet();
+        }}
+        onClose={closeTranslationSheet}
         p={p}
       />
     </View>
@@ -433,6 +471,70 @@ function OptionSheet({
           {multi && (
             <Pressable onPress={onClose} hitSlop={8} style={({ pressed }) => [styles.sheetDone, { opacity: pressed ? 0.6 : 1 }]}>
               <Text style={[styles.sheetDoneText, { color: p.accent }]}>Done</Text>
+            </Pressable>
+          )}
+        </View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function TranslationSheet({
+  visible,
+  current,
+  showMore,
+  onShowMore,
+  onSelect,
+  onClose,
+  p,
+}: {
+  visible: boolean;
+  current: Translation;
+  showMore: boolean;
+  onShowMore: () => void;
+  onSelect: (value: Translation) => void;
+  onClose: () => void;
+  p: Pal;
+}) {
+  const visibleTranslations = getVisibleTranslations(APP_TRANSLATIONS, showMore);
+
+  return (
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+      <Pressable style={styles.translationOverlay} onPress={onClose}>
+        <View style={[styles.translationSheet, { backgroundColor: p.sheet, shadowColor: p.shadow }]}>
+          <Text style={[styles.translationSheetTitle, { color: p.ink3 }]}>
+            BIBLE VERSION
+          </Text>
+          {visibleTranslations.map(({ label, value, description }) => {
+            const active = current === value;
+            return (
+              <Pressable
+                key={value}
+                onPress={() => onSelect(value)}
+                style={({ pressed }) => [styles.translationRow, { opacity: pressed ? 0.7 : 1 }]}
+              >
+                <View style={styles.translationRowText}>
+                  <Text style={[styles.translationRowLabel, { color: active ? p.accent : p.ink }]}>
+                    {label}
+                  </Text>
+                  <Text style={[styles.translationRowName, { color: p.ink3 }]} numberOfLines={1}>
+                    {description}
+                  </Text>
+                </View>
+                {active && <Ionicons name="checkmark" size={18} color={p.accent} />}
+              </Pressable>
+            );
+          })}
+          {!showMore && hasHiddenTranslations(APP_TRANSLATIONS) && (
+            <Pressable
+              onPress={onShowMore}
+              style={({ pressed }) => [
+                styles.showMoreTranslationsRow,
+                { borderTopColor: p.rule, opacity: pressed ? 0.65 : 1 },
+              ]}
+            >
+              <Text style={[styles.showMoreTranslationsText, { color: p.accent }]}>Show more translations</Text>
+              <Ionicons name="chevron-down" size={15} color={p.accent} />
             </Pressable>
           )}
         </View>
@@ -642,4 +744,61 @@ const styles = StyleSheet.create({
   optionDot: { width: 6, height: 6, borderRadius: 3 },
   sheetDone: { alignSelf: 'flex-end', paddingHorizontal: 24, paddingVertical: 12, marginTop: 2 },
   sheetDoneText: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 16, letterSpacing: 0.2 },
+  translationOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  translationSheet: {
+    width: '100%',
+    borderRadius: 20,
+    paddingTop: 20,
+    paddingBottom: 8,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  translationSheetTitle: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 1.2,
+    paddingHorizontal: 20,
+    marginBottom: 8,
+  },
+  translationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  translationRowText: {
+    flex: 1,
+  },
+  translationRowLabel: {
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  translationRowName: {
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  showMoreTranslationsRow: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginHorizontal: 20,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  showMoreTranslationsText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
 });

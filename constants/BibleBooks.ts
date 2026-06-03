@@ -11,6 +11,8 @@ export const BIBLE_TRANSLATIONS = [
   { label: 'YLT', value: 'ylt', name: "Young's Literal Translation", description: 'Very literal New Testament wording', scope: 'new', featured: false },
 ] as const;
 
+export const APP_TRANSLATIONS = BIBLE_TRANSLATIONS.filter(t => t.scope === 'all');
+
 export type Translation = typeof BIBLE_TRANSLATIONS[number]['value'];
 
 export type BibleBook = {
