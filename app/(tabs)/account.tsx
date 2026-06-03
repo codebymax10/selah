@@ -28,6 +28,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { useLibrary } from '@/lib/useLibrary';
 import { useTranslation } from '@/lib/useTranslation';
+import { useNotificationPreference, type NotificationPreference } from '@/lib/useNotificationPreference';
 import {
   EXPERIENCE_LABELS,
   useOnboardingProfile,
@@ -45,6 +46,16 @@ const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
 const FEEDBACK_EMAIL = 'hello@selahbible.app';
 
 const EXPERIENCE_OPTIONS = Object.keys(EXPERIENCE_LABELS) as ExperienceLevel[];
+const NOTIFICATION_OPTIONS: { value: NotificationPreference; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+];
+const NOTIFICATION_LABELS: Record<NotificationPreference, string> = {
+  off: 'Off',
+  daily: 'Daily',
+  weekly: 'Weekly',
+};
 
 function titleCase(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
@@ -74,6 +85,7 @@ export default function AccountScreen() {
   const { highlights, notes, reflections, insights, refresh, clearAll } = useLibrary();
   const { profile, update: updateProfile } = useOnboardingProfile();
   const [translation, setTranslation] = useTranslation();
+  const [notificationPreference, setNotificationPreference] = useNotificationPreference();
 
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
@@ -114,6 +126,7 @@ export default function AccountScreen() {
   const [experienceSheet, setExperienceSheet] = useState(false);
   const [translationSheet, setTranslationSheet] = useState(false);
   const [showMoreTranslations, setShowMoreTranslations] = useState(false);
+  const [notificationSheet, setNotificationSheet] = useState(false);
 
   function closeTranslationSheet() {
     setTranslationSheet(false);
@@ -276,13 +289,23 @@ export default function AccountScreen() {
                 {`Across ${booksTouched} ${booksTouched === 1 ? 'book' : 'books'}`}
               </Text>
             )}
-            <View style={[styles.rowRule, { backgroundColor: p.rule }]} />
-            <Row label="Bible version" value={translationMeta.label} onPress={() => setTranslationSheet(true)} p={p} last />
           </Section>
         </Animated.View>
 
         {/* ───────── Data & account ───────── */}
         <Animated.View style={s3}>
+          <SectionHeader label="Preferences" p={p} />
+          <Section p={p}>
+            <Row label="Bible version" value={translationMeta.label} onPress={() => setTranslationSheet(true)} p={p} />
+            <Row
+              label="Notifications"
+              value={NOTIFICATION_LABELS[notificationPreference]}
+              onPress={() => setNotificationSheet(true)}
+              p={p}
+              last
+            />
+          </Section>
+
           <SectionHeader label="Data & privacy" p={p} />
           <Section p={p}>
             {savedTotal > 0 && <Row label="Clear saved library" onPress={confirmClearLibrary} danger p={p} />}
@@ -356,6 +379,19 @@ export default function AccountScreen() {
           closeTranslationSheet();
         }}
         onClose={closeTranslationSheet}
+        p={p}
+      />
+
+      <OptionSheet
+        visible={notificationSheet}
+        title="Notifications"
+        options={NOTIFICATION_OPTIONS}
+        current={notificationPreference}
+        onSelect={(value) => {
+          setNotificationPreference(value as NotificationPreference);
+          setNotificationSheet(false);
+        }}
+        onClose={() => setNotificationSheet(false)}
         p={p}
       />
     </View>
@@ -684,8 +720,6 @@ const styles = StyleSheet.create({
   },
   statLabel: { fontFamily: 'Newsreader_400Regular', fontSize: 12.5, letterSpacing: 0.1, marginTop: 3 },
   statFooter: { fontFamily: 'Newsreader_400Regular', fontSize: 13.5, letterSpacing: 0.1, textAlign: 'center', marginTop: 4, marginBottom: 4 },
-  rowRule: { height: StyleSheet.hairlineWidth, marginTop: 14 },
-
   // ── Footer
   version: { fontFamily: 'Newsreader_400Regular', fontSize: 13, letterSpacing: 0.2, textAlign: 'center', marginTop: 32 },
 
