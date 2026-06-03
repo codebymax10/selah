@@ -20,8 +20,8 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   displayName: string | null;
-  signInWithApple: () => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
+  signInWithApple: () => Promise<boolean>;
+  signInWithGoogle: () => Promise<boolean>;
   signOut: () => Promise<void>;
   updateDisplayName: (name: string) => Promise<void>;
 }
@@ -75,7 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
     if (result.type !== 'success') {
       // User dismissed the browser — not an error worth surfacing.
-      if (result.type === 'cancel' || result.type === 'dismiss') return;
+      if (result.type === 'cancel' || result.type === 'dismiss') return false;
       throw new Error('Sign-in was interrupted.');
     }
 
@@ -90,6 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
     if (exchangeError) throw exchangeError;
+    return true;
   }, []);
 
   const signInWithApple = useCallback(() => signInWithProvider('apple'), [signInWithProvider]);

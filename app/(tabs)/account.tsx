@@ -233,7 +233,7 @@ export default function AccountScreen() {
               <Text style={[styles.kicker, styles.kickerSpaced, { color: p.ink3 }]}>Your rhythm</Text>
 
               <RhythmRow label="Here to" value={reasonLabel(profile)} p={p} />
-              <RhythmRow label="Faith" value={EXPERIENCE_LABELS[profile.experience]} p={p} />
+              <RhythmRow label="Bible level" value={EXPERIENCE_LABELS[profile.experience]} p={p} />
               <RhythmRow label="Tending to" value={needLabels(profile).join(', ')} p={p} last />
 
               <Pressable onPress={confirmRestartOnboarding} hitSlop={8} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -31,6 +32,7 @@ import {
   type ExperienceLevel,
   type JoinReason,
 } from '@/lib/useOnboardingProfile';
+import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
@@ -39,7 +41,7 @@ const EASE = { duration: 520, easing: Easing.out(Easing.cubic) };
 const TOTAL_STEPS = 7;
 const BUILD_MS = 1500;
 
-type Choice<T extends string> = { value: T; inline: string };
+type Choice<T extends string> = { value: T; inline: string; detail?: string };
 
 const REASON_CHOICES: Choice<JoinReason>[] = [
   { value: 'understand', inline: 'Understand the Bible' },
@@ -59,10 +61,21 @@ const NEED_CHOICES: Choice<CurrentNeed>[] = [
 ];
 
 const EXPERIENCE_CHOICES: Choice<ExperienceLevel>[] = [
-  { value: 'new', inline: 'Just beginning' },
-  { value: 'some', inline: 'Know the basics' },
-  { value: 'sometimes', inline: 'Read on and off' },
-  { value: 'regularly', inline: 'Read regularly' },
+  {
+    value: 'new',
+    inline: "I'm just starting",
+    detail: 'New to the Bible and want simple guidance.',
+  },
+  {
+    value: 'some',
+    inline: "I've read a little before",
+    detail: 'Know some stories, but still get confused.',
+  },
+  {
+    value: 'regularly',
+    inline: 'I know the basics',
+    detail: 'Understand parts of the Bible, but want clearer meaning and context.',
+  },
 ];
 
 const REASON_CLAUSE: Record<Exclude<JoinReason, 'other'>, string> = {
@@ -74,10 +87,10 @@ const REASON_CLAUSE: Record<Exclude<JoinReason, 'other'>, string> = {
 };
 
 const PACE_CLAUSE: Record<ExperienceLevel, string> = {
-  new: "Since you're just beginning, we'll start gently and assume nothing.",
-  some: "You already know the basics, so we'll build from there.",
-  sometimes: "You read on and off — together we'll make it steady.",
-  regularly: 'Scripture is familiar ground, so we can reach for depth.',
+  new: "Since you're just starting, we'll use plain language and assume nothing.",
+  some: "Since you've read a little before, we'll connect the stories without skipping confusing parts.",
+  sometimes: "Since you're returning, we'll help you find your footing again without pressure.",
+  regularly: "Since you know the basics, we'll keep the meaning clear and add context when it helps.",
 };
 
 const palette = {
@@ -133,7 +146,8 @@ export default function OnboardingScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeAreaInsets();
-  const { completeOnboarding } = useGate();
+  const { signInWithApple, signInWithGoogle } = useAuth();
+  const { completeOnboarding, continueAsGuest } = useGate();
 
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
@@ -144,12 +158,15 @@ export default function OnboardingScreen() {
   const [customNeed, setCustomNeed] = useState('');
   const [building, setBuilding] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pendingAuth, setPendingAuth] = useState<null | 'apple' | 'google' | 'guest'>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [shapedPathKey, setShapedPathKey] = useState<string | null>(null);
 
   const entry = useSharedValue(1);
   const reveal = useSharedValue(0);
   const pulse = useSharedValue(0.35);
 
-  // Steps: 0 welcome · 1 reason · 2 needs · 3 name · 4 faith · 5 personalize · 6 ready
+  // Steps: 0 welcome · 1 reason · 2 needs · 3 name · 4 familiarity · 5 personalize · 6 ready
   const centered = step === 0 || step === 3 || step === 5 || step === 6;
   const footerStep =
     step === 0 ||
@@ -157,8 +174,7 @@ export default function OnboardingScreen() {
     step === 2 ||
     step === 3 ||
     step === 4 ||
-    (step === 5 && !building) ||
-    step === 6;
+    (step === 5 && !building);
   const canContinue = useMemo(() => {
     if (step === 1) return reason === 'other' ? customReason.trim().length > 0 : reason !== null;
     if (step === 2) {
@@ -170,6 +186,19 @@ export default function OnboardingScreen() {
     if (step === 4) return !!experience;
     return true;
   }, [customNeed, customReason, experience, name, needs, reason, step]);
+
+  const authDisabled = saving || pendingAuth !== null;
+  const currentPathKey = useMemo(() => {
+    if (!reason || !experience || needs.length === 0 || name.trim().length < 2) return null;
+    return JSON.stringify({
+      name: name.trim(),
+      reason,
+      customReason: reason === 'other' ? customReason.trim() : '',
+      needs,
+      customNeed: needs.includes('other') ? customNeed.trim() : '',
+      experience,
+    });
+  }, [customNeed, customReason, experience, name, needs, reason]);
 
   useEffect(() => {
     if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
@@ -183,16 +212,24 @@ export default function OnboardingScreen() {
   // Step 5 — "build" the journey, then reveal the personalized overview.
   useEffect(() => {
     if (step !== 5) return;
+    if (!currentPathKey) return;
+    if (shapedPathKey === currentPathKey) {
+      setBuilding(false);
+      reveal.value = 1;
+      return;
+    }
+
     setBuilding(true);
     reveal.value = 0;
     pulse.value = withRepeat(withTiming(1, { duration: 720, easing: Easing.inOut(Easing.quad) }), -1, true);
     const t = setTimeout(() => {
+      setShapedPathKey(currentPathKey);
       setBuilding(false);
       reveal.value = withTiming(1, { duration: 560, easing: Easing.out(Easing.cubic) });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }, BUILD_MS);
     return () => clearTimeout(t);
-  }, [step, reveal, pulse]);
+  }, [currentPathKey, shapedPathKey, step, reveal, pulse]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: entry.value,
@@ -211,11 +248,7 @@ export default function OnboardingScreen() {
   function goNext() {
     if (!canContinue || saving) return;
     Haptics.selectionAsync();
-    if (step < TOTAL_STEPS - 1) {
-      advance();
-      return;
-    }
-    complete();
+    if (step < TOTAL_STEPS - 1) advance();
   }
 
   function goBack() {
@@ -243,22 +276,54 @@ export default function OnboardingScreen() {
     });
   }
 
-  async function complete() {
-    if (!reason || !experience || needs.length === 0) return;
+  async function savePath() {
+    if (!reason || !experience || needs.length === 0) {
+      throw new Error('Your path is missing a few details. Please go back and finish setup.');
+    }
+    await saveOnboardingProfile({
+      name,
+      reason,
+      experience,
+      needs,
+      customReason: reason === 'other' ? customReason : undefined,
+      customNeed: needs.includes('other') ? customNeed : undefined,
+    });
+  }
+
+  async function handleProvider(provider: 'apple' | 'google') {
+    if (authDisabled) return;
+    setAuthError(null);
     setSaving(true);
+    setPendingAuth(provider);
     try {
-      await saveOnboardingProfile({
-        name,
-        reason,
-        experience,
-        needs,
-        customReason: reason === 'other' ? customReason : undefined,
-        customNeed: needs.includes('other') ? customNeed : undefined,
-      });
+      await savePath();
+      const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
+      if (!signedIn) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       completeOnboarding();
+    } catch (e) {
+      setAuthError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
       setSaving(false);
+      setPendingAuth(null);
+    }
+  }
+
+  async function handleGuest() {
+    if (authDisabled) return;
+    setAuthError(null);
+    setSaving(true);
+    setPendingAuth('guest');
+    try {
+      await savePath();
+      await continueAsGuest();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      completeOnboarding();
+    } catch (e) {
+      setAuthError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+    } finally {
+      setSaving(false);
+      setPendingAuth(null);
     }
   }
 
@@ -282,8 +347,7 @@ export default function OnboardingScreen() {
 
   const eyebrow = step === 5 ? (building ? 'CREATING YOUR PATH' : 'YOUR BIBLE JOURNEY') : 'ALMOST THERE';
   const progress = (step + 1) / TOTAL_STEPS;
-  const ctaLabel =
-    step === 0 ? 'Begin' : step === 5 ? 'Start Day 1' : step === 6 ? (saving ? 'Saving…' : 'Save my path') : 'Continue';
+  const ctaLabel = step === 0 ? 'Begin' : step === 5 ? 'Start Day 1' : 'Continue';
 
   return (
     <KeyboardAvoidingView
@@ -439,17 +503,18 @@ export default function OnboardingScreen() {
             </View>
           )}
 
-          {/* 4 — Faith stage */}
+          {/* 4 — Bible familiarity */}
           {step === 4 && (
             <View>
               <Text style={[styles.prompt, { color: p.ink }]}>
-                Where are you{'\n'}in your <Text style={styles.promptEm}>faith</Text>?
+                How familiar are you{'\n'}with the <Text style={styles.promptEm}>Bible</Text>?
               </Text>
               <View style={styles.optionList}>
                 {EXPERIENCE_CHOICES.map(c => (
                   <OptionRow
                     key={c.value}
                     label={c.inline}
+                    detail={c.detail}
                     selected={experience === c.value}
                     onPress={() => pickExperience(c.value)}
                     p={p}
@@ -490,6 +555,38 @@ export default function OnboardingScreen() {
                 Sign in so your readings, highlights, and reflections are always here — on any device,
                 whenever you return.
               </Text>
+              <View style={styles.authActions}>
+                <OnboardingAuthButton
+                  label="Continue with Apple"
+                  icon="logo-apple"
+                  loading={pendingAuth === 'apple'}
+                  disabled={authDisabled}
+                  onPress={() => handleProvider('apple')}
+                  p={p}
+                  featured
+                />
+                <OnboardingAuthButton
+                  label="Continue with Google"
+                  icon="logo-google"
+                  loading={pendingAuth === 'google'}
+                  disabled={authDisabled}
+                  onPress={() => handleProvider('google')}
+                  p={p}
+                />
+                {authError && <Text style={[styles.authError, { color: p.accent }]}>{authError}</Text>}
+                <Pressable
+                  onPress={handleGuest}
+                  disabled={authDisabled}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.guestLink, { opacity: authDisabled ? 0.4 : pressed ? 0.55 : 1 }]}
+                >
+                  {pendingAuth === 'guest' ? (
+                    <ActivityIndicator size="small" color={p.ink4} />
+                  ) : (
+                    <Text style={[styles.guestText, { color: p.ink4 }]}>Continue as guest</Text>
+                  )}
+                </Pressable>
+              </View>
             </View>
           )}
         </Animated.View>
@@ -540,12 +637,14 @@ export default function OnboardingScreen() {
 
 function OptionRow({
   label,
+  detail,
   selected,
   onPress,
   p,
   muted,
 }: {
   label: string;
+  detail?: string;
   selected: boolean;
   onPress: () => void;
   p: Pal;
@@ -564,9 +663,12 @@ function OptionRow({
         },
       ]}
     >
-      <Text style={[styles.optionText, { color: selected ? p.accent : muted ? p.ink3 : p.ink }]}>
-        {label}
-      </Text>
+      <View style={styles.optionCopy}>
+        <Text style={[styles.optionText, { color: selected ? p.accent : muted ? p.ink3 : p.ink }]}>
+          {label}
+        </Text>
+        {detail && <Text style={[styles.optionDetail, { color: p.ink3 }]}>{detail}</Text>}
+      </View>
       <View
         style={[
           styles.optionDot,
@@ -605,6 +707,47 @@ function CustomField({
       />
       <View style={[styles.customRule, { backgroundColor: value.trim() ? p.accent : p.rule }]} />
     </View>
+  );
+}
+
+function OnboardingAuthButton({
+  label,
+  icon,
+  loading,
+  disabled,
+  onPress,
+  p,
+  featured,
+}: {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  loading: boolean;
+  disabled: boolean;
+  onPress: () => void;
+  p: Pal;
+  featured?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        styles.authButton,
+        featured
+          ? { backgroundColor: p.accentTint, borderColor: p.accentBorder }
+          : { backgroundColor: p.cardFill, borderColor: p.cardBorder },
+        { opacity: disabled && !loading ? 0.5 : pressed ? 0.72 : 1 },
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator size="small" color={p.accent} />
+      ) : (
+        <>
+          <Ionicons name={icon} size={18} color={featured ? p.accent : p.ink2} />
+          <Text style={[styles.authButtonText, { color: featured ? p.accent : p.ink2 }]}>{label}</Text>
+        </>
+      )}
+    </Pressable>
   );
 }
 
@@ -776,7 +919,16 @@ const styles = StyleSheet.create({
     fontSize: 21,
     lineHeight: 27,
     letterSpacing: 0.1,
+  },
+  optionCopy: {
     flex: 1,
+  },
+  optionDetail: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 15.5,
+    lineHeight: 21,
+    letterSpacing: 0.05,
+    marginTop: 4,
   },
   optionDot: {
     width: 13,
@@ -863,6 +1015,49 @@ const styles = StyleSheet.create({
     lineHeight: 50,
     letterSpacing: -0.8,
     includeFontPadding: false,
+  },
+  authActions: {
+    alignSelf: 'stretch',
+    gap: 11,
+    marginTop: 34,
+  },
+  authButton: {
+    height: 54,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  authButtonText: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 17,
+    lineHeight: 21,
+    letterSpacing: 0.1,
+    includeFontPadding: false,
+  },
+  guestLink: {
+    alignSelf: 'center',
+    minHeight: 30,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginTop: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guestText: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 15,
+    lineHeight: 20,
+    letterSpacing: 0.1,
+  },
+  authError: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginTop: 2,
   },
 
   // Footer CTA (quiet text link)

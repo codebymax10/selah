@@ -37,10 +37,10 @@ export const REASON_LABELS: Record<JoinReason, string> = {
 };
 
 export const EXPERIENCE_LABELS: Record<ExperienceLevel, string> = {
-  new: 'Just beginning',
-  some: 'Know the basics',
-  sometimes: 'Read on and off',
-  regularly: 'Read regularly',
+  new: "I'm just starting",
+  some: "I've read a little before",
+  sometimes: 'Returning after a while',
+  regularly: 'I know the basics',
 };
 
 export const NEED_LABELS: Record<CurrentNeed, string> = {
