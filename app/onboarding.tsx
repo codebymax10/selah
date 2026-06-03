@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
+import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -39,6 +40,7 @@ const EASE = { duration: 520, easing: Easing.out(Easing.cubic) };
 const TOTAL_STEPS = 6;
 const BUILD_MS = 1500;
 
+type Scheme = 'light' | 'dark';
 type Choice<T extends string> = { value: T; inline: string };
 
 // Step 1 — emotional reason (why they came)
@@ -52,13 +54,13 @@ const REASON_CHOICES: Choice<JoinReason>[] = [
 
 // Step 2 — desired help (what they need most)
 const NEED_CHOICES: Choice<CurrentNeed>[] = [
-  { value: 'anxiety', inline: 'peace in anxiety' },
-  { value: 'purpose', inline: 'a sense of purpose' },
-  { value: 'discipline', inline: 'self-discipline' },
-  { value: 'doubt', inline: 'room for doubt' },
-  { value: 'relationships', inline: 'help with relationships' },
-  { value: 'forgiveness', inline: 'forgiveness' },
-  { value: 'consistency', inline: 'consistency' },
+  { value: 'anxiety', inline: 'Peace in anxiety' },
+  { value: 'purpose', inline: 'A sense of purpose' },
+  { value: 'discipline', inline: 'Self-discipline' },
+  { value: 'doubt', inline: 'Room for doubt' },
+  { value: 'relationships', inline: 'Help with relationships' },
+  { value: 'forgiveness', inline: 'Forgiveness' },
+  { value: 'consistency', inline: 'Consistency' },
 ];
 
 // Step 3 — faith journey stage
@@ -91,18 +93,26 @@ const palette = {
     overlay: 'rgba(252, 247, 240, 0.32)',
     border: 'rgba(74, 52, 32, 0.12)',
     rule: 'rgba(120, 92, 60, 0.13)',
+    cardFill: 'rgba(255, 252, 247, 0.60)',
+    cardBorder: 'rgba(74, 52, 32, 0.10)',
+    accentBorder: 'rgba(181, 98, 46, 0.34)',
+    shadow: '#3A2716',
     ink: '#33241A',
     ink2: '#5A4B3B',
     ink3: '#83715F',
     ink4: '#A99888',
     accent: '#B5622E',
-    accentTint: 'rgba(181, 98, 46, 0.10)',
+    accentTint: 'rgba(181, 98, 46, 0.11)',
   },
   dark: {
     bg: '#0A0B0D',
     overlay: 'transparent',
     border: 'rgba(255, 255, 255, 0.12)',
     rule: 'rgba(255, 255, 255, 0.10)',
+    cardFill: 'rgba(255, 255, 255, 0.05)',
+    cardBorder: 'rgba(255, 255, 255, 0.08)',
+    accentBorder: 'rgba(206, 123, 69, 0.36)',
+    shadow: '#000000',
     ink: '#F1EEE8',
     ink2: '#D1CEC7',
     ink3: '#9A9791',
@@ -214,7 +224,7 @@ export default function OnboardingScreen() {
     Haptics.selectionAsync();
     setReason(value);
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
-    advanceTimer.current = setTimeout(advance, 280);
+    advanceTimer.current = setTimeout(advance, 320);
   }
 
   function pickExperience(value: ExperienceLevel) {
@@ -258,14 +268,9 @@ export default function OnboardingScreen() {
     };
   }, [experience, name, needs, reason]);
 
-  const eyebrow = [
-    'WELCOME TO SELAH',
-    "WHY YOU'RE HERE",
-    'WHAT YOU NEED',
-    'A LITTLE ABOUT YOU',
-    building ? 'CREATING YOUR BIBLE JOURNEY' : 'YOUR BIBLE JOURNEY',
-    'YOUR PATH IS READY',
-  ][step];
+  // Eyebrow only appears on the "moment" screens (4 & 5); the question steps
+  // lead with the question itself so nothing reads as a restatement.
+  const eyebrow = step === 4 ? (building ? 'CREATING YOUR PATH' : 'YOUR BIBLE JOURNEY') : 'ALMOST THERE';
 
   const progress = (step + 1) / TOTAL_STEPS;
   const ctaLabel = step === 0 ? 'Begin' : step === 5 ? (saving ? 'Saving…' : 'Save my path') : 'Continue';
@@ -317,7 +322,7 @@ export default function OnboardingScreen() {
         ]}
       >
         <Animated.View style={animatedStyle}>
-          {step !== 0 && (
+          {(step === 4 || step === 5) && (
             <View style={[styles.datelineRow, centered && styles.datelineRowCentered]}>
               <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />
               <Text style={[styles.dateline, { color: p.ink4 }]}>{eyebrow}</Text>
@@ -349,6 +354,7 @@ export default function OnboardingScreen() {
               <Text style={[styles.helper, { color: p.ink4 }]}>There’s no wrong answer.</Text>
               <ChoiceList
                 p={p}
+                scheme={scheme}
                 choices={REASON_CHOICES}
                 isSelected={v => reason === v}
                 onSelect={pickReason}
@@ -363,6 +369,7 @@ export default function OnboardingScreen() {
               <Text style={[styles.helper, { color: p.ink4 }]}>Choose up to three.  {needs.length}/3</Text>
               <ChoiceList
                 p={p}
+                scheme={scheme}
                 choices={NEED_CHOICES}
                 isSelected={v => needs.includes(v)}
                 onSelect={toggleNeed}
@@ -392,6 +399,7 @@ export default function OnboardingScreen() {
               <Text style={[styles.subPrompt, { color: p.ink }]}>And where are you in your faith?</Text>
               <ChoiceList
                 p={p}
+                scheme={scheme}
                 choices={EXPERIENCE_CHOICES}
                 isSelected={v => experience === v}
                 onSelect={pickExperience}
@@ -460,38 +468,51 @@ export default function OnboardingScreen() {
 
 function ChoiceList<T extends string>({
   p,
+  scheme,
   choices,
   isSelected,
   onSelect,
 }: {
   p: Pal;
+  scheme: Scheme;
   choices: Choice<T>[];
   isSelected: (value: T) => boolean;
   onSelect: (value: T) => void;
 }) {
+  const intensity = scheme === 'dark' ? 26 : 42;
+  const tint = scheme === 'dark' ? 'dark' : 'light';
   return (
-    <View style={[styles.choiceList, { borderBottomColor: p.rule }]}>
+    <View style={styles.optionList}>
       {choices.map(choice => {
         const selected = isSelected(choice.value);
         return (
           <Pressable
             key={choice.value}
             onPress={() => onSelect(choice.value)}
-            style={({ pressed }) => [
-              styles.choiceRow,
-              { borderTopColor: p.rule, opacity: pressed ? 0.6 : 1 },
-            ]}
+            style={({ pressed }) => ({ opacity: pressed ? 0.82 : 1 })}
           >
-            <Text style={[styles.choiceText, { color: selected ? p.accent : p.ink2 }]}>{choice.inline}</Text>
-            <View
+            <BlurView
+              intensity={intensity}
+              tint={tint}
               style={[
-                styles.choiceDot,
-                {
-                  borderColor: selected ? p.accent : p.border,
-                  backgroundColor: selected ? p.accent : 'transparent',
-                },
+                styles.optionCard,
+                { borderColor: selected ? p.accentBorder : p.cardBorder, shadowColor: p.shadow },
               ]}
-            />
+            >
+              <View
+                style={[StyleSheet.absoluteFillObject, { backgroundColor: selected ? p.accentTint : p.cardFill }]}
+              />
+              <Text style={[styles.optionText, { color: selected ? p.accent : p.ink }]}>{choice.inline}</Text>
+              <View
+                style={[
+                  styles.optionDot,
+                  {
+                    borderColor: selected ? p.accent : p.border,
+                    backgroundColor: selected ? p.accent : 'transparent',
+                  },
+                ]}
+              />
+            </BlurView>
           </Pressable>
         );
       })}
@@ -598,12 +619,6 @@ const styles = StyleSheet.create({
     marginTop: 26,
     maxWidth: 332,
   },
-  welcomeRule: {
-    width: 40,
-    height: 1.5,
-    borderRadius: 1,
-    marginTop: 28,
-  },
   lead: {
     fontFamily: 'Newsreader_400Regular',
     fontSize: 17,
@@ -614,8 +629,8 @@ const styles = StyleSheet.create({
   // Question steps
   prompt: {
     fontFamily: 'Newsreader_300Light_Italic',
-    fontSize: 33,
-    lineHeight: 43,
+    fontSize: 34,
+    lineHeight: 44,
     letterSpacing: -0.4,
     includeFontPadding: false,
   },
@@ -624,7 +639,7 @@ const styles = StyleSheet.create({
     fontSize: 26,
     lineHeight: 34,
     letterSpacing: -0.3,
-    marginTop: 42,
+    marginTop: 44,
     includeFontPadding: false,
   },
   helper: {
@@ -648,26 +663,36 @@ const styles = StyleSheet.create({
     height: 1.5,
     borderRadius: 1,
   },
-  choiceList: {
+
+  // Frosted-glass option surfaces
+  optionList: {
     marginTop: 24,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginHorizontal: -16,
+    gap: 10,
   },
-  choiceRow: {
+  optionCard: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 18,
+    gap: 14,
     paddingVertical: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.07,
+    shadowRadius: 14,
+    elevation: 2,
   },
-  choiceText: {
+  optionText: {
     fontFamily: 'Newsreader_400Regular',
-    fontSize: 21,
-    lineHeight: 28,
+    fontSize: 19,
+    lineHeight: 25,
     letterSpacing: 0.1,
     flex: 1,
   },
-  choiceDot: {
+  optionDot: {
     width: 13,
     height: 13,
     borderRadius: 7,
