@@ -1,4 +1,17 @@
-export type Translation = 'kjv' | 'web';
+export const BIBLE_TRANSLATIONS = [
+  { label: 'WEB', value: 'web', name: 'World English Bible', description: 'Recommended clear reading', scope: 'all', featured: true },
+  { label: 'KJV', value: 'kjv', name: 'King James Version', description: 'Classic traditional wording', scope: 'all', featured: true },
+  { label: 'ASV', value: 'asv', name: 'American Standard Version', description: 'Formal study translation', scope: 'all', featured: true },
+  { label: 'WEBBE', value: 'webbe', name: 'World English Bible, British Edition', description: 'British English WEB edition', scope: 'all', featured: false },
+  { label: 'BBE', value: 'bbe', name: 'Bible in Basic English', description: 'Simple English wording', scope: 'all', featured: false },
+  { label: 'Darby', value: 'darby', name: 'Darby Bible', description: 'Literal classic translation', scope: 'all', featured: false },
+  { label: 'DRA', value: 'dra', name: 'Douay-Rheims 1899 American Edition', description: 'Catholic classic translation', scope: 'all', featured: false },
+  { label: 'OEB-US', value: 'oeb-us', name: 'Open English Bible, US Edition', description: 'Modern open English, US spelling', scope: 'all', featured: false },
+  { label: 'OEB-CW', value: 'oeb-cw', name: 'Open English Bible, Commonwealth Edition', description: 'Modern open English, Commonwealth spelling', scope: 'all', featured: false },
+  { label: 'YLT', value: 'ylt', name: "Young's Literal Translation", description: 'Very literal New Testament wording', scope: 'new', featured: false },
+] as const;
+
+export type Translation = typeof BIBLE_TRANSLATIONS[number]['value'];
 
 export type BibleBook = {
   id: string;
@@ -6,6 +19,28 @@ export type BibleBook = {
   chapters: number;
   testament: 'old' | 'new';
 };
+
+export function isTranslation(value: unknown): value is Translation {
+  return BIBLE_TRANSLATIONS.some(t => t.value === value);
+}
+
+export function translationSupportsBook(translation: Translation, book: BibleBook): boolean {
+  const meta = BIBLE_TRANSLATIONS.find(t => t.value === translation);
+  return meta?.scope !== 'new' || book.testament === 'new';
+}
+
+export function getVisibleTranslations<T extends (typeof BIBLE_TRANSLATIONS)[number]>(
+  translations: readonly T[],
+  showMore: boolean,
+): readonly T[] {
+  return showMore ? translations : translations.filter(t => t.featured);
+}
+
+export function hasHiddenTranslations<T extends (typeof BIBLE_TRANSLATIONS)[number]>(
+  translations: readonly T[],
+): boolean {
+  return translations.some(t => !t.featured);
+}
 
 export const BIBLE_BOOKS: BibleBook[] = [
   { id: 'genesis',          name: 'Genesis',          chapters: 50,  testament: 'old' },

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -24,12 +24,9 @@ import { setVerseTarget } from '@/lib/verseTarget';
 import { askBibleFollowUp, askBibleQuestion, type AskPassage } from '@/lib/bibleAsk';
 import { useAskHistory, type AskHistoryItem } from '@/lib/useAskHistory';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
-import type { Translation } from '@/constants/BibleBooks';
+import { BIBLE_TRANSLATIONS, getVisibleTranslations, hasHiddenTranslations } from '@/constants/BibleBooks';
 
-const TRANSLATIONS: { label: string; value: Translation }[] = [
-  { label: 'KJV', value: 'kjv' },
-  { label: 'WEB', value: 'web' },
-];
+const ASK_TRANSLATIONS = BIBLE_TRANSLATIONS.filter(t => t.scope !== 'new');
 
 const SUGGESTIONS = [
   'What does the Bible say about anxiety?',
@@ -95,6 +92,13 @@ export default function AskScreen() {
   const [selectedAnswerId, setSelectedAnswerId] = useState<string | null>(null);
   const [expandedAnswerId, setExpandedAnswerId] = useState<string | null>(null);
   const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
+  const [showMoreTranslations, setShowMoreTranslations] = useState(false);
+
+  useEffect(() => {
+    if (!ASK_TRANSLATIONS.some(t => t.value === translation)) {
+      setTranslation('kjv');
+    }
+  }, [translation, setTranslation]);
 
   useFocusEffect(useCallback(() => {
     refreshHistory();
@@ -289,6 +293,7 @@ export default function AskScreen() {
   const inputLoading = result ? followUpLoading : loading;
   const inputPlaceholder = result ? 'Ask a follow-up...' : 'Search Scripture...';
   const inputDisabled = !inputValue.trim() || inputLoading;
+  const visibleTranslations = getVisibleTranslations(ASK_TRANSLATIONS, showMoreTranslations);
 
   return (
     <KeyboardAvoidingView
@@ -490,14 +495,23 @@ export default function AskScreen() {
         visible={translationPickerVisible}
         animationType="fade"
         transparent
-        onRequestClose={() => setTranslationPickerVisible(false)}
+        onRequestClose={() => {
+          setTranslationPickerVisible(false);
+          setShowMoreTranslations(false);
+        }}
       >
-        <Pressable style={styles.overlay} onPress={() => setTranslationPickerVisible(false)}>
+        <Pressable
+          style={styles.overlay}
+          onPress={() => {
+            setTranslationPickerVisible(false);
+            setShowMoreTranslations(false);
+          }}
+        >
           <View style={[styles.translationSheet, { backgroundColor: colors.surface }]}>
             <Text style={[styles.translationSheetTitle, { color: colors.textSecondary }]}>
               BIBLE VERSION
             </Text>
-            {TRANSLATIONS.map(({ label, value }) => {
+            {visibleTranslations.map(({ label, value, description }) => {
               const active = translation === value;
               return (
                 <Pressable
@@ -505,16 +519,34 @@ export default function AskScreen() {
                   onPress={() => {
                     setTranslation(value);
                     setTranslationPickerVisible(false);
+                    setShowMoreTranslations(false);
                   }}
                   style={({ pressed }) => [styles.translationRow, { opacity: pressed ? 0.7 : 1 }]}
                 >
-                  <Text style={[styles.translationRowLabel, { color: active ? colors.accent : colors.text }]}>
-                    {label}
-                  </Text>
+                  <View style={styles.translationRowText}>
+                    <Text style={[styles.translationRowLabel, { color: active ? colors.accent : colors.text }]}>
+                      {label}
+                    </Text>
+                    <Text style={[styles.translationRowName, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {description}
+                    </Text>
+                  </View>
                   {active && <Ionicons name="checkmark" size={18} color={colors.accent} />}
                 </Pressable>
               );
             })}
+            {!showMoreTranslations && hasHiddenTranslations(ASK_TRANSLATIONS) && (
+              <Pressable
+                onPress={() => setShowMoreTranslations(true)}
+                style={({ pressed }) => [
+                  styles.showMoreTranslationsRow,
+                  { borderTopColor: colors.tabBarBorder, opacity: pressed ? 0.65 : 1 },
+                ]}
+              >
+                <Text style={[styles.showMoreTranslationsText, { color: colors.accent }]}>Show more translations</Text>
+                <Ionicons name="chevron-down" size={15} color={colors.accent} />
+              </Pressable>
+            )}
           </View>
         </Pressable>
       </Modal>
@@ -883,9 +915,31 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingVertical: 14,
+    gap: 12,
+  },
+  translationRowText: {
+    flex: 1,
   },
   translationRowLabel: {
     fontSize: 16,
     fontWeight: '500',
+  },
+  translationRowName: {
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  showMoreTranslationsRow: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginHorizontal: 20,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  showMoreTranslationsText: {
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

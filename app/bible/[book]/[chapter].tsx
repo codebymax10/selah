@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState, useCallback } from 'react';
 import { Colors } from '@/constants/Colors';
-import { BIBLE_BOOKS } from '@/constants/BibleBooks';
+import { BIBLE_BOOKS, isTranslation, translationSupportsBook } from '@/constants/BibleBooks';
 import { fetchChapter } from '@/lib/bibleApi';
 import type { BibleVerse } from '@/lib/bibleApi';
 import type { Translation } from '@/constants/BibleBooks';
@@ -31,7 +31,10 @@ export default function ChapterScreen() {
   const bookMeta = BIBLE_BOOKS.find(b => b.id === bookId);
   const bookName = bookMeta?.name ?? bookId;
   const chapterNum = Number(chapter);
-  const translationId = (translation === 'web' ? 'web' : 'kjv') as Translation;
+  const requestedTranslation = isTranslation(translation) ? translation : 'kjv';
+  const translationId: Translation = bookMeta && !translationSupportsBook(requestedTranslation, bookMeta)
+    ? 'kjv'
+    : requestedTranslation;
 
   const [verses, setVerses] = useState<BibleVerse[]>([]);
   const [loading, setLoading] = useState(true);

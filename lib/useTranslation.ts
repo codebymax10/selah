@@ -1,6 +1,6 @@
 import { Settings, Platform } from 'react-native';
 import { useState, useCallback } from 'react';
-import type { Translation } from '@/constants/BibleBooks';
+import { isTranslation, type Translation } from '@/constants/BibleBooks';
 
 const STORAGE_KEY = 'bible_translation';
 const DEFAULT: Translation = 'kjv';
@@ -8,7 +8,7 @@ const DEFAULT: Translation = 'kjv';
 function readTranslation(): Translation {
   if (Platform.OS === 'ios') {
     const val = Settings.get(STORAGE_KEY);
-    return val === 'web' ? 'web' : DEFAULT;
+    return isTranslation(val) ? val : DEFAULT;
   }
   return DEFAULT;
 }

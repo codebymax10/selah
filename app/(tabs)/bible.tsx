@@ -30,7 +30,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
-import { BIBLE_BOOKS, OLD_TESTAMENT, NEW_TESTAMENT } from '@/constants/BibleBooks';
+import {
+  BIBLE_BOOKS,
+  BIBLE_TRANSLATIONS,
+  OLD_TESTAMENT,
+  NEW_TESTAMENT,
+  getVisibleTranslations,
+  hasHiddenTranslations,
+  translationSupportsBook,
+} from '@/constants/BibleBooks';
 import type { BibleBook, Translation } from '@/constants/BibleBooks';
 import { fetchChapter, hasCachedChapter } from '@/lib/bibleApi';
 import type { BibleVerse } from '@/lib/bibleApi';
@@ -49,11 +57,6 @@ import type { SearchResult } from '@/lib/bibleSearch';
 import { chatAboutBiblePassage, explainBiblePassage, generateBibleReflectionQuestions } from '@/lib/bibleExplain';
 import type { BibleChatMessage } from '@/lib/bibleExplain';
 import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
-
-const TRANSLATIONS: { label: string; value: Translation }[] = [
-  { label: 'KJV', value: 'kjv' },
-  { label: 'WEB', value: 'web' },
-];
 
 const BOOK_SECTIONS = [
   { title: 'OLD TESTAMENT', data: OLD_TESTAMENT },
@@ -462,6 +465,7 @@ export default function BibleScreen() {
 
   const [bookPickerVisible, setBookPickerVisible] = useState(false);
   const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
+  const [showMoreTranslations, setShowMoreTranslations] = useState(false);
   const [moreMenuVisible, setMoreMenuVisible] = useState(false);
   const [customizeVisible, setCustomizeVisible] = useState(false);
   const [pickerBook, setPickerBook] = useState<BibleBook | null>(null);
@@ -493,6 +497,14 @@ export default function BibleScreen() {
   const bookMeta = BIBLE_BOOKS.find(b => b.id === bookId);
   const bookName = bookMeta?.name ?? bookId;
   const totalChapters = bookMeta?.chapters ?? 1;
+  const translationAvailable = bookMeta ? translationSupportsBook(translation, bookMeta) : true;
+  const visibleTranslations = getVisibleTranslations(BIBLE_TRANSLATIONS, showMoreTranslations);
+
+  useEffect(() => {
+    if (bookMeta && !translationSupportsBook(translation, bookMeta)) {
+      setTranslation('kjv');
+    }
+  }, [bookMeta, translation, setTranslation]);
 
   const load = useCallback(async (bId: string, ch: number, tr: Translation) => {
     if (!hasCachedChapter(bId, ch, tr)) setLoading(true);
@@ -532,11 +544,13 @@ export default function BibleScreen() {
     chapterHighlights.forEach(h => { highlightMap[h.verse] = h.color; });
     setHighlights(highlightMap);
 
+    if (!translationAvailable) return;
+
     load(bookId, chapter, translation).then(() => {
       if (chapter > 1) fetchChapter(bookId, chapter - 1, translation).catch(() => {});
       if (chapter < totalChapters) fetchChapter(bookId, chapter + 1, translation).catch(() => {});
     });
-  }, [bookId, chapter, translation, load, popupAnim, totalChapters]);
+  }, [bookId, chapter, translation, load, popupAnim, totalChapters, translationAvailable]);
 
   // Re-sync highlight map whenever the library changes (e.g. deleted from the Library screen)
   useEffect(() => {
@@ -1829,28 +1843,63 @@ export default function BibleScreen() {
         visible={translationPickerVisible}
         animationType="fade"
         transparent
-        onRequestClose={() => setTranslationPickerVisible(false)}
+        onRequestClose={() => {
+          setTranslationPickerVisible(false);
+          setShowMoreTranslations(false);
+        }}
       >
-        <Pressable style={styles.overlay} onPress={() => setTranslationPickerVisible(false)}>
+        <Pressable
+          style={styles.overlay}
+          onPress={() => {
+            setTranslationPickerVisible(false);
+            setShowMoreTranslations(false);
+          }}
+        >
           <View style={[styles.translationSheet, { backgroundColor: colors.surface }]}>
             <Text style={[styles.translationSheetTitle, { color: colors.textSecondary }]}>
               BIBLE VERSION
             </Text>
-            {TRANSLATIONS.map(({ label, value }) => {
+            {visibleTranslations.map(({ label, value, name, description }) => {
               const active = translation === value;
+              const available = !bookMeta || translationSupportsBook(value, bookMeta);
               return (
                 <Pressable
                   key={value}
-                  onPress={() => { setTranslation(value); setTranslationPickerVisible(false); }}
-                  style={({ pressed }) => [styles.translationRow, { opacity: pressed ? 0.7 : 1 }]}
+                  onPress={() => {
+                    if (!available) return;
+                    setTranslation(value);
+                    setTranslationPickerVisible(false);
+                    setShowMoreTranslations(false);
+                  }}
+                  style={({ pressed }) => [
+                    styles.translationRow,
+                    { opacity: !available ? 0.38 : pressed ? 0.7 : 1 },
+                  ]}
                 >
-                  <Text style={[styles.translationRowLabel, { color: active ? colors.accent : colors.text }]}>
-                    {label}
-                  </Text>
-                  {active && <Ionicons name="checkmark" size={18} color={colors.accent} />}
+                  <View style={styles.translationRowText}>
+                    <Text style={[styles.translationRowLabel, { color: active ? colors.accent : colors.text }]}>
+                      {label}
+                    </Text>
+                    <Text style={[styles.translationRowName, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {available ? description : `${name} · New Testament only`}
+                    </Text>
+                  </View>
+                  {active && available && <Ionicons name="checkmark" size={18} color={colors.accent} />}
                 </Pressable>
               );
             })}
+            {!showMoreTranslations && hasHiddenTranslations(BIBLE_TRANSLATIONS) && (
+              <Pressable
+                onPress={() => setShowMoreTranslations(true)}
+                style={({ pressed }) => [
+                  styles.showMoreTranslationsRow,
+                  { borderTopColor: colors.tabBarBorder, opacity: pressed ? 0.65 : 1 },
+                ]}
+              >
+                <Text style={[styles.showMoreTranslationsText, { color: colors.accent }]}>Show more translations</Text>
+                <Ionicons name="chevron-down" size={15} color={colors.accent} />
+              </Pressable>
+            )}
           </View>
         </Pressable>
       </Modal>
@@ -2636,10 +2685,32 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingVertical: 14,
+    gap: 12,
+  },
+  translationRowText: {
+    flex: 1,
   },
   translationRowLabel: {
     fontSize: 16,
     fontWeight: '500',
+  },
+  translationRowName: {
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  showMoreTranslationsRow: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginHorizontal: 20,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  showMoreTranslationsText: {
+    fontSize: 14,
+    fontWeight: '700',
   },
 
   // ── Note modal ──
