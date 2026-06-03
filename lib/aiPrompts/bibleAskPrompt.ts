@@ -21,7 +21,6 @@ export function askLevelGuidance(experience?: ExperienceLevel | null): string {
     case 'new':
       return 'Reader background: new to the Bible. Use plain, everyday language, gently define any theological or churchy terms, and keep an encouraging tone.';
     case 'some':
-    case 'sometimes':
       return 'Reader background: knows a little. Explain clearly with brief context, but do not over-simplify.';
     case 'regularly':
       return 'Reader background: knows the basics. Be concise and go a little deeper; skip elementary explanations.';

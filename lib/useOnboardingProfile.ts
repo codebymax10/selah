@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 
 export type JoinReason = 'understand' | 'closer' | 'habit' | 'guidance' | 'deeper' | 'other';
-export type ExperienceLevel = 'new' | 'some' | 'sometimes' | 'regularly';
+export type ExperienceLevel = 'new' | 'some' | 'regularly';
 export type CurrentNeed =
   | 'explanations'
   | 'verses'
@@ -39,7 +39,6 @@ export const REASON_LABELS: Record<JoinReason, string> = {
 export const EXPERIENCE_LABELS: Record<ExperienceLevel, string> = {
   new: "I'm just starting",
   some: "I've read a little before",
-  sometimes: 'Returning after a while',
   regularly: 'I know the basics',
 };
 
@@ -54,7 +53,7 @@ export const NEED_LABELS: Record<CurrentNeed, string> = {
 };
 
 const VALID_REASONS: JoinReason[] = ['understand', 'closer', 'habit', 'guidance', 'deeper', 'other'];
-const VALID_EXPERIENCE: ExperienceLevel[] = ['new', 'some', 'sometimes', 'regularly'];
+const VALID_EXPERIENCE: ExperienceLevel[] = ['new', 'some', 'regularly'];
 const VALID_NEEDS: CurrentNeed[] = [
   'explanations',
   'verses',
