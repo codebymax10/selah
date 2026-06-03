@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
+import { Appearance } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { applyAppearanceMode, readPersistedMode } from '@/lib/useAppearance';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { GateProvider, useGate } from '@/lib/GateContext';
 import { useFonts, SourceSerif4_400Regular, SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4';
@@ -18,8 +18,8 @@ import {
   Newsreader_600SemiBold_Italic,
 } from '@expo-google-fonts/newsreader';
 
-// Apply before first render so there's no flash on launch
-applyAppearanceMode(readPersistedMode());
+// Keep the app shell light. Bible reading has its own page-specific theme.
+Appearance.setColorScheme('light');
 
 // Single routing state machine for the whole app:
 //   not onboarded            → /onboarding (personalization comes first)

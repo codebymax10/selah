@@ -26,23 +26,15 @@ import Animated, {
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { useLibrary } from '@/lib/useLibrary';
-import { useAppearance } from '@/lib/useAppearance';
 import {
   EXPERIENCE_LABELS,
   useOnboardingProfile,
   type ExperienceLevel,
 } from '@/lib/useOnboardingProfile';
-import type { AppearanceMode } from '@/lib/useAppearance';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
 const FEEDBACK_EMAIL = 'hello@selahbible.app';
-
-const APPEARANCE_LABELS: Record<AppearanceMode, string> = {
-  system: 'System',
-  light: 'Light',
-  dark: 'Dark',
-};
 
 const EXPERIENCE_OPTIONS = Object.keys(EXPERIENCE_LABELS) as ExperienceLevel[];
 
@@ -73,7 +65,6 @@ export default function AccountScreen() {
   const { restartOnboarding, exitGuest } = useGate();
   const { highlights, notes, reflections, insights, refresh, clearAll } = useLibrary();
   const { profile, update: updateProfile } = useOnboardingProfile();
-  const [appearance, setAppearance] = useAppearance();
 
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
@@ -104,7 +95,6 @@ export default function AccountScreen() {
   // sheets / editing
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
-  const [appearanceSheet, setAppearanceSheet] = useState(false);
   const [experienceSheet, setExperienceSheet] = useState(false);
 
   function openEditName() {
@@ -263,8 +253,6 @@ export default function AccountScreen() {
                 {`Across ${booksTouched} ${booksTouched === 1 ? 'book' : 'books'}`}
               </Text>
             )}
-            <View style={[styles.rowRule, { backgroundColor: p.rule }]} />
-            <Row label="Appearance" value={APPEARANCE_LABELS[appearance]} onPress={() => setAppearanceSheet(true)} p={p} last />
           </Section>
         </Animated.View>
 
@@ -321,21 +309,6 @@ export default function AccountScreen() {
           </Pressable>
         </Pressable>
       </Modal>
-
-      {/* Appearance sheet */}
-      <OptionSheet
-        visible={appearanceSheet}
-        title="Appearance"
-        options={[
-          { value: 'system', label: 'System' },
-          { value: 'light', label: 'Light' },
-          { value: 'dark', label: 'Dark' },
-        ]}
-        current={appearance}
-        onSelect={v => { setAppearance(v as AppearanceMode); setAppearanceSheet(false); }}
-        onClose={() => setAppearanceSheet(false)}
-        p={p}
-      />
 
       {/* Experience — the one profile field that affects app behavior (Ask depth) */}
       <OptionSheet

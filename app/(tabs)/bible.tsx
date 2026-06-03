@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,6 @@ import {
   SectionList,
   Share,
   TextInput,
-  useColorScheme,
   ActivityIndicator,
   Platform,
   KeyboardAvoidingView,
@@ -37,6 +36,12 @@ import { fetchChapter, hasCachedChapter } from '@/lib/bibleApi';
 import type { BibleVerse } from '@/lib/bibleApi';
 import { useLastRead } from '@/lib/useLastRead';
 import { useTranslation } from '@/lib/useTranslation';
+import {
+  useBibleReaderSettings,
+  type BibleReaderFont,
+  type BibleReaderSettings,
+  type BibleReaderTheme,
+} from '@/lib/useBibleReaderSettings';
 import { useLibrary } from '@/lib/useLibrary';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { searchVerses } from '@/lib/bibleSearch';
@@ -63,7 +68,20 @@ const HIGHLIGHT_COLORS = [
   '#A89EC2', // soft lavender — muted
 ];
 
+const READER_THEMES: { label: string; value: BibleReaderTheme }[] = [
+  { label: 'Light', value: 'light' },
+  { label: 'Dark', value: 'dark' },
+];
+
+const READER_FONTS: { label: string; value: BibleReaderFont }[] = [
+  { label: 'Newsreader', value: 'newsreader' },
+  { label: 'Serif', value: 'sourceSerif' },
+  { label: 'System', value: 'system' },
+];
+
 type HighlightLine = { x: number; y: number; width: number; height: number };
+type BibleColors = typeof Colors[keyof typeof Colors];
+type ReaderTypography = { fontFamily?: string; fontSize: number; lineHeight: number };
 
 type AiExplainRequest = {
   kind: 'chapter' | 'verse';
@@ -72,24 +90,38 @@ type AiExplainRequest = {
   preview: string;
 };
 
+function getReaderFontFamily(font: BibleReaderFont): string | undefined {
+  if (font === 'sourceSerif') return 'SourceSerif4_400Regular';
+  if (font === 'newsreader') return 'Newsreader_400Regular';
+  return undefined;
+}
+
+function getSpacingLabel(lineSpacing: number): string {
+  if (lineSpacing <= 9) return 'Tight';
+  if (lineSpacing >= 15) return 'Open';
+  return 'Comfort';
+}
+
 function VerseRow({
   verse,
   cleanText,
   isSelected,
   highlightColor,
   colors,
+  typography,
   onPress,
 }: {
   verse: BibleVerse;
   cleanText: string;
   isSelected: boolean;
   highlightColor: string | null;
-  colors: typeof Colors[keyof typeof Colors];
+  colors: BibleColors;
+  typography: ReaderTypography;
   onPress: () => void;
 }) {
   const [lineLayout, setLineLayout] = useState<HighlightLine[]>([]);
-  const HIGHLIGHT_H = 24;
-  const LINE_H = 32;
+  const highlightHeight = Math.min(typography.lineHeight - 6, typography.fontSize + 6);
+  const verseNumberSize = Math.max(10, Math.round(typography.fontSize * 0.55));
 
   return (
     <Pressable onPress={onPress}>
@@ -101,9 +133,9 @@ function VerseRow({
                 style={{
                   position: 'absolute',
                   left: line.x,
-                  top: line.y + (LINE_H - HIGHLIGHT_H) / 2,
+                  top: line.y + (typography.lineHeight - highlightHeight) / 2,
                   width: line.width,
-                  height: HIGHLIGHT_H,
+                  height: highlightHeight,
                   backgroundColor: highlightColor + '72',
                   borderRadius: 4,
                 }}
@@ -111,12 +143,19 @@ function VerseRow({
             ))
           : null}
         <Text
-          style={[styles.verseBlock, { color: colors.text }]}
+          style={[styles.verseBlock, { color: colors.text }, typography]}
           onTextLayout={(e) =>
             setLineLayout(e.nativeEvent.lines.map(l => ({ x: l.x, y: l.y, width: l.width, height: l.height })))
           }
         >
-          <Text style={[styles.verseNumber, { color: colors.accent }]}>{verse.verse}{'  '}</Text>
+          <Text
+            style={[
+              styles.verseNumber,
+              { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
+            ]}
+          >
+            {verse.verse}{'  '}
+          </Text>
           {isSelected
             ? <Text style={{ textDecorationLine: 'underline', textDecorationColor: colors.accent }}>{cleanText}</Text>
             : cleanText
@@ -127,12 +166,206 @@ function VerseRow({
   );
 }
 
+function ReaderCustomizeSheet({
+  visible,
+  settings,
+  colors,
+  bottomInset,
+  typography,
+  onUpdate,
+  onReset,
+  onClose,
+}: {
+  visible: boolean;
+  settings: BibleReaderSettings;
+  colors: BibleColors;
+  bottomInset: number;
+  typography: ReaderTypography;
+  onUpdate: (updates: Partial<BibleReaderSettings>) => void;
+  onReset: () => void;
+  onClose: () => void;
+}) {
+  const lineHeight = settings.fontSize + settings.lineSpacing;
+
+  return (
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+      <Pressable style={styles.sheetOverlayBottom} onPress={onClose}>
+        <Pressable
+          onPress={() => {}}
+          style={[
+            styles.readerSheet,
+            {
+              backgroundColor: colors.surface,
+              paddingBottom: bottomInset + 18,
+            },
+          ]}
+        >
+          <View style={styles.readerSheetHeader}>
+            <View>
+              <Text style={[styles.readerSheetKicker, { color: colors.textSecondary }]}>BIBLE</Text>
+              <Text style={[styles.readerSheetTitle, { color: colors.text }]}>Customize page</Text>
+            </View>
+            <Pressable onPress={onClose} hitSlop={10} style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}>
+              <Text style={[styles.readerDoneText, { color: colors.accent }]}>Done</Text>
+            </Pressable>
+          </View>
+
+          <View style={[styles.readerPreview, { backgroundColor: colors.background, borderColor: colors.tabBarBorder }]}>
+            <Text style={[styles.readerPreviewRef, { color: colors.accent }]}>John 1:1</Text>
+            <Text style={[styles.readerPreviewText, { color: colors.text }, typography]}>
+              In the beginning was the Word, and the Word was with God.
+            </Text>
+          </View>
+
+          <View style={styles.readerControls}>
+            <ReaderSegmentedControl
+              label="Theme"
+              options={READER_THEMES}
+              value={settings.theme}
+              colors={colors}
+              onSelect={(theme) => onUpdate({ theme })}
+            />
+
+            <ReaderSegmentedControl
+              label="Font"
+              options={READER_FONTS}
+              value={settings.font}
+              colors={colors}
+              onSelect={(font) => onUpdate({ font })}
+            />
+
+            <ReaderStepper
+              label="Size"
+              value={`${settings.fontSize}`}
+              colors={colors}
+              canDecrease={settings.fontSize > 16}
+              canIncrease={settings.fontSize < 28}
+              onDecrease={() => onUpdate({ fontSize: settings.fontSize - 1 })}
+              onIncrease={() => onUpdate({ fontSize: settings.fontSize + 1 })}
+            />
+
+            <ReaderStepper
+              label="Spacing"
+              value={`${getSpacingLabel(settings.lineSpacing)} · ${lineHeight}`}
+              colors={colors}
+              canDecrease={settings.lineSpacing > 8}
+              canIncrease={settings.lineSpacing < 18}
+              onDecrease={() => onUpdate({ lineSpacing: settings.lineSpacing - 1 })}
+              onIncrease={() => onUpdate({ lineSpacing: settings.lineSpacing + 1 })}
+            />
+          </View>
+
+          <Pressable onPress={onReset} style={({ pressed }) => [styles.readerReset, { opacity: pressed ? 0.6 : 1 }]}>
+            <Ionicons name="refresh" size={14} color={colors.textSecondary} />
+            <Text style={[styles.readerResetText, { color: colors.textSecondary }]}>Reset</Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function ReaderSegmentedControl<T extends string>({
+  label,
+  options,
+  value,
+  colors,
+  onSelect,
+}: {
+  label: string;
+  options: { label: string; value: T }[];
+  value: T;
+  colors: BibleColors;
+  onSelect: (value: T) => void;
+}) {
+  return (
+    <View style={styles.readerControlBlock}>
+      <Text style={[styles.readerControlLabel, { color: colors.textSecondary }]}>{label}</Text>
+      <View style={[styles.segmented, { backgroundColor: colors.accentSubtle }]}>
+        {options.map(option => {
+          const active = option.value === value;
+          return (
+            <Pressable
+              key={option.value}
+              onPress={() => onSelect(option.value)}
+              style={({ pressed }) => [
+                styles.segmentedItem,
+                { backgroundColor: active ? colors.surface : 'transparent', opacity: pressed ? 0.65 : 1 },
+              ]}
+            >
+              <Text style={[styles.segmentedText, { color: active ? colors.accent : colors.textSecondary }]}>
+                {option.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function ReaderStepper({
+  label,
+  value,
+  colors,
+  canDecrease,
+  canIncrease,
+  onDecrease,
+  onIncrease,
+}: {
+  label: string;
+  value: string;
+  colors: BibleColors;
+  canDecrease: boolean;
+  canIncrease: boolean;
+  onDecrease: () => void;
+  onIncrease: () => void;
+}) {
+  return (
+    <View style={[styles.readerStepperRow, { borderTopColor: colors.tabBarBorder }]}>
+      <Text style={[styles.readerControlLabel, { color: colors.textSecondary }]}>{label}</Text>
+      <View style={styles.readerStepperRight}>
+        <Pressable
+          onPress={onDecrease}
+          disabled={!canDecrease}
+          style={({ pressed }) => [
+            styles.readerStepButton,
+            { backgroundColor: colors.accentSubtle, opacity: !canDecrease ? 0.35 : pressed ? 0.62 : 1 },
+          ]}
+        >
+          <Ionicons name="remove" size={17} color={colors.accent} />
+        </Pressable>
+        <Text style={[styles.readerStepperValue, { color: colors.text }]}>{value}</Text>
+        <Pressable
+          onPress={onIncrease}
+          disabled={!canIncrease}
+          style={({ pressed }) => [
+            styles.readerStepButton,
+            { backgroundColor: colors.accentSubtle, opacity: !canIncrease ? 0.35 : pressed ? 0.62 : 1 },
+          ]}
+        >
+          <Ionicons name="add" size={17} color={colors.accent} />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 export default function BibleScreen() {
-  const scheme = useColorScheme() ?? 'light';
+  const [readerSettings, setReaderSettings, resetReaderSettings] = useBibleReaderSettings();
+  const scheme = readerSettings.theme;
   const colors = Colors[scheme];
   const insets = useSafeAreaInsets();
   const [translation, setTranslation] = useTranslation();
   const [{ bookId, chapter }, setLastRead] = useLastRead();
+  const readerTypography = useMemo(() => {
+    const fontFamily = getReaderFontFamily(readerSettings.font);
+    return {
+      ...(fontFamily ? { fontFamily } : {}),
+      fontSize: readerSettings.fontSize,
+      lineHeight: readerSettings.fontSize + readerSettings.lineSpacing,
+    };
+  }, [readerSettings.font, readerSettings.fontSize, readerSettings.lineSpacing]);
 
   const {
     highlights: libraryHighlights,
@@ -160,6 +393,7 @@ export default function BibleScreen() {
   const selectedVersesRef = useRef<Set<number>>(new Set());
   const popupOpenRef = useRef(false);
   const tabBarWasShown = useRef(false);
+  const customizeTabBarWasShown = useRef(false);
   const aiTabBarWasShown = useRef(false);
   const aiRequestId = useRef(0);
   const reflectTabBarWasShown = useRef(false);
@@ -229,6 +463,7 @@ export default function BibleScreen() {
   const [bookPickerVisible, setBookPickerVisible] = useState(false);
   const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
   const [moreMenuVisible, setMoreMenuVisible] = useState(false);
+  const [customizeVisible, setCustomizeVisible] = useState(false);
   const [pickerBook, setPickerBook] = useState<BibleBook | null>(null);
 
   const [searchVisible, setSearchVisible] = useState(false);
@@ -583,6 +818,24 @@ export default function BibleScreen() {
     setPickerBook(null);
   }
 
+  function openCustomizeSheet() {
+    setMoreMenuVisible(false);
+    customizeTabBarWasShown.current = tabBarShown.current;
+    if (tabBarShown.current && Platform.OS === 'ios') {
+      tabBarShown.current = false;
+      NativeTabBar.setVisible(false, true);
+    }
+    setCustomizeVisible(true);
+  }
+
+  function closeCustomizeSheet() {
+    setCustomizeVisible(false);
+    if (customizeTabBarWasShown.current && Platform.OS === 'ios') {
+      tabBarShown.current = true;
+      NativeTabBar.setVisible(true, true);
+    }
+  }
+
   function showPopup() {
     popupOpenRef.current = true;
     setPopupOpen(true);
@@ -766,6 +1019,7 @@ export default function BibleScreen() {
                 isSelected={isSelected}
                 highlightColor={highlights[v.verse] ?? null}
                 colors={colors}
+                typography={readerTypography}
                 onPress={() => handleVersePress(v.verse)}
               />
             );
@@ -800,6 +1054,7 @@ export default function BibleScreen() {
                 isSelected={isSelected}
                 highlightColor={highlights[v.verse] ?? null}
                 colors={colors}
+                typography={readerTypography}
                 onPress={() => handleVersePress(v.verse)}
               />
             );
@@ -1348,10 +1603,30 @@ export default function BibleScreen() {
                 <Ionicons name="heart-outline" size={17} color={colors.accent} />
                 <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Reflect</Text>
               </Pressable>
+              <View style={[styles.moreMenuDivider, { backgroundColor: colors.tabBarBorder }]} />
+              <Pressable
+                onPress={openCustomizeSheet}
+                style={({ pressed }) => [styles.moreMenuItem, { opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Ionicons name="options-outline" size={17} color={colors.accent} />
+                <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Customize page</Text>
+              </Pressable>
             </BlurView>
           </Pressable>
         </Pressable>
       </Modal>
+
+      {/* ── Reader customization sheet ── */}
+      <ReaderCustomizeSheet
+        visible={customizeVisible}
+        settings={readerSettings}
+        colors={colors}
+        bottomInset={insets.bottom}
+        typography={readerTypography}
+        onUpdate={setReaderSettings}
+        onReset={resetReaderSettings}
+        onClose={closeCustomizeSheet}
+      />
 
       {/* ── Note modal ── */}
       <Modal
@@ -1728,6 +2003,125 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
     letterSpacing: 0.1,
+  },
+  sheetOverlayBottom: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.26)',
+    justifyContent: 'flex-end',
+  },
+  readerSheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 22,
+    paddingTop: 20,
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
+    elevation: 14,
+  },
+  readerSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  readerSheetKicker: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+  },
+  readerSheetTitle: {
+    fontSize: 20,
+    lineHeight: 25,
+    fontFamily: 'SourceSerif4_600SemiBold',
+    marginTop: 2,
+  },
+  readerDoneText: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  readerPreview: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 16,
+  },
+  readerPreviewRef: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    marginBottom: 6,
+  },
+  readerPreviewText: {
+    marginBottom: 0,
+  },
+  readerControls: {
+    gap: 14,
+  },
+  readerControlBlock: {
+    gap: 8,
+  },
+  readerControlLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+  },
+  segmented: {
+    flexDirection: 'row',
+    borderRadius: 14,
+    padding: 3,
+    minHeight: 42,
+  },
+  segmentedItem: {
+    flex: 1,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  segmentedText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  readerStepperRow: {
+    minHeight: 54,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+  },
+  readerStepperRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  readerStepButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  readerStepperValue: {
+    minWidth: 86,
+    textAlign: 'center',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  readerReset: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+  },
+  readerResetText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
 
   // ── Passage ──
