@@ -23,6 +23,7 @@ import { useLastRead } from '@/lib/useLastRead';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { askBibleFollowUp, askBibleQuestion, type AskPassage } from '@/lib/bibleAsk';
 import { useAskHistory, type AskHistoryItem } from '@/lib/useAskHistory';
+import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import type { Translation } from '@/constants/BibleBooks';
 
 const TRANSLATIONS: { label: string; value: Translation }[] = [
@@ -81,6 +82,7 @@ export default function AskScreen() {
   const [, setLastRead] = useLastRead();
   const { insights, saveInsight, deleteInsight, refresh: refreshLibrary } = useLibrary();
   const { items, saveResult, addFollowUp, deleteItem, refresh: refreshHistory } = useAskHistory();
+  const { profile } = useOnboardingProfile();
 
   const [query, setQuery] = useState('');
   const [current, setCurrent] = useState<AskHistoryItem | null>(null);
@@ -137,7 +139,7 @@ export default function AskScreen() {
 
     try {
       setLoadingLabel('Reviewing the references...');
-      const result = await askBibleQuestion(question, translation);
+      const result = await askBibleQuestion(question, translation, profile?.experience);
       const item = saveResult(result);
       setCurrent(item);
       setSelectedAnswerId(null);
@@ -168,6 +170,7 @@ export default function AskScreen() {
         passages: current.passages,
         followUpQuestion: question,
         translation: current.translation,
+        experience: profile?.experience,
       });
       const followUp = addFollowUp(current.id, question, answer);
       setCurrent({ ...current, followUps: [...current.followUps, followUp] });

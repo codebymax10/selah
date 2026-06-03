@@ -217,6 +217,17 @@ export function useLibrary() {
     setInsights(loadInsights());
   }, []);
 
+  const clearAll = useCallback(() => {
+    persistHighlights([]);
+    persistNotes([]);
+    persistReflections([]);
+    persistInsights([]);
+    setHighlights([]);
+    setNotes([]);
+    setReflections([]);
+    setInsights([]);
+  }, []);
+
   return {
     highlights,
     notes,
@@ -233,5 +244,6 @@ export function useLibrary() {
     saveInsight,
     deleteInsight,
     refresh,
+    clearAll,
   };
 }

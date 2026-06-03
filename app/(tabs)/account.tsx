@@ -8,12 +8,12 @@ import {
   TextInput,
   ScrollView,
   Alert,
+  Linking,
   useColorScheme,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
-import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
 import Animated, {
@@ -26,29 +26,25 @@ import Animated, {
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { useLibrary } from '@/lib/useLibrary';
-import { useTranslation } from '@/lib/useTranslation';
 import { useAppearance } from '@/lib/useAppearance';
 import {
   EXPERIENCE_LABELS,
-  needLabels,
-  reasonLabel,
   useOnboardingProfile,
+  type ExperienceLevel,
 } from '@/lib/useOnboardingProfile';
-import type { Translation } from '@/constants/BibleBooks';
 import type { AppearanceMode } from '@/lib/useAppearance';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
+const FEEDBACK_EMAIL = 'hello@selahbible.app';
 
-const TRANSLATION_LABELS: Record<Translation, string> = {
-  kjv: 'King James',
-  web: 'World English',
-};
 const APPEARANCE_LABELS: Record<AppearanceMode, string> = {
   system: 'System',
   light: 'Light',
   dark: 'Dark',
 };
+
+const EXPERIENCE_OPTIONS = Object.keys(EXPERIENCE_LABELS) as ExperienceLevel[];
 
 function titleCase(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
@@ -61,6 +57,13 @@ function formatMonthYear(iso: string | undefined): string | null {
   return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 }
 
+function initialOf(name: string): string {
+  const c = name.trim().charAt(0);
+  return c ? c.toUpperCase() : '·';
+}
+
+type Pal = (typeof palette)[keyof typeof palette];
+
 export default function AccountScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
@@ -68,14 +71,14 @@ export default function AccountScreen() {
 
   const { user, session, displayName, signOut, updateDisplayName } = useAuth();
   const { restartOnboarding, exitGuest } = useGate();
-  const { highlights, notes, reflections, insights, refresh } = useLibrary();
+  const { highlights, notes, reflections, insights, refresh, clearAll } = useLibrary();
   const { profile, update: updateProfile } = useOnboardingProfile();
-  const [translation, setTranslation] = useTranslation();
   const [appearance, setAppearance] = useAppearance();
 
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
   const name = profile?.name ?? displayName ?? 'Friend';
+  const email = user?.email ?? null;
   const provider = user?.app_metadata?.provider;
   const memberSince = formatMonthYear(user?.created_at);
   const version = Constants.expoConfig?.version ?? '1.0.0';
@@ -89,6 +92,8 @@ export default function AccountScreen() {
     return ids.size;
   }, [highlights, notes, reflections, insights]);
 
+  const savedTotal = highlights.length + notes.length + reflections.length + insights.length;
+
   const stats = [
     { label: 'Highlights', value: highlights.length },
     { label: 'Notes', value: notes.length },
@@ -99,8 +104,8 @@ export default function AccountScreen() {
   // sheets / editing
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
-  const [translationSheet, setTranslationSheet] = useState(false);
   const [appearanceSheet, setAppearanceSheet] = useState(false);
+  const [experienceSheet, setExperienceSheet] = useState(false);
 
   function openEditName() {
     setNameDraft(profile?.name ?? displayName ?? '');
@@ -122,10 +127,34 @@ export default function AccountScreen() {
       'This replaces your Selah preferences. Saved notes, highlights, and reading history stay.',
       [
         { text: 'Cancel', style: 'cancel' },
-        // The gate redirects to /onboarding once the profile is cleared.
         { text: 'Restart', style: 'default', onPress: () => { restartOnboarding(); } },
       ],
     );
+  }
+
+  function confirmClearLibrary() {
+    Alert.alert(
+      'Clear saved library?',
+      'This permanently removes your highlights, notes, reflections, and insights. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Clear', style: 'destructive', onPress: () => { clearAll(); } },
+      ],
+    );
+  }
+
+  function confirmSignOut() {
+    Alert.alert('Sign out?', 'You can sign back in any time.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign out', style: 'destructive', onPress: () => { signOut(); } },
+    ]);
+  }
+
+  function sendFeedback() {
+    const subject = encodeURIComponent('Selah feedback');
+    Linking.openURL(`mailto:${FEEDBACK_EMAIL}?subject=${subject}`).catch(() => {
+      Alert.alert('Email', `Reach us at ${FEEDBACK_EMAIL}`);
+    });
   }
 
   // staggered entry
@@ -133,24 +162,18 @@ export default function AccountScreen() {
   const a1 = useSharedValue(0);
   const a2 = useSharedValue(0);
   const a3 = useSharedValue(0);
-  const a4 = useSharedValue(0);
 
   useEffect(() => {
     a0.value = withDelay(40, withTiming(1, EASE));
-    a1.value = withDelay(150, withTiming(1, EASE));
-    a2.value = withDelay(260, withTiming(1, EASE));
-    a3.value = withDelay(370, withTiming(1, EASE));
-    a4.value = withDelay(470, withTiming(1, EASE));
-  }, [a0, a1, a2, a3, a4]);
+    a1.value = withDelay(140, withTiming(1, EASE));
+    a2.value = withDelay(240, withTiming(1, EASE));
+    a3.value = withDelay(340, withTiming(1, EASE));
+  }, [a0, a1, a2, a3]);
 
   const s0 = useAnimatedStyle(() => ({ opacity: a0.value, transform: [{ translateY: (1 - a0.value) * 10 }] }));
-  const s1 = useAnimatedStyle(() => ({ opacity: a1.value, transform: [{ translateY: (1 - a1.value) * 16 }] }));
-  const s2 = useAnimatedStyle(() => ({ opacity: a2.value, transform: [{ translateY: (1 - a2.value) * 16 }] }));
-  const s3 = useAnimatedStyle(() => ({ opacity: a3.value, transform: [{ translateY: (1 - a3.value) * 16 }] }));
-  const s4 = useAnimatedStyle(() => ({ opacity: a4.value }));
-
-  const blurIntensity = scheme === 'dark' ? 30 : 46;
-  const blurTint = scheme === 'dark' ? 'dark' : 'light';
+  const s1 = useAnimatedStyle(() => ({ opacity: a1.value, transform: [{ translateY: (1 - a1.value) * 14 }] }));
+  const s2 = useAnimatedStyle(() => ({ opacity: a2.value, transform: [{ translateY: (1 - a2.value) * 14 }] }));
+  const s3 = useAnimatedStyle(() => ({ opacity: a3.value, transform: [{ translateY: (1 - a3.value) * 14 }] }));
 
   return (
     <View style={[styles.root, { backgroundColor: p.bg }]}>
@@ -176,111 +199,97 @@ export default function AccountScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* ───────── Identity ───────── */}
-        <Animated.View style={[styles.identity, s0]}>
+        <Animated.View style={s0}>
           <View style={styles.datelineRow}>
             <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />
             <Text style={[styles.dateline, { color: p.ink4 }]}>ACCOUNT</Text>
           </View>
-          <Text style={[styles.name, { color: p.ink }]} numberOfLines={2}>{name}</Text>
-          <Text style={[styles.identityMeta, { color: p.ink3 }]}>
-            {session
-              ? `Signed in${provider ? ` with ${titleCase(provider)}` : ''}${memberSince ? ` · since ${memberSince}` : ''}`
-              : 'Reading as a guest'}
-          </Text>
-          <Pressable onPress={openEditName} hitSlop={8} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-            <Text style={[styles.editLink, { color: p.accent }]}>Edit name →</Text>
-          </Pressable>
+          <View style={styles.identityHead}>
+            <View style={[styles.monogram, { borderColor: p.accent }]}>
+              <Text style={[styles.monogramText, { color: p.accent }]}>{initialOf(name)}</Text>
+            </View>
+            <View style={styles.identityText}>
+              <Text style={[styles.name, { color: p.ink }]} numberOfLines={2}>{name}</Text>
+              <Text style={[styles.identityMeta, { color: p.ink3 }]} numberOfLines={1}>
+                {session
+                  ? email ?? `Signed in${provider ? ` with ${titleCase(provider)}` : ''}`
+                  : 'Reading as a guest'}
+              </Text>
+            </View>
+          </View>
+
+          {/* Auth lives at the top, not the bottom */}
+          {session ? (
+            <Text style={[styles.identitySub, { color: p.ink4 }]}>
+              {`Signed in${provider ? ` with ${titleCase(provider)}` : ''}${memberSince ? ` · since ${memberSince}` : ''}`}
+            </Text>
+          ) : (
+            <Pressable
+              onPress={exitGuest}
+              style={({ pressed }) => [
+                styles.authCta,
+                { backgroundColor: p.ctaFill, borderColor: p.accentBorder, opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Text style={[styles.authCtaText, { color: p.accent }]}>Sign in or create account</Text>
+              <Text style={[styles.authCtaArrow, { color: p.accent }]}>→</Text>
+            </Pressable>
+          )}
         </Animated.View>
 
-        {/* ───────── Your reading (featured) ───────── */}
+        {/* ───────── Profile ───────── */}
         <Animated.View style={s1}>
-          <BlurView
-            intensity={blurIntensity}
-            tint={blurTint}
-            style={[styles.card, { borderColor: p.cardBorder, shadowColor: p.shadow }]}
-          >
-            <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.verseFill }]} />
-            <View style={styles.kickerRow}>
-              <View style={[styles.eyebrowDot, { backgroundColor: p.accent }]} />
-              <Text style={[styles.kicker, { color: p.accent }]}>Your reading</Text>
-            </View>
-            <View style={styles.statGrid}>
-              {stats.map(stat => (
-                <View key={stat.label} style={styles.statTile}>
+          <SectionHeader label="Profile" p={p} />
+          <Section p={p}>
+            <Row label="Name" value={name} onPress={openEditName} p={p} last={!profile} />
+            {profile && <Row label="Experience" value={EXPERIENCE_LABELS[profile.experience]} onPress={() => setExperienceSheet(true)} p={p} last />}
+          </Section>
+        </Animated.View>
+
+        {/* ───────── Reading ───────── */}
+        <Animated.View style={s2}>
+          <SectionHeader label="Reading" p={p} />
+          <Section p={p}>
+            <View style={styles.statStrip}>
+              {stats.map((stat, i) => (
+                <View key={stat.label} style={[styles.statCell, i < stats.length - 1 && { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: p.rule }]}>
                   <Text style={[styles.statValue, { color: p.ink }]}>{stat.value}</Text>
                   <Text style={[styles.statLabel, { color: p.ink3 }]}>{stat.label}</Text>
                 </View>
               ))}
             </View>
-            <View style={[styles.statRule, { backgroundColor: p.rule }]} />
-            <Text style={[styles.statFooter, { color: p.ink3 }]}>
-              {booksTouched > 0
-                ? `Across ${booksTouched} ${booksTouched === 1 ? 'book' : 'books'}${memberSince ? ` · since ${memberSince}` : ''}`
-                : 'Your highlights and notes will gather here.'}
-            </Text>
-          </BlurView>
-        </Animated.View>
-
-        {/* ───────── Your rhythm (onboarding setup) ───────── */}
-        {profile && (
-          <Animated.View style={s2}>
-            <BlurView
-              intensity={blurIntensity}
-              tint={blurTint}
-              style={[styles.card, { borderColor: p.cardBorder, shadowColor: p.shadow }]}
-            >
-              <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.cardFill }]} />
-              <Text style={[styles.kicker, styles.kickerSpaced, { color: p.ink3 }]}>Your rhythm</Text>
-
-              <RhythmRow label="Here to" value={reasonLabel(profile)} p={p} />
-              <RhythmRow label="Bible level" value={EXPERIENCE_LABELS[profile.experience]} p={p} />
-              <RhythmRow label="Tending to" value={needLabels(profile).join(', ')} p={p} last />
-
-              <Pressable onPress={confirmRestartOnboarding} hitSlop={8} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-                <Text style={[styles.rhythmLink, { color: p.accent }]}>Restart setup →</Text>
-              </Pressable>
-            </BlurView>
-          </Animated.View>
-        )}
-
-        {/* ───────── Reading settings ───────── */}
-        <Animated.View style={s3}>
-          <BlurView
-            intensity={blurIntensity}
-            tint={blurTint}
-            style={[styles.card, { borderColor: p.cardBorder, shadowColor: p.shadow }]}
-          >
-            <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.cardFill }]} />
-            <Text style={[styles.kicker, styles.kickerSpaced, { color: p.ink3 }]}>Reading</Text>
-
-            <SettingRow
-              label="Translation"
-              value={TRANSLATION_LABELS[translation]}
-              onPress={() => setTranslationSheet(true)}
-              p={p}
-            />
+            {booksTouched > 0 && (
+              <Text style={[styles.statFooter, { color: p.ink4 }]}>
+                {`Across ${booksTouched} ${booksTouched === 1 ? 'book' : 'books'}`}
+              </Text>
+            )}
             <View style={[styles.rowRule, { backgroundColor: p.rule }]} />
-            <SettingRow
-              label="Appearance"
-              value={APPEARANCE_LABELS[appearance]}
-              onPress={() => setAppearanceSheet(true)}
-              p={p}
-            />
-          </BlurView>
+            <Row label="Appearance" value={APPEARANCE_LABELS[appearance]} onPress={() => setAppearanceSheet(true)} p={p} last />
+          </Section>
         </Animated.View>
 
-        {/* ───────── Sign in/out / about ───────── */}
-        <Animated.View style={[styles.footer, s4]}>
-          {session ? (
-            <Pressable onPress={signOut} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-              <Text style={[styles.signOut, { color: p.accent }]}>Sign out</Text>
-            </Pressable>
-          ) : (
-            // Leaving guest mode drops the user back through the gate to sign-in.
-            <Pressable onPress={exitGuest} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
-              <Text style={[styles.signOut, { color: p.accent }]}>Sign in or create account</Text>
-            </Pressable>
+        {/* ───────── Data & account ───────── */}
+        <Animated.View style={s3}>
+          <SectionHeader label="Data & privacy" p={p} />
+          <Section p={p}>
+            {savedTotal > 0 && <Row label="Clear saved library" onPress={confirmClearLibrary} danger p={p} />}
+            <Row label="Restart setup" onPress={confirmRestartOnboarding} p={p} last />
+          </Section>
+
+          <SectionHeader label="Support" p={p} />
+          <Section p={p}>
+            <Row label="Send feedback" value={null} onPress={sendFeedback} p={p} last />
+          </Section>
+
+          {session && (
+            <>
+              <SectionHeader label="Account" p={p} />
+              <Section p={p}>
+                <Row label="Sign out" onPress={confirmSignOut} accent p={p} last />
+              </Section>
+            </>
           )}
+
           <Text style={[styles.version, { color: p.ink4 }]}>Selah · Version {version}</Text>
         </Animated.View>
       </ScrollView>
@@ -313,20 +322,6 @@ export default function AccountScreen() {
         </Pressable>
       </Modal>
 
-      {/* Translation sheet */}
-      <OptionSheet
-        visible={translationSheet}
-        title="Translation"
-        options={[
-          { value: 'kjv', label: TRANSLATION_LABELS.kjv },
-          { value: 'web', label: TRANSLATION_LABELS.web },
-        ]}
-        current={translation}
-        onSelect={v => { setTranslation(v as Translation); setTranslationSheet(false); }}
-        onClose={() => setTranslationSheet(false)}
-        p={p}
-      />
-
       {/* Appearance sheet */}
       <OptionSheet
         visible={appearanceSheet}
@@ -341,47 +336,63 @@ export default function AccountScreen() {
         onClose={() => setAppearanceSheet(false)}
         p={p}
       />
+
+      {/* Experience — the one profile field that affects app behavior (Ask depth) */}
+      <OptionSheet
+        visible={experienceSheet}
+        title="Experience"
+        options={EXPERIENCE_OPTIONS.map(v => ({ value: v, label: EXPERIENCE_LABELS[v] }))}
+        current={profile?.experience ?? ''}
+        onSelect={v => { updateProfile({ experience: v as ExperienceLevel }); setExperienceSheet(false); }}
+        onClose={() => setExperienceSheet(false)}
+        p={p}
+      />
     </View>
   );
 }
 
-function RhythmRow({
-  label,
-  value,
-  p,
-  last,
-}: {
-  label: string;
-  value: string;
-  p: (typeof palette)[keyof typeof palette];
-  last?: boolean;
-}) {
+function SectionHeader({ label, p }: { label: string; p: Pal }) {
+  return <Text style={[styles.sectionHeader, { color: p.ink3 }]}>{label}</Text>;
+}
+
+function Section({ children, p }: { children: React.ReactNode; p: Pal }) {
   return (
-    <View style={[styles.rhythmRow, last && styles.rhythmRowLast]}>
-      <Text style={[styles.rhythmLabel, { color: p.ink4 }]}>{label}</Text>
-      <Text style={[styles.rhythmValue, { color: p.ink2 }]}>{value}</Text>
+    <View style={[styles.section, { backgroundColor: p.sectionFill, borderColor: p.cardBorder }]}>
+      {children}
     </View>
   );
 }
 
-function SettingRow({
+function Row({
   label,
   value,
   onPress,
   p,
+  last,
+  accent,
+  danger,
 }: {
   label: string;
-  value: string;
+  value?: string | null;
   onPress: () => void;
-  p: (typeof palette)[keyof typeof palette];
+  p: Pal;
+  last?: boolean;
+  accent?: boolean;
+  danger?: boolean;
 }) {
+  const labelColor = danger ? p.danger : accent ? p.accent : p.ink2;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.settingRow, { opacity: pressed ? 0.6 : 1 }]}>
-      <Text style={[styles.settingLabel, { color: p.ink2 }]}>{label}</Text>
-      <View style={styles.settingValueWrap}>
-        <Text style={[styles.settingValue, { color: p.accent }]}>{value}</Text>
-        <Text style={[styles.settingChevron, { color: p.ink4 }]}>›</Text>
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, { opacity: pressed ? 0.55 : 1 }]}>
+      <View style={styles.rowInner}>
+        <Text style={[styles.rowLabel, { color: labelColor }]}>{label}</Text>
+        <View style={styles.rowRight}>
+          {value != null && value !== '' && (
+            <Text style={[styles.rowValue, { color: p.ink3 }]} numberOfLines={1}>{value}</Text>
+          )}
+          {!accent && !danger && <Text style={[styles.rowChevron, { color: p.ink4 }]}>›</Text>}
+        </View>
       </View>
+      {!last && <View style={[styles.rowDivider, { backgroundColor: p.rule }]} />}
     </Pressable>
   );
 }
@@ -391,29 +402,54 @@ function OptionSheet({
   title,
   options,
   current,
+  multi,
+  max,
   onSelect,
+  onSelectMulti,
   onClose,
   p,
 }: {
   visible: boolean;
   title: string;
   options: { value: string; label: string }[];
-  current: string;
-  onSelect: (value: string) => void;
+  current: string | string[];
+  multi?: boolean;
+  max?: number;
+  onSelect?: (value: string) => void;
+  onSelectMulti?: (next: string[]) => void;
   onClose: () => void;
-  p: (typeof palette)[keyof typeof palette];
+  p: Pal;
 }) {
+  const selected = Array.isArray(current) ? current : [current];
+
+  function toggle(value: string) {
+    if (multi) {
+      const has = selected.includes(value);
+      let next: string[];
+      if (has) {
+        next = selected.filter(v => v !== value);
+        if (next.length === 0) return; // keep at least one
+      } else {
+        if (max && selected.length >= max) return; // cap reached
+        next = [...selected, value];
+      }
+      onSelectMulti?.(next);
+    } else {
+      onSelect?.(value);
+    }
+  }
+
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
       <Pressable style={styles.overlay} onPress={onClose}>
         <View style={[styles.optionSheet, { backgroundColor: p.sheet, shadowColor: p.shadow }]}>
           <Text style={[styles.sheetKicker, styles.sheetKickerPad, { color: p.ink3 }]}>{title}</Text>
           {options.map(opt => {
-            const active = opt.value === current;
+            const active = selected.includes(opt.value);
             return (
               <Pressable
                 key={opt.value}
-                onPress={() => onSelect(opt.value)}
+                onPress={() => toggle(opt.value)}
                 style={({ pressed }) => [styles.optionRow, { opacity: pressed ? 0.6 : 1 }]}
               >
                 <Text style={[styles.optionLabel, { color: active ? p.accent : p.ink }]}>{opt.label}</Text>
@@ -421,6 +457,11 @@ function OptionSheet({
               </Pressable>
             );
           })}
+          {multi && (
+            <Pressable onPress={onClose} hitSlop={8} style={({ pressed }) => [styles.sheetDone, { opacity: pressed ? 0.6 : 1 }]}>
+              <Text style={[styles.sheetDoneText, { color: p.accent }]}>Done</Text>
+            </Pressable>
+          )}
         </View>
       </Pressable>
     </Modal>
@@ -431,152 +472,147 @@ const palette = {
   light: {
     bg: '#F5EFE5',
     bgOverlay: 'rgba(252, 247, 240, 0.30)',
-    cardFill: 'rgba(255, 252, 247, 0.72)',
-    verseFill: 'rgba(255, 250, 242, 0.80)',
+    sectionFill: 'rgba(255, 252, 247, 0.55)',
     cardBorder: 'rgba(74, 52, 32, 0.09)',
     sheet: '#FBF7F1',
     field: 'rgba(120, 92, 60, 0.05)',
     shadow: '#3A2716',
-    rule: 'rgba(120, 92, 60, 0.16)',
+    rule: 'rgba(120, 92, 60, 0.13)',
     ink: '#33241A',
     ink2: '#5A4B3B',
     ink3: '#83715F',
     ink4: '#A99888',
     accent: '#B5622E',
+    accentBorder: 'rgba(181, 98, 46, 0.30)',
+    ctaFill: 'rgba(181, 98, 46, 0.10)',
+    danger: '#A23A2C',
   },
   dark: {
     bg: '#0A0B0D',
     bgOverlay: 'transparent',
-    cardFill: 'rgba(255, 255, 255, 0.05)',
-    verseFill: 'rgba(206, 123, 69, 0.075)',
+    sectionFill: 'rgba(255, 255, 255, 0.045)',
     cardBorder: 'rgba(255, 255, 255, 0.07)',
     sheet: '#1A1816',
     field: 'rgba(255, 255, 255, 0.05)',
     shadow: '#000000',
-    rule: 'rgba(255, 255, 255, 0.12)',
+    rule: 'rgba(255, 255, 255, 0.10)',
     ink: '#F1EEE8',
     ink2: '#D1CEC7',
     ink3: '#9A9791',
     ink4: '#74716B',
     accent: '#CE7B45',
+    accentBorder: 'rgba(206, 123, 69, 0.34)',
+    ctaFill: 'rgba(206, 123, 69, 0.13)',
+    danger: '#D9745F',
   },
 } as const;
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
   scroll: { flex: 1 },
-  scrollContent: { paddingHorizontal: 20 },
+  scrollContent: { paddingHorizontal: 22 },
 
   // ── Identity
-  identity: { marginBottom: 8, paddingHorizontal: 6 },
-  datelineRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 16 },
+  datelineRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 18, paddingHorizontal: 4 },
   datelineTick: { width: 16, height: 1.5, borderRadius: 1 },
   dateline: { fontFamily: 'Newsreader_500Medium', fontSize: 10.5, letterSpacing: 2.4 },
+  identityHead: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 4 },
+  monogram: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monogramText: {
+    fontFamily: 'Newsreader_300Light',
+    fontSize: 27,
+    lineHeight: 31,
+    includeFontPadding: false,
+  },
+  identityText: { flex: 1 },
   name: {
     fontFamily: 'Newsreader_300Light',
-    fontSize: 36,
-    lineHeight: 43,
+    fontSize: 32,
+    lineHeight: 38,
     letterSpacing: -0.6,
     includeFontPadding: false,
   },
   identityMeta: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 15,
-    letterSpacing: 0.1,
-    marginTop: 12,
-  },
-  editLink: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 15,
-    letterSpacing: 0.2,
-    marginTop: 14,
-  },
-
-  // ── Card shell
-  card: {
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 24,
-    paddingTop: 22,
-    paddingBottom: 22,
-    marginTop: 16,
-    overflow: 'hidden',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    elevation: 3,
-  },
-  kickerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 20 },
-  eyebrowDot: { width: 5, height: 5, borderRadius: 2.5 },
-  kicker: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, letterSpacing: 0.1 },
-  kickerSpaced: { marginBottom: 6 },
-
-  // ── Stats
-  statGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  statTile: { width: '50%', paddingVertical: 10 },
-  statValue: {
-    fontFamily: 'Newsreader_300Light',
-    fontSize: 40,
-    lineHeight: 46,
-    letterSpacing: -1,
-    includeFontPadding: false,
-  },
-  statLabel: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 15,
-    letterSpacing: 0.1,
-    marginTop: 2,
-  },
-  statRule: { height: 1, marginTop: 16, marginBottom: 14 },
-  statFooter: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 14.5, letterSpacing: 0.1 },
-
-  // ── Rhythm rows
-  rhythmRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 18,
-    paddingVertical: 9,
-  },
-  rhythmRowLast: { marginBottom: 8 },
-  rhythmLabel: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 15,
-    letterSpacing: 0.1,
-    flexShrink: 0,
-  },
-  rhythmValue: {
     fontFamily: 'Newsreader_400Regular',
-    fontSize: 16,
-    lineHeight: 22,
-    letterSpacing: 0.1,
-    flex: 1,
-    textAlign: 'right',
-  },
-  rhythmLink: {
-    fontFamily: 'Newsreader_400Regular_Italic',
     fontSize: 15,
+    letterSpacing: 0.1,
+    marginTop: 5,
+  },
+  identitySub: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 13.5,
     letterSpacing: 0.2,
-    marginTop: 6,
+    marginTop: 16,
+    paddingHorizontal: 4,
+  },
+  authCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 52,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginTop: 20,
+  },
+  authCtaText: { fontFamily: 'Newsreader_400Regular', fontSize: 17, letterSpacing: 0.1 },
+  authCtaArrow: { fontFamily: 'Newsreader_400Regular', fontSize: 16 },
+
+  // ── Sections
+  sectionHeader: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 11,
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+    marginTop: 30,
+    marginBottom: 10,
+    marginLeft: 6,
+  },
+  section: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 18,
+    overflow: 'hidden',
   },
 
-  // ── Settings rows
-  settingRow: {
+  // ── Rows
+  row: {},
+  rowInner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 14,
+    gap: 16,
+    paddingVertical: 16,
   },
-  settingLabel: { fontFamily: 'Newsreader_400Regular', fontSize: 18, letterSpacing: 0.1 },
-  settingValueWrap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  settingValue: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 16, letterSpacing: 0.2 },
-  settingChevron: { fontFamily: 'Newsreader_400Regular', fontSize: 20, marginTop: -2 },
-  rowRule: { height: StyleSheet.hairlineWidth },
+  rowLabel: { fontFamily: 'Newsreader_400Regular', fontSize: 17.5, letterSpacing: 0.1, flexShrink: 0 },
+  rowRight: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, justifyContent: 'flex-end' },
+  rowValue: { fontFamily: 'Newsreader_400Regular', fontSize: 16, letterSpacing: 0.1, flexShrink: 1, textAlign: 'right' },
+  rowChevron: { fontFamily: 'Newsreader_400Regular', fontSize: 20, marginTop: -2 },
+  rowDivider: { height: StyleSheet.hairlineWidth },
+
+  // ── Reading stats strip
+  statStrip: { flexDirection: 'row', paddingTop: 18, paddingBottom: 6 },
+  statCell: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
+  statValue: {
+    fontFamily: 'Newsreader_300Light',
+    fontSize: 30,
+    lineHeight: 35,
+    letterSpacing: -0.6,
+    includeFontPadding: false,
+  },
+  statLabel: { fontFamily: 'Newsreader_400Regular', fontSize: 12.5, letterSpacing: 0.1, marginTop: 3 },
+  statFooter: { fontFamily: 'Newsreader_400Regular', fontSize: 13.5, letterSpacing: 0.1, textAlign: 'center', marginTop: 4, marginBottom: 4 },
+  rowRule: { height: StyleSheet.hairlineWidth, marginTop: 14 },
 
   // ── Footer
-  footer: { marginTop: 36, alignItems: 'center', gap: 18 },
-  signOut: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 17, letterSpacing: 0.2 },
-  version: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 13, letterSpacing: 0.2 },
+  version: { fontFamily: 'Newsreader_400Regular', fontSize: 13, letterSpacing: 0.2, textAlign: 'center', marginTop: 32 },
 
   // ── Overlays / sheets
   overlay: {
@@ -631,4 +667,6 @@ const styles = StyleSheet.create({
   },
   optionLabel: { fontFamily: 'Newsreader_400Regular', fontSize: 18, letterSpacing: 0.1 },
   optionDot: { width: 6, height: 6, borderRadius: 3 },
+  sheetDone: { alignSelf: 'flex-end', paddingHorizontal: 24, paddingVertical: 12, marginTop: 2 },
+  sheetDoneText: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 16, letterSpacing: 0.2 },
 });

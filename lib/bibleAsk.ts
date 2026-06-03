@@ -1,6 +1,7 @@
 import type { Translation } from '@/constants/BibleBooks';
-import { BIBLE_ASK_FOLLOWUP_SYSTEM_PROMPT, BIBLE_ASK_SYSTEM_PROMPT } from '@/lib/aiPrompts/bibleAskPrompt';
+import { BIBLE_ASK_FOLLOWUP_SYSTEM_PROMPT, BIBLE_ASK_SYSTEM_PROMPT, askLevelGuidance } from '@/lib/aiPrompts/bibleAskPrompt';
 import { searchVerses, type SearchResult } from '@/lib/bibleSearch';
+import type { ExperienceLevel } from '@/lib/useOnboardingProfile';
 
 export type AskPassage = SearchResult;
 
@@ -40,6 +41,11 @@ async function callOpenRouter(body: object, errorLabel: string): Promise<string>
   return cleanOpenRouterText(content);
 }
 
+function withLevel(basePrompt: string, experience?: ExperienceLevel | null): string {
+  const guidance = askLevelGuidance(experience);
+  return guidance ? `${basePrompt}\n\n${guidance}` : basePrompt;
+}
+
 function formatPassages(passages: AskPassage[]) {
   return passages
     .map((p, index) => {
@@ -52,6 +58,7 @@ function formatPassages(passages: AskPassage[]) {
 export async function askBibleQuestion(
   question: string,
   translation: Translation,
+  experience?: ExperienceLevel | null,
 ): Promise<AskAnswerResult> {
   const trimmed = question.trim();
   if (!trimmed) throw new Error('Ask a Bible question first');
@@ -62,7 +69,7 @@ export async function askBibleQuestion(
     max_tokens: 300,
     temperature: 0.35,
     messages: [
-      { role: 'system', content: BIBLE_ASK_SYSTEM_PROMPT },
+      { role: 'system', content: withLevel(BIBLE_ASK_SYSTEM_PROMPT, experience) },
       {
         role: 'user',
         content: `Question: ${trimmed}\nTranslation: ${translation.toUpperCase()}\n\nBible passages:\n${formatPassages(passages)}`,
@@ -79,12 +86,14 @@ export async function askBibleFollowUp({
   passages,
   followUpQuestion,
   translation,
+  experience,
 }: {
   originalQuestion: string;
   previousAnswer: string;
   passages: AskPassage[];
   followUpQuestion: string;
   translation: Translation;
+  experience?: ExperienceLevel | null;
 }): Promise<string> {
   const trimmed = followUpQuestion.trim();
   if (!trimmed) throw new Error('Ask a follow-up first');
@@ -94,7 +103,7 @@ export async function askBibleFollowUp({
     max_tokens: 240,
     temperature: 0.35,
     messages: [
-      { role: 'system', content: BIBLE_ASK_FOLLOWUP_SYSTEM_PROMPT },
+      { role: 'system', content: withLevel(BIBLE_ASK_FOLLOWUP_SYSTEM_PROMPT, experience) },
       {
         role: 'user',
         content: [
