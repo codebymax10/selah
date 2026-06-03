@@ -119,6 +119,7 @@ const palette = {
     ink4: '#A99888',
     accent: '#B5622E',
     onAccent: '#FBF6EE',
+    ctaFill: 'rgba(181, 98, 46, 0.15)',
   },
   dark: {
     bg: '#0A0B0D',
@@ -136,6 +137,7 @@ const palette = {
     ink4: '#74716B',
     accent: '#CE7B45',
     onAccent: '#23170C',
+    ctaFill: 'rgba(206, 123, 69, 0.18)',
   },
 } as const;
 
@@ -605,7 +607,18 @@ export default function OnboardingScreen() {
 
       {footerStep && (
         <View style={[styles.footer, { paddingBottom: insets.bottom + 24 }]}>
-          {step === 5 ? (
+          {step === 0 ? (
+            <Pressable
+              onPress={goNext}
+              style={({ pressed }) => [
+                styles.ctaButton,
+                { backgroundColor: p.ctaFill, borderColor: p.accentBorder, opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Text style={[styles.ctaButtonText, { color: p.accent }]}>{ctaLabel}</Text>
+              <Ionicons name="arrow-forward" size={16} color={p.accent} />
+            </Pressable>
+          ) : step === 5 ? (
             <Pressable
               disabled={!canContinue || saving}
               onPress={goNext}
@@ -1079,6 +1092,24 @@ const styles = StyleSheet.create({
   },
   cta: {
     alignItems: 'center',
+  },
+  ctaButton: {
+    alignSelf: 'center',
+    height: 52,
+    paddingHorizontal: 40,
+    borderRadius: 26,
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  ctaButtonText: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 18,
+    lineHeight: 22,
+    letterSpacing: 0.1,
+    includeFontPadding: false,
   },
   ctaFilled: {
     alignSelf: 'center',
