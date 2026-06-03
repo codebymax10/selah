@@ -36,7 +36,7 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 
 const BACKGROUND_TEXTURE = require('../assets/images/home-parchment-bg.png');
 const EASE = { duration: 520, easing: Easing.out(Easing.cubic) };
-const TOTAL_STEPS = 6;
+const TOTAL_STEPS = 7;
 const BUILD_MS = 1500;
 
 type Choice<T extends string> = { value: T; inline: string };
@@ -51,7 +51,7 @@ const REASON_CHOICES: Choice<JoinReason>[] = [
 
 const NEED_CHOICES: Choice<CurrentNeed>[] = [
   { value: 'explanations', inline: 'Simple Bible explanations' },
-  { value: 'verses', inline: 'Relevant verses for my situation' },
+  { value: 'verses', inline: 'Verses for my situation' },
   { value: 'reading_path', inline: 'A daily reading path' },
   { value: 'reflection', inline: 'Reflection questions' },
   { value: 'prayer', inline: 'Help with prayer' },
@@ -86,24 +86,34 @@ const palette = {
     overlay: 'rgba(252, 247, 240, 0.32)',
     border: 'rgba(74, 52, 32, 0.20)',
     rule: 'rgba(120, 92, 60, 0.13)',
-    highlight: 'rgba(181, 98, 46, 0.13)',
+    cardFill: 'rgba(255, 251, 244, 0.50)',
+    cardBorder: 'rgba(74, 52, 32, 0.09)',
+    accentTint: 'rgba(181, 98, 46, 0.10)',
+    accentBorder: 'rgba(181, 98, 46, 0.30)',
+    shadow: '#3A2716',
     ink: '#33241A',
     ink2: '#5A4B3B',
     ink3: '#83715F',
     ink4: '#A99888',
     accent: '#B5622E',
+    onAccent: '#FBF6EE',
   },
   dark: {
     bg: '#0A0B0D',
     overlay: 'transparent',
     border: 'rgba(255, 255, 255, 0.22)',
     rule: 'rgba(255, 255, 255, 0.10)',
-    highlight: 'rgba(206, 123, 69, 0.18)',
+    cardFill: 'rgba(255, 255, 255, 0.04)',
+    cardBorder: 'rgba(255, 255, 255, 0.08)',
+    accentTint: 'rgba(206, 123, 69, 0.13)',
+    accentBorder: 'rgba(206, 123, 69, 0.34)',
+    shadow: '#000000',
     ink: '#F1EEE8',
     ink2: '#D1CEC7',
     ink3: '#9A9791',
     ink4: '#74716B',
     accent: '#CE7B45',
+    onAccent: '#23170C',
   },
 } as const;
 
@@ -135,19 +145,20 @@ export default function OnboardingScreen() {
   const [building, setBuilding] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const entry = useSharedValue(1);
   const reveal = useSharedValue(0);
   const pulse = useSharedValue(0.35);
 
-  const centered = step === 0 || step === 4 || step === 5;
+  // Steps: 0 welcome · 1 reason · 2 needs · 3 name · 4 faith · 5 personalize · 6 ready
+  const centered = step === 0 || step === 3 || step === 5 || step === 6;
   const footerStep =
     step === 0 ||
-    (step === 1 && reason === 'other') ||
+    step === 1 ||
     step === 2 ||
     step === 3 ||
-    (step === 4 && !building) ||
-    step === 5;
+    step === 4 ||
+    (step === 5 && !building) ||
+    step === 6;
   const canContinue = useMemo(() => {
     if (step === 1) return reason === 'other' ? customReason.trim().length > 0 : reason !== null;
     if (step === 2) {
@@ -155,15 +166,13 @@ export default function OnboardingScreen() {
       if (needs.includes('other')) return customNeed.trim().length > 0;
       return true;
     }
-    if (step === 3) return name.trim().length >= 2 && !!experience;
+    if (step === 3) return name.trim().length >= 2;
+    if (step === 4) return !!experience;
     return true;
   }, [customNeed, customReason, experience, name, needs, reason, step]);
 
   useEffect(() => {
     if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
-    return () => {
-      if (advanceTimer.current) clearTimeout(advanceTimer.current);
-    };
   }, []);
 
   useEffect(() => {
@@ -171,8 +180,9 @@ export default function OnboardingScreen() {
     entry.value = withTiming(1, EASE);
   }, [entry, step]);
 
+  // Step 5 — "build" the journey, then reveal the personalized overview.
   useEffect(() => {
-    if (step !== 4) return;
+    if (step !== 5) return;
     setBuilding(true);
     reveal.value = 0;
     pulse.value = withRepeat(withTiming(1, { duration: 720, easing: Easing.inOut(Easing.quad) }), -1, true);
@@ -195,7 +205,6 @@ export default function OnboardingScreen() {
   const pulseStyle = useAnimatedStyle(() => ({ opacity: pulse.value }));
 
   function advance() {
-    if (advanceTimer.current) clearTimeout(advanceTimer.current);
     setStep(s => Math.min(s + 1, TOTAL_STEPS - 1));
   }
 
@@ -211,18 +220,13 @@ export default function OnboardingScreen() {
 
   function goBack() {
     if (step === 0 || saving) return;
-    if (advanceTimer.current) clearTimeout(advanceTimer.current);
     Haptics.selectionAsync();
     setStep(s => s - 1);
   }
 
-  // Preset reasons drift forward; "Something else" waits for the typed answer.
   function pickReason(value: JoinReason) {
     Haptics.selectionAsync();
     setReason(value);
-    if (advanceTimer.current) clearTimeout(advanceTimer.current);
-    if (value === 'other') return;
-    advanceTimer.current = setTimeout(advance, 320);
   }
 
   function pickExperience(value: ExperienceLevel) {
@@ -276,9 +280,10 @@ export default function OnboardingScreen() {
     };
   }, [customNeed, customReason, experience, name, needs, reason]);
 
-  const eyebrow = step === 4 ? (building ? 'CREATING YOUR PATH' : 'YOUR BIBLE JOURNEY') : 'ALMOST THERE';
+  const eyebrow = step === 5 ? (building ? 'CREATING YOUR PATH' : 'YOUR BIBLE JOURNEY') : 'ALMOST THERE';
   const progress = (step + 1) / TOTAL_STEPS;
-  const ctaLabel = step === 0 ? 'Begin' : step === 5 ? (saving ? 'Saving…' : 'Save my path') : 'Continue';
+  const ctaLabel =
+    step === 0 ? 'Begin' : step === 5 ? 'Start Day 1' : step === 6 ? (saving ? 'Saving…' : 'Save my path') : 'Continue';
 
   return (
     <KeyboardAvoidingView
@@ -327,7 +332,7 @@ export default function OnboardingScreen() {
         ]}
       >
         <Animated.View style={animatedStyle}>
-          {(step === 4 || step === 5) && (
+          {(step === 5 || step === 6) && (
             <View style={[styles.datelineRow, centered && styles.datelineRowCentered]}>
               <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />
               <Text style={[styles.dateline, { color: p.ink4 }]}>{eyebrow}</Text>
@@ -356,7 +361,6 @@ export default function OnboardingScreen() {
           {step === 1 && (
             <View>
               <Text style={[styles.prompt, { color: p.ink }]}>What brought you <Text style={styles.promptEm}>here</Text>?</Text>
-              <Text style={[styles.helper, { color: p.ink4 }]}>There’s no wrong answer.</Text>
               <View style={styles.optionList}>
                 {REASON_CHOICES.map(c => (
                   <OptionRow
@@ -376,12 +380,7 @@ export default function OnboardingScreen() {
                 />
               </View>
               {reason === 'other' && (
-                <CustomField
-                  value={customReason}
-                  onChangeText={setCustomReason}
-                  onSubmit={goNext}
-                  p={p}
-                />
+                <CustomField value={customReason} onChangeText={setCustomReason} onSubmit={goNext} p={p} />
               )}
             </View>
           )}
@@ -389,7 +388,7 @@ export default function OnboardingScreen() {
           {/* 2 — Desired help */}
           {step === 2 && (
             <View>
-              <Text style={[styles.prompt, { color: p.ink }]}>How should Selah <Text style={styles.promptEm}>help</Text> you?</Text>
+              <Text style={[styles.prompt, { color: p.ink }]}>What do you <Text style={styles.promptEm}>need</Text> most?</Text>
               <Text style={[styles.helper, { color: p.ink4 }]}>Choose up to three.  {needs.length}/3</Text>
               <View style={styles.optionList}>
                 {NEED_CHOICES.map(c => (
@@ -415,11 +414,13 @@ export default function OnboardingScreen() {
             </View>
           )}
 
-          {/* 3 — Name + faith stage */}
+          {/* 3 — Name (centered moment) */}
           {step === 3 && (
-            <View>
-              <Text style={[styles.prompt, { color: p.ink }]}>What should I call <Text style={styles.promptEm}>you</Text>?</Text>
-              <View style={styles.nameWrap}>
+            <View style={styles.center}>
+              <Text style={[styles.prompt, styles.centerText, { color: p.ink }]}>
+                What should I call <Text style={styles.promptEm}>you</Text>?
+              </Text>
+              <View style={styles.nameFieldWrap}>
                 <TextInput
                   value={name}
                   onChangeText={setName}
@@ -429,12 +430,21 @@ export default function OnboardingScreen() {
                   autoCapitalize="words"
                   autoCorrect={false}
                   returnKeyType="done"
-                  style={[styles.nameInput, { color: p.ink }]}
+                  onSubmitEditing={goNext}
+                  textAlign="center"
+                  style={[styles.nameInputCentered, { color: p.ink }]}
                 />
-                <View style={[styles.nameRule, { backgroundColor: name.trim() ? p.accent : p.rule }]} />
+                <View style={[styles.nameRuleCentered, { backgroundColor: name.trim() ? p.accent : p.rule }]} />
               </View>
+            </View>
+          )}
 
-              <Text style={[styles.subPrompt, { color: p.ink }]}>And where are you in your <Text style={styles.subPromptEm}>faith</Text>?</Text>
+          {/* 4 — Faith stage */}
+          {step === 4 && (
+            <View>
+              <Text style={[styles.prompt, { color: p.ink }]}>
+                Where are you{'\n'}in your <Text style={styles.promptEm}>faith</Text>?
+              </Text>
               <View style={styles.optionList}>
                 {EXPERIENCE_CHOICES.map(c => (
                   <OptionRow
@@ -449,14 +459,14 @@ export default function OnboardingScreen() {
             </View>
           )}
 
-          {/* 4 — Personalization moment */}
-          {step === 4 && building && (
+          {/* 5 — Personalization moment */}
+          {step === 5 && building && (
             <View style={styles.center}>
               <Text style={[styles.buildingText, { color: p.ink2 }]}>Shaping your path…</Text>
               <Animated.View style={[styles.buildingRule, { backgroundColor: p.accent }, pulseStyle]} />
             </View>
           )}
-          {step === 4 && !building && overview && (
+          {step === 5 && !building && overview && (
             <Animated.View style={[styles.center, revealStyle]}>
               <Text style={[styles.journeyTitle, { color: p.ink }]}>{overview.title}</Text>
               <Text style={[styles.journeyBody, styles.centerText, { color: p.ink2 }]}>{overview.body}</Text>
@@ -472,8 +482,8 @@ export default function OnboardingScreen() {
             </Animated.View>
           )}
 
-          {/* 5 — Path ready */}
-          {step === 5 && (
+          {/* 6 — Path ready */}
+          {step === 6 && (
             <View style={styles.center}>
               <Text style={[styles.readyTitle, { color: p.ink }]}>Your path is ready.</Text>
               <Text style={[styles.lead, styles.centerText, { color: p.ink2 }]}>
@@ -487,21 +497,41 @@ export default function OnboardingScreen() {
 
       {footerStep && (
         <View style={[styles.footer, { paddingBottom: insets.bottom + 24 }]}>
-          <Pressable
-            disabled={!canContinue || saving}
-            onPress={goNext}
-            hitSlop={14}
-            style={({ pressed }) => [
-              styles.cta,
-              { opacity: !canContinue || saving ? 0.32 : pressed ? 0.55 : 1 },
-            ]}
-          >
-            <View style={styles.ctaRow}>
-              <Text style={[styles.ctaText, { color: p.accent }]}>{ctaLabel}</Text>
-              <Text style={[styles.ctaArrow, { color: p.accent }]}>→</Text>
-            </View>
-            <View style={[styles.ctaRule, { backgroundColor: p.accent }]} />
-          </Pressable>
+          {step === 5 ? (
+            <Pressable
+              disabled={!canContinue || saving}
+              onPress={goNext}
+              hitSlop={14}
+              style={({ pressed }) => [
+                styles.ctaFilled,
+                {
+                  backgroundColor: p.accent,
+                  shadowColor: p.accent,
+                  opacity: !canContinue || saving ? 0.4 : 1,
+                  transform: [{ scale: pressed ? 0.97 : 1 }],
+                },
+              ]}
+            >
+              <Text style={[styles.ctaFilledText, { color: p.onAccent }]}>{ctaLabel}</Text>
+              <Text style={[styles.ctaFilledArrow, { color: p.onAccent }]}>→</Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              disabled={!canContinue || saving}
+              onPress={goNext}
+              hitSlop={14}
+              style={({ pressed }) => [
+                styles.cta,
+                { opacity: !canContinue || saving ? 0.32 : pressed ? 0.55 : 1 },
+              ]}
+            >
+              <View style={styles.ctaRow}>
+                <Text style={[styles.ctaText, { color: p.accent }]}>{ctaLabel}</Text>
+                <Text style={[styles.ctaArrow, { color: p.accent }]}>→</Text>
+              </View>
+              <View style={[styles.ctaRule, { backgroundColor: p.accent }]} />
+            </Pressable>
+          )}
         </View>
       )}
     </KeyboardAvoidingView>
@@ -522,16 +552,19 @@ function OptionRow({
   muted?: boolean;
 }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.optionRow, { opacity: pressed ? 0.55 : 1 }]}>
-      {selected && (
-        <View pointerEvents="none" style={[styles.optionHighlight, { backgroundColor: p.highlight }]} />
-      )}
-      <Text
-        style={[
-          styles.optionText,
-          { color: selected ? p.accent : muted ? p.ink3 : p.ink },
-        ]}
-      >
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.optionCard,
+        {
+          backgroundColor: selected ? p.accentTint : p.cardFill,
+          borderColor: selected ? p.accentBorder : p.cardBorder,
+          shadowColor: p.shadow,
+          opacity: pressed ? 0.7 : 1,
+        },
+      ]}
+    >
+      <Text style={[styles.optionText, { color: selected ? p.accent : muted ? p.ink3 : p.ink }]}>
         {label}
       </Text>
       <View
@@ -692,64 +725,56 @@ const styles = StyleSheet.create({
   promptEm: {
     fontFamily: 'Newsreader_300Light_Italic',
   },
-  subPrompt: {
-    fontFamily: 'Newsreader_300Light',
-    fontSize: 26,
-    lineHeight: 34,
-    letterSpacing: -0.4,
-    marginTop: 40,
-    includeFontPadding: false,
-  },
-  subPromptEm: {
-    fontFamily: 'Newsreader_300Light_Italic',
-  },
   helper: {
     fontFamily: 'Newsreader_400Regular_Italic',
     fontSize: 15,
     lineHeight: 22,
-    marginTop: 14,
+    marginTop: 12,
   },
-  nameWrap: {
-    marginTop: 28,
+
+  // Name (centered moment)
+  nameFieldWrap: {
+    marginTop: 40,
+    width: 260,
+    alignSelf: 'center',
   },
-  nameInput: {
+  nameInputCentered: {
     fontFamily: 'Newsreader_300Light',
-    fontSize: 34,
-    lineHeight: 42,
+    fontSize: 36,
+    lineHeight: 44,
     letterSpacing: -0.4,
+    textAlign: 'center',
     padding: 0,
-    paddingBottom: 10,
+    paddingBottom: 12,
   },
-  nameRule: {
+  nameRuleCentered: {
     height: 1.5,
     borderRadius: 1,
   },
 
-  // Highlight-style options (no boxes — selecting "highlights" the line)
+  // Subtle option boxes — faint fill + soft warm hairline; selected gets a soft accent wash
   optionList: {
-    marginTop: 22,
-    marginHorizontal: -28,
+    marginTop: 20,
+    gap: 8,
   },
-  optionRow: {
-    position: 'relative',
+  optionCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 14,
     paddingVertical: 14,
-    paddingHorizontal: 28,
-  },
-  optionHighlight: {
-    position: 'absolute',
-    top: 3,
-    bottom: 3,
-    left: 16,
-    right: 16,
-    borderRadius: 13,
+    paddingHorizontal: 18,
+    borderRadius: 15,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 1,
   },
   optionText: {
     fontFamily: 'Newsreader_400Regular',
-    fontSize: 22,
-    lineHeight: 29,
+    fontSize: 21,
+    lineHeight: 27,
     letterSpacing: 0.1,
     flex: 1,
   },
@@ -848,6 +873,32 @@ const styles = StyleSheet.create({
   },
   cta: {
     alignItems: 'center',
+  },
+  ctaFilled: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    height: 52,
+    paddingHorizontal: 38,
+    borderRadius: 26,
+    shadowOpacity: 0.18,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 5,
+  },
+  ctaFilledText: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 17,
+    letterSpacing: 0.2,
+    includeFontPadding: false,
+  },
+  ctaFilledArrow: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 17,
+    lineHeight: 19,
+    includeFontPadding: false,
   },
   ctaRow: {
     flexDirection: 'row',
