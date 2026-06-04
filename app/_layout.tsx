@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { GateProvider, useGate } from '@/lib/GateContext';
+import { syncUserData } from '@/lib/userDataSync';
 import { useFonts, SourceSerif4_400Regular, SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4';
 import {
   Newsreader_300Light,
@@ -62,6 +63,17 @@ function RootNavigator() {
   return <Stack screenOptions={{ headerShown: false }} />;
 }
 
+function UserDataSyncGate() {
+  const { user } = useAuth();
+
+  useEffect(() => {
+    if (!user) return;
+    syncUserData(user.id);
+  }, [user]);
+
+  return null;
+}
+
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
     SourceSerif4_400Regular,
@@ -86,6 +98,7 @@ export default function RootLayout() {
         <StatusBar style="auto" />
         <AuthProvider>
           <GateProvider>
+            <UserDataSyncGate />
             <RootNavigator />
           </GateProvider>
         </AuthProvider>

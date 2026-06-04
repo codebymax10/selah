@@ -1,29 +1,41 @@
-import { Settings, Platform } from 'react-native';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
+import {
+  readLastReadData,
+  subscribeLocalData,
+  writeLastReadData,
+  type LastRead,
+} from '@/lib/localDataStore';
+import { syncLocalProgress } from '@/lib/userDataSync';
+import { useAuth } from '@/lib/AuthContext';
 
-const BOOK_KEY = 'bible_last_book';
-const CHAPTER_KEY = 'bible_last_chapter';
-
-type LastRead = { bookId: string; chapter: number };
 const DEFAULT: LastRead = { bookId: 'genesis', chapter: 1 };
+const listeners = new Set<(lastRead: LastRead) => void>();
 
 export function useLastRead(): [LastRead, (lr: LastRead) => void] {
-  const [lastRead, setLastReadState] = useState<LastRead>(() => {
-    if (Platform.OS === 'ios') {
-      const bookId = Settings.get(BOOK_KEY);
-      const chapter = Settings.get(CHAPTER_KEY);
-      if (typeof bookId === 'string' && typeof chapter === 'number' && chapter > 0) {
-        return { bookId, chapter };
-      }
-    }
-    return DEFAULT;
-  });
+  const { user } = useAuth();
+  const [lastRead, setLastReadState] = useState<LastRead>(DEFAULT);
 
   const setLastRead = useCallback((lr: LastRead) => {
-    if (Platform.OS === 'ios') {
-      Settings.set({ [BOOK_KEY]: lr.bookId, [CHAPTER_KEY]: lr.chapter });
-    }
-    setLastReadState(lr);
+    writeLastReadData(lr, false).catch(() => {});
+    listeners.forEach(listener => listener(lr));
+    if (user) syncLocalProgress(user.id);
+  }, [user]);
+
+  useEffect(() => {
+    listeners.add(setLastReadState);
+    let mounted = true;
+    const refresh = async () => {
+      const next = await readLastReadData();
+      if (!mounted) return;
+      listeners.forEach(listener => listener(next));
+    };
+    refresh();
+    const unsubscribe = subscribeLocalData('lastRead', refresh);
+    return () => {
+      mounted = false;
+      listeners.delete(setLastReadState);
+      unsubscribe();
+    };
   }, []);
 
   return [lastRead, setLastRead];

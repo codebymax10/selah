@@ -1,21 +1,19 @@
-import { Settings, Platform } from 'react-native';
 import { useState, useCallback, useEffect } from 'react';
-import { isTranslation, type Translation } from '@/constants/BibleBooks';
+import type { Translation } from '@/constants/BibleBooks';
+import {
+  readTranslationData,
+  subscribeLocalData,
+  writeTranslationData,
+} from '@/lib/localDataStore';
+import { syncLocalPreferences } from '@/lib/userDataSync';
+import { useAuth } from '@/lib/AuthContext';
 
-const STORAGE_KEY = 'bible_translation';
 const DEFAULT: Translation = 'kjv';
 const listeners = new Set<(translation: Translation) => void>();
 
-function readTranslation(): Translation {
-  if (Platform.OS === 'ios') {
-    const val = Settings.get(STORAGE_KEY);
-    return isTranslation(val) ? val : DEFAULT;
-  }
-  return DEFAULT;
-}
-
 export function useTranslation(): [Translation, (t: Translation) => void] {
-  const [translation, setTranslationState] = useState<Translation>(readTranslation);
+  const { user } = useAuth();
+  const [translation, setTranslationState] = useState<Translation>(DEFAULT);
 
   useEffect(() => {
     listeners.add(setTranslationState);
@@ -25,8 +23,24 @@ export function useTranslation(): [Translation, (t: Translation) => void] {
   }, []);
 
   const setTranslation = useCallback((t: Translation) => {
-    if (Platform.OS === 'ios') Settings.set({ [STORAGE_KEY]: t });
+    writeTranslationData(t, false).catch(() => {});
     listeners.forEach(listener => listener(t));
+    if (user) syncLocalPreferences(user.id);
+  }, [user]);
+
+  useEffect(() => {
+    let mounted = true;
+    const refresh = async () => {
+      const next = await readTranslationData();
+      if (!mounted) return;
+      listeners.forEach(listener => listener(next));
+    };
+    refresh();
+    const unsubscribe = subscribeLocalData('translation', refresh);
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
   }, []);
 
   return [translation, setTranslation];

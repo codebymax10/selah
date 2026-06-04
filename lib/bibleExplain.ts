@@ -5,6 +5,7 @@ import {
   BIBLE_REFLECTION_QUESTION_COUNT,
   BIBLE_REFLECTION_SYSTEM_PROMPT,
 } from '@/lib/aiPrompts/bibleReflectionPrompt';
+import { callOpenRouterProxy } from '@/lib/openRouterProxy';
 
 type ExplainKind = 'chapter' | 'verse';
 
@@ -48,31 +49,6 @@ function parseReflectionQuestions(content: string): string[] {
   return questions;
 }
 
-async function callOpenRouter(body: object, errorLabel: string): Promise<string> {
-  const apiKey = process.env.EXPO_PUBLIC_OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error('No API key - add EXPO_PUBLIC_OPENROUTER_API_KEY to your .env file');
-
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
-    throw new Error(`${errorLabel} (${res.status}): ${text}`);
-  }
-
-  const data = await res.json() as { choices?: { message?: { content?: string } }[] };
-  const content = data.choices?.[0]?.message?.content?.trim();
-  if (!content) throw new Error('No response returned - please try again');
-
-  return content.replace(/^```(?:text)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
-}
-
 export async function explainBiblePassage({
   kind,
   reference,
@@ -80,7 +56,7 @@ export async function explainBiblePassage({
   translation,
 }: ExplainOptions): Promise<string> {
   const label = kind === 'chapter' ? 'chapter' : 'verse selection';
-  return callOpenRouter({
+  return callOpenRouterProxy({
     model: 'deepseek/deepseek-v4-flash',
     max_tokens: 360,
     temperature: 0.4,
@@ -99,7 +75,7 @@ export async function generateBibleReflectionQuestions({
   passageText,
   translation,
 }: ReflectOptions): Promise<string[]> {
-  const content = await callOpenRouter({
+  const content = await callOpenRouterProxy({
     model: 'deepseek/deepseek-v4-flash',
     max_tokens: 280,
     temperature: 0.72,
@@ -130,7 +106,7 @@ export async function chatAboutBiblePassage({
   translation: Translation;
   messages: BibleChatMessage[];
 }): Promise<string> {
-  return callOpenRouter({
+  return callOpenRouterProxy({
     model: 'deepseek/deepseek-v4-flash',
     max_tokens: 450,
     temperature: 0.55,

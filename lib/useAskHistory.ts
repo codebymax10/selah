@@ -1,7 +1,9 @@
-import { Settings } from 'react-native';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Translation } from '@/constants/BibleBooks';
 import type { AskPassage } from '@/lib/bibleAsk';
+import { readAskHistoryData, subscribeLocalData, writeAskHistoryData } from '@/lib/localDataStore';
+import { deleteRemoteByClientId, scheduleUserDataSync } from '@/lib/userDataSync';
+import { useAuth } from '@/lib/AuthContext';
 
 export type AskFollowUp = {
   id: string;
@@ -20,24 +22,19 @@ export type AskHistoryItem = {
   followUps: AskFollowUp[];
 };
 
-const ASK_HISTORY_KEY = 'bible_ask_recent_v1';
 const MAX_RECENT_ASK_ITEMS = 20;
 
-function loadAskHistory(): AskHistoryItem[] {
-  try {
-    const raw = Settings.get(ASK_HISTORY_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function persistAskHistory(items: AskHistoryItem[]) {
-  Settings.set({ [ASK_HISTORY_KEY]: JSON.stringify(items) });
-}
-
 export function useAskHistory() {
-  const [items, setItems] = useState<AskHistoryItem[]>(loadAskHistory);
+  const { user } = useAuth();
+  const itemsRef = useRef<AskHistoryItem[]>([]);
+  const [items, setItems] = useState<AskHistoryItem[]>([]);
+
+  const persist = useCallback((next: AskHistoryItem[], sync = true) => {
+    itemsRef.current = next;
+    setItems(next);
+    writeAskHistoryData(next, false).catch(() => {});
+    if (sync && user) scheduleUserDataSync(user.id);
+  }, [user]);
 
   const saveResult = useCallback((result: Omit<AskHistoryItem, 'id' | 'createdAt' | 'followUps'>) => {
     const item: AskHistoryItem = {
@@ -47,14 +44,10 @@ export function useAskHistory() {
       followUps: [],
     };
 
-    setItems(prev => {
-      const next = [item, ...prev].slice(0, MAX_RECENT_ASK_ITEMS);
-      persistAskHistory(next);
-      return next;
-    });
+    persist([item, ...itemsRef.current].slice(0, MAX_RECENT_ASK_ITEMS));
 
     return item;
-  }, []);
+  }, [persist]);
 
   const addFollowUp = useCallback((itemId: string, question: string, answer: string) => {
     const followUp: AskFollowUp = {
@@ -64,30 +57,30 @@ export function useAskHistory() {
       createdAt: Date.now(),
     };
 
-    setItems(prev => {
-      const next = prev.map(item => (
-        item.id === itemId
-          ? { ...item, followUps: [...item.followUps, followUp] }
-          : item
-      ));
-      persistAskHistory(next);
-      return next;
-    });
+    persist(itemsRef.current.map(item => (
+      item.id === itemId
+        ? { ...item, followUps: [...item.followUps, followUp] }
+        : item
+    )));
 
     return followUp;
-  }, []);
+  }, [persist]);
 
   const deleteItem = useCallback((itemId: string) => {
-    setItems(prev => {
-      const next = prev.filter(item => item.id !== itemId);
-      persistAskHistory(next);
-      return next;
-    });
+    persist(itemsRef.current.filter(item => item.id !== itemId), false);
+    if (user) deleteRemoteByClientId(user.id, 'ask_history', itemId);
+  }, [persist, user]);
+
+  const refresh = useCallback(async () => {
+    const next = await readAskHistoryData();
+    itemsRef.current = next;
+    setItems(next);
   }, []);
 
-  const refresh = useCallback(() => {
-    setItems(loadAskHistory());
-  }, []);
+  useEffect(() => {
+    refresh();
+    return subscribeLocalData('askHistory', refresh);
+  }, [refresh]);
 
   return { items, saveResult, addFollowUp, deleteItem, refresh };
 }

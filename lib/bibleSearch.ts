@@ -2,6 +2,7 @@ import { BIBLE_BOOKS } from '@/constants/BibleBooks';
 import type { BibleBook, Translation } from '@/constants/BibleBooks';
 import { BIBLE_SEARCH_SYSTEM_PROMPT } from '@/lib/aiPrompts/bibleSearchPrompt';
 import { fetchChapter } from '@/lib/bibleApi';
+import { callOpenRouterProxy } from '@/lib/openRouterProxy';
 
 export type SearchResult = {
   bookId: string;
@@ -64,32 +65,17 @@ export async function searchVerses(
   query: string,
   translation: Translation,
 ): Promise<SearchResult[]> {
-  const apiKey = process.env.EXPO_PUBLIC_OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error('No API key — add EXPO_PUBLIC_OPENROUTER_API_KEY to your .env file');
-
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
+  const rawText = await callOpenRouterProxy(
+    {
       model: 'deepseek/deepseek-v4-flash',
       max_tokens: 600,
       messages: [
         { role: 'system', content: BIBLE_SEARCH_SYSTEM_PROMPT },
         { role: 'user', content: query },
       ],
-    }),
-  });
-
-  if (!res.ok) {
-    const body = await res.text().catch(() => res.statusText);
-    throw new Error(`Search request failed (${res.status}): ${body}`);
-  }
-
-  const data = await res.json() as { choices: { message: { content: string } }[] };
-  const rawText = data.choices?.[0]?.message?.content ?? '';
+    },
+    'Search request failed',
+  );
 
   let refs: ClaudeRef[];
   try {

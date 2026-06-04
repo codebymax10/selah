@@ -1,6 +1,20 @@
-import { useState, useCallback } from 'react';
-import { Settings } from 'react-native';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import type { AskPassage } from '@/lib/bibleAsk';
+import {
+  clearLibraryData,
+  readLibraryData,
+  subscribeLocalData,
+  writeLibraryData,
+  type LibraryData,
+} from '@/lib/localDataStore';
+import {
+  clearRemoteLibrary,
+  deleteRemoteByClientId,
+  deleteRemoteHighlight,
+  deleteRemoteNote,
+  scheduleUserDataSync,
+} from '@/lib/userDataSync';
+import { useAuth } from '@/lib/AuthContext';
 
 export interface SavedHighlight {
   id: string;
@@ -47,186 +61,109 @@ export interface SavedInsight {
   savedAt: number;
 }
 
-const HIGHLIGHTS_KEY = 'bible_highlights_v2';
-const NOTES_KEY = 'bible_notes_v1';
-const REFLECTIONS_KEY = 'bible_reflections_v1';
-const INSIGHTS_KEY = 'bible_saved_insights_v1';
-
-function loadHighlights(): SavedHighlight[] {
-  try {
-    const raw = Settings.get(HIGHLIGHTS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function loadNotes(): SavedNote[] {
-  try {
-    const raw = Settings.get(NOTES_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function loadReflections(): SavedReflection[] {
-  try {
-    const raw = Settings.get(REFLECTIONS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function loadInsights(): SavedInsight[] {
-  try {
-    const raw = Settings.get(INSIGHTS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function persistHighlights(items: SavedHighlight[]) {
-  Settings.set({ [HIGHLIGHTS_KEY]: JSON.stringify(items) });
-}
-
-function persistNotes(items: SavedNote[]) {
-  Settings.set({ [NOTES_KEY]: JSON.stringify(items) });
-}
-
-function persistReflections(items: SavedReflection[]) {
-  Settings.set({ [REFLECTIONS_KEY]: JSON.stringify(items) });
-}
-
-function persistInsights(items: SavedInsight[]) {
-  Settings.set({ [INSIGHTS_KEY]: JSON.stringify(items) });
-}
-
 export function useLibrary() {
-  const [highlights, setHighlights] = useState<SavedHighlight[]>(loadHighlights);
-  const [notes, setNotes] = useState<SavedNote[]>(loadNotes);
-  const [reflections, setReflections] = useState<SavedReflection[]>(loadReflections);
-  const [insights, setInsights] = useState<SavedInsight[]>(loadInsights);
+  const { user } = useAuth();
+  const dataRef = useRef<LibraryData>({ highlights: [], notes: [], reflections: [], insights: [] });
+  const [highlights, setHighlights] = useState<SavedHighlight[]>([]);
+  const [notes, setNotes] = useState<SavedNote[]>([]);
+  const [reflections, setReflections] = useState<SavedReflection[]>([]);
+  const [insights, setInsights] = useState<SavedInsight[]>([]);
+
+  const applyData = useCallback((data: LibraryData) => {
+    dataRef.current = data;
+    setHighlights(data.highlights);
+    setNotes(data.notes);
+    setReflections(data.reflections);
+    setInsights(data.insights);
+  }, []);
+
+  const persist = useCallback((patch: Partial<LibraryData>, sync = true) => {
+    const next = { ...dataRef.current, ...patch };
+    applyData(next);
+    writeLibraryData(next, false).catch(() => {});
+    if (sync && user) scheduleUserDataSync(user.id);
+    return next;
+  }, [applyData, user]);
 
   const saveHighlight = useCallback((h: Omit<SavedHighlight, 'id' | 'savedAt'>) => {
-    setHighlights(prev => {
-      // One highlight per verse — replace if exists
-      const filtered = prev.filter(
-        x => !(x.bookId === h.bookId && x.chapter === h.chapter && x.verse === h.verse)
-      );
-      const next = [...filtered, { ...h, id: `${h.bookId}-${h.chapter}-${h.verse}`, savedAt: Date.now() }];
-      persistHighlights(next);
-      return next;
-    });
-  }, []);
+    const filtered = dataRef.current.highlights.filter(
+      x => !(x.bookId === h.bookId && x.chapter === h.chapter && x.verse === h.verse && x.translation === h.translation)
+    );
+    persist({ highlights: [...filtered, { ...h, id: `${h.bookId}-${h.chapter}-${h.verse}-${h.translation}`, savedAt: Date.now() }] });
+  }, [persist]);
 
   const deleteHighlight = useCallback((bookId: string, chapter: number, verse: number) => {
-    setHighlights(prev => {
-      const next = prev.filter(
-        x => !(x.bookId === bookId && x.chapter === chapter && x.verse === verse)
-      );
-      persistHighlights(next);
-      return next;
-    });
-  }, []);
+    const next = dataRef.current.highlights.filter(
+      x => !(x.bookId === bookId && x.chapter === chapter && x.verse === verse)
+    );
+    persist({ highlights: next }, false);
+    if (user) deleteRemoteHighlight(user.id, bookId, chapter, verse);
+  }, [persist, user]);
 
   const saveNote = useCallback((n: Omit<SavedNote, 'id' | 'savedAt'>) => {
-    setNotes(prev => {
-      // One note per verse — replace if exists
-      const existing = prev.find(
-        x => x.bookId === n.bookId && x.chapter === n.chapter && x.verse === n.verse
-      );
-      let next: SavedNote[];
-      if (existing) {
-        next = prev.map(x =>
-          x.id === existing.id ? { ...x, noteText: n.noteText, savedAt: Date.now() } : x
-        );
-      } else {
-        const id = `note-${n.bookId}-${n.chapter}-${n.verse}-${Date.now()}`;
-        next = [...prev, { ...n, id, savedAt: Date.now() }];
-      }
-      persistNotes(next);
-      return next;
-    });
-  }, []);
+    const existing = dataRef.current.notes.find(
+      x => x.bookId === n.bookId && x.chapter === n.chapter && x.verse === n.verse && x.translation === n.translation
+    );
+    const next = existing
+      ? dataRef.current.notes.map(x =>
+          x.id === existing.id ? { ...x, ...n, noteText: n.noteText, savedAt: Date.now() } : x
+        )
+      : [...dataRef.current.notes, { ...n, id: `note-${n.bookId}-${n.chapter}-${n.verse}-${n.translation}`, savedAt: Date.now() }];
+    persist({ notes: next });
+  }, [persist]);
 
   const deleteNote = useCallback((id: string) => {
-    setNotes(prev => {
-      const next = prev.filter(x => x.id !== id);
-      persistNotes(next);
-      return next;
-    });
-  }, []);
+    persist({ notes: dataRef.current.notes.filter(x => x.id !== id) }, false);
+    if (user) deleteRemoteNote(user.id, id);
+  }, [persist, user]);
 
   const updateNote = useCallback((id: string, text: string) => {
-    setNotes(prev => {
-      const next = prev.map(x => x.id === id ? { ...x, noteText: text, savedAt: Date.now() } : x);
-      persistNotes(next);
-      return next;
+    persist({
+      notes: dataRef.current.notes.map(x => x.id === id ? { ...x, noteText: text, savedAt: Date.now() } : x),
     });
-  }, []);
+  }, [persist]);
 
   const saveReflection = useCallback((r: Omit<SavedReflection, 'id' | 'savedAt'>) => {
-    setReflections(prev => {
-      const id = `reflection-${r.bookId}-${r.chapter}-${Date.now()}`;
-      const next = [...prev, { ...r, id, savedAt: Date.now() }];
-      persistReflections(next);
-      return next;
-    });
-  }, []);
+    const id = `reflection-${r.bookId}-${r.chapter}-${Date.now()}`;
+    persist({ reflections: [...dataRef.current.reflections, { ...r, id, savedAt: Date.now() }] });
+  }, [persist]);
 
   const updateReflection = useCallback((id: string, answers: string[]) => {
-    setReflections(prev => {
-      const next = prev.map(x => x.id === id ? { ...x, answers, savedAt: Date.now() } : x);
-      persistReflections(next);
-      return next;
+    persist({
+      reflections: dataRef.current.reflections.map(x => x.id === id ? { ...x, answers, savedAt: Date.now() } : x),
     });
-  }, []);
+  }, [persist]);
 
   const deleteReflection = useCallback((id: string) => {
-    setReflections(prev => {
-      const next = prev.filter(x => x.id !== id);
-      persistReflections(next);
-      return next;
-    });
-  }, []);
+    persist({ reflections: dataRef.current.reflections.filter(x => x.id !== id) }, false);
+    if (user) deleteRemoteByClientId(user.id, 'reflections', id);
+  }, [persist, user]);
 
   const saveInsight = useCallback((i: Omit<SavedInsight, 'id' | 'savedAt'>) => {
-    setInsights(prev => {
-      const id = `insight-${Date.now()}`;
-      const next = [{ ...i, id, savedAt: Date.now() }, ...prev];
-      persistInsights(next);
-      return next;
-    });
-  }, []);
+    const id = `insight-${Date.now()}`;
+    persist({ insights: [{ ...i, id, savedAt: Date.now() }, ...dataRef.current.insights] });
+  }, [persist]);
 
   const deleteInsight = useCallback((id: string) => {
-    setInsights(prev => {
-      const next = prev.filter(x => x.id !== id);
-      persistInsights(next);
-      return next;
-    });
-  }, []);
+    persist({ insights: dataRef.current.insights.filter(x => x.id !== id) }, false);
+    if (user) deleteRemoteByClientId(user.id, 'saved_insights', id);
+  }, [persist, user]);
 
-  const refresh = useCallback(() => {
-    setHighlights(loadHighlights());
-    setNotes(loadNotes());
-    setReflections(loadReflections());
-    setInsights(loadInsights());
-  }, []);
+  const refresh = useCallback(async () => {
+    applyData(await readLibraryData());
+  }, [applyData]);
 
   const clearAll = useCallback(() => {
-    persistHighlights([]);
-    persistNotes([]);
-    persistReflections([]);
-    persistInsights([]);
-    setHighlights([]);
-    setNotes([]);
-    setReflections([]);
-    setInsights([]);
-  }, []);
+    const empty = { highlights: [], notes: [], reflections: [], insights: [] };
+    applyData(empty);
+    clearLibraryData().catch(() => {});
+    if (user) clearRemoteLibrary(user.id);
+  }, [applyData, user]);
+
+  useEffect(() => {
+    refresh();
+    return subscribeLocalData('library', refresh);
+  }, [refresh]);
 
   return {
     highlights,

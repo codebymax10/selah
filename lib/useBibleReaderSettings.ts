@@ -1,5 +1,12 @@
-import { Platform, Settings } from 'react-native';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  normalizeReaderSettings,
+  readReaderSettingsData,
+  subscribeLocalData,
+  writeReaderSettingsData,
+} from '@/lib/localDataStore';
+import { syncLocalPreferences } from '@/lib/userDataSync';
+import { useAuth } from '@/lib/AuthContext';
 
 export type BibleReaderTheme = 'light' | 'dark';
 export type BibleReaderFont = 'newsreader' | 'sourceSerif' | 'system';
@@ -20,57 +27,41 @@ export const DEFAULT_BIBLE_READER_SETTINGS: BibleReaderSettings = {
   lineSpacing: 12,
 };
 
-function clamp(value: unknown, min: number, max: number, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.min(max, Math.max(min, value))
-    : fallback;
-}
-
-function normalizeSettings(raw: unknown): BibleReaderSettings {
-  const parsed = typeof raw === 'object' && raw !== null ? raw as Partial<BibleReaderSettings> : {};
-  const theme = parsed.theme === 'dark' ? 'dark' : 'light';
-  const font = parsed.font === 'sourceSerif' || parsed.font === 'system' ? parsed.font : 'newsreader';
-
-  return {
-    theme,
-    font,
-    fontSize: clamp(parsed.fontSize, 16, 28, DEFAULT_BIBLE_READER_SETTINGS.fontSize),
-    lineSpacing: clamp(parsed.lineSpacing, 8, 18, DEFAULT_BIBLE_READER_SETTINGS.lineSpacing),
-  };
-}
-
-function readSettings(): BibleReaderSettings {
-  if (Platform.OS !== 'ios') return DEFAULT_BIBLE_READER_SETTINGS;
-
-  try {
-    return normalizeSettings(Settings.get(STORAGE_KEY));
-  } catch {
-    return DEFAULT_BIBLE_READER_SETTINGS;
-  }
-}
-
-function persistSettings(next: BibleReaderSettings) {
-  if (Platform.OS === 'ios') Settings.set({ [STORAGE_KEY]: next });
-}
-
 export function useBibleReaderSettings(): [
   BibleReaderSettings,
   (updates: Partial<BibleReaderSettings>) => void,
   () => void,
 ] {
-  const [settings, setSettingsState] = useState<BibleReaderSettings>(readSettings);
+  const { user } = useAuth();
+  const [settings, setSettingsState] = useState<BibleReaderSettings>(DEFAULT_BIBLE_READER_SETTINGS);
 
   const updateSettings = useCallback((updates: Partial<BibleReaderSettings>) => {
     setSettingsState(current => {
-      const next = normalizeSettings({ ...current, ...updates });
-      persistSettings(next);
+      const next = normalizeReaderSettings({ ...current, ...updates });
+      writeReaderSettingsData(next, false).catch(() => {});
+      if (user) syncLocalPreferences(user.id);
       return next;
     });
-  }, []);
+  }, [user]);
 
   const resetSettings = useCallback(() => {
-    persistSettings(DEFAULT_BIBLE_READER_SETTINGS);
+    writeReaderSettingsData(DEFAULT_BIBLE_READER_SETTINGS, false).catch(() => {});
     setSettingsState(DEFAULT_BIBLE_READER_SETTINGS);
+    if (user) syncLocalPreferences(user.id);
+  }, [user]);
+
+  useEffect(() => {
+    let mounted = true;
+    const refresh = async () => {
+      const next = await readReaderSettingsData();
+      if (mounted) setSettingsState(next);
+    };
+    refresh();
+    const unsubscribe = subscribeLocalData('readerSettings', refresh);
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
   }, []);
 
   return [settings, updateSettings, resetSettings];

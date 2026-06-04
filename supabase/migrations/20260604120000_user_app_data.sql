@@ -83,6 +83,7 @@ create table if not exists public.reading_progress (
 
 create table if not exists public.highlights (
   id uuid primary key default gen_random_uuid(),
+  client_id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
   book_id text not null,
   book_name text not null,
@@ -93,11 +94,13 @@ create table if not exists public.highlights (
   translation text not null,
   saved_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  unique (user_id, client_id),
   unique (user_id, book_id, chapter, verse, translation)
 );
 
 create table if not exists public.notes (
   id uuid primary key default gen_random_uuid(),
+  client_id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
   book_id text not null,
   book_name text not null,
@@ -108,11 +111,13 @@ create table if not exists public.notes (
   translation text not null,
   saved_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  unique (user_id, client_id),
   unique (user_id, book_id, chapter, verse, translation)
 );
 
 create table if not exists public.reflections (
   id uuid primary key default gen_random_uuid(),
+  client_id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
   book_id text not null,
   book_name text not null,
@@ -122,39 +127,46 @@ create table if not exists public.reflections (
   answers text[] not null default '{}',
   translation text not null,
   saved_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (user_id, client_id)
 );
 
 create table if not exists public.saved_insights (
   id uuid primary key default gen_random_uuid(),
+  client_id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
   question text not null,
   answer text not null,
   passages jsonb not null default '[]'::jsonb,
   translation text not null,
   saved_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (user_id, client_id)
 );
 
 create table if not exists public.ask_history (
   id uuid primary key default gen_random_uuid(),
+  client_id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
   question text not null,
   answer text not null,
   passages jsonb not null default '[]'::jsonb,
   translation text not null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (user_id, client_id)
 );
 
 create table if not exists public.ask_followups (
   id uuid primary key default gen_random_uuid(),
+  client_id text not null,
   history_id uuid not null references public.ask_history(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   question text not null,
   answer text not null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  unique (user_id, client_id)
 );
 
 create index if not exists highlights_user_saved_at_idx on public.highlights (user_id, saved_at desc);

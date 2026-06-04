@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
+import { notifyLocalData, subscribeLocalData } from '@/lib/localDataStore';
+import { useAuth } from '@/lib/AuthContext';
 
 export type JoinReason = 'understand' | 'closer' | 'habit' | 'guidance' | 'deeper' | 'other';
 export type ExperienceLevel = 'new' | 'some' | 'regularly';
@@ -136,11 +138,13 @@ export async function saveOnboardingProfile(
   };
 
   await AsyncStorage.setItem(ONBOARDING_PROFILE_KEY, JSON.stringify(next));
+  notifyLocalData('onboardingProfile');
   return next;
 }
 
 export async function clearOnboardingProfile() {
   await AsyncStorage.removeItem(ONBOARDING_PROFILE_KEY);
+  notifyLocalData('onboardingProfile');
 }
 
 // Patch an already-completed profile in place (e.g. editing the name from the
@@ -154,6 +158,7 @@ export async function updateOnboardingProfile(
 }
 
 export function useOnboardingProfile() {
+  const { user } = useAuth();
   const [profile, setProfile] = useState<OnboardingProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -169,13 +174,19 @@ export function useOnboardingProfile() {
     async (patch: Partial<Omit<OnboardingProfile, 'version' | 'completed' | 'completedAt'>>) => {
       const next = await updateOnboardingProfile(patch);
       if (next) setProfile(next);
+      if (next && user) {
+        import('@/lib/userDataSync').then(({ syncLocalProfile }) => {
+          syncLocalProfile(user.id);
+        }).catch(() => {});
+      }
       return next;
     },
-    [],
+    [user],
   );
 
   useEffect(() => {
     refresh();
+    return subscribeLocalData('onboardingProfile', refresh);
   }, [refresh]);
 
   return { profile, loading, refresh, update };

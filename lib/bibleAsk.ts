@@ -1,6 +1,7 @@
 import type { Translation } from '@/constants/BibleBooks';
 import { BIBLE_ASK_FOLLOWUP_SYSTEM_PROMPT, BIBLE_ASK_SYSTEM_PROMPT, askLevelGuidance } from '@/lib/aiPrompts/bibleAskPrompt';
 import { searchVerses, type SearchResult } from '@/lib/bibleSearch';
+import { callOpenRouterProxy } from '@/lib/openRouterProxy';
 import type { ExperienceLevel } from '@/lib/useOnboardingProfile';
 
 export type AskPassage = SearchResult;
@@ -11,35 +12,6 @@ export type AskAnswerResult = {
   passages: AskPassage[];
   translation: Translation;
 };
-
-function cleanOpenRouterText(content: string) {
-  return content.replace(/^```(?:text)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
-}
-
-async function callOpenRouter(body: object, errorLabel: string): Promise<string> {
-  const apiKey = process.env.EXPO_PUBLIC_OPENROUTER_API_KEY;
-  if (!apiKey) throw new Error('No API key - add EXPO_PUBLIC_OPENROUTER_API_KEY to your .env file');
-
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
-    throw new Error(`${errorLabel} (${res.status}): ${text}`);
-  }
-
-  const data = await res.json() as { choices?: { message?: { content?: string } }[] };
-  const content = data.choices?.[0]?.message?.content?.trim();
-  if (!content) throw new Error('No response returned - please try again');
-
-  return cleanOpenRouterText(content);
-}
 
 function withLevel(basePrompt: string, experience?: ExperienceLevel | null): string {
   const guidance = askLevelGuidance(experience);
@@ -64,7 +36,7 @@ export async function askBibleQuestion(
   if (!trimmed) throw new Error('Ask a Bible question first');
 
   const passages = await searchVerses(trimmed, translation);
-  const answer = await callOpenRouter({
+  const answer = await callOpenRouterProxy({
     model: 'deepseek/deepseek-v4-flash',
     max_tokens: 300,
     temperature: 0.35,
@@ -98,7 +70,7 @@ export async function askBibleFollowUp({
   const trimmed = followUpQuestion.trim();
   if (!trimmed) throw new Error('Ask a follow-up first');
 
-  return callOpenRouter({
+  return callOpenRouterProxy({
     model: 'deepseek/deepseek-v4-flash',
     max_tokens: 240,
     temperature: 0.35,

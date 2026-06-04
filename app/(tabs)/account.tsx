@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -102,23 +102,7 @@ export default function AccountScreen() {
     }
   }, [translation, setTranslation]);
 
-  const booksTouched = useMemo(() => {
-    const ids = new Set<string>();
-    highlights.forEach(h => ids.add(h.bookId));
-    notes.forEach(n => ids.add(n.bookId));
-    reflections.forEach(r => ids.add(r.bookId));
-    insights.forEach(i => i.passages.forEach(pp => pp.bookId && ids.add(pp.bookId)));
-    return ids.size;
-  }, [highlights, notes, reflections, insights]);
-
   const savedTotal = highlights.length + notes.length + reflections.length + insights.length;
-
-  const stats = [
-    { label: 'Highlights', value: highlights.length },
-    { label: 'Notes', value: notes.length },
-    { label: 'Reflections', value: reflections.length },
-    { label: 'Insights', value: insights.length },
-  ];
 
   // sheets / editing
   const [editingName, setEditingName] = useState(false);
@@ -216,19 +200,16 @@ export default function AccountScreen() {
   const a0 = useSharedValue(0);
   const a1 = useSharedValue(0);
   const a2 = useSharedValue(0);
-  const a3 = useSharedValue(0);
 
   useEffect(() => {
     a0.value = withDelay(40, withTiming(1, EASE));
     a1.value = withDelay(140, withTiming(1, EASE));
     a2.value = withDelay(240, withTiming(1, EASE));
-    a3.value = withDelay(340, withTiming(1, EASE));
-  }, [a0, a1, a2, a3]);
+  }, [a0, a1, a2]);
 
   const s0 = useAnimatedStyle(() => ({ opacity: a0.value, transform: [{ translateY: (1 - a0.value) * 10 }] }));
   const s1 = useAnimatedStyle(() => ({ opacity: a1.value, transform: [{ translateY: (1 - a1.value) * 14 }] }));
   const s2 = useAnimatedStyle(() => ({ opacity: a2.value, transform: [{ translateY: (1 - a2.value) * 14 }] }));
-  const s3 = useAnimatedStyle(() => ({ opacity: a3.value, transform: [{ translateY: (1 - a3.value) * 14 }] }));
 
   return (
     <View style={[styles.root, { backgroundColor: p.bg }]}>
@@ -301,28 +282,8 @@ export default function AccountScreen() {
           </Section>
         </Animated.View>
 
-        {/* ───────── Reading ───────── */}
-        <Animated.View style={s2}>
-          <SectionHeader label="Reading" p={p} />
-          <Section p={p}>
-            <View style={styles.statStrip}>
-              {stats.map((stat, i) => (
-                <View key={stat.label} style={[styles.statCell, i < stats.length - 1 && { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: p.rule }]}>
-                  <Text style={[styles.statValue, { color: p.ink }]}>{stat.value}</Text>
-                  <Text style={[styles.statLabel, { color: p.ink3 }]}>{stat.label}</Text>
-                </View>
-              ))}
-            </View>
-            {booksTouched > 0 && (
-              <Text style={[styles.statFooter, { color: p.ink4 }]}>
-                {`Across ${booksTouched} ${booksTouched === 1 ? 'book' : 'books'}`}
-              </Text>
-            )}
-          </Section>
-        </Animated.View>
-
         {/* ───────── Data & account ───────── */}
-        <Animated.View style={s3}>
+        <Animated.View style={s2}>
           <SectionHeader label="Preferences" p={p} />
           <Section p={p}>
             <Row label="Bible version" value={translationMeta.label} onPress={() => setTranslationSheet(true)} p={p} />
@@ -738,18 +699,6 @@ const styles = StyleSheet.create({
   rowChevron: { fontFamily: 'Newsreader_400Regular', fontSize: 20, marginTop: -2 },
   rowDivider: { height: StyleSheet.hairlineWidth },
 
-  // ── Reading stats strip
-  statStrip: { flexDirection: 'row', paddingTop: 18, paddingBottom: 6 },
-  statCell: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
-  statValue: {
-    fontFamily: 'Newsreader_300Light',
-    fontSize: 30,
-    lineHeight: 35,
-    letterSpacing: -0.6,
-    includeFontPadding: false,
-  },
-  statLabel: { fontFamily: 'Newsreader_400Regular', fontSize: 12.5, letterSpacing: 0.1, marginTop: 3 },
-  statFooter: { fontFamily: 'Newsreader_400Regular', fontSize: 13.5, letterSpacing: 0.1, textAlign: 'center', marginTop: 4, marginBottom: 4 },
   // ── Footer
   version: { fontFamily: 'Newsreader_400Regular', fontSize: 13, letterSpacing: 0.2, textAlign: 'center', marginTop: 32 },
 
