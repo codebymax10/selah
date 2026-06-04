@@ -80,7 +80,7 @@ export default function AccountScreen() {
   const p = palette[scheme];
   const insets = useSafeAreaInsets();
 
-  const { user, session, displayName, signOut, updateDisplayName } = useAuth();
+  const { user, session, displayName, signOut, updateDisplayName, deleteAccount } = useAuth();
   const { restartOnboarding, exitGuest } = useGate();
   const { highlights, notes, reflections, insights, refresh, clearAll } = useLibrary();
   const { profile, update: updateProfile } = useOnboardingProfile();
@@ -174,6 +174,35 @@ export default function AccountScreen() {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Sign out', style: 'destructive', onPress: () => { signOut(); } },
     ]);
+  }
+
+  async function runDeleteAccount() {
+    try {
+      await deleteAccount();
+      clearAll();
+    } catch (e) {
+      Alert.alert('Could not delete account', e instanceof Error ? e.message : 'Please try again.');
+    }
+  }
+
+  function confirmDeleteAccount() {
+    // Two-step confirm — this is permanent and server-side.
+    Alert.alert(
+      'Delete account?',
+      'This permanently deletes your account and signs you out. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () =>
+            Alert.alert('Are you sure?', 'Your account will be permanently removed.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Delete account', style: 'destructive', onPress: runDeleteAccount },
+            ]),
+        },
+      ],
+    );
   }
 
   function sendFeedback() {
@@ -321,7 +350,8 @@ export default function AccountScreen() {
             <>
               <SectionHeader label="Account" p={p} />
               <Section p={p}>
-                <Row label="Sign out" onPress={confirmSignOut} accent p={p} last />
+                <Row label="Sign out" onPress={confirmSignOut} accent p={p} />
+                <Row label="Delete account" onPress={confirmDeleteAccount} danger p={p} last />
               </Section>
             </>
           )}

@@ -8,6 +8,8 @@ import React, {
 } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import * as Crypto from 'expo-crypto';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 
@@ -24,6 +26,7 @@ interface AuthContextValue {
   signInWithGoogle: () => Promise<boolean>;
   signOut: () => Promise<void>;
   updateDisplayName: (name: string) => Promise<void>;
+  deleteAccount: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -62,6 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // Google uses Supabase's web OAuth flow (browser → PKCE code exchange).
   const signInWithProvider = useCallback(async (provider: OAuthProvider) => {
     const redirectTo = Linking.createURL('/auth/callback');
 
@@ -93,7 +97,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, []);
 
-  const signInWithApple = useCallback(() => signInWithProvider('apple'), [signInWithProvider]);
+  // Apple uses the native sheet → identity token → Supabase signInWithIdToken.
+  const signInWithApple = useCallback(async () => {
+    try {
+      // Apple signs the (hashed) nonce; Supabase verifies against the raw nonce.
+      const rawNonce = Crypto.randomUUID();
+      const hashedNonce = await Crypto.digestStringAsync(
+        Crypto.CryptoDigestAlgorithm.SHA256,
+        rawNonce,
+      );
+
+      const credential = await AppleAuthentication.signInAsync({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+        nonce: hashedNonce,
+      });
+
+      if (!credential.identityToken) throw new Error('Apple did not return an identity token.');
+
+      const { error } = await supabase.auth.signInWithIdToken({
+        provider: 'apple',
+        token: credential.identityToken,
+        nonce: rawNonce,
+      });
+      if (error) throw error;
+
+      // Apple only returns the name on the very first authorization — capture it then.
+      const fullName = [credential.fullName?.givenName, credential.fullName?.familyName]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+      if (fullName) {
+        await supabase.auth.updateUser({ data: { full_name: fullName } }).catch(() => {});
+      }
+      return true;
+    } catch (e) {
+      // User tapped Cancel on the native sheet — not an error worth surfacing.
+      if ((e as { code?: string })?.code === 'ERR_REQUEST_CANCELED') return false;
+      throw e;
+    }
+  }, []);
+
   const signInWithGoogle = useCallback(() => signInWithProvider('google'), [signInWithProvider]);
 
   const signOut = useCallback(async () => {
@@ -106,6 +152,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (data.user) setSession((prev) => (prev ? { ...prev, user: data.user } : prev));
   }, []);
 
+  // Permanently deletes the auth user via the `delete-account` edge function
+  // (the client/anon key can't delete users), then clears the local session.
+  const deleteAccount = useCallback(async () => {
+    const { error } = await supabase.functions.invoke('delete-account');
+    if (error) throw error;
+    await supabase.auth.signOut();
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
@@ -116,8 +170,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInWithGoogle,
       signOut,
       updateDisplayName,
+      deleteAccount,
     }),
-    [session, loading, signInWithApple, signInWithGoogle, signOut, updateDisplayName]
+    [session, loading, signInWithApple, signInWithGoogle, signOut, updateDisplayName, deleteAccount]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
