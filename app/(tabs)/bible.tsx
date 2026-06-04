@@ -538,7 +538,7 @@ export default function BibleScreen() {
 
     // Restore persisted highlights for this chapter (read ref to avoid re-running on every highlight change)
     const chapterHighlights = libraryHighlightsRef.current.filter(
-      h => h.bookId === bookId && h.chapter === chapter
+      h => h.bookId === bookId && h.chapter === chapter && h.translation === translation
     );
     const highlightMap: Record<number, string> = {};
     chapterHighlights.forEach(h => { highlightMap[h.verse] = h.color; });
@@ -555,12 +555,12 @@ export default function BibleScreen() {
   // Re-sync highlight map whenever the library changes (e.g. deleted from the Library screen)
   useEffect(() => {
     const chapterHighlights = libraryHighlights.filter(
-      h => h.bookId === bookId && h.chapter === chapter
+      h => h.bookId === bookId && h.chapter === chapter && h.translation === translation
     );
     const highlightMap: Record<number, string> = {};
     chapterHighlights.forEach(h => { highlightMap[h.verse] = h.color; });
     setHighlights(highlightMap);
-  }, [libraryHighlights, bookId, chapter]);
+  }, [libraryHighlights, bookId, chapter, translation]);
 
   async function executeSearch(query: string) {
     if (!query.trim()) return;
@@ -1143,7 +1143,7 @@ export default function BibleScreen() {
                     return next;
                   });
                   if (allHaveColor) {
-                    toHighlight.forEach(n => deleteHighlight(bookId, chapter, n));
+                    toHighlight.forEach(n => deleteHighlight(bookId, chapter, n, translation));
                   } else {
                     toHighlight.forEach(n => {
                       const verseText = verses.find(v => v.verse === n)?.text.trim() ?? '';
@@ -1186,7 +1186,7 @@ export default function BibleScreen() {
               const verseNum = [...selectedVersesRef.current].sort((a, b) => a - b)[0];
               if (!verseNum) return;
               const existing = libraryNotes.find(
-                n => n.bookId === bookId && n.chapter === chapter && n.verse === verseNum
+                n => n.bookId === bookId && n.chapter === chapter && n.verse === verseNum && n.translation === translation
               );
               setNoteVerseNum(verseNum);
               setNoteDraftText(existing?.noteText ?? '');

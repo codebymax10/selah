@@ -279,7 +279,7 @@ export default function LibraryScreen() {
           style: 'destructive',
           onPress: () => {
             if (item.kind === 'highlight') {
-              deleteHighlight(item.bookId, item.chapter, item.verse);
+              deleteHighlight(item.bookId, item.chapter, item.verse, item.translation);
             } else if (item.kind === 'note') {
               deleteNote(item.id);
             } else if (item.kind === 'reflection') {

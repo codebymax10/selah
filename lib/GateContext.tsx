@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { readOnboardingProfile, clearOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { useAuth } from '@/lib/AuthContext';
+import { subscribeLocalData } from '@/lib/localDataStore';
 
 const GUEST_KEY = 'selah_guest_mode_v1';
 
@@ -27,18 +28,21 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
   const [guest, setGuest] = useState(false);
 
-  // Hydrate from storage once.
+  // Hydrate from storage and stay in sync when profile sync/onboarding changes it.
   useEffect(() => {
     let mounted = true;
-    Promise.all([readOnboardingProfile(), AsyncStorage.getItem(GUEST_KEY)]).then(
+    const refresh = () => Promise.all([readOnboardingProfile(), AsyncStorage.getItem(GUEST_KEY)]).then(
       ([profile, guestFlag]) => {
         if (!mounted) return;
         setOnboarded(!!profile?.completed);
         setGuest(guestFlag === 'true');
       },
     );
+    refresh();
+    const unsubscribe = subscribeLocalData('onboardingProfile', refresh);
     return () => {
       mounted = false;
+      unsubscribe();
     };
   }, []);
 

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '@/lib/supabase';
+import { isTranslation } from '@/constants/BibleBooks';
 import {
   notifyLocalData,
   readAskHistoryData,
@@ -17,6 +18,7 @@ import {
   type LibraryData,
 } from '@/lib/localDataStore';
 import {
+  clearOnboardingProfile,
   readOnboardingProfile,
   saveOnboardingProfile,
   type OnboardingProfile,
@@ -126,6 +128,14 @@ type RemoteAskFollowUp = {
 const LAST_SYNCED_USER_KEY = 'selah_last_synced_user_id';
 const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const runningSyncs = new Map<string, Promise<void>>();
+const EMPTY_LIBRARY: LibraryData = { highlights: [], notes: [], reflections: [], insights: [] };
+const DEFAULT_LAST_READ = { bookId: 'genesis', chapter: 1 };
+const DEFAULT_READER_SETTINGS = {
+  theme: 'light' as const,
+  font: 'newsreader' as const,
+  fontSize: 20,
+  lineSpacing: 12,
+};
 
 function toIso(ms: number | undefined): string {
   return new Date(ms && Number.isFinite(ms) ? ms : Date.now()).toISOString();
@@ -476,7 +486,7 @@ async function pushAskHistory(userId: string, items: AskHistoryItem[]) {
 }
 
 async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
-  const [localProfile, localLibrary, localAskHistory, remote, lastSyncedUserId] = await Promise.all([
+  const [storedProfile, storedLibrary, storedAskHistory, remote, lastSyncedUserId] = await Promise.all([
     readOnboardingProfile(),
     readLibraryData(),
     readAskHistoryData(),
@@ -484,13 +494,20 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
     AsyncStorage.getItem(LAST_SYNCED_USER_KEY),
   ]);
   const hasSyncedThisUser = lastSyncedUserId === userId;
+  const switchingUsers = !!lastSyncedUserId && lastSyncedUserId !== userId;
+  const shouldHydrateRemoteState = hydrateAccountState && (hasSyncedThisUser || switchingUsers);
+  const localProfile = switchingUsers ? null : storedProfile;
+  const localLibrary = switchingUsers ? EMPTY_LIBRARY : storedLibrary;
+  const localAskHistory = switchingUsers ? [] : storedAskHistory;
 
-  const mergedProfile =
-    hydrateAccountState &&
-    hasSyncedThisUser &&
+  const shouldUseNewerRemoteProfile =
+    shouldHydrateRemoteState &&
     localProfile &&
     remote.profile &&
-    remote.profile.completedAt > localProfile.completedAt
+    remote.profile.completedAt > localProfile.completedAt;
+  const mergedProfile = switchingUsers
+    ? remote.profile
+    : shouldUseNewerRemoteProfile
       ? remote.profile
       : localProfile ?? remote.profile;
   const mergedLibrary = mergeLibrary(localLibrary, remote.library);
@@ -506,20 +523,22 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
       customNeed: mergedProfile.customNeed,
     });
     notifyLocalData('onboardingProfile');
+  } else if (switchingUsers && !mergedProfile) {
+    await clearOnboardingProfile();
   }
 
   await Promise.all([
     writeLibraryData(mergedLibrary),
     writeAskHistoryData(mergedAskHistory),
-    hydrateAccountState && hasSyncedThisUser && (remote.preferences?.bible_translation === 'web' || remote.preferences?.bible_translation === 'kjv')
+    shouldHydrateRemoteState && isTranslation(remote.preferences?.bible_translation)
       ? writeTranslationData(remote.preferences.bible_translation)
       : Promise.resolve(),
-    hydrateAccountState && hasSyncedThisUser && (remote.preferences?.notification_preference === 'off' ||
+    shouldHydrateRemoteState && (remote.preferences?.notification_preference === 'off' ||
     remote.preferences?.notification_preference === 'daily' ||
     remote.preferences?.notification_preference === 'weekly')
       ? writeNotificationPreferenceData(remote.preferences.notification_preference)
       : Promise.resolve(),
-    hydrateAccountState && hasSyncedThisUser && remote.preferences
+    shouldHydrateRemoteState && remote.preferences
       ? writeReaderSettingsData({
           theme: remote.preferences.reader_theme === 'dark' ? 'dark' : 'light',
           font:
@@ -531,7 +550,7 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
           lineSpacing: remote.preferences.reader_line_spacing ?? 12,
         })
       : Promise.resolve(),
-    hydrateAccountState && hasSyncedThisUser && remote.progress
+    shouldHydrateRemoteState && remote.progress
       ? writeLastReadData({ bookId: remote.progress.book_id, chapter: remote.progress.chapter })
       : Promise.resolve(),
   ]);
@@ -573,6 +592,19 @@ export function scheduleUserDataSync(userId: string) {
   }, 600));
 }
 
+export async function clearLocalUserDataForSignOut() {
+  for (const timer of pendingTimers.values()) clearTimeout(timer);
+  pendingTimers.clear();
+  await Promise.all([
+    writeLibraryData(EMPTY_LIBRARY),
+    writeAskHistoryData([]),
+    writeLastReadData(DEFAULT_LAST_READ),
+    writeTranslationData('kjv'),
+    writeReaderSettingsData(DEFAULT_READER_SETTINGS),
+    writeNotificationPreferenceData('off'),
+  ]);
+}
+
 export async function syncLocalProfile(userId: string) {
   try {
     await pushProfile(userId, await readOnboardingProfile());
@@ -611,6 +643,7 @@ export async function deleteRemoteHighlight(
   bookId: string,
   chapter: number,
   verse: number,
+  translation: string,
 ) {
   const { error } = await supabase
     .from('highlights')
@@ -618,13 +651,19 @@ export async function deleteRemoteHighlight(
     .eq('user_id', userId)
     .eq('book_id', bookId)
     .eq('chapter', chapter)
-    .eq('verse', verse);
+    .eq('verse', verse)
+    .eq('translation', translation);
   if (error) console.warn('[sync] remote highlight delete failed', error);
 }
 
 export async function deleteRemoteNote(userId: string, clientId: string) {
   const { error } = await supabase.from('notes').delete().eq('user_id', userId).eq('client_id', clientId);
   if (error) console.warn('[sync] remote note delete failed', error);
+}
+
+export async function clearRemoteAskHistory(userId: string) {
+  const { error } = await supabase.from('ask_history').delete().eq('user_id', userId);
+  if (error) console.warn('[sync] clear ask_history failed', error);
 }
 
 export async function clearRemoteLibrary(userId: string) {

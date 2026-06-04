@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Translation } from '@/constants/BibleBooks';
 import type { AskPassage } from '@/lib/bibleAsk';
-import { readAskHistoryData, subscribeLocalData, writeAskHistoryData } from '@/lib/localDataStore';
-import { deleteRemoteByClientId, scheduleUserDataSync } from '@/lib/userDataSync';
+import { clearAskHistoryData, readAskHistoryData, subscribeLocalData, writeAskHistoryData } from '@/lib/localDataStore';
+import { clearRemoteAskHistory, deleteRemoteByClientId, scheduleUserDataSync } from '@/lib/userDataSync';
 import { useAuth } from '@/lib/AuthContext';
 
 export type AskFollowUp = {
@@ -71,6 +71,13 @@ export function useAskHistory() {
     if (user) deleteRemoteByClientId(user.id, 'ask_history', itemId);
   }, [persist, user]);
 
+  const clearAll = useCallback(() => {
+    itemsRef.current = [];
+    setItems([]);
+    clearAskHistoryData().catch(() => {});
+    if (user) clearRemoteAskHistory(user.id).catch(() => {});
+  }, [user]);
+
   const refresh = useCallback(async () => {
     const next = await readAskHistoryData();
     itemsRef.current = next;
@@ -82,5 +89,5 @@ export function useAskHistory() {
     return subscribeLocalData('askHistory', refresh);
   }, [refresh]);
 
-  return { items, saveResult, addFollowUp, deleteItem, refresh };
+  return { items, saveResult, addFollowUp, deleteItem, clearAll, refresh };
 }

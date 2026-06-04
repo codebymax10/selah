@@ -42,6 +42,12 @@ function deriveDisplayName(user: User | null): string | null {
   );
 }
 
+async function clearLocalUserDataForAuthExit() {
+  await import('@/lib/userDataSync')
+    .then(({ clearLocalUserDataForSignOut }) => clearLocalUserDataForSignOut())
+    .catch(() => {});
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -155,6 +161,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
+    await clearLocalUserDataForAuthExit();
   }, []);
 
   const updateDisplayName = useCallback(async (name: string) => {
@@ -169,6 +176,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { error } = await supabase.functions.invoke('delete-account');
     if (error) throw error;
     await supabase.auth.signOut();
+    await clearLocalUserDataForAuthExit();
   }, []);
 
   const value = useMemo<AuthContextValue>(

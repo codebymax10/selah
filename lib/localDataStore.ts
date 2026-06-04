@@ -154,6 +154,10 @@ export async function writeAskHistoryData(items: AskHistoryItem[], notify = true
   if (notify) notifyLocalData('askHistory');
 }
 
+export async function clearAskHistoryData() {
+  await writeAskHistoryData([]);
+}
+
 export async function readTranslationData(): Promise<Translation> {
   const stored = await readJson<unknown>(TRANSLATION_KEY);
   return isTranslation(stored) ? stored : DEFAULT_TRANSLATION;

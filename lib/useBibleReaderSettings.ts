@@ -18,8 +18,6 @@ export type BibleReaderSettings = {
   lineSpacing: number;
 };
 
-const STORAGE_KEY = 'bible_reader_settings_v1';
-
 export const DEFAULT_BIBLE_READER_SETTINGS: BibleReaderSettings = {
   theme: 'light',
   font: 'newsreader',

@@ -92,12 +92,12 @@ export function useLibrary() {
     persist({ highlights: [...filtered, { ...h, id: `${h.bookId}-${h.chapter}-${h.verse}-${h.translation}`, savedAt: Date.now() }] });
   }, [persist]);
 
-  const deleteHighlight = useCallback((bookId: string, chapter: number, verse: number) => {
+  const deleteHighlight = useCallback((bookId: string, chapter: number, verse: number, translation: string) => {
     const next = dataRef.current.highlights.filter(
-      x => !(x.bookId === bookId && x.chapter === chapter && x.verse === verse)
+      x => !(x.bookId === bookId && x.chapter === chapter && x.verse === verse && x.translation === translation)
     );
     persist({ highlights: next }, false);
-    if (user) deleteRemoteHighlight(user.id, bookId, chapter, verse);
+    if (user) deleteRemoteHighlight(user.id, bookId, chapter, verse, translation);
   }, [persist, user]);
 
   const saveNote = useCallback((n: Omit<SavedNote, 'id' | 'savedAt'>) => {

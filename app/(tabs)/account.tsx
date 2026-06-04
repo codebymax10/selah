@@ -12,7 +12,7 @@ import {
   useColorScheme,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
@@ -27,6 +27,7 @@ import Animated, {
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { useLibrary } from '@/lib/useLibrary';
+import { useAskHistory } from '@/lib/useAskHistory';
 import { useTranslation } from '@/lib/useTranslation';
 import { useNotificationPreference, type NotificationPreference } from '@/lib/useNotificationPreference';
 import {
@@ -79,10 +80,12 @@ export default function AccountScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeAreaInsets();
+  const router = useRouter();
 
   const { user, session, displayName, signOut, updateDisplayName, deleteAccount } = useAuth();
   const { restartOnboarding, exitGuest } = useGate();
   const { highlights, notes, reflections, insights, refresh, clearAll } = useLibrary();
+  const { items: askItems, clearAll: clearAskHistory } = useAskHistory();
   const { profile, update: updateProfile } = useOnboardingProfile();
   const [translation, setTranslation] = useTranslation();
   const [notificationPreference, setNotificationPreference] = useNotificationPreference();
@@ -153,6 +156,17 @@ export default function AccountScreen() {
     );
   }
 
+  function confirmClearAskHistory() {
+    Alert.alert(
+      'Clear ask history?',
+      'This permanently removes your past questions and answers. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Clear', style: 'destructive', onPress: () => { clearAskHistory(); } },
+      ],
+    );
+  }
+
   function confirmSignOut() {
     Alert.alert('Sign out?', 'You can sign back in any time.', [
       { text: 'Cancel', style: 'cancel' },
@@ -163,7 +177,6 @@ export default function AccountScreen() {
   async function runDeleteAccount() {
     try {
       await deleteAccount();
-      clearAll();
     } catch (e) {
       Alert.alert('Could not delete account', e instanceof Error ? e.message : 'Please try again.');
     }
@@ -299,6 +312,7 @@ export default function AccountScreen() {
           <SectionHeader label="Data & privacy" p={p} />
           <Section p={p}>
             {savedTotal > 0 && <Row label="Clear saved library" onPress={confirmClearLibrary} danger p={p} />}
+            {askItems.length > 0 && <Row label="Clear ask history" onPress={confirmClearAskHistory} danger p={p} />}
             <Row label="Restart setup" onPress={confirmRestartOnboarding} p={p} last />
           </Section>
 
@@ -316,6 +330,12 @@ export default function AccountScreen() {
               </Section>
             </>
           )}
+
+          <SectionHeader label="Legal" p={p} />
+          <Section p={p}>
+            <Row label="Privacy Policy" onPress={() => router.push('/legal/privacy')} p={p} />
+            <Row label="Terms of Use" onPress={() => router.push('/legal/terms')} p={p} last />
+          </Section>
 
           <Text style={[styles.version, { color: p.ink4 }]}>Selah · Version {version}</Text>
         </Animated.View>
