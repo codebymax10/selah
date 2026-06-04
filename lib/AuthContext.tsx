@@ -8,8 +8,8 @@ import React, {
 } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
-import * as AppleAuthentication from 'expo-apple-authentication';
-import * as Crypto from 'expo-crypto';
+// Native Apple sign-in is parked — see signInWithApple below. Re-add these
+// imports when restoring it: `expo-apple-authentication`, `expo-crypto`.
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 
@@ -97,7 +97,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, []);
 
-  // Apple uses the native sheet → identity token → Supabase signInWithIdToken.
+  // Apple sign-in is PARKED. The native flow needs the "Sign in with Apple"
+  // entitlement, which a free/Personal Apple team can't provision — so it blocks
+  // `expo run:ios` on the simulator. The button stays visible but this is a stub
+  // for now. Restore the implementation below (and the expo-apple-authentication /
+  // expo-crypto imports + entitlement + app.json usesAppleSignIn) once a paid
+  // Apple Developer team is set up.
+  const signInWithApple = useCallback(async () => {
+    throw new Error('Apple sign-in is temporarily unavailable. Please use Google or continue as guest.');
+  }, []);
+
+  /* PARKED — native Apple sheet → identity token → Supabase signInWithIdToken.
   const signInWithApple = useCallback(async () => {
     try {
       // Apple signs the (hashed) nonce; Supabase verifies against the raw nonce.
@@ -139,6 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw e;
     }
   }, []);
+  */
 
   const signInWithGoogle = useCallback(() => signInWithProvider('google'), [signInWithProvider]);
 

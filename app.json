@@ -10,8 +10,7 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.anonymous.bibleapp",
-      "usesAppleSignIn": true
+      "bundleIdentifier": "com.anonymous.bibleapp"
     },
     "android": {
       "adaptiveIcon": {
@@ -29,7 +28,6 @@
     },
     "plugins": [
       "expo-router",
-      "expo-apple-authentication",
       [
         "expo-splash-screen",
         {
