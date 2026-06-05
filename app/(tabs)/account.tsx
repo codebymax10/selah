@@ -8,7 +8,10 @@ import {
   TextInput,
   ScrollView,
   Alert,
-  Linking,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Share,
   useColorScheme,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,6 +31,9 @@ import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { useLibrary } from '@/lib/useLibrary';
 import { useAskHistory } from '@/lib/useAskHistory';
+import { useSyncStatus } from '@/lib/useSyncStatus';
+import type { SyncStatus } from '@/lib/userDataSync';
+import { sendSupportMessage, type SupportKind } from '@/lib/supportEmail';
 import { useTranslation } from '@/lib/useTranslation';
 import { useNotificationPreference, type NotificationPreference } from '@/lib/useNotificationPreference';
 import {
@@ -44,7 +50,9 @@ import {
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
-const FEEDBACK_EMAIL = 'hello@selahbible.app';
+const FEEDBACK_EMAIL = 'maksimten0709w@gmail.com';
+// Update once the App Store listing is live.
+const SHARE_URL = 'https://apps.apple.com/app/selah';
 
 const EXPERIENCE_OPTIONS = Object.keys(EXPERIENCE_LABELS) as ExperienceLevel[];
 const NOTIFICATION_OPTIONS: { value: NotificationPreference; label: string }[] = [
@@ -62,16 +70,35 @@ function titleCase(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
-function formatMonthYear(iso: string | undefined): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+function relativeTime(ts: number): string {
+  const diff = Date.now() - ts;
+  if (diff < 45_000) return 'just now';
+  const min = Math.round(diff / 60_000);
+  if (min < 60) return `${min} min ago`;
+  const hr = Math.round(diff / 3_600_000);
+  if (hr < 24) return `${hr} hr ago`;
+  const day = Math.round(diff / 86_400_000);
+  if (day < 7) return day === 1 ? 'yesterday' : `${day} days ago`;
+  return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-function initialOf(name: string): string {
-  const c = name.trim().charAt(0);
-  return c ? c.toUpperCase() : '·';
+// Maps the raw sync state to a label + a palette tone key for the status dot.
+function describeSync(
+  state: { status: SyncStatus; lastSyncedAt: number | null },
+  signedIn: boolean,
+): { label: string; tone: 'accent' | 'ok' | 'danger' | 'ink4' } {
+  if (!signedIn) return { label: 'Saved on this device', tone: 'ink4' };
+  switch (state.status) {
+    case 'syncing':
+      return { label: 'Syncing your library…', tone: 'accent' };
+    case 'error':
+      return { label: 'Sync paused — will retry', tone: 'danger' };
+    case 'synced':
+    case 'idle':
+      return state.lastSyncedAt
+        ? { label: `Synced ${relativeTime(state.lastSyncedAt)}`, tone: 'ok' }
+        : { label: 'Backed up to your account', tone: 'ok' };
+  }
 }
 
 type Pal = (typeof palette)[keyof typeof palette];
@@ -86,6 +113,7 @@ export default function AccountScreen() {
   const { restartOnboarding, exitGuest } = useGate();
   const { highlights, notes, reflections, insights, refresh, clearAll } = useLibrary();
   const { items: askItems, clearAll: clearAskHistory } = useAskHistory();
+  const syncState = useSyncStatus();
   const { profile, update: updateProfile } = useOnboardingProfile();
   const [translation, setTranslation] = useTranslation();
   const [notificationPreference, setNotificationPreference] = useNotificationPreference();
@@ -95,7 +123,6 @@ export default function AccountScreen() {
   const name = profile?.name ?? displayName ?? 'Friend';
   const email = user?.email ?? null;
   const provider = user?.app_metadata?.provider;
-  const memberSince = formatMonthYear(user?.created_at);
   const version = Constants.expoConfig?.version ?? '1.0.0';
   const translationMeta = APP_TRANSLATIONS.find(t => t.value === translation) ?? APP_TRANSLATIONS[0];
 
@@ -106,6 +133,7 @@ export default function AccountScreen() {
   }, [translation, setTranslation]);
 
   const savedTotal = highlights.length + notes.length + reflections.length + insights.length;
+  const sync = describeSync(syncState, session != null);
 
   // sheets / editing
   const [editingName, setEditingName] = useState(false);
@@ -114,6 +142,11 @@ export default function AccountScreen() {
   const [translationSheet, setTranslationSheet] = useState(false);
   const [showMoreTranslations, setShowMoreTranslations] = useState(false);
   const [notificationSheet, setNotificationSheet] = useState(false);
+
+  // support compose
+  const [supportKind, setSupportKind] = useState<SupportKind | null>(null);
+  const [supportDraft, setSupportDraft] = useState('');
+  const [sendingSupport, setSendingSupport] = useState(false);
 
   function closeTranslationSheet() {
     setTranslationSheet(false);
@@ -202,11 +235,43 @@ export default function AccountScreen() {
     );
   }
 
-  function sendFeedback() {
-    const subject = encodeURIComponent('Selah feedback');
-    Linking.openURL(`mailto:${FEEDBACK_EMAIL}?subject=${subject}`).catch(() => {
-      Alert.alert('Email', `Reach us at ${FEEDBACK_EMAIL}`);
-    });
+  async function shareSelah() {
+    try {
+      await Share.share({
+        message: `Selah — a quiet place to read and return to Scripture. ${SHARE_URL}`,
+        url: SHARE_URL,
+      });
+    } catch {
+      /* user dismissed the share sheet */
+    }
+  }
+
+  function openSupport(kind: SupportKind) {
+    setSupportDraft('');
+    setSupportKind(kind);
+  }
+
+  function closeSupport() {
+    if (sendingSupport) return;
+    setSupportKind(null);
+  }
+
+  async function submitSupport() {
+    const kind = supportKind;
+    const message = supportDraft.trim();
+    if (!kind || !message || sendingSupport) return;
+    setSendingSupport(true);
+    try {
+      const result = await sendSupportMessage(kind, message, { fromEmail: email, fromName: name });
+      setSendingSupport(false);
+      setSupportKind(null);
+      if (result === 'sent') {
+        Alert.alert('Thank you', 'Your message has been sent. We read every one.');
+      }
+    } catch {
+      setSendingSupport(false);
+      Alert.alert('Could not send', `Please email us directly at ${FEEDBACK_EMAIL}.`);
+    }
   }
 
   // staggered entry
@@ -253,26 +318,22 @@ export default function AccountScreen() {
             <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />
             <Text style={[styles.dateline, { color: p.ink4 }]}>ACCOUNT</Text>
           </View>
-          <View style={styles.identityHead}>
-            <View style={[styles.monogram, { borderColor: p.accent }]}>
-              <Text style={[styles.monogramText, { color: p.accent }]}>{initialOf(name)}</Text>
-            </View>
-            <View style={styles.identityText}>
-              <Text style={[styles.name, { color: p.ink }]} numberOfLines={2}>{name}</Text>
-              <Text style={[styles.identityMeta, { color: p.ink3 }]} numberOfLines={1}>
-                {session
-                  ? email ?? `Signed in${provider ? ` with ${titleCase(provider)}` : ''}`
-                  : 'Reading as a guest'}
-              </Text>
-            </View>
+
+          <Text style={[styles.name, { color: p.ink }]} numberOfLines={2}>{name}</Text>
+          <Text style={[styles.identityMeta, { color: p.ink3 }]} numberOfLines={1}>
+            {session
+              ? email ?? `Signed in${provider ? ` with ${titleCase(provider)}` : ''}`
+              : 'Reading as a guest'}
+          </Text>
+
+          {/* Sync status — quiet line on the background, no box */}
+          <View style={styles.syncRow}>
+            <View style={[styles.syncDot, { backgroundColor: p[sync.tone] }]} />
+            <Text style={[styles.syncText, { color: p.ink3 }]} numberOfLines={1}>{sync.label}</Text>
           </View>
 
-          {/* Auth lives at the top, not the bottom */}
-          {session ? (
-            <Text style={[styles.identitySub, { color: p.ink4 }]}>
-              {`Signed in${provider ? ` with ${titleCase(provider)}` : ''}${memberSince ? ` · since ${memberSince}` : ''}`}
-            </Text>
-          ) : (
+          {/* Guests get a quiet sign-in pill; signed-in users need no action here */}
+          {!session && (
             <Pressable
               onPress={exitGuest}
               style={({ pressed }) => [
@@ -291,7 +352,7 @@ export default function AccountScreen() {
           <SectionHeader label="Profile" p={p} />
           <Section p={p}>
             <Row label="Name" value={name} onPress={openEditName} p={p} last={!profile} />
-            {profile && <Row label="Experience" value={EXPERIENCE_LABELS[profile.experience]} onPress={() => setExperienceSheet(true)} p={p} last />}
+            {profile && <Row label="Bible experience" value={EXPERIENCE_LABELS[profile.experience]} onPress={() => setExperienceSheet(true)} p={p} last />}
           </Section>
         </Animated.View>
 
@@ -318,7 +379,9 @@ export default function AccountScreen() {
 
           <SectionHeader label="Support" p={p} />
           <Section p={p}>
-            <Row label="Send feedback" value={null} onPress={sendFeedback} p={p} last />
+            <Row label="Send feedback" onPress={() => openSupport('feedback')} p={p} />
+            <Row label="Report a problem" onPress={() => openSupport('problem')} p={p} />
+            <Row label="Share Selah" onPress={shareSelah} p={p} last />
           </Section>
 
           {session && (
@@ -369,10 +432,55 @@ export default function AccountScreen() {
         </Pressable>
       </Modal>
 
+      {/* Support compose — feedback / problem report */}
+      <Modal visible={supportKind !== null} animationType="fade" transparent onRequestClose={closeSupport}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.flex}
+        >
+          <Pressable style={styles.overlay} onPress={closeSupport}>
+            <Pressable style={[styles.nameSheet, { backgroundColor: p.sheet, shadowColor: p.shadow }]} onPress={() => {}}>
+              <Text style={[styles.supportTitle, { color: p.ink }]}>
+                {supportKind === 'problem' ? 'Report a problem' : 'Send feedback'}
+              </Text>
+              <Text style={[styles.supportHint, { color: p.ink2 }]}>
+                {supportKind === 'problem'
+                  ? 'Tell us what went wrong, with as much detail as you can.'
+                  : 'Share an idea, request, or anything on your mind.'}
+              </Text>
+              <TextInput
+                style={[styles.supportInput, { color: p.ink, borderColor: p.cardBorder, backgroundColor: p.field }]}
+                value={supportDraft}
+                onChangeText={setSupportDraft}
+                placeholder={supportKind === 'problem' ? 'Describe the problem…' : 'Write your message…'}
+                placeholderTextColor={p.ink3}
+                autoFocus
+                multiline
+                textAlignVertical="top"
+                selectionColor={p.accent}
+                editable={!sendingSupport}
+              />
+              <View style={styles.nameActions}>
+                <Pressable onPress={closeSupport} hitSlop={8} disabled={sendingSupport} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+                  <Text style={[styles.nameCancel, { color: p.ink3 }]}>Cancel</Text>
+                </Pressable>
+                <Pressable onPress={submitSupport} hitSlop={8} disabled={sendingSupport || supportDraft.trim() === ''} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+                  {sendingSupport ? (
+                    <ActivityIndicator size="small" color={p.accent} />
+                  ) : (
+                    <Text style={[styles.nameSave, { color: supportDraft.trim() === '' ? p.ink4 : p.accent }]}>Send</Text>
+                  )}
+                </Pressable>
+              </View>
+            </Pressable>
+          </Pressable>
+        </KeyboardAvoidingView>
+      </Modal>
+
       {/* Experience — the one profile field that affects app behavior (Ask depth) */}
       <OptionSheet
         visible={experienceSheet}
-        title="Experience"
+        title="Bible experience"
         options={EXPERIENCE_OPTIONS.map(v => ({ value: v, label: EXPERIENCE_LABELS[v] }))}
         current={profile?.experience ?? ''}
         onSelect={v => { updateProfile({ experience: v as ExperienceLevel }); setExperienceSheet(false); }}
@@ -608,6 +716,7 @@ const palette = {
     accentBorder: 'rgba(181, 98, 46, 0.30)',
     ctaFill: 'rgba(181, 98, 46, 0.10)',
     danger: '#A23A2C',
+    ok: '#5E7B57',
   },
   dark: {
     bg: '#0A0B0D',
@@ -626,11 +735,13 @@ const palette = {
     accentBorder: 'rgba(206, 123, 69, 0.34)',
     ctaFill: 'rgba(206, 123, 69, 0.13)',
     danger: '#D9745F',
+    ok: '#7FA277',
   },
 } as const;
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  flex: { flex: 1 },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 22 },
 
@@ -638,51 +749,39 @@ const styles = StyleSheet.create({
   datelineRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 18, paddingHorizontal: 4 },
   datelineTick: { width: 16, height: 1.5, borderRadius: 1 },
   dateline: { fontFamily: 'Newsreader_500Medium', fontSize: 10.5, letterSpacing: 2.4 },
-  identityHead: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 4 },
-  monogram: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  monogramText: {
-    fontFamily: 'Newsreader_300Light',
-    fontSize: 27,
-    lineHeight: 31,
-    includeFontPadding: false,
-  },
-  identityText: { flex: 1 },
   name: {
     fontFamily: 'Newsreader_300Light',
-    fontSize: 32,
-    lineHeight: 38,
-    letterSpacing: -0.6,
+    fontSize: 40,
+    lineHeight: 46,
+    letterSpacing: -0.8,
     includeFontPadding: false,
+    paddingHorizontal: 4,
   },
   identityMeta: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 15,
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 16,
     letterSpacing: 0.1,
-    marginTop: 5,
+    marginTop: 6,
+    paddingHorizontal: 4,
   },
-  identitySub: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 13.5,
-    letterSpacing: 0.2,
+  syncRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     marginTop: 16,
     paddingHorizontal: 4,
   },
+  syncDot: { width: 7, height: 7, borderRadius: 3.5 },
+  syncText: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, letterSpacing: 0.1 },
   authCta: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 52,
+    height: 54,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    marginTop: 20,
+    marginTop: 22,
   },
   authCtaText: { fontFamily: 'Newsreader_400Regular', fontSize: 17, letterSpacing: 0.1 },
   authCtaArrow: { fontFamily: 'Newsreader_400Regular', fontSize: 16 },
@@ -755,6 +854,30 @@ const styles = StyleSheet.create({
   nameActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 24, marginTop: 18 },
   nameCancel: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 16 },
   nameSave: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 16 },
+  supportTitle: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 22,
+    letterSpacing: -0.2,
+    marginBottom: 6,
+  },
+  supportHint: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 15,
+    lineHeight: 21,
+    marginBottom: 16,
+  },
+  supportInput: {
+    minHeight: 120,
+    maxHeight: 220,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 18,
+    lineHeight: 26,
+    letterSpacing: 0.1,
+  },
 
   optionSheet: {
     width: '100%',

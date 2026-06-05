@@ -126,8 +126,38 @@ type RemoteAskFollowUp = {
 };
 
 const LAST_SYNCED_USER_KEY = 'selah_last_synced_user_id';
+const LAST_SYNCED_AT_KEY = 'selah_last_synced_at';
 const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const runningSyncs = new Map<string, Promise<void>>();
+
+// ── Observable sync status (for the Account screen) ─────────────────────────
+export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
+export type SyncState = { status: SyncStatus; lastSyncedAt: number | null };
+
+let syncState: SyncState = { status: 'idle', lastSyncedAt: null };
+const syncListeners = new Set<(s: SyncState) => void>();
+
+// Hydrate the last-synced time once at startup so the UI can show it immediately.
+AsyncStorage.getItem(LAST_SYNCED_AT_KEY)
+  .then(value => {
+    const ts = value ? Number(value) : NaN;
+    if (Number.isFinite(ts)) setSyncState({ lastSyncedAt: ts });
+  })
+  .catch(() => {});
+
+export function getSyncState(): SyncState {
+  return syncState;
+}
+
+export function subscribeSyncState(listener: (s: SyncState) => void): () => void {
+  syncListeners.add(listener);
+  return () => { syncListeners.delete(listener); };
+}
+
+function setSyncState(patch: Partial<SyncState>) {
+  syncState = { ...syncState, ...patch };
+  syncListeners.forEach(listener => listener(syncState));
+}
 const EMPTY_LIBRARY: LibraryData = { highlights: [], notes: [], reflections: [], insights: [] };
 const DEFAULT_LAST_READ = { bookId: 'genesis', chapter: 1 };
 const DEFAULT_READER_SETTINGS = {
@@ -571,9 +601,17 @@ export function syncUserData(userId: string, hydrateAccountState = true): Promis
   const running = runningSyncs.get(syncKey);
   if (running) return running;
 
+  setSyncState({ status: 'syncing' });
+
   const next = syncUserDataInner(userId, hydrateAccountState)
+    .then(() => {
+      const now = Date.now();
+      setSyncState({ status: 'synced', lastSyncedAt: now });
+      AsyncStorage.setItem(LAST_SYNCED_AT_KEY, String(now)).catch(() => {});
+    })
     .catch(error => {
       console.warn('[sync] user data sync failed', error);
+      setSyncState({ status: 'error' });
     })
     .finally(() => {
       runningSyncs.delete(syncKey);
@@ -595,6 +633,8 @@ export function scheduleUserDataSync(userId: string) {
 export async function clearLocalUserDataForSignOut() {
   for (const timer of pendingTimers.values()) clearTimeout(timer);
   pendingTimers.clear();
+  setSyncState({ status: 'idle', lastSyncedAt: null });
+  AsyncStorage.removeItem(LAST_SYNCED_AT_KEY).catch(() => {});
   await Promise.all([
     writeLibraryData(EMPTY_LIBRARY),
     writeAskHistoryData([]),
