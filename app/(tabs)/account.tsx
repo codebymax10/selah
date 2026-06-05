@@ -262,15 +262,13 @@ export default function AccountScreen() {
     if (!kind || !message || sendingSupport) return;
     setSendingSupport(true);
     try {
-      const result = await sendSupportMessage(kind, message, { fromEmail: email, fromName: name });
+      await sendSupportMessage(kind, message, { userId: user?.id, fromEmail: email, fromName: name });
       setSendingSupport(false);
       setSupportKind(null);
-      if (result === 'sent') {
-        Alert.alert('Thank you', 'Your message has been sent. We read every one.');
-      }
+      Alert.alert('Thank you', 'Your message has been received. We read every one.');
     } catch {
       setSendingSupport(false);
-      Alert.alert('Could not send', `Please email us directly at ${FEEDBACK_EMAIL}.`);
+      Alert.alert('Could not send', `Please try again, or email us at ${FEEDBACK_EMAIL}.`);
     }
   }
 

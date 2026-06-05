@@ -1,4 +1,4 @@
-import { Linking, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { supabase } from '@/lib/supabase';
 
@@ -7,55 +7,35 @@ export const SUPPORT_EMAIL = 'maksimten0709w@gmail.com';
 export type SupportKind = 'feedback' | 'problem';
 
 type SupportContext = {
+  userId?: string | null;
   fromEmail?: string | null;
   fromName?: string | null;
 };
 
 /**
- * Sends an in-app support message. Tries the `send-support-email` Edge Function
- * first (true in-app send); if that's unavailable, falls back to opening the
- * device mail composer pre-filled so the message is never lost.
+ * Records an in-app support message (feedback or problem report) into the
+ * `support_messages` table. Read submissions in the Supabase dashboard.
  *
- * Returns `'sent'` when the function delivered it, or `'mailto'` when it handed
- * off to the mail app.
+ * Works for signed-in users and guests (insert is allowed on the anon key);
+ * reading the table back is blocked by RLS.
  */
 export async function sendSupportMessage(
   kind: SupportKind,
   message: string,
   ctx: SupportContext = {},
-): Promise<'sent' | 'mailto'> {
+): Promise<void> {
   const trimmed = message.trim();
   if (!trimmed) throw new Error('Message is empty');
 
-  const appVersion = Constants.expoConfig?.version ?? null;
+  const { error } = await supabase.from('support_messages').insert({
+    kind,
+    message: trimmed.slice(0, 5000),
+    user_id: ctx.userId ?? null,
+    from_email: ctx.fromEmail ?? null,
+    from_name: ctx.fromName ?? null,
+    app_version: Constants.expoConfig?.version ?? null,
+    platform: Platform.OS,
+  });
 
-  try {
-    const { error } = await supabase.functions.invoke('send-support-email', {
-      body: {
-        kind,
-        message: trimmed,
-        fromEmail: ctx.fromEmail ?? null,
-        fromName: ctx.fromName ?? null,
-        appVersion,
-        platform: Platform.OS,
-      },
-    });
-    if (error) throw error;
-    return 'sent';
-  } catch {
-    // Fallback: hand the typed message to the device mail composer.
-    await openMailFallback(kind, trimmed);
-    return 'mailto';
-  }
-}
-
-async function openMailFallback(kind: SupportKind, message: string): Promise<void> {
-  const subject = kind === 'problem' ? 'Selah · Problem report' : 'Selah · Feedback';
-  const url =
-    `mailto:${SUPPORT_EMAIL}` +
-    `?subject=${encodeURIComponent(subject)}` +
-    `&body=${encodeURIComponent(message)}`;
-  const ok = await Linking.canOpenURL(url).catch(() => false);
-  if (!ok) throw new Error('No mail app available');
-  await Linking.openURL(url);
+  if (error) throw error;
 }
