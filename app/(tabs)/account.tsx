@@ -167,6 +167,7 @@ export default function AccountScreen() {
     try { await updateDisplayName(next); } catch { /* offline / no-op */ }
   }
 
+  // DEV ONLY — remove before production.
   function confirmRestartOnboarding() {
     Alert.alert(
       'Restart setup?',
@@ -368,12 +369,19 @@ export default function AccountScreen() {
             />
           </Section>
 
-          <SectionHeader label="Data & privacy" p={p} />
-          <Section p={p}>
-            {savedTotal > 0 && <Row label="Clear saved library" onPress={confirmClearLibrary} danger p={p} />}
-            {askItems.length > 0 && <Row label="Clear ask history" onPress={confirmClearAskHistory} danger p={p} />}
-            <Row label="Restart setup" onPress={confirmRestartOnboarding} p={p} last />
-          </Section>
+          {(savedTotal > 0 || askItems.length > 0) && (
+            <>
+              <SectionHeader label="Data & privacy" p={p} />
+              <Section p={p}>
+                {savedTotal > 0 && (
+                  <Row label="Clear saved library" onPress={confirmClearLibrary} danger p={p} last={askItems.length === 0} />
+                )}
+                {askItems.length > 0 && (
+                  <Row label="Clear ask history" onPress={confirmClearAskHistory} danger p={p} last />
+                )}
+              </Section>
+            </>
+          )}
 
           <SectionHeader label="Support" p={p} />
           <Section p={p}>
@@ -396,6 +404,12 @@ export default function AccountScreen() {
           <Section p={p}>
             <Row label="Privacy Policy" onPress={() => router.push('/legal/privacy')} p={p} />
             <Row label="Terms of Use" onPress={() => router.push('/legal/terms')} p={p} last />
+          </Section>
+
+          {/* DEV ONLY — remove before production. */}
+          <SectionHeader label="Developer" p={p} />
+          <Section p={p}>
+            <Row label="Restart setup" onPress={confirmRestartOnboarding} p={p} last />
           </Section>
 
           <Text style={[styles.version, { color: p.ink4 }]}>Selah · Version {version}</Text>

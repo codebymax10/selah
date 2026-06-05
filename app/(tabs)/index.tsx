@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -22,72 +22,27 @@ import Animated, {
   withDelay,
   Easing,
 } from 'react-native-reanimated';
-import { useLastRead } from '@/lib/useLastRead';
 import { useLibrary } from '@/lib/useLibrary';
-import { BIBLE_BOOKS } from '@/constants/BibleBooks';
-import { needLabels, reasonLabel, useOnboardingProfile } from '@/lib/useOnboardingProfile';
+import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const CHECKIN_DRAFT_KEY = 'home_checkin_draft_v1';
 
-const DAILY_VERSES = [
-  { text: 'For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.', ref: 'John 3:16' },
-  { text: 'The Lord is my shepherd; I shall not want.', ref: 'Psalm 23:1' },
-  { text: 'I can do all things through Christ which strengtheneth me.', ref: 'Philippians 4:13' },
-  { text: 'Trust in the Lord with all thine heart; and lean not unto thine own understanding.', ref: 'Proverbs 3:5' },
-  { text: 'Be strong and courageous. Do not be afraid; do not be discouraged, for the Lord your God will be with you wherever you go.', ref: 'Joshua 1:9' },
-  { text: 'And we know that all things work together for good to them that love God, to them who are called according to his purpose.', ref: 'Romans 8:28' },
-  { text: 'Come unto me, all ye that labour and are heavy laden, and I will give you rest.', ref: 'Matthew 11:28' },
-  { text: 'The Lord thy God in the midst of thee is mighty; he will save, he will rejoice over thee with joy.', ref: 'Zephaniah 3:17' },
-  { text: 'In every thing by prayer and supplication with thanksgiving let your requests be made known unto God.', ref: 'Philippians 4:6' },
-  { text: 'They that wait upon the Lord shall renew their strength; they shall mount up with wings as eagles.', ref: 'Isaiah 40:31' },
-  { text: 'Create in me a clean heart, O God; and renew a right spirit within me.', ref: 'Psalm 51:10' },
-  { text: "It is of the Lord's mercies that we are not consumed; his compassions fail not. They are new every morning.", ref: 'Lamentations 3:22' },
-  { text: 'For I know the thoughts that I think toward you, saith the Lord, thoughts of peace, and not of evil, to give you a future and a hope.', ref: 'Jeremiah 29:11' },
-  { text: 'This is the day which the Lord hath made; we will rejoice and be glad in it.', ref: 'Psalm 118:24' },
-  { text: 'Be still, and know that I am God.', ref: 'Psalm 46:10' },
-];
-
-type Insight = { keys: string[]; word: string; lead: string; body: string };
-
-const INSIGHT_THEMES: Insight[] = [
-  {
-    keys: ['anxiety', 'anxious', 'worry', 'worried', 'fear', 'afraid', 'peace', 'still'],
-    word: 'stillness',
-    lead: 'lately your reading keeps returning to',
-    body: 'The passages you have kept lean quiet — not the absence of trouble, but a steadiness underneath it. Let today ask less of you, and offer a little more.',
-  },
-  {
-    keys: ['strength', 'strong', 'weary', 'tired', 'courage', 'endure', 'endurance'],
-    word: 'endurance',
-    lead: 'these days you keep being drawn toward',
-    body: 'What you have saved speaks of holding on — the next step when the last one cost something. The invitation is not to do more, but to be carried while you do what is already in front of you.',
-  },
-  {
-    keys: ['hope', 'future', 'promise', 'mercy', 'grace'],
-    word: 'mercy',
-    lead: 'something in your reading keeps circling',
-    body: '"New every morning" surfaces again and again in what you mark. That is not decoration — it is a discipline. Today, receive rather than secure.',
-  },
-  {
-    keys: ['love', 'beloved', 'heart', 'compassion', 'kind'],
-    word: 'belonging',
-    lead: 'your passages this week gather around',
-    body: 'Beneath the verses you have set aside is a single, steady claim: that you are known and wanted, before you have done anything to earn it.',
-  },
-];
-
-const DEFAULT_INSIGHT: Insight = {
-  keys: [],
-  word: 'a beginning',
-  lead: 'with nothing yet saved, today opens toward',
-  body: 'Read slowly. Notice the word your attention keeps returning to — that one is not accidental. Carry it into a single ordinary moment before the day is done.',
+// ─────────────────────────────────────────────────────────────────────────────
+// STATIC PLACEHOLDER for the personalized daily reflection.
+// Later this whole object is generated from the user's highlights, notes,
+// saved insights and what they've been reading. Everything on the hero — the
+// observation, the ways to act on it, and the supporting verse — is driven from
+// here so it always reads as one coherent thought.
+// ─────────────────────────────────────────────────────────────────────────────
+const TODAY = {
+  kicker: 'What you keep returning to',
+  // `lead` and `tail` wrap the emphasized `word`.
+  lead: 'The passages you’ve been keeping circle quietly around',
+  word: 'stillness',
+  tail: '— less a search for answers than a longing for steadiness beneath all you carry.',
+  verse: { text: 'Be still, and know that I am God.', ref: 'Psalm 46:10' },
 };
-
-function getDayOfYear(): number {
-  const now = new Date();
-  return Math.floor((now.getTime() - new Date(now.getFullYear(), 0, 0).getTime()) / 86400000);
-}
 
 function getGreeting(): string {
   const h = new Date().getHours();
@@ -104,7 +59,7 @@ function getCheckinQuestion(): string {
   return 'How is your soul this evening?';
 }
 
-const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
+const EASE = { duration: 660, easing: Easing.out(Easing.cubic) };
 
 function loadCheckinDraft(): string {
   if (Platform.OS !== 'ios') return '';
@@ -118,54 +73,41 @@ function persistCheckinDraft(text: string) {
   }
 }
 
+type Pal = (typeof palette)[keyof typeof palette];
+
 export default function HomeScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const [lastRead] = useLastRead();
-  const { highlights, notes } = useLibrary();
+  const { highlights, notes, reflections, insights } = useLibrary();
   const { profile } = useOnboardingProfile();
   const [checkinText, setCheckinText] = useState(loadCheckinDraft);
 
-  const book = BIBLE_BOOKS.find(b => b.id === lastRead.bookId) ?? BIBLE_BOOKS[0];
-  const verse = DAILY_VERSES[getDayOfYear() % DAILY_VERSES.length];
-  const progress = Math.min(lastRead.chapter / book.chapters, 1);
-  const progressPct = Math.max(5, Math.round(progress * 100));
-
-  const insight = useMemo(() => {
-    const savedText = [
-      ...highlights.map(h => h.verseText),
-      ...notes.map(n => `${n.verseText} ${n.noteText}`),
-    ].join(' ').toLowerCase();
-    if (!savedText.trim()) return DEFAULT_INSIGHT;
-    return INSIGHT_THEMES.find(t => t.keys.some(k => savedText.includes(k))) ?? DEFAULT_INSIGHT;
-  }, [highlights, notes]);
-
   const readerName = profile?.name ?? 'friend';
-  const personalizedInsight = useMemo(() => {
-    if (!profile) return insight.body;
-    const needsText = needLabels(profile).map(s => s.toLowerCase()).join(', ');
-    return `${insight.body} Selah is tuned to help you ${reasonLabel(profile).toLowerCase()}, with an eye toward ${needsText}.`;
-  }, [insight.body, profile]);
+  const savedTotal = highlights.length + notes.length + reflections.length + insights.length;
+  const reflectionsKept = reflections.length + insights.length;
 
   // staggered entry
   const a0 = useSharedValue(0);
   const a1 = useSharedValue(0);
   const a2 = useSharedValue(0);
   const a3 = useSharedValue(0);
+  const a4 = useSharedValue(0);
 
   useEffect(() => {
     a0.value = withDelay(40, withTiming(1, EASE));
     a1.value = withDelay(160, withTiming(1, EASE));
     a2.value = withDelay(280, withTiming(1, EASE));
     a3.value = withDelay(400, withTiming(1, EASE));
-  }, [a0, a1, a2, a3]);
+    a4.value = withDelay(520, withTiming(1, EASE));
+  }, [a0, a1, a2, a3, a4]);
 
   const s0 = useAnimatedStyle(() => ({ opacity: a0.value, transform: [{ translateY: (1 - a0.value) * 10 }] }));
   const s1 = useAnimatedStyle(() => ({ opacity: a1.value, transform: [{ translateY: (1 - a1.value) * 16 }] }));
   const s2 = useAnimatedStyle(() => ({ opacity: a2.value, transform: [{ translateY: (1 - a2.value) * 16 }] }));
   const s3 = useAnimatedStyle(() => ({ opacity: a3.value, transform: [{ translateY: (1 - a3.value) * 16 }] }));
+  const s4 = useAnimatedStyle(() => ({ opacity: a4.value, transform: [{ translateY: (1 - a4.value) * 16 }] }));
 
   const handleCheckinChange = (text: string) => {
     setCheckinText(text);
@@ -194,81 +136,82 @@ export default function HomeScreen() {
         style={styles.scroll}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingTop: insets.top + 22, paddingBottom: insets.bottom + 120 },
+          { paddingTop: insets.top + 26, paddingBottom: insets.bottom + 120 },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* ───────── Hero: greeting woven with the insight ───────── */}
+        {/* ───────── Greeting + the personalized reflection ───────── */}
         <Animated.View style={[styles.hero, s0]}>
-          <View style={styles.datelineRow}>
-            <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />
-            <Text style={[styles.dateline, { color: p.ink4 }]}>
-              DAY {getDayOfYear()} <Text style={{ color: p.ink3 }}>WITH SELAH</Text>
-            </Text>
-          </View>
-          <Text style={[styles.heroText, { color: p.ink }]}>
-            {getGreeting()}, {readerName} — {insight.lead}{' '}
-            <Text style={[styles.heroWord, { color: p.accent }]}>{insight.word}</Text>.
+          <Text style={[styles.greeting, { color: p.ink }]}>
+            {getGreeting()}, <Text style={styles.greetingName}>{readerName}</Text>
           </Text>
-          <Text style={[styles.heroBody, { color: p.ink2 }]}>{personalizedInsight}</Text>
+
+          <Text style={[styles.message, { color: p.ink2 }]}>
+            {TODAY.lead}{' '}
+            <Text style={[styles.messageWord, { color: p.accent }]}>{TODAY.word}</Text>{' '}
+            {TODAY.tail}
+          </Text>
         </Animated.View>
 
-        {/* ───────── Verse of the day — featured ───────── */}
-        <Animated.View style={s1}>
+        {/* ───────── Act on the reflection ───────── */}
+        <Animated.View style={[styles.actions, s1]}>
+          <Pressable
+            onPress={() => router.push('/(tabs)/bible')}
+            style={({ pressed }) => [
+              styles.primaryAction,
+              { backgroundColor: p.accentTint, opacity: pressed ? 0.62 : 1 },
+            ]}
+          >
+            <Text style={[styles.primaryActionText, { color: p.accent }]}>Read a passage on {TODAY.word}</Text>
+            <Text style={[styles.primaryActionArrow, { color: p.accent }]}>→</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/(tabs)/ask')}
+            hitSlop={8}
+            style={({ pressed }) => [styles.secondaryAction, { opacity: pressed ? 0.55 : 1 }]}
+          >
+            <Text style={[styles.secondaryActionText, { color: p.ink3 }]}>
+              Or talk it through with Selah <Text style={{ color: p.accent }}>→</Text>
+            </Text>
+          </Pressable>
+        </Animated.View>
+
+        {/* ───────── Verse of the day — supports the reflection ───────── */}
+        <Animated.View style={s2}>
           <BlurView
             intensity={blurIntensity}
             tint={blurTint}
             style={[styles.card, styles.verseCard, { borderColor: p.cardBorder, shadowColor: p.shadow }]}
           >
             <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.verseFill }]} />
-            <View style={styles.kickerRow}>
-              <View style={[styles.eyebrowDot, { backgroundColor: p.accent }]} />
-              <Text style={[styles.kicker, { color: p.accent }]}>Verse for today</Text>
-            </View>
-            <Text style={[styles.verseText, { color: p.ink }]}>{verse.text}</Text>
+            <Text style={[styles.verseKicker, { color: p.ink4 }]}>A verse to carry</Text>
+            <Text style={[styles.verseText, { color: p.ink }]}>{TODAY.verse.text}</Text>
             <View style={styles.verseRefRow}>
               <View style={[styles.verseRefRule, { backgroundColor: p.rule }]} />
-              <Text style={[styles.verseRef, { color: p.ink3 }]}>{verse.ref}</Text>
+              <Text style={[styles.verseRef, { color: p.ink3 }]}>{TODAY.verse.ref}</Text>
             </View>
           </BlurView>
         </Animated.View>
 
-        {/* ───────── Continue reading ───────── */}
-        <Animated.View style={s2}>
-          <BlurView
-            intensity={blurIntensity}
-            tint={blurTint}
-            style={[styles.card, { borderColor: p.cardBorder, shadowColor: p.shadow }]}
-          >
-            <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.cardFill }]} />
-            <Text style={[styles.kicker, styles.kickerSpaced, { color: p.ink3 }]}>Continue reading</Text>
-            <View style={styles.readRow}>
-              <View style={styles.readTitleWrap}>
-                <Text style={[styles.readTitle, { color: p.ink }]} numberOfLines={1}>
-                  {book.name}
-                </Text>
-                <Text style={[styles.readSub, { color: p.ink4 }]}>
-                  Chapter {lastRead.chapter} of {book.chapters}
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => router.push('/(tabs)/bible')}
-                style={({ pressed }) => [
-                  styles.resumeBtn,
-                  { backgroundColor: p.accentTint, opacity: pressed ? 0.6 : 1 },
-                ]}
-              >
-                <Text style={[styles.resumeText, { color: p.accent }]}>Resume →</Text>
-              </Pressable>
+        {/* ───────── Rhythm — a quiet typographic ledger ───────── */}
+        <Animated.View style={[styles.rhythm, s3]}>
+          {savedTotal > 0 ? (
+            <View style={styles.statRow}>
+              <Stat value={String(highlights.length)} label="highlights" p={p} />
+              <View style={[styles.statDivider, { backgroundColor: p.rule }]} />
+              <Stat value={String(notes.length)} label="notes" p={p} />
+              <View style={[styles.statDivider, { backgroundColor: p.rule }]} />
+              <Stat value={String(reflectionsKept)} label="reflections" p={p} />
             </View>
-            <View style={[styles.progressTrack, { backgroundColor: p.track }]}>
-              <View style={[styles.progressFill, { backgroundColor: p.accent, width: `${progressPct}%` }]} />
-            </View>
-          </BlurView>
+          ) : (
+            <Text style={[styles.rhythmEmpty, { color: p.ink3 }]}>
+              Your library is quiet for now — <Text style={{ color: p.ink2 }}>highlight a verse</Text> and it begins to remember.
+            </Text>
+          )}
         </Animated.View>
 
         {/* ───────── Light check-in ───────── */}
-        <Animated.View style={s3}>
+        <Animated.View style={s4}>
           <BlurView
             intensity={blurIntensity}
             tint={blurTint}
@@ -297,6 +240,15 @@ export default function HomeScreen() {
   );
 }
 
+function Stat({ value, label, p }: { value: string; label: string; p: Pal }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={[styles.statValue, { color: p.ink }]}>{value}</Text>
+      <Text style={[styles.statLabel, { color: p.ink4 }]}>{label}</Text>
+    </View>
+  );
+}
+
 const palette = {
   light: {
     bg: '#F5EFE5',
@@ -307,7 +259,7 @@ const palette = {
     shadow: '#3A2716',
     field: 'rgba(120, 92, 60, 0.05)',
     track: 'rgba(120, 92, 60, 0.13)',
-    rule: 'rgba(120, 92, 60, 0.22)',
+    rule: 'rgba(120, 92, 60, 0.18)',
     ink: '#33241A',
     ink2: '#5A4B3B',
     ink3: '#83715F',
@@ -341,41 +293,61 @@ const styles = StyleSheet.create({
 
   // ── Hero
   hero: {
-    marginBottom: 22,
+    marginBottom: 24,
     paddingHorizontal: 6,
   },
-  datelineRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-    marginBottom: 16,
-  },
-  datelineTick: {
-    width: 16,
-    height: 1.5,
-    borderRadius: 1,
-  },
-  dateline: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 10.5,
-    letterSpacing: 2.2,
-  },
-  heroText: {
+  greeting: {
     fontFamily: 'Newsreader_300Light',
-    fontSize: 32,
-    lineHeight: 43,
-    letterSpacing: -0.5,
+    fontSize: 36,
+    lineHeight: 42,
+    letterSpacing: -0.6,
     includeFontPadding: false,
+    marginBottom: 17,
   },
-  heroWord: {
+  greetingName: {
     fontFamily: 'Newsreader_300Light_Italic',
   },
-  heroBody: {
+  message: {
     fontFamily: 'Newsreader_400Regular',
-    fontSize: 16.5,
-    lineHeight: 26,
+    fontSize: 17,
+    lineHeight: 27,
     letterSpacing: 0.1,
-    marginTop: 17,
+  },
+  messageWord: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+  },
+
+  // ── Actions
+  actions: {
+    paddingHorizontal: 6,
+  },
+  primaryAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    borderRadius: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+  },
+  primaryActionText: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 17,
+    letterSpacing: 0.1,
+  },
+  primaryActionArrow: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 17,
+  },
+  secondaryAction: {
+    alignSelf: 'flex-start',
+    marginTop: 14,
+    paddingVertical: 2,
+  },
+  secondaryActionText: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 15.5,
+    letterSpacing: 0.1,
   },
 
   // ── Card shell (frosted glass)
@@ -396,7 +368,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 18,
+    marginBottom: 16,
   },
   eyebrowDot: {
     width: 5,
@@ -412,15 +384,22 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
 
-  // ── Verse card (featured)
+  // ── Verse card (featured, supporting)
   verseCard: {
-    paddingTop: 24,
+    marginTop: 28,
+    paddingTop: 22,
     paddingBottom: 26,
+  },
+  verseKicker: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 14,
+    letterSpacing: 0.2,
+    marginBottom: 16,
   },
   verseText: {
     fontFamily: 'Newsreader_300Light_Italic',
-    fontSize: 25,
-    lineHeight: 38,
+    fontSize: 26,
+    lineHeight: 39,
     letterSpacing: 0.2,
   },
   verseRefRow: {
@@ -439,47 +418,45 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
 
-  // ── Continue reading
-  readRow: {
+  // ── Rhythm ledger
+  rhythm: {
+    marginTop: 30,
+    marginBottom: 4,
+    paddingHorizontal: 6,
+  },
+  statRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 14,
   },
-  readTitleWrap: {
+  stat: {
     flex: 1,
+    alignItems: 'center',
   },
-  readTitle: {
+  statValue: {
     fontFamily: 'Newsreader_300Light',
-    fontSize: 29,
-    lineHeight: 34,
+    fontSize: 34,
+    lineHeight: 38,
     letterSpacing: -0.5,
+    includeFontPadding: false,
   },
-  readSub: {
+  statLabel: {
     fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 15,
+    fontSize: 13,
     letterSpacing: 0.1,
     marginTop: 6,
+    textAlign: 'center',
   },
-  resumeBtn: {
-    borderRadius: 20,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+  statDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 38,
   },
-  resumeText: {
+  rhythmEmpty: {
     fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 15,
-    letterSpacing: 0.2,
-  },
-  progressTrack: {
-    height: 4,
-    borderRadius: 2,
-    marginTop: 22,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: 4,
-    borderRadius: 2,
+    fontSize: 16.5,
+    lineHeight: 26,
+    letterSpacing: 0.1,
+    textAlign: 'center',
+    paddingHorizontal: 8,
   },
 
   // ── Check-in
