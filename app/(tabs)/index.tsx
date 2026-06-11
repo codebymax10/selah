@@ -67,12 +67,6 @@ const DAILY_VERSES: DailyVerse[] = [
   { text: 'This is the day which the LORD hath made; we will rejoice and be glad in it.', ref: 'Psalm 118:24', bookId: 'psalms', chapter: 118, verse: 24 },
 ];
 
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTH_NAMES = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
 function dayOfYear(d: Date): number {
   const start = new Date(d.getFullYear(), 0, 0);
   return Math.floor((d.getTime() - start.getTime()) / 86400000);
@@ -90,9 +84,13 @@ const palette = {
   light: {
     bg: '#F5EFE5',
     overlay: 'rgba(252, 247, 240, 0.32)',
+    glow: 'rgba(214, 148, 84, 0.26)',
+    paperFill: 'rgba(255, 253, 248, 0.94)',
+    paperBorder: 'rgba(74, 52, 32, 0.07)',
+    slimFill: 'rgba(255, 251, 244, 0.58)',
+    slimBorder: 'rgba(74, 52, 32, 0.09)',
+    circleFill: 'rgba(181, 98, 46, 0.10)',
     rule: 'rgba(120, 92, 60, 0.13)',
-    cardFill: 'rgba(255, 251, 244, 0.50)',
-    cardBorder: 'rgba(74, 52, 32, 0.09)',
     shadow: '#3A2716',
     ink: '#33241A',
     ink2: '#5A4B3B',
@@ -103,9 +101,13 @@ const palette = {
   dark: {
     bg: '#0A0B0D',
     overlay: 'transparent',
+    glow: 'rgba(206, 123, 69, 0.13)',
+    paperFill: 'rgba(255, 255, 255, 0.055)',
+    paperBorder: 'rgba(255, 255, 255, 0.09)',
+    slimFill: 'rgba(255, 255, 255, 0.035)',
+    slimBorder: 'rgba(255, 255, 255, 0.08)',
+    circleFill: 'rgba(206, 123, 69, 0.16)',
     rule: 'rgba(255, 255, 255, 0.10)',
-    cardFill: 'rgba(255, 255, 255, 0.04)',
-    cardBorder: 'rgba(255, 255, 255, 0.08)',
     shadow: '#000000',
     ink: '#F1EEE8',
     ink2: '#D1CEC7',
@@ -124,11 +126,9 @@ export default function HomeScreen() {
   const [lastRead, setLastRead] = useLastRead();
   const { highlights, notes } = useLibrary();
 
-  const now = new Date();
-  const dateline = `${DAY_NAMES[now.getDay()]} · ${MONTH_NAMES[now.getMonth()]} ${now.getDate()}`.toUpperCase();
   const greeting = getGreeting();
   const firstName = profile?.name?.split(' ')[0] ?? '';
-  const verse = DAILY_VERSES[dayOfYear(now) % DAILY_VERSES.length];
+  const verse = DAILY_VERSES[dayOfYear(new Date()) % DAILY_VERSES.length];
 
   const book = BIBLE_BOOKS.find(b => b.id === lastRead.bookId) ?? BIBLE_BOOKS[0];
 
@@ -146,25 +146,27 @@ export default function HomeScreen() {
   const a0 = useSharedValue(0);
   const a1 = useSharedValue(0);
   const a2 = useSharedValue(0);
-  const a3 = useSharedValue(0);
 
   useEffect(() => {
     a0.value = withDelay(60, withTiming(1, EASE));
-    a1.value = withDelay(220, withTiming(1, EASE));
-    a2.value = withDelay(400, withTiming(1, EASE));
-    a3.value = withDelay(540, withTiming(1, EASE));
-  }, [a0, a1, a2, a3]);
+    a1.value = withDelay(240, withTiming(1, EASE));
+    a2.value = withDelay(460, withTiming(1, EASE));
+  }, [a0, a1, a2]);
 
   const s0 = useAnimatedStyle(() => ({ opacity: a0.value, transform: [{ translateY: (1 - a0.value) * 10 }] }));
-  const s1 = useAnimatedStyle(() => ({ opacity: a1.value, transform: [{ translateY: (1 - a1.value) * 14 }] }));
-  const s2 = useAnimatedStyle(() => ({ opacity: a2.value, transform: [{ translateY: (1 - a2.value) * 14 }] }));
-  const s3 = useAnimatedStyle(() => ({ opacity: a3.value, transform: [{ translateY: (1 - a3.value) * 14 }] }));
+  const s1 = useAnimatedStyle(() => ({ opacity: a1.value, transform: [{ translateY: (1 - a1.value) * 16 }] }));
+  const s2 = useAnimatedStyle(() => ({ opacity: a2.value, transform: [{ translateY: (1 - a2.value) * 16 }] }));
 
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS === 'ios') NativeTabBar.setVisible(true, true);
     }, []),
   );
+
+  function setLastReadAndGo(bookId: string, chapter: number) {
+    setLastRead({ bookId, chapter });
+    router.navigate('/(tabs)/bible');
+  }
 
   function openVerseOfDay() {
     Haptics.selectionAsync();
@@ -189,11 +191,6 @@ export default function HomeScreen() {
     setLastReadAndGo(latestSaved.bookId, latestSaved.chapter);
   }
 
-  function setLastReadAndGo(bookId: string, chapter: number) {
-    setLastRead({ bookId, chapter });
-    router.navigate('/(tabs)/bible');
-  }
-
   return (
     <View style={[styles.root, { backgroundColor: p.bg }]}>
       {scheme === 'dark' ? (
@@ -208,112 +205,114 @@ export default function HomeScreen() {
           <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.overlay }]} />
         </>
       )}
+      {/* Warm light falling from the top — gives the page atmosphere */}
+      <LinearGradient
+        colors={[p.glow, 'rgba(214, 148, 84, 0)']}
+        locations={[0, 1]}
+        style={styles.glow}
+        pointerEvents="none"
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: insets.top + 26, paddingBottom: insets.bottom + 118 },
+          { paddingTop: insets.top + 48, paddingBottom: insets.bottom + 118 },
         ]}
       >
-        {/* Masthead + greeting */}
-        <Animated.View style={[styles.center, s0]}>
-          <View style={styles.masthead}>
-            <View style={[styles.mastheadRule, { backgroundColor: p.accent }]} />
-            <Text style={[styles.mastheadWord, { color: p.ink3 }]}>SELAH</Text>
-            <View style={[styles.mastheadRule, { backgroundColor: p.accent }]} />
-          </View>
-          <Text style={[styles.dateline, { color: p.ink4 }]}>{dateline}</Text>
+        {/* Greeting */}
+        <Animated.View style={s0}>
           <Text style={[styles.greeting, { color: p.ink }]}>
             {greeting},{'\n'}
             <Text style={styles.greetingEm}>{firstName || 'friend'}</Text>.
           </Text>
         </Animated.View>
 
-        {/* Verse of the day — pull-quote hero */}
-        <Animated.View style={[styles.center, styles.verseBlock, s1]}>
-          <View style={styles.sectionLabelRow}>
-            <View style={[styles.sectionTick, { backgroundColor: p.accent }]} />
-            <Text style={[styles.sectionLabel, { color: p.ink4 }]}>TODAY’S VERSE</Text>
-          </View>
-          <Pressable onPress={openVerseOfDay} style={({ pressed }) => [styles.center, { opacity: pressed ? 0.7 : 1 }]}>
-            <Text style={[styles.verseText, { color: p.ink }]}>“{verse.text}”</Text>
-            <Text style={[styles.verseRef, { color: p.accent }]}>{verse.ref.toUpperCase()}</Text>
-            <View style={styles.verseLinkRow}>
-              <Text style={[styles.verseLink, { color: p.ink3 }]}>Read in context</Text>
-              <Text style={[styles.verseLinkArrow, { color: p.ink3 }]}>→</Text>
+        {/* Daily verse — an elevated paper card */}
+        <Animated.View style={s1}>
+          <Pressable
+            onPress={openVerseOfDay}
+            style={({ pressed }) => [
+              styles.paper,
+              {
+                backgroundColor: p.paperFill,
+                borderColor: p.paperBorder,
+                shadowColor: p.shadow,
+                transform: [{ scale: pressed ? 0.985 : 1 }],
+              },
+            ]}
+          >
+            <Text style={[styles.paperLabel, { color: p.ink4 }]}>TODAY’S VERSE</Text>
+            <Text style={[styles.paperQuoteMark, { color: p.accent }]}>“</Text>
+            <Text style={[styles.paperVerse, { color: p.ink }]}>{verse.text}</Text>
+            <View style={[styles.paperRule, { backgroundColor: p.accent }]} />
+            <View style={styles.paperFoot}>
+              <Text style={[styles.paperRef, { color: p.accent }]}>{verse.ref.toUpperCase()}</Text>
+              <View style={styles.paperLinkRow}>
+                <Text style={[styles.paperLink, { color: p.ink3 }]}>Read in context</Text>
+                <Text style={[styles.paperLinkArrow, { color: p.ink3 }]}>→</Text>
+              </View>
             </View>
           </Pressable>
         </Animated.View>
 
-        {/* Continue reading + Ask */}
-        <Animated.View style={[styles.cardsBlock, s2]}>
-          <View style={[styles.sectionLabelRow, styles.sectionLabelLeft]}>
-            <View style={[styles.sectionTick, { backgroundColor: p.accent }]} />
-            <Text style={[styles.sectionLabel, { color: p.ink4 }]}>YOUR READING</Text>
-          </View>
+        {/* Continue reading · Ask · latest saved */}
+        <Animated.View style={s2}>
           <Pressable
             onPress={openContinueReading}
             style={({ pressed }) => [
-              styles.card,
-              { backgroundColor: p.cardFill, borderColor: p.cardBorder, shadowColor: p.shadow, opacity: pressed ? 0.7 : 1 },
+              styles.slim,
+              styles.slimFirst,
+              { backgroundColor: p.slimFill, borderColor: p.slimBorder, shadowColor: p.shadow, opacity: pressed ? 0.7 : 1 },
             ]}
           >
-            <View style={styles.cardCopy}>
-              <Text style={[styles.cardTitle, { color: p.ink }]}>
+            <View style={styles.slimCopy}>
+              <Text style={[styles.slimLabel, { color: p.ink4 }]}>CONTINUE READING</Text>
+              <Text style={[styles.slimTitle, { color: p.ink }]}>
                 {book.name} {lastRead.chapter}
               </Text>
-              <Text style={[styles.cardDetail, { color: p.ink3 }]}>
-                Pick up at chapter {lastRead.chapter} of {book.chapters}
-              </Text>
             </View>
-            <Text style={[styles.cardArrow, { color: p.accent }]}>→</Text>
+            <View style={[styles.slimCircle, { backgroundColor: p.circleFill }]}>
+              <Text style={[styles.slimArrow, { color: p.accent }]}>→</Text>
+            </View>
           </Pressable>
 
           <Pressable
             onPress={openAsk}
             style={({ pressed }) => [
-              styles.card,
-              styles.cardSpaced,
-              { backgroundColor: p.cardFill, borderColor: p.cardBorder, shadowColor: p.shadow, opacity: pressed ? 0.7 : 1 },
+              styles.slim,
+              { backgroundColor: p.slimFill, borderColor: p.slimBorder, shadowColor: p.shadow, opacity: pressed ? 0.7 : 1 },
             ]}
           >
-            <View style={styles.cardCopy}>
-              <Text style={[styles.cardTitle, { color: p.ink }]}>Ask Selah</Text>
-              <Text style={[styles.cardDetail, { color: p.ink3 }]}>
-                Bring an honest question — a verse, a doubt, or what you’re carrying.
-              </Text>
+            <View style={styles.slimCopy}>
+              <Text style={[styles.slimLabel, { color: p.ink4 }]}>ASK SELAH</Text>
+              <Text style={[styles.slimTitle, { color: p.ink }]}>Bring an honest question</Text>
             </View>
-            <Text style={[styles.cardArrow, { color: p.accent }]}>→</Text>
+            <View style={[styles.slimCircle, { backgroundColor: p.circleFill }]}>
+              <Text style={[styles.slimArrow, { color: p.accent }]}>→</Text>
+            </View>
           </Pressable>
-        </Animated.View>
 
-        {/* Latest saved verse */}
-        {latestSaved && (
-          <Animated.View style={s3}>
-            <View style={[styles.sectionLabelRow, styles.sectionLabelLeft, styles.librarySection]}>
-              <View style={[styles.sectionTick, { backgroundColor: p.accent }]} />
-              <Text style={[styles.sectionLabel, { color: p.ink4 }]}>FROM YOUR LIBRARY</Text>
-            </View>
+          {latestSaved && (
             <Pressable
               onPress={openLatestSaved}
               style={({ pressed }) => [
-                styles.card,
-                { backgroundColor: p.cardFill, borderColor: p.cardBorder, shadowColor: p.shadow, opacity: pressed ? 0.7 : 1 },
+                styles.slim,
+                { backgroundColor: p.slimFill, borderColor: p.slimBorder, shadowColor: p.shadow, opacity: pressed ? 0.7 : 1 },
               ]}
             >
-              <View style={styles.cardCopy}>
-                <Text style={[styles.libraryQuote, { color: p.ink2 }]} numberOfLines={3}>
-                  “{latestSaved.verseText.trim()}”
-                </Text>
-                <Text style={[styles.libraryRef, { color: p.ink4 }]}>
-                  {`${latestSaved.bookName} ${latestSaved.chapter}:${latestSaved.verse}`.toUpperCase()}
+              <View style={styles.slimCopy}>
+                <Text style={[styles.slimLabel, { color: p.ink4 }]}>FROM YOUR LIBRARY</Text>
+                <Text style={[styles.slimQuote, { color: p.ink2 }]} numberOfLines={2}>
+                  “{latestSaved.verseText.trim()}” — {latestSaved.bookName} {latestSaved.chapter}:{latestSaved.verse}
                 </Text>
               </View>
-              <Text style={[styles.cardArrow, { color: p.accent }]}>→</Text>
+              <View style={[styles.slimCircle, { backgroundColor: p.circleFill }]}>
+                <Text style={[styles.slimArrow, { color: p.accent }]}>→</Text>
+              </View>
             </Pressable>
-          </Animated.View>
-        )}
+          )}
+        </Animated.View>
       </ScrollView>
     </View>
   );
@@ -323,165 +322,146 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-  content: {
-    paddingHorizontal: 28,
+  glow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 380,
   },
-  center: {
-    alignItems: 'center',
+  content: {
+    paddingHorizontal: 26,
   },
 
-  // Masthead + greeting
-  masthead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-  },
-  mastheadRule: {
-    width: 22,
-    height: 1,
-  },
-  mastheadWord: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 12,
-    letterSpacing: 4.5,
-  },
-  dateline: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 10.5,
-    letterSpacing: 2.4,
-    marginTop: 14,
-  },
+  // Greeting
   greeting: {
     fontFamily: 'Newsreader_300Light',
-    textAlign: 'center',
-    fontSize: 40,
-    lineHeight: 48,
+    fontSize: 38,
+    lineHeight: 46,
     letterSpacing: -0.8,
     includeFontPadding: false,
-    marginTop: 30,
   },
   greetingEm: {
     fontFamily: 'Newsreader_300Light_Italic',
   },
 
-  // Section labels
-  sectionLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 9,
+  // Paper card
+  paper: {
+    marginTop: 38,
+    borderRadius: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 28,
+    paddingTop: 26,
+    paddingBottom: 26,
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.14,
+    shadowRadius: 32,
+    elevation: 8,
   },
-  sectionLabelLeft: {
-    justifyContent: 'flex-start',
-  },
-  sectionTick: {
-    width: 16,
-    height: 1.5,
-    borderRadius: 1,
-  },
-  sectionLabel: {
+  paperLabel: {
     fontFamily: 'Newsreader_500Medium',
     fontSize: 10,
-    letterSpacing: 2.2,
+    letterSpacing: 2.4,
   },
-
-  // Verse hero
-  verseBlock: {
-    marginTop: 46,
-  },
-  verseText: {
-    fontFamily: 'Newsreader_300Light_Italic',
-    fontSize: 27,
-    lineHeight: 38,
-    letterSpacing: -0.2,
-    textAlign: 'center',
-    marginTop: 20,
-    maxWidth: 330,
+  paperQuoteMark: {
+    fontFamily: 'Newsreader_300Light',
+    fontSize: 76,
+    lineHeight: 76,
+    marginTop: 10,
+    marginBottom: -34,
     includeFontPadding: false,
   },
-  verseRef: {
+  paperVerse: {
+    fontFamily: 'Newsreader_300Light_Italic',
+    fontSize: 26,
+    lineHeight: 37,
+    letterSpacing: -0.2,
+    includeFontPadding: false,
+  },
+  paperRule: {
+    width: 34,
+    height: 1.5,
+    borderRadius: 1,
+    marginTop: 22,
+  },
+  paperFoot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 14,
+  },
+  paperRef: {
     fontFamily: 'Newsreader_500Medium',
     fontSize: 11,
     letterSpacing: 2.4,
-    marginTop: 18,
   },
-  verseLinkRow: {
+  paperLinkRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    marginTop: 16,
+    gap: 6,
   },
-  verseLink: {
+  paperLink: {
     fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 15,
+    fontSize: 14.5,
     letterSpacing: 0.1,
   },
-  verseLinkArrow: {
+  paperLinkArrow: {
     fontFamily: 'Newsreader_400Regular',
     fontSize: 14,
     includeFontPadding: false,
   },
 
-  // Cards
-  cardsBlock: {
-    marginTop: 48,
-  },
-  card: {
+  // Slim cards
+  slim: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 14,
-    paddingVertical: 17,
-    paddingHorizontal: 19,
-    borderRadius: 16,
+    gap: 16,
+    borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
-    shadowOffset: { width: 0, height: 4 },
+    paddingVertical: 15,
+    paddingHorizontal: 20,
+    marginTop: 12,
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 1,
-    marginTop: 14,
+    shadowRadius: 14,
+    elevation: 2,
   },
-  cardSpaced: {
-    marginTop: 10,
+  slimFirst: {
+    marginTop: 26,
   },
-  cardCopy: {
+  slimCopy: {
     flex: 1,
   },
-  cardTitle: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 21,
-    lineHeight: 27,
-    letterSpacing: 0.1,
+  slimLabel: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 9.5,
+    letterSpacing: 2.2,
   },
-  cardDetail: {
+  slimTitle: {
     fontFamily: 'Newsreader_400Regular',
-    fontSize: 15,
-    lineHeight: 21,
-    letterSpacing: 0.05,
+    fontSize: 19.5,
+    lineHeight: 26,
+    letterSpacing: 0.1,
     marginTop: 4,
   },
-  cardArrow: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 19,
-    includeFontPadding: false,
-    marginLeft: 4,
-  },
-
-  // Library teaser
-  librarySection: {
-    marginTop: 34,
-  },
-  libraryQuote: {
+  slimQuote: {
     fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 16.5,
-    lineHeight: 24,
+    fontSize: 15.5,
+    lineHeight: 22,
     letterSpacing: 0.05,
+    marginTop: 5,
   },
-  libraryRef: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 10,
-    letterSpacing: 2,
-    marginTop: 9,
+  slimCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slimArrow: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 17,
+    includeFontPadding: false,
   },
 });
