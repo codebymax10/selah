@@ -20,6 +20,7 @@ import { useTranslation } from '@/lib/useTranslation';
 import { useLibrary } from '@/lib/useLibrary';
 import { useLastRead } from '@/lib/useLastRead';
 import { setVerseTarget } from '@/lib/verseTarget';
+import { consumeAskPrefill } from '@/lib/askPrefill';
 import { askBibleFollowUp, askBibleQuestion, type AskPassage } from '@/lib/bibleAsk';
 import { useAskHistory, type AskHistoryItem } from '@/lib/useAskHistory';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
@@ -100,6 +101,11 @@ export default function AskScreen() {
   useFocusEffect(useCallback(() => {
     refreshHistory();
     refreshLibrary();
+    const prefill = consumeAskPrefill();
+    if (prefill) {
+      setCurrent(null);
+      setQuery(prefill);
+    }
   }, [refreshHistory, refreshLibrary]));
 
   const savedInsightByKey = useMemo(() => {
