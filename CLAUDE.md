@@ -39,9 +39,6 @@ app/
     bible.tsx          — Main Bible reading screen (most complex file)
     study.tsx          — Library screen (saved highlights/notes/reflections/insights)
     account.tsx        — Account: identity, reading stats, rhythm, settings, sign out
-  bible/[book]/
-    chapters.tsx       — Chapter grid (not navigated to from the main app)
-    [chapter].tsx      — Read-only chapter view (not navigated to from the main app)
 
 components/ui/
   LiquidGlassTabBar.tsx — Android floating-pill tab bar
