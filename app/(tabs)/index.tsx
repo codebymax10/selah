@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -10,6 +11,7 @@ import {
   useColorScheme,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,7 +30,7 @@ import { useLibrary } from '@/lib/useLibrary';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { useStreak } from '@/lib/useStreak';
 import { setVerseTarget } from '@/lib/verseTarget';
-import { setAskPrefill } from '@/lib/askPrefill';
+import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
@@ -114,14 +116,14 @@ const palette = {
     // the reply card + satellites — subtle translucent surfaces, matched to the
     // onboarding option/auth buttons: faint ivory wash, soft warm hairline. The
     // terracotta band fused below is the one solid-accent primary action.
-    card: 'rgba(255, 251, 244, 0.50)',
+    card: 'rgba(255, 251, 244, 0.82)',
     cardBorder: 'rgba(74, 52, 32, 0.09)',
     cardInk: '#33241A',
     placeholder: '#968675',
     divider: 'rgba(74, 52, 32, 0.09)',
     // satellites
-    rowFill: 'rgba(255, 251, 244, 0.50)',
-    rowFillPressed: 'rgba(244, 235, 222, 0.62)',
+    rowFill: 'rgba(255, 251, 244, 0.82)',
+    rowFillPressed: 'rgba(244, 235, 222, 0.92)',
     threadRule: 'rgba(181, 98, 46, 0.32)',
     // inks on parchment
     ink: '#33241A',
@@ -149,13 +151,13 @@ const palette = {
     giltRule: 'rgba(217, 169, 113, 0.50)',
     plateInk: '#F7EEDF',
     plateAction: 'rgba(217, 163, 107, 0.62)',
-    card: 'rgba(255, 255, 255, 0.04)',
-    cardBorder: 'rgba(255, 255, 255, 0.08)',
+    card: 'rgba(255, 255, 255, 0.07)',
+    cardBorder: 'rgba(255, 255, 255, 0.10)',
     cardInk: '#F1EEE8',
     placeholder: '#9A9791',
     divider: 'rgba(255, 255, 255, 0.10)',
-    rowFill: 'rgba(255, 255, 255, 0.05)',
-    rowFillPressed: 'rgba(255, 255, 255, 0.10)',
+    rowFill: 'rgba(255, 255, 255, 0.07)',
+    rowFillPressed: 'rgba(255, 255, 255, 0.13)',
     threadRule: 'rgba(206, 123, 69, 0.40)',
     ink: '#F1EEE8',
     ink2: '#D1CEC7',
@@ -182,11 +184,17 @@ export default function HomeScreen() {
   const [lastRead, setLastRead] = useLastRead();
   const { highlights, notes, reflections, insights } = useLibrary();
   const [checkIn, setCheckIn] = useState('');
+  const [prayer, setPrayer] = useState<string | null>(null);
+  const [prayerLoading, setPrayerLoading] = useState(false);
+  const [prayerError, setPrayerError] = useState<string | null>(null);
 
   const firstName = profile?.name?.split(' ')[0] ?? 'friend';
   const day = dayOfYear(new Date());
   const verse = DAILY_VERSES[day % DAILY_VERSES.length];
   const book = BIBLE_BOOKS.find(b => b.id === lastRead.bookId) ?? BIBLE_BOOKS[0];
+  // Reading progress through the current book — clamped so chapter 1 still
+  // shows a visible sliver rather than an empty track.
+  const progressPct = Math.min(100, Math.max(5, Math.round((lastRead.chapter / book.chapters) * 100)));
 
   const activityTimestamps = useMemo(
     () => [...highlights, ...notes, ...reflections, ...insights].map(item => item.savedAt),
@@ -301,16 +309,28 @@ export default function HomeScreen() {
     router.navigate('/(tabs)/bible');
   }
 
-  function beginReflection() {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  async function prayForThis() {
     const heart = checkIn.trim();
-    setAskPrefill(
-      heart.length > 0
-        ? heart
-        : `Help me reflect on ${verse.ref} — "${plainText}"`,
-    );
+    if (!heart || prayerLoading) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setPrayerError(null);
+    setPrayerLoading(true);
+    try {
+      const result = await generateQuickPrayer(heart);
+      setPrayer(result);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      setPrayerError(e instanceof Error ? e.message : 'Could not write a prayer right now. Please try again.');
+    } finally {
+      setPrayerLoading(false);
+    }
+  }
+
+  function newPrayer() {
+    Haptics.selectionAsync();
+    setPrayer(null);
+    setPrayerError(null);
     setCheckIn('');
-    router.navigate('/(tabs)/ask');
   }
 
   function openStats() {
@@ -371,7 +391,7 @@ export default function HomeScreen() {
               },
             ]}
           >
-            <Text style={[styles.streakGlyph, { color: p.accent }]}>◆</Text>
+            <Ionicons name="flame" size={13} color={p.accent} style={styles.streakGlyph} />
             <Text style={[styles.streakCount, { color: p.ink2 }]}>{streak}</Text>
           </Pressable>
         </Animated.View>
@@ -413,45 +433,67 @@ export default function HomeScreen() {
           </View>
         </Animated.View>
 
-        {/* ── 3 · The reflection card: an editorial check-in, quietly inviting.
-             Eyebrow + accent tick, an italic field on a rule that arms terracotta,
-             and a tint-pill action — the loud solid band is gone. ── */}
+        {/* ── 3 · Prayer for right now: the reader names what's on their heart
+             and a short, prayable prayer is written back into the card. ── */}
         <Animated.View style={[styles.cardZone, cardStyle]}>
           <View style={[styles.cardShadow, { shadowColor: p.shadow }]}>
             <View style={[styles.card, { backgroundColor: p.card }]}>
               <View style={styles.cardEyebrowRow}>
                 <View style={[styles.cardTick, { backgroundColor: p.accent }]} />
-                <Text style={[styles.cardEyebrow, { color: p.ink3 }]}>A MOMENT TO REFLECT</Text>
+                <Text style={[styles.cardEyebrow, { color: p.ink3 }]}>PRAYER FOR RIGHT NOW</Text>
               </View>
-              <View style={styles.cardFieldRow}>
-                <TextInput
-                  value={checkIn}
-                  onChangeText={setCheckIn}
-                  placeholder="What’s on your heart?"
-                  placeholderTextColor={p.placeholder}
-                  selectionColor={p.accent}
-                  returnKeyType="done"
-                  onSubmitEditing={beginReflection}
-                  style={[styles.cardInput, { color: p.cardInk }]}
-                />
-                {/* The send fills solid terracotta once something is written. */}
-                <Pressable
-                  onPress={beginReflection}
-                  hitSlop={8}
-                  style={({ pressed }) => [
-                    styles.cardSend,
-                    {
-                      backgroundColor: checkIn.trim() ? p.accent : p.accentTint,
-                      borderColor: p.accentBorder,
-                      opacity: pressed ? 0.6 : 1,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.cardSendArrow, { color: checkIn.trim() ? p.onAccent : p.accent }]}>&rarr;</Text>
-                </Pressable>
-              </View>
-              {/* The rule arms terracotta once something is written. */}
-              <View style={[styles.cardRule, { backgroundColor: checkIn.trim() ? p.accent : p.divider }]} />
+
+              {prayer ? (
+                // The written prayer, with a way to start another.
+                <View>
+                  <Text style={[styles.prayerText, { color: p.ink2 }]}>{prayer}</Text>
+                  <View style={[styles.cardRule, { backgroundColor: p.divider }]} />
+                  <Pressable onPress={newPrayer} hitSlop={8} style={styles.prayerAgain}>
+                    <Text style={[styles.prayerAgainText, { color: p.accent }]}>Pray for something else</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <>
+                  <View style={styles.cardFieldRow}>
+                    <View style={styles.cardFieldCol}>
+                      <TextInput
+                        value={checkIn}
+                        onChangeText={setCheckIn}
+                        placeholder="What’s on your heart?"
+                        placeholderTextColor={p.placeholder}
+                        selectionColor={p.accent}
+                        returnKeyType="go"
+                        editable={!prayerLoading}
+                        onSubmitEditing={prayForThis}
+                        style={[styles.cardInput, { color: p.cardInk }]}
+                      />
+                      {/* The rule hugs the input and arms terracotta once written. */}
+                      <View style={[styles.cardRule, { backgroundColor: checkIn.trim() ? p.accent : p.divider }]} />
+                    </View>
+                    {/* The send fills solid terracotta once something is written. */}
+                    <Pressable
+                      onPress={prayForThis}
+                      hitSlop={8}
+                      disabled={prayerLoading || !checkIn.trim()}
+                      style={({ pressed }) => [
+                        styles.cardSend,
+                        {
+                          backgroundColor: checkIn.trim() ? p.accent : p.accentTint,
+                          borderColor: p.accentBorder,
+                          opacity: pressed ? 0.6 : 1,
+                        },
+                      ]}
+                    >
+                      {prayerLoading ? (
+                        <ActivityIndicator size="small" color={checkIn.trim() ? p.onAccent : p.accent} />
+                      ) : (
+                        <Text style={[styles.cardSendArrow, { color: checkIn.trim() ? p.onAccent : p.accent }]}>&rarr;</Text>
+                      )}
+                    </Pressable>
+                  </View>
+                  {prayerError && <Text style={[styles.prayerError, { color: p.accent }]}>{prayerError}</Text>}
+                </>
+              )}
             </View>
             <View style={[styles.cardBorder, { borderColor: p.cardBorder }]} pointerEvents="none" />
           </View>
@@ -480,38 +522,55 @@ export default function HomeScreen() {
                 <Text style={[styles.continueTitle, { color: p.ink }]}>
                   {book.name}, chapter {lastRead.chapter}
                 </Text>
-                <Text style={[styles.continueSub, { color: p.ink3 }]}>Pick up where you left off</Text>
               </View>
               <Text style={[styles.continueChevron, { color: p.ink4 }]}>&rsaquo;</Text>
+            </View>
+            {/* Minimal progress through the book. */}
+            <View style={styles.continueProgress}>
+              <View style={[styles.continueTrack, { backgroundColor: p.divider }]}>
+                <View style={[styles.continueFill, { backgroundColor: p.accent, width: `${progressPct}%` }]} />
+              </View>
+              <Text style={[styles.continueProgressLabel, { color: p.ink4 }]}>
+                {lastRead.chapter} / {book.chapters}
+              </Text>
             </View>
           </Pressable>
         </Animated.View>
 
-        {/* ── 5 · The thread: containerless editorial block ── */}
+        {/* ── 5 · Still with you: same card family — tick eyebrow, the saved
+             verse, and the places to return to as accent-tint chips ── */}
         {latestSave && (
-          <Animated.View style={[styles.thread, threadStyle]}>
-            <View style={[styles.threadMarginRule, { backgroundColor: p.threadRule }]} />
-            <View style={styles.threadBody}>
-              <Text style={[styles.threadEyebrow, { color: p.ink3 }]}>A THREAD WE NOTICED</Text>
-              <Text style={[styles.threadQuote, { color: p.ink2 }]}>
-                &ldquo;{threadQuote}&rdquo; stayed with you — {latestSave.bookName}{' '}
-                {latestSave.chapter}:{latestSave.verse}.
+          <Animated.View style={[styles.threadZone, threadStyle]}>
+            <View style={[styles.threadCard, { backgroundColor: p.rowFill, borderColor: p.cardBorder, shadowColor: p.shadow }]}>
+              <View style={styles.cardEyebrowRow}>
+                <View style={[styles.cardTick, { backgroundColor: p.accent }]} />
+                <Text style={[styles.cardEyebrow, { color: p.ink3 }]}>STILL WITH YOU</Text>
+              </View>
+              <Text style={[styles.threadQuote, { color: p.ink2 }]}>&ldquo;{threadQuote}&rdquo;</Text>
+              <Text style={[styles.threadAttr, { color: p.ink4 }]}>
+                {`${latestSave.bookName} ${latestSave.chapter}:${latestSave.verse}`.toUpperCase()}
               </Text>
               {places.length > 0 && (
-                <Text style={styles.threadPlaces}>
-                  {places.map((place, i) => (
-                    <Text key={`${place.bookId}:${place.chapter}`}>
-                      {i > 0 && <Text style={[styles.threadDot, { color: p.ink4 }]}>{'  ·  '}</Text>}
-                      <Text
+                <>
+                  <View style={[styles.threadDivider, { backgroundColor: p.divider }]} />
+                  <View style={styles.threadReturn}>
+                    <Text style={[styles.threadReturnLabel, { color: p.ink4 }]}>RETURN TO</Text>
+                    {places.map(place => (
+                      <Pressable
+                        key={`${place.bookId}:${place.chapter}`}
                         onPress={() => openPlace(place)}
-                        suppressHighlighting
-                        style={[styles.threadLink, { color: p.accent }]}
+                        style={({ pressed }) => [
+                          styles.threadChip,
+                          { backgroundColor: p.accentTint, borderColor: p.accentBorder, opacity: pressed ? 0.6 : 1 },
+                        ]}
                       >
-                        {place.bookName} {place.chapter}
-                      </Text>
-                    </Text>
-                  ))}
-                </Text>
+                        <Text style={[styles.threadChipText, { color: p.accent }]}>
+                          {place.bookName} {place.chapter}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                </>
               )}
             </View>
           </Animated.View>
@@ -571,8 +630,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
   },
   streakGlyph: {
-    fontSize: 9,
-    includeFontPadding: false,
+    marginTop: -1,
   },
   streakCount: {
     fontFamily: 'Newsreader_500Medium',
@@ -725,10 +783,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    marginTop: 13,
+    marginTop: 14,
+  },
+  cardFieldCol: {
+    flex: 1,
   },
   cardInput: {
-    flex: 1,
     fontFamily: 'Newsreader_400Regular_Italic',
     fontSize: 19,
     lineHeight: 26,
@@ -750,7 +810,28 @@ const styles = StyleSheet.create({
   },
   cardRule: {
     height: 1,
+    marginTop: 9,
+  },
+  prayerText: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 18.5,
+    lineHeight: 29,
     marginTop: 14,
+  },
+  prayerAgain: {
+    alignSelf: 'flex-start',
+    marginTop: 14,
+  },
+  prayerAgainText: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 14,
+    letterSpacing: 0.2,
+  },
+  prayerError: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 12,
   },
 
   // 4 · Continue reading — the only translucent row on the screen
@@ -782,55 +863,89 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     includeFontPadding: false,
   },
-  continueSub: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 13.5,
-    lineHeight: 18,
-    marginTop: 2,
-  },
   continueChevron: {
     fontFamily: 'Newsreader_400Regular',
     fontSize: 22,
     includeFontPadding: false,
     marginRight: 2,
   },
+  continueProgress: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 16,
+  },
+  continueTrack: {
+    flex: 1,
+    height: 3,
+    borderRadius: 1.5,
+    overflow: 'hidden',
+  },
+  continueFill: {
+    height: 3,
+    borderRadius: 1.5,
+  },
+  continueProgressLabel: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 11,
+    letterSpacing: 0.4,
+    includeFontPadding: false,
+  },
 
-  // 5 · The thread — no container, just a gilded margin rule and type
-  thread: {
+  // 5 · Still with you — same card family as the reflection / continue cards
+  threadZone: {
     marginTop: 24,
     marginHorizontal: 24,
-    flexDirection: 'row',
   },
-  threadMarginRule: {
-    width: 2,
-    alignSelf: 'stretch',
-    borderRadius: 1,
-    marginRight: 16,
-  },
-  threadBody: {
-    flex: 1,
-  },
-  threadEyebrow: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 10,
-    letterSpacing: 2.4,
+  threadCard: {
+    paddingHorizontal: 20,
+    paddingTop: 17,
+    paddingBottom: 17,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 1,
   },
   threadQuote: {
     fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 17,
-    lineHeight: 26,
-    marginTop: 10,
+    fontSize: 18,
+    lineHeight: 27,
+    marginTop: 13,
   },
-  threadPlaces: {
-    marginTop: 12,
-    lineHeight: 24,
-  },
-  threadDot: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 14.5,
-  },
-  threadLink: {
+  threadAttr: {
     fontFamily: 'Newsreader_500Medium',
-    fontSize: 14.5,
+    fontSize: 10.5,
+    letterSpacing: 1.8,
+    marginTop: 9,
+  },
+  threadDivider: {
+    height: 1,
+    marginTop: 16,
+  },
+  threadReturn: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+  },
+  threadReturnLabel: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 10,
+    letterSpacing: 2,
+    marginRight: 2,
+  },
+  threadChip: {
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  threadChipText: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 13,
+    includeFontPadding: false,
   },
 });

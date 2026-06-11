@@ -74,8 +74,11 @@ Deno.serve(async (req) => {
       'X-Title': 'Selah Bible App',
     },
     body: JSON.stringify({
-      model: body.model ?? 'deepseek/deepseek-v4-flash',
-      max_tokens: clampInt(body.max_tokens, 1, 1200, 400),
+      model: resolveModel(body.model),
+      // These are short, structured-output calls — reasoning tokens would
+      // eat the budget and leave `content` empty, so turn reasoning off.
+      reasoning: { enabled: false },
+      max_tokens: clampInt(body.max_tokens, 1, 2000, 400),
       temperature: clampNumber(body.temperature, 0, 1.5, 0.4),
       messages,
     }),
@@ -86,12 +89,38 @@ Deno.serve(async (req) => {
     return json({ error: `OpenRouter request failed (${response.status}): ${text}` }, 502);
   }
 
-  const data = await response.json() as { choices?: { message?: { content?: string } }[] };
-  const content = data.choices?.[0]?.message?.content?.trim();
-  if (!content) return json({ error: 'No response returned' }, 502);
+  const data = await response.json() as {
+    choices?: {
+      finish_reason?: string;
+      message?: { content?: string; reasoning?: string; reasoning_content?: string };
+    }[];
+  };
+  const choice = data.choices?.[0];
+  const content = (
+    choice?.message?.content?.trim() ||
+    choice?.message?.reasoning_content?.trim() ||
+    choice?.message?.reasoning?.trim() ||
+    ''
+  );
+  if (!content) {
+    return json({ error: `No response returned (finish_reason: ${choice?.finish_reason ?? 'unknown'})` }, 502);
+  }
 
   return json({ content }, 200);
 });
+
+// The app shipped a model id that does not exist on OpenRouter
+// (`deepseek/deepseek-v4-flash`). OpenRouter ids are date-suffixed, so we map
+// the bad/undated slugs to the real ones here. This lets the function be the
+// single source of truth for model ids without requiring an app rebuild.
+function resolveModel(requested: unknown): string {
+  const DEFAULT = 'deepseek/deepseek-v4-flash-20260423';
+  if (typeof requested !== 'string' || !requested.trim()) return DEFAULT;
+  const slug = requested.trim();
+  if (slug === 'deepseek/deepseek-v4-flash') return DEFAULT;
+  if (slug === 'deepseek/deepseek-v4-pro') return 'deepseek/deepseek-v4-pro-20260423';
+  return slug;
+}
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === 'number' && Number.isInteger(value)
