@@ -116,14 +116,14 @@ const palette = {
     // the reply card + satellites — subtle translucent surfaces, matched to the
     // onboarding option/auth buttons: faint ivory wash, soft warm hairline. The
     // terracotta band fused below is the one solid-accent primary action.
-    card: 'rgba(255, 251, 244, 0.82)',
+    card: 'rgba(255, 251, 244, 0.62)',
     cardBorder: 'rgba(74, 52, 32, 0.09)',
     cardInk: '#33241A',
     placeholder: '#968675',
     divider: 'rgba(74, 52, 32, 0.09)',
     // satellites
-    rowFill: 'rgba(255, 251, 244, 0.82)',
-    rowFillPressed: 'rgba(244, 235, 222, 0.92)',
+    rowFill: 'rgba(255, 251, 244, 0.62)',
+    rowFillPressed: 'rgba(244, 235, 222, 0.74)',
     threadRule: 'rgba(181, 98, 46, 0.32)',
     // inks on parchment
     ink: '#33241A',
@@ -151,13 +151,13 @@ const palette = {
     giltRule: 'rgba(217, 169, 113, 0.50)',
     plateInk: '#F7EEDF',
     plateAction: 'rgba(217, 163, 107, 0.62)',
-    card: 'rgba(255, 255, 255, 0.07)',
-    cardBorder: 'rgba(255, 255, 255, 0.10)',
+    card: 'rgba(255, 255, 255, 0.06)',
+    cardBorder: 'rgba(255, 255, 255, 0.08)',
     cardInk: '#F1EEE8',
     placeholder: '#9A9791',
     divider: 'rgba(255, 255, 255, 0.10)',
     rowFill: 'rgba(255, 255, 255, 0.07)',
-    rowFillPressed: 'rgba(255, 255, 255, 0.13)',
+    rowFillPressed: 'rgba(255, 255, 255, 0.12)',
     threadRule: 'rgba(206, 123, 69, 0.40)',
     ink: '#F1EEE8',
     ink2: '#D1CEC7',
