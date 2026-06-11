@@ -35,6 +35,10 @@ export async function fetchChapter(
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json() as ChapterResponse;
+  // Never cache a malformed payload — every consumer maps over `verses`.
+  if (!Array.isArray(data.verses) || data.verses.length === 0) {
+    throw new Error('Malformed chapter response');
+  }
   cache.set(key, data);
   return data;
 }

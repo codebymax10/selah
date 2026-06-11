@@ -129,7 +129,9 @@ export default function AskScreen() {
       question,
       answer,
       passages,
-      translation,
+      // Stamp the translation the answer was generated under, not whatever the
+      // preference is now — `current` may be an older history item.
+      translation: current?.translation ?? translation,
     });
   }
 

@@ -51,6 +51,12 @@ Deno.serve(async (req) => {
   if (!Array.isArray(body.messages) || body.messages.length === 0) {
     return json({ error: 'Missing messages' }, 400);
   }
+  if (body.messages.length > MAX_MESSAGES) {
+    return json({ error: 'Too many messages' }, 400);
+  }
+  if (!checkRateLimit(user.id)) {
+    return json({ error: 'Too many requests — please wait a moment and try again.' }, 429);
+  }
 
   const messages = body.messages
     .filter((message): message is ChatMessage => (
@@ -63,6 +69,10 @@ Deno.serve(async (req) => {
 
   if (messages.length !== body.messages.length) {
     return json({ error: 'Invalid messages' }, 400);
+  }
+  const totalChars = messages.reduce((sum, message) => sum + message.content.length, 0);
+  if (totalChars > MAX_TOTAL_CHARS) {
+    return json({ error: 'Request too large' }, 400);
   }
 
   const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -86,7 +96,7 @@ Deno.serve(async (req) => {
 
   if (!response.ok) {
     const text = await response.text().catch(() => response.statusText);
-    return json({ error: `OpenRouter request failed (${response.status}): ${text}` }, 502);
+    return json({ error: `OpenRouter request failed (${response.status}): ${text.slice(0, 300)}` }, 502);
   }
 
   const data = await response.json() as {
@@ -109,17 +119,49 @@ Deno.serve(async (req) => {
   return json({ content }, 200);
 });
 
+// Request-shape limits. The app's largest legitimate call is a passage chat:
+// one system prompt + a passage (~18k chars) + a short back-and-forth.
+const MAX_MESSAGES = 40;
+const MAX_TOTAL_CHARS = 60_000;
+
+// Best-effort per-user rate limit. The counter is per-isolate (resets on cold
+// start and is not shared across instances), so this is burst protection, not
+// hard quota enforcement — it still stops a tight request loop from running
+// up the OpenRouter bill.
+const RATE_LIMIT = 20; // requests
+const RATE_WINDOW_MS = 60_000; // per minute
+const rateBuckets = new Map<string, { count: number; windowStart: number }>();
+
+function checkRateLimit(userId: string): boolean {
+  const now = Date.now();
+  const bucket = rateBuckets.get(userId);
+  if (!bucket || now - bucket.windowStart >= RATE_WINDOW_MS) {
+    rateBuckets.set(userId, { count: 1, windowStart: now });
+    return true;
+  }
+  bucket.count += 1;
+  return bucket.count <= RATE_LIMIT;
+}
+
 // The app shipped a model id that does not exist on OpenRouter
 // (`deepseek/deepseek-v4-flash`). OpenRouter ids are date-suffixed, so we map
 // the bad/undated slugs to the real ones here. This lets the function be the
 // single source of truth for model ids without requiring an app rebuild.
+//
+// Only allowlisted models are ever forwarded — the key belongs to the app
+// owner, so an arbitrary client-chosen slug would let any signed-in user run
+// expensive models on that account. Unknown slugs fall back to the default.
+const MODEL_ALLOWLIST = new Map<string, string>([
+  ['deepseek/deepseek-v4-flash', 'deepseek/deepseek-v4-flash-20260423'],
+  ['deepseek/deepseek-v4-flash-20260423', 'deepseek/deepseek-v4-flash-20260423'],
+  ['deepseek/deepseek-v4-pro', 'deepseek/deepseek-v4-pro-20260423'],
+  ['deepseek/deepseek-v4-pro-20260423', 'deepseek/deepseek-v4-pro-20260423'],
+]);
+
 function resolveModel(requested: unknown): string {
   const DEFAULT = 'deepseek/deepseek-v4-flash-20260423';
-  if (typeof requested !== 'string' || !requested.trim()) return DEFAULT;
-  const slug = requested.trim();
-  if (slug === 'deepseek/deepseek-v4-flash') return DEFAULT;
-  if (slug === 'deepseek/deepseek-v4-pro') return 'deepseek/deepseek-v4-pro-20260423';
-  return slug;
+  if (typeof requested !== 'string') return DEFAULT;
+  return MODEL_ALLOWLIST.get(requested.trim()) ?? DEFAULT;
 }
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
