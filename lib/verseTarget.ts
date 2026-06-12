@@ -1,8 +1,12 @@
-let _verse: number | null = null;
+export type VerseTarget = { verse: number; verseEnd?: number };
 
-export function setVerseTarget(verse: number) { _verse = verse; }
-export function consumeVerseTarget(): number | null {
-  const v = _verse;
-  _verse = null;
-  return v;
+let _target: VerseTarget | null = null;
+
+export function setVerseTarget(verse: number, verseEnd?: number) {
+  _target = { verse, verseEnd };
+}
+export function consumeVerseTarget(): VerseTarget | null {
+  const t = _target;
+  _target = null;
+  return t;
 }

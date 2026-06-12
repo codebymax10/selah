@@ -23,6 +23,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withRepeat,
   withTiming,
 } from 'react-native-reanimated';
 import { BIBLE_BOOKS } from '@/constants/BibleBooks';
@@ -32,6 +33,7 @@ import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { useStreak } from '@/lib/useStreak';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
+import { generateDevotional } from '@/lib/quickDevotional';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
@@ -107,6 +109,12 @@ const palette = {
     plateAmbient: 0.16,
     plateKey: 0.10,
     plateContact: 0.09,
+    // the breath — a warm terracotta bloom behind the plate that swells and
+    // recedes on a slow respiratory cycle. The screen's one living element, and
+    // the meaning of the word "Selah" (a pause, a held breath) made physical.
+    glow: '#B5622E',
+    glowFill: 'rgba(181, 98, 46, 0.7)',
+    breathMark: 'rgba(181, 98, 46, 0.55)',
     shadow: '#3A2716',
     shadowDeep: '#3A2716',
     gilt: '#B5622E',
@@ -145,6 +153,9 @@ const palette = {
     plateAmbient: 0.5,
     plateKey: 0.35,
     plateContact: 0.3,
+    glow: '#D89A5A',
+    glowFill: 'rgba(216, 154, 90, 0.8)',
+    breathMark: 'rgba(217, 169, 113, 0.62)',
     shadow: '#000000',
     shadowDeep: '#000000',
     gilt: '#C8955F',
@@ -189,6 +200,9 @@ export default function HomeScreen() {
   const [prayer, setPrayer] = useState<string | null>(null);
   const [prayerLoading, setPrayerLoading] = useState(false);
   const [prayerError, setPrayerError] = useState<string | null>(null);
+  const [devotional, setDevotional] = useState<string | null>(null);
+  const [devotionalLoading, setDevotionalLoading] = useState(false);
+  const [devotionalError, setDevotionalError] = useState<string | null>(null);
 
   const firstName = profile?.name?.split(' ')[0] ?? 'friend';
   const day = dayOfYear(new Date());
@@ -204,39 +218,21 @@ export default function HomeScreen() {
   );
   const streak = useStreak(activityTimestamps);
 
-  // The thread: the most recent saved verse, plus the places (book + chapter)
-  // the reader keeps returning to. Hidden entirely for brand-new users — it is
-  // the last, containerless module, so its absence costs the layout nothing.
-  const latestSave = useMemo(() => {
-    const saves = [...highlights, ...notes];
-    if (saves.length === 0) return null;
-    return saves.reduce((a, b) => (b.savedAt > a.savedAt ? b : a));
-  }, [highlights, notes]);
+  // Worth returning to: a saved highlight resurfaced to revisit, rotated by day
+  // so a different one comes back each day. Hidden for readers with no
+  // highlights yet — the card simply doesn't render.
+  const returnVerse = useMemo(() => {
+    if (highlights.length === 0) return null;
+    const sorted = [...highlights].sort((a, b) => a.savedAt - b.savedAt);
+    return sorted[day % sorted.length];
+  }, [highlights, day]);
 
-  // Pre-truncate the quote so the attribution never gets cut mid-word.
-  const threadQuote = useMemo(() => {
-    if (!latestSave) return '';
-    const t = latestSave.verseText.trim().replace(/\s+/g, ' ');
-    return t.length > 72 ? `${t.slice(0, 72).trimEnd()}…` : t;
-  }, [latestSave]);
-
-  const places = useMemo(() => {
-    const spots = [
-      ...highlights.map(h => ({ bookId: h.bookId, bookName: h.bookName, chapter: h.chapter, verse: h.verse as number | undefined, savedAt: h.savedAt })),
-      ...notes.map(n => ({ bookId: n.bookId, bookName: n.bookName, chapter: n.chapter, verse: n.verse as number | undefined, savedAt: n.savedAt })),
-      ...reflections.map(r => ({ bookId: r.bookId, bookName: r.bookName, chapter: r.chapter, verse: undefined as number | undefined, savedAt: r.savedAt })),
-    ].sort((a, b) => b.savedAt - a.savedAt);
-    const seen = new Set<string>();
-    const out: typeof spots = [];
-    for (const s of spots) {
-      const key = `${s.bookId}:${s.chapter}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(s);
-      if (out.length === 3) break;
-    }
-    return out;
-  }, [highlights, notes, reflections]);
+  // Pre-truncate so a very long verse doesn't dominate the card.
+  const returnQuote = useMemo(() => {
+    if (!returnVerse) return '';
+    const t = returnVerse.verseText.trim().replace(/\s+/g, ' ');
+    return t.length > 150 ? `${t.slice(0, 150).trimEnd()}…` : t;
+  }, [returnVerse]);
 
   // Deterministic, responsive verse sizing (Newsreader Regular, one weight).
   // Start from a size set by total length (how full the plate feels), then cap
@@ -263,6 +259,10 @@ export default function HomeScreen() {
   const a3 = useSharedValue(initial); // continue row
   const a4 = useSharedValue(initial); // thread
   const press = useSharedValue(0);
+  // The breath — a continuous, slow respiratory cycle (~4.5s in, ~4.5s out)
+  // that drives the bloom behind the plate and the small mark beside the
+  // eyebrow. Never stops; it is the screen's pulse.
+  const breath = useSharedValue(0);
 
   useEffect(() => {
     if (entrancePlayed) return;
@@ -273,6 +273,14 @@ export default function HomeScreen() {
     a3.value = withDelay(300, withTiming(1, { duration: 550, easing: EASE }));
     a4.value = withDelay(380, withTiming(1, { duration: 550, easing: EASE }));
   }, [a0, a1, a2, a3, a4]);
+
+  useEffect(() => {
+    breath.value = withRepeat(
+      withTiming(1, { duration: 4500, easing: Easing.inOut(Easing.quad) }),
+      -1,
+      true,
+    );
+  }, [breath]);
 
   const headerStyle = useAnimatedStyle(() => ({
     opacity: a0.value,
@@ -298,6 +306,18 @@ export default function HomeScreen() {
   const threadStyle = useAnimatedStyle(() => ({
     opacity: a4.value,
     transform: [{ translateY: (1 - a4.value) * 10 }],
+  }));
+  // The bloom breathes in opacity and scale; it also rides the plate's entrance
+  // (a1) so it fades in with its object rather than glowing over empty space.
+  const glowStyle = useAnimatedStyle(() => ({
+    opacity: a1.value * (0.14 + breath.value * 0.46),
+    transform: [{ scale: 0.9 + breath.value * 0.12 }],
+  }));
+  // The small mark beside the eyebrow pulses on the same breath — a legible cue
+  // that the bloom is a breath, not just ambience.
+  const breathMarkStyle = useAnimatedStyle(() => ({
+    opacity: 0.28 + breath.value * 0.72,
+    transform: [{ scale: 0.7 + breath.value * 0.6 }],
   }));
 
   useFocusEffect(
@@ -347,11 +367,28 @@ export default function HomeScreen() {
     router.navigate('/(tabs)/account');
   }
 
-  function openPlace(place: { bookId: string; chapter: number; verse?: number }) {
+  function openPlace(place: { bookId: string; chapter: number; verse?: number; verseEnd?: number }) {
     Haptics.selectionAsync();
-    if (place.verse != null) setVerseTarget(place.verse);
+    if (place.verse != null) setVerseTarget(place.verse, place.verseEnd);
     setLastRead({ bookId: place.bookId, chapter: place.chapter });
     router.navigate('/(tabs)/bible');
+  }
+
+  async function reflectOnVerse() {
+    if (!returnVerse || devotionalLoading) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setDevotionalError(null);
+    setDevotionalLoading(true);
+    try {
+      const ref = `${returnVerse.bookName} ${returnVerse.chapter}:${returnVerse.verse}`;
+      const result = await generateDevotional(returnVerse.verseText, ref);
+      setDevotional(result);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      setDevotionalError(e instanceof Error ? e.message : 'Could not write a devotional right now. Please try again.');
+    } finally {
+      setDevotionalLoading(false);
+    }
   }
 
   return (
@@ -405,8 +442,19 @@ export default function HomeScreen() {
           </Pressable>
         </Animated.View>
 
-        {/* ── 2 · The plate: verse of the day on lacquered espresso ── */}
+        {/* ── 2 · The plate: verse of the day, lifted on its breathing bloom ── */}
         <Animated.View style={[styles.plateZone, plateStyle]}>
+          {/* The breath — a warm bloom that swells and recedes behind the plate.
+              Inset so its colored body hides under the opaque plate and only the
+              soft halo escapes around the edges. */}
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.plateGlow,
+              { backgroundColor: p.glowFill, shadowColor: p.glow },
+              glowStyle,
+            ]}
+          />
           <View style={[styles.plateAmbient, { shadowColor: p.shadow, shadowOpacity: p.plateAmbient }]}>
             <View style={[styles.plateKey, { shadowColor: p.shadowDeep, shadowOpacity: p.plateKey }]}>
               <View style={[styles.plateContact, { shadowColor: p.shadowDeep, shadowOpacity: p.plateContact }]}>
@@ -418,7 +466,10 @@ export default function HomeScreen() {
                   <LinearGradient colors={p.plate} locations={[0, 0.55, 1]} style={styles.plate}>
                     {/* The one ornament — a single gilt tooling line. */}
                     <View style={[styles.giltFrame, { borderColor: p.giltFrame }]} pointerEvents="none" />
-                    <Text style={[styles.plateEyebrow, { color: p.gilt }]}>VERSE OF THE DAY</Text>
+                    <View style={styles.plateEyebrowRow}>
+                      <Animated.View style={[styles.breathMark, { backgroundColor: p.breathMark }, breathMarkStyle]} />
+                      <Text style={[styles.plateEyebrow, { color: p.gilt }]}>VERSE OF THE DAY</Text>
+                    </View>
                     <View style={styles.plateVerseZone}>
                       <Text
                         style={[
@@ -551,39 +602,50 @@ export default function HomeScreen() {
           </Pressable>
         </Animated.View>
 
-        {/* ── 5 · Still with you: same card family — tick eyebrow, the saved
-             verse, and the places to return to as accent-tint chips ── */}
-        {latestSave && (
+        {/* ── 5 · Worth returning to: a saved highlight resurfaced, with a
+             simple devotional generated on it. ── */}
+        {returnVerse && (
           <Animated.View style={[styles.threadZone, threadStyle]}>
             <View style={[styles.threadCard, { backgroundColor: p.rowFill, borderColor: p.cardBorder, shadowColor: p.shadow }]}>
               <View style={styles.cardEyebrowRow}>
                 <View style={[styles.cardTick, { backgroundColor: p.accent }]} />
-                <Text style={[styles.cardEyebrow, { color: p.ink3 }]}>STILL WITH YOU</Text>
+                <Text style={[styles.cardEyebrow, { color: p.ink3 }]}>FROM YOUR HIGHLIGHTS</Text>
               </View>
-              <Text style={[styles.threadQuote, { color: p.ink2 }]}>&ldquo;{threadQuote}&rdquo;</Text>
+              <Text style={[styles.threadQuote, { color: p.ink2 }]}>&ldquo;{returnQuote}&rdquo;</Text>
               <Text style={[styles.threadAttr, { color: p.ink4 }]}>
-                {`${latestSave.bookName} ${latestSave.chapter}:${latestSave.verse}`.toUpperCase()}
+                {`${returnVerse.bookName} ${returnVerse.chapter}:${returnVerse.verse}${returnVerse.verseEnd && returnVerse.verseEnd > returnVerse.verse ? `-${returnVerse.verseEnd}` : ''}`.toUpperCase()}
               </Text>
-              {places.length > 0 && (
+
+              {devotional ? (
                 <>
                   <View style={[styles.threadDivider, { backgroundColor: p.divider }]} />
-                  <View style={styles.threadReturn}>
-                    <Text style={[styles.threadReturnLabel, { color: p.ink4 }]}>RETURN TO</Text>
-                    {places.map(place => (
-                      <Pressable
-                        key={`${place.bookId}:${place.chapter}`}
-                        onPress={() => openPlace(place)}
-                        style={({ pressed }) => [
-                          styles.threadChip,
-                          { backgroundColor: p.accentTint, borderColor: p.accentBorder, opacity: pressed ? 0.6 : 1 },
-                        ]}
-                      >
-                        <Text style={[styles.threadChipText, { color: p.accent }]}>
-                          {place.bookName} {place.chapter}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </View>
+                  <Text style={[styles.devotionalText, { color: p.ink2 }]}>{devotional}</Text>
+                  <Pressable onPress={() => openPlace(returnVerse)} hitSlop={8} style={styles.prayerAgain}>
+                    <Text style={[styles.prayerAgainText, { color: p.accent }]}>
+                      Open {returnVerse.bookName} {returnVerse.chapter} &rarr;
+                    </Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  <Pressable
+                    onPress={reflectOnVerse}
+                    disabled={devotionalLoading}
+                    style={({ pressed }) => [
+                      styles.threadCta,
+                      { backgroundColor: p.accentTint, borderColor: p.accentBorder, opacity: pressed ? 0.6 : 1 },
+                    ]}
+                  >
+                    {devotionalLoading ? (
+                      <ActivityIndicator size="small" color={p.accent} />
+                    ) : (
+                      <>
+                        <Text style={[styles.threadCtaText, { color: p.accent }]}>Reflect on this</Text>
+                        <Text style={[styles.threadCtaArrow, { color: p.accent }]}>&rarr;</Text>
+                      </>
+                    )}
+                  </Pressable>
+                  {devotionalError && <Text style={[styles.prayerError, { color: p.accent }]}>{devotionalError}</Text>}
                 </>
               )}
             </View>
@@ -682,6 +744,34 @@ const styles = StyleSheet.create({
     paddingBottom: 22,
     alignItems: 'center',
   },
+  // The breathing bloom. Its colored body sits just inside the plate footprint
+  // (hidden behind the opaque plate), and a large soft shadow pools the halo
+  // OUT past every edge — biased downward so it reads as warm light gathering
+  // under and around the plate, like a lamp. This is the part you actually see.
+  plateGlow: {
+    position: 'absolute',
+    top: 22,
+    left: 22,
+    right: 22,
+    bottom: 22,
+    borderRadius: 60,
+    shadowOpacity: 1,
+    shadowRadius: 60,
+    // Centered — the bloom radiates evenly on every side, an aura around the
+    // plate rather than a drop shadow pooled beneath it.
+    shadowOffset: { width: 0, height: 0 },
+  },
+  plateEyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 3,
+  },
+  breathMark: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+  },
   giltFrame: {
     position: 'absolute',
     top: 10,
@@ -697,7 +787,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Newsreader_500Medium',
     fontSize: 10.5,
     letterSpacing: 3,
-    paddingLeft: 3,
   },
   plateVerseZone: {
     flexGrow: 1,
@@ -902,7 +991,7 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   threadQuote: {
-    fontFamily: 'Newsreader_400Regular_Italic',
+    fontFamily: 'Newsreader_400Regular',
     fontSize: 18,
     lineHeight: 27,
     marginTop: 13,
@@ -917,28 +1006,32 @@ const styles = StyleSheet.create({
     height: 1,
     marginTop: 16,
   },
-  threadReturn: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
+  devotionalText: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 16.5,
+    lineHeight: 27,
     marginTop: 14,
   },
-  threadReturnLabel: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 10,
-    letterSpacing: 2,
-    marginRight: 2,
-  },
-  threadChip: {
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: 14,
+  threadCta: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 46,
+    borderRadius: 23,
     borderWidth: StyleSheet.hairlineWidth,
+    marginTop: 16,
   },
-  threadChipText: {
+  threadCtaText: {
     fontFamily: 'Newsreader_500Medium',
-    fontSize: 13,
+    fontSize: 15,
+    letterSpacing: 0.2,
+    includeFontPadding: false,
+  },
+  threadCtaArrow: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 15,
     includeFontPadding: false,
   },
 });

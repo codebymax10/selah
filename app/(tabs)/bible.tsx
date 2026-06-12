@@ -391,7 +391,7 @@ export default function BibleScreen() {
   const [noteModalVisible, setNoteModalVisible] = useState(false);
   const [noteVerseNum, setNoteVerseNum] = useState<number>(0);
   const [noteDraftText, setNoteDraftText] = useState('');
-  const [focusVerse, setFocusVerse] = useState<number | null>(null);
+  const [focusRange, setFocusRange] = useState<{ start: number; end: number } | null>(null);
   const [popupOpen, setPopupOpen] = useState(false);
   const selectedVersesRef = useRef<Set<number>>(new Set());
   const popupOpenRef = useRef(false);
@@ -451,7 +451,7 @@ export default function BibleScreen() {
     headerCollapsed.value = withTiming(0, { duration: 200 });
 
     const target = consumeVerseTarget();
-    if (target !== null) setFocusVerse(target);
+    if (target !== null) setFocusRange({ start: target.verse, end: target.verseEnd ?? target.verse });
 
     refreshLibrary();
 
@@ -531,7 +531,7 @@ export default function BibleScreen() {
     selectedVersesRef.current = new Set();
     popupOpenRef.current = false;
     setSelectedVerses([]);
-    setFocusVerse(target);
+    setFocusRange(target ? { start: target.verse, end: target.verseEnd ?? target.verse } : null);
     setPopupOpen(false);
     popupAnim.value = 0;
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -541,7 +541,9 @@ export default function BibleScreen() {
       h => h.bookId === bookId && h.chapter === chapter && h.translation === translation
     );
     const highlightMap: Record<number, string> = {};
-    chapterHighlights.forEach(h => { highlightMap[h.verse] = h.color; });
+    chapterHighlights.forEach(h => {
+      for (let v = h.verse; v <= (h.verseEnd ?? h.verse); v++) highlightMap[v] = h.color;
+    });
     setHighlights(highlightMap);
 
     if (!translationAvailable) return;
@@ -558,7 +560,9 @@ export default function BibleScreen() {
       h => h.bookId === bookId && h.chapter === chapter && h.translation === translation
     );
     const highlightMap: Record<number, string> = {};
-    chapterHighlights.forEach(h => { highlightMap[h.verse] = h.color; });
+    chapterHighlights.forEach(h => {
+      for (let v = h.verse; v <= (h.verseEnd ?? h.verse); v++) highlightMap[v] = h.color;
+    });
     setHighlights(highlightMap);
   }, [libraryHighlights, bookId, chapter, translation]);
 
@@ -1020,9 +1024,9 @@ export default function BibleScreen() {
             </Pressable>
           </View>
         </View>
-      ) : focusVerse !== null ? (
+      ) : focusRange !== null ? (
         <View style={[styles.passageFocus, { paddingTop: headerH, paddingBottom: insets.bottom + 60 }]}>
-          {verses.filter(v => v.verse === focusVerse).map((v) => {
+          {verses.filter(v => v.verse >= focusRange.start && v.verse <= focusRange.end).map((v) => {
             const isSelected = selectedVerses.includes(v.verse);
             const cleanText = cleanVerseText(v.text);
             return (
@@ -1039,7 +1043,7 @@ export default function BibleScreen() {
             );
           })}
           <Pressable
-            onPress={() => setFocusVerse(null)}
+            onPress={() => setFocusRange(null)}
             style={({ pressed }) => [
               styles.readChapterBtnSmall,
               { borderColor: colors.accent + '55', opacity: pressed ? 0.7 : 1 },
@@ -1130,34 +1134,61 @@ export default function BibleScreen() {
             <Pressable
               key={color}
               onPress={() => {
-                const toHighlight = [...selectedVersesRef.current];
-                if (toHighlight.length > 0) {
-                  const allHaveColor = toHighlight.every(n => highlights[n] === color);
+                const sel = [...selectedVersesRef.current].sort((a, b) => a - b);
+                if (sel.length === 0) { closePopup(); return; }
+                const selSet = new Set(sel);
+                const allHaveColor = sel.every(n => highlights[n] === color);
+                const chapHls = libraryHighlights.filter(
+                  h => h.bookId === bookId && h.chapter === chapter && h.translation === translation,
+                );
+
+                if (allHaveColor) {
+                  // Remove: delete every saved item that overlaps the selection,
+                  // and clear their full ranges from the local color map.
+                  const overlapping = chapHls.filter(h => {
+                    for (let v = h.verse; v <= (h.verseEnd ?? h.verse); v++) if (selSet.has(v)) return true;
+                    return false;
+                  });
+                  const toClear = new Set<number>(sel);
+                  overlapping.forEach(h => {
+                    for (let v = h.verse; v <= (h.verseEnd ?? h.verse); v++) toClear.add(v);
+                  });
                   setHighlights(prev => {
                     const next = { ...prev };
-                    if (allHaveColor) {
-                      toHighlight.forEach(n => { delete next[n]; });
-                    } else {
-                      toHighlight.forEach(n => { next[n] = color; });
-                    }
+                    toClear.forEach(v => { delete next[v]; });
                     return next;
                   });
-                  if (allHaveColor) {
-                    toHighlight.forEach(n => deleteHighlight(bookId, chapter, n, translation));
-                  } else {
-                    toHighlight.forEach(n => {
-                      const verseText = verses.find(v => v.verse === n)?.text.trim() ?? '';
-                      saveHighlight({
-                        bookId,
-                        bookName: bookMeta?.name ?? bookId,
-                        chapter,
-                        verse: n,
-                        verseText,
-                        color,
-                        translation,
-                      });
-                    });
+                  overlapping.forEach(h => deleteHighlight(bookId, chapter, h.verse, translation));
+                } else {
+                  // Add: color the selection and save ONE highlight per contiguous
+                  // run, so 8:1-8:3 becomes a single 8:1-3 item.
+                  setHighlights(prev => {
+                    const next = { ...prev };
+                    sel.forEach(n => { next[n] = color; });
+                    return next;
+                  });
+                  const runs: number[][] = [];
+                  for (const n of sel) {
+                    const last = runs[runs.length - 1];
+                    if (last && n === last[last.length - 1] + 1) last.push(n);
+                    else runs.push([n]);
                   }
+                  runs.forEach(run => {
+                    const verseText = run
+                      .map(n => verses.find(v => v.verse === n)?.text.trim() ?? '')
+                      .filter(Boolean)
+                      .join(' ');
+                    saveHighlight({
+                      bookId,
+                      bookName: bookMeta?.name ?? bookId,
+                      chapter,
+                      verse: run[0],
+                      verseEnd: run.length > 1 ? run[run.length - 1] : undefined,
+                      verseText,
+                      color,
+                      translation,
+                    });
+                  });
                 }
                 closePopup();
               }}

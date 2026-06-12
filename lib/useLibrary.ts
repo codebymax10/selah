@@ -22,6 +22,9 @@ export interface SavedHighlight {
   bookName: string;
   chapter: number;
   verse: number;
+  /** Inclusive end verse when the highlight spans a range (e.g. 8:1-3).
+   *  Absent for a single-verse highlight. The item is keyed by the start `verse`. */
+  verseEnd?: number;
   verseText: string;
   color: string;
   translation: string;

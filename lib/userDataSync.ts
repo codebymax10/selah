@@ -68,6 +68,7 @@ type RemoteHighlight = {
   book_name: string;
   chapter: number;
   verse: number;
+  verse_end: number | null;
   verse_text: string;
   color: string;
   translation: string;
@@ -295,6 +296,7 @@ async function fetchRemoteData(userId: string) {
       bookName: row.book_name,
       chapter: row.chapter,
       verse: row.verse,
+      verseEnd: row.verse_end ?? undefined,
       verseText: row.verse_text,
       color: row.color,
       translation: row.translation,
@@ -415,6 +417,7 @@ async function pushLibrary(userId: string, data: LibraryData) {
             book_name: item.bookName,
             chapter: item.chapter,
             verse: item.verse,
+            verse_end: item.verseEnd ?? null,
             verse_text: item.verseText,
             color: item.color,
             translation: item.translation,

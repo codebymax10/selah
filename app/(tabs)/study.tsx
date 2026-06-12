@@ -210,7 +210,7 @@ export default function LibraryScreen() {
       openEditReflection(item);
       return;
     }
-    setVerseTarget(item.verse);
+    setVerseTarget(item.verse, item.kind === 'highlight' ? item.verseEnd : undefined);
     setLastRead({ bookId: item.bookId, chapter: item.chapter });
     router.navigate('/(tabs)/bible');
   }
@@ -299,7 +299,9 @@ export default function LibraryScreen() {
       ? `${item.bookName} ${item.chapter}`
       : item.kind === 'insight'
         ? firstPassage ? `${firstPassage.bookName} ${firstPassage.chapter}:${firstPassage.verse}` : 'Insight'
-        : `${item.bookName} ${item.chapter}:${item.verse}`;
+        : item.kind === 'highlight' && item.verseEnd && item.verseEnd > item.verse
+          ? `${item.bookName} ${item.chapter}:${item.verse}-${item.verseEnd}`
+          : `${item.bookName} ${item.chapter}:${item.verse}`;
     const color = itemColor(item);
     const isNote = item.kind === 'note';
     const isReflection = item.kind === 'reflection';
