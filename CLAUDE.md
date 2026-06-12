@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+A Bible companion that guides you through Scripture — with explanations, reflection, and saved insights as you read.
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Commands
@@ -78,7 +80,7 @@ modules/liquid-glass/
   - **not onboarded** → `/onboarding` (personalization always comes first, signed in or not)
   - **onboarded, no session and not guest** → `/(auth)/sign-in`
   - **onboarded + (session or guest)** → `/(tabs)`
-  The root renders a blank screen while auth + gate state hydrate, so no wrong screen flashes. `app/index.tsx` is now just a blank splash — it does no routing.
+    The root renders a blank screen while auth + gate state hydrate, so no wrong screen flashes. `app/index.tsx` is now just a blank splash — it does no routing.
 - **Guest mode.** The sign-in screen has a subtle "Continue as guest"; `GateContext.continueAsGuest()` persists `selah_guest_mode_v1` in AsyncStorage and the gate lets them into the tabs. A real session supersedes guest (the flag is cleared on sign-in). `exitGuest()` (Account → "Sign in or create account") drops guest mode so the gate routes back to sign-in. `completeOnboarding()` / `restartOnboarding()` flip the onboarded state that the gate reads.
 - **Screens hand off to the gate, never navigate themselves:** `onboarding.tsx` calls `completeOnboarding()` (not `router.replace`); sign-in relies on the session/guest change to trigger the redirect; Account's "Restart setup" calls `restartOnboarding()`.
 - **OAuth via web flow**, not native SDKs (keeps the committed `ios/` free of entitlement/Info.plist edits — see Prebuild note). `signInWith{Apple,Google}` call `supabase.auth.signInWithOAuth({ skipBrowserRedirect: true })`, open `WebBrowser.openAuthSessionAsync` against `Linking.createURL('/auth/callback')`, then `exchangeCodeForSession(queryParams.code)` (PKCE). Native `expo-apple-authentication` is a deferred follow-up for App Store guideline 4.8.

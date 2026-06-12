@@ -9,7 +9,6 @@ import {
   Text,
   TextInput,
   useColorScheme,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,6 +26,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { BIBLE_BOOKS } from '@/constants/BibleBooks';
+import { Colors } from '@/constants/Colors';
+import { fetchChapter, type BibleVerse } from '@/lib/bibleApi';
 import { useLastRead } from '@/lib/useLastRead';
 import { useLibrary } from '@/lib/useLibrary';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
@@ -41,10 +42,11 @@ const EASE = Easing.out(Easing.cubic);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Daily verse — curated rotation (KJV, public domain), chosen by day of the
-// year so it changes at midnight and renders instantly offline. Words wrapped
-// in ~tildes~ are set in italic — one emphasized word per verse, curated, never
-// guessed. |Pipes| are hand-set line breaks on phrase boundaries, sized so each
-// segment fits its tier's measure — auto-wrap dangles verbs mid-phrase.
+// year so it changes at midnight. The plate renders the verse on its actual
+// Bible page: the chapter is fetched (KJV) and the verses around it shown in
+// recessed ink with the day's verse highlighted. The curated text below is the
+// offline fallback — ~tildes~ and |pipes| are legacy emphasis/line-break
+// markup from the old display layout, stripped before rendering.
 // ─────────────────────────────────────────────────────────────────────────────
 type DailyVerse = {
   text: string;
@@ -121,6 +123,10 @@ const palette = {
     giltFrame: 'rgba(181, 98, 46, 0.22)',
     giltRule: 'rgba(181, 98, 46, 0.55)',
     plateInk: '#33241A',
+    // the reader excerpt — the card's interior is the Bible tab in miniature,
+    // so it uses the reader's flat background; this fade must end on exactly
+    // that color (Colors.light.background).
+    readerFade: ['rgba(250, 248, 245, 0)', '#FAF8F5'] as [string, string],
     plateAction: 'rgba(181, 98, 46, 0.78)',
     // the reply card + satellites — subtle translucent surfaces, matched to the
     // onboarding option/auth buttons: faint ivory wash, soft warm hairline. The
@@ -162,6 +168,7 @@ const palette = {
     giltFrame: 'rgba(217, 169, 113, 0.32)',
     giltRule: 'rgba(217, 169, 113, 0.50)',
     plateInk: '#F7EEDF',
+    readerFade: ['rgba(20, 18, 16, 0)', '#141210'] as [string, string],
     plateAction: 'rgba(217, 163, 107, 0.62)',
     card: 'rgba(255, 255, 255, 0.06)',
     cardBorder: 'rgba(255, 255, 255, 0.08)',
@@ -183,6 +190,66 @@ const palette = {
   },
 } as const;
 
+// ─────────────────────────────────────────────────────────────────────────────
+// A verse exactly as the Bible tab sets it — same anatomy as bible.tsx's
+// VerseRow (small semibold accent number, Newsreader body, per-line golden
+// highlight rectangles measured with onTextLayout), scaled to the card's
+// typography so the excerpt reads as the reader in miniature.
+// ─────────────────────────────────────────────────────────────────────────────
+const READER_HIGHLIGHT = '#F0C050'; // HIGHLIGHT_COLORS[0] in bible.tsx
+const READER_FONT_SIZE = 17;
+const READER_LINE_HEIGHT = 27;
+
+type HighlightLine = { x: number; y: number; width: number };
+
+function ReaderVerse({
+  num,
+  text,
+  highlighted,
+  colors,
+}: {
+  num: number;
+  text: string;
+  highlighted: boolean;
+  colors: typeof Colors[keyof typeof Colors];
+}) {
+  const [lines, setLines] = useState<HighlightLine[]>([]);
+  const highlightHeight = Math.min(READER_LINE_HEIGHT - 6, READER_FONT_SIZE + 6);
+
+  return (
+    <View>
+      {highlighted &&
+        lines.map((line, i) => (
+          <View
+            key={i}
+            style={{
+              position: 'absolute',
+              left: line.x,
+              top: line.y + (READER_LINE_HEIGHT - highlightHeight) / 2,
+              width: line.width,
+              height: highlightHeight,
+              backgroundColor: READER_HIGHLIGHT + '72',
+              borderRadius: 4,
+            }}
+          />
+        ))}
+      <Text
+        style={[styles.readerVerse, { color: colors.text }]}
+        onTextLayout={
+          highlighted
+            ? (e) => setLines(e.nativeEvent.lines.map(l => ({ x: l.x, y: l.y, width: l.width })))
+            : undefined
+        }
+      >
+        <Text style={[styles.readerVerseNum, { color: colors.accent }]}>
+          {num}{'  '}
+        </Text>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
 // The entrance plays on cold open only — replaying it on every tab return
 // reads as jank rather than ceremony.
 let entrancePlayed = false;
@@ -191,7 +258,6 @@ export default function HomeScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeAreaInsets();
-  const { width: screenW } = useWindowDimensions();
   const router = useRouter();
   const { profile } = useOnboardingProfile();
   const [lastRead, setLastRead] = useLastRead();
@@ -234,22 +300,53 @@ export default function HomeScreen() {
     return t.length > 150 ? `${t.slice(0, 150).trimEnd()}…` : t;
   }, [returnVerse]);
 
-  // Deterministic, responsive verse sizing (Newsreader Regular, one weight).
-  // Start from a size set by total length (how full the plate feels), then cap
-  // it so the longest hand-set line fits this device's plate width at ~0.5em
-  // per glyph (a safe upper bound for Newsreader) — no line ever wraps, and
-  // bigger phones simply get a bigger verse. 84 = plate margins (16×2) + plate
-  // padding (26×2).
-  const plainText = verse.text.replace(/~/g, '').replace(/\|/g, ' ');
-  const longestLine = Math.max(...verse.text.replace(/~/g, '').split('|').map(s => s.trim().length));
-  const verseMeasure = screenW - 84;
-  const widthCap = Math.floor(verseMeasure / (longestLine * 0.5));
-  const baseSize = plainText.length <= 60 ? 34 : plainText.length <= 110 ? 28 : 25;
-  const verseFontSize = Math.max(17, Math.min(baseSize, widthCap));
-  const verseLineHeight = Math.round(verseFontSize * 1.42);
-  const verseLetterSpacing = verseFontSize >= 30 ? -0.5 : verseFontSize >= 24 ? -0.3 : -0.1;
-  const verseEmStyle = styles.plateVerseEm;
-  const verseParts = useMemo(() => verse.text.replace(/\|/g, '\n').split('~'), [verse.text]);
+  // The page — fetch the daily verse's chapter (KJV, cached in bibleApi) so
+  // the plate can show the verse where it actually lives. Until it arrives
+  // (or offline) the curated fallback renders the verse alone in the same
+  // page style, so the plate is never empty.
+  const [chapterVerses, setChapterVerses] = useState<BibleVerse[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setChapterVerses(null);
+    fetchChapter(verse.bookId, verse.chapter, 'kjv')
+      .then(data => { if (alive) setChapterVerses(data.verses); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [verse.bookId, verse.chapter]);
+
+  // Build the excerpt: a short lead-in of preceding verses (≤160 chars, whole
+  // verses only) so the highlighted verse is always fully visible, then
+  // following verses (~300 chars) that run under the trailing fade — the
+  // chapter visibly continues past the card.
+  const pageExcerpt = useMemo(() => {
+    const clean = (t: string) => t.replace(/\s+/g, ' ').trim();
+    if (!chapterVerses) {
+      return [{ verse: verse.verse, text: clean(verse.text.replace(/~/g, '').replace(/\|/g, ' ')) }];
+    }
+    const idx = chapterVerses.findIndex(v => v.verse === verse.verse);
+    if (idx === -1) {
+      return [{ verse: verse.verse, text: clean(verse.text.replace(/~/g, '').replace(/\|/g, ' ')) }];
+    }
+    let start = idx;
+    let beforeChars = 0;
+    while (start > 0) {
+      const len = clean(chapterVerses[start - 1].text).length;
+      if (beforeChars + len > 160) break;
+      start -= 1;
+      beforeChars += len;
+    }
+    let end = idx;
+    let afterChars = 0;
+    while (end < chapterVerses.length - 1 && afterChars < 300) {
+      end += 1;
+      afterChars += clean(chapterVerses[end].text).length;
+    }
+    return chapterVerses.slice(start, end + 1).map(v => ({ verse: v.verse, text: clean(v.text) }));
+  }, [chapterVerses, verse]);
+
+  // The reader's header line: "Philippians 4".
+  const pageTitle = verse.ref.replace(/:\d+$/, '');
+  const reader = Colors[scheme];
 
   // ── Entrance choreography — one pass, no loops ─────────────────────────────
   const initial = entrancePlayed ? 1 : 0;
@@ -442,11 +539,18 @@ export default function HomeScreen() {
           </Pressable>
         </Animated.View>
 
-        {/* ── 2 · The plate: verse of the day, lifted on its breathing bloom ── */}
+        {/* ── 2 · The page: the day's verse on its actual Bible page, lifted
+             on the breathing bloom. The label and action live on the parchment
+             so the sheet itself carries nothing but print. ── */}
         <Animated.View style={[styles.plateZone, plateStyle]}>
-          {/* The breath — a warm bloom that swells and recedes behind the plate.
-              Inset so its colored body hides under the opaque plate and only the
-              soft halo escapes around the edges. */}
+          <View style={styles.plateEyebrowRow}>
+            <Animated.View style={[styles.breathMark, { backgroundColor: p.breathMark }, breathMarkStyle]} />
+            <Text style={[styles.plateEyebrow, { color: p.gilt }]}>VERSE OF THE DAY</Text>
+          </View>
+          <View>
+          {/* The breath — a warm bloom that swells and recedes behind the page.
+              Inset so its colored body hides under the opaque sheet and only
+              the soft halo escapes around the edges. */}
           <Animated.View
             pointerEvents="none"
             style={[
@@ -463,39 +567,59 @@ export default function HomeScreen() {
                   onPressIn={() => { press.value = withTiming(1, { duration: 120 }); }}
                   onPressOut={() => { press.value = withTiming(0, { duration: 220 }); }}
                 >
-                  <LinearGradient colors={p.plate} locations={[0, 0.55, 1]} style={styles.plate}>
-                    {/* The one ornament — a single gilt tooling line. */}
-                    <View style={[styles.giltFrame, { borderColor: p.giltFrame }]} pointerEvents="none" />
-                    <View style={styles.plateEyebrowRow}>
-                      <Animated.View style={[styles.breathMark, { backgroundColor: p.breathMark }, breathMarkStyle]} />
-                      <Text style={[styles.plateEyebrow, { color: p.gilt }]}>VERSE OF THE DAY</Text>
-                    </View>
-                    <View style={styles.plateVerseZone}>
-                      <Text
-                        style={[
-                          styles.plateVerse,
-                          { color: p.plateInk, fontSize: verseFontSize, lineHeight: verseLineHeight, letterSpacing: verseLetterSpacing, maxWidth: verseMeasure },
-                        ]}
-                      >
-                        {verseParts.map((part, i) =>
-                          i % 2 === 1 ? (
-                            <Text key={i} style={verseEmStyle}>{part}</Text>
-                          ) : (
-                            part
-                          ),
-                        )}
+                  <View style={[styles.page, { backgroundColor: reader.background }]}>
+                    {/* The reader's header: book + chapter, translation pill,
+                        hairline rule — the Bible tab in miniature. */}
+                    <View style={styles.readerHeader}>
+                      <Text style={[styles.readerBookName, { color: reader.text }]} numberOfLines={1}>
+                        {pageTitle}
                       </Text>
+                      <View style={[styles.readerBadge, { backgroundColor: reader.accentSubtle }]}>
+                        <Text style={[styles.readerBadgeText, { color: reader.accent }]}>KJV</Text>
+                      </View>
                     </View>
-                    <View style={styles.plateFoot}>
-                      <View style={[styles.giltRule, { backgroundColor: p.giltRule }]} />
-                      <Text style={[styles.plateRef, { color: p.gilt }]}>{verse.ref.toUpperCase()}</Text>
-                      <Text style={[styles.plateAction, { color: p.plateAction }]}>Read in context &rarr;</Text>
+                    <View style={[styles.readerHeaderRule, { backgroundColor: reader.tabBarBorder }]} />
+                    {/* The passage, set like print. It clips at a fixed height
+                        and dissolves into the paper — the page keeps going past
+                        what the screen shows. */}
+                    <View style={styles.readerPassage}>
+                      {pageExcerpt.map(v =>
+                        v.verse <= verse.verse ? (
+                          <ReaderVerse
+                            key={v.verse}
+                            num={v.verse}
+                            text={v.text}
+                            highlighted={v.verse === verse.verse}
+                            colors={reader}
+                          />
+                        ) : null,
+                      )}
+                      {pageExcerpt.some(v => v.verse > verse.verse) && (
+                        <View style={styles.readerTrail}>
+                          {pageExcerpt.map(v =>
+                            v.verse > verse.verse ? (
+                              <ReaderVerse
+                                key={v.verse}
+                                num={v.verse}
+                                text={v.text}
+                                highlighted={false}
+                                colors={reader}
+                              />
+                            ) : null,
+                          )}
+                          <LinearGradient colors={p.readerFade} style={styles.readerTrailFade} pointerEvents="none" />
+                        </View>
+                      )}
                     </View>
-                  </LinearGradient>
+                  </View>
                 </Pressable>
               </View>
             </View>
           </View>
+          </View>
+          <Pressable onPress={openVerse} hitSlop={8} style={styles.plateFoot}>
+            <Text style={[styles.plateAction, { color: p.plateAction }]}>Read {verse.ref} in context &rarr;</Text>
+          </Pressable>
         </Animated.View>
 
         {/* ── 3 · Prayer for right now: the reader names what's on their heart
@@ -714,35 +838,32 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
 
-  // 2 · The plate — wider than the 24pt column on purpose, with the screen's
-  // entire depth budget: ambient + key + tight contact, all warm.
+  // 2 · The reader excerpt — wider than the 24pt column on purpose, with the
+  // screen's entire depth budget: ambient + key + tight contact, all warm.
   plateZone: {
     marginTop: 24,
     marginHorizontal: 16,
   },
   plateAmbient: {
-    borderRadius: 26,
+    borderRadius: 20,
     shadowRadius: 22,
     shadowOffset: { width: 0, height: 10 },
   },
   plateKey: {
-    borderRadius: 26,
+    borderRadius: 20,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
   },
   plateContact: {
-    borderRadius: 26,
+    borderRadius: 20,
     shadowRadius: 2.5,
     shadowOffset: { width: 0, height: 1 },
   },
-  plate: {
-    borderRadius: 26,
+  page: {
+    borderRadius: 20,
     overflow: 'hidden',
-    minHeight: 288,
-    paddingTop: 26,
-    paddingHorizontal: 26,
-    paddingBottom: 22,
-    alignItems: 'center',
+    paddingTop: 16,
+    paddingBottom: 18,
   },
   // The breathing bloom. Its colored body sits just inside the plate footprint
   // (hidden behind the opaque plate), and a large soft shadow pools the halo
@@ -764,22 +885,15 @@ const styles = StyleSheet.create({
   plateEyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 8,
     paddingLeft: 3,
+    marginBottom: 14,
   },
   breathMark: {
     width: 5,
     height: 5,
     borderRadius: 2.5,
-  },
-  giltFrame: {
-    position: 'absolute',
-    top: 10,
-    left: 10,
-    right: 10,
-    bottom: 10,
-    borderWidth: 1,
-    borderRadius: 16,
   },
   // Centered tracked caps carry a trailing letterspace that drags the ink left
   // of true center — paddingLeft re-centers the glyphs optically.
@@ -788,39 +902,68 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     letterSpacing: 3,
   },
-  plateVerseZone: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingVertical: 16,
+  // The reader in miniature — header, hairline, then verse blocks set exactly
+  // like bible.tsx's passage (scaled type, same anatomy).
+  readerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingBottom: 12,
   },
-  plateVerse: {
-    fontFamily: 'Newsreader_400Regular',
-    textAlign: 'center',
+  readerBookName: {
+    flex: 1,
+    fontSize: 18,
+    fontFamily: 'Newsreader_600SemiBold',
+    letterSpacing: -0.3,
     includeFontPadding: false,
   },
-  plateVerseEm: {
-    fontFamily: 'Newsreader_400Regular_Italic',
+  readerBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  readerBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+  },
+  readerHeaderRule: {
+    height: StyleSheet.hairlineWidth,
+  },
+  readerPassage: {
+    paddingHorizontal: 18,
+    paddingTop: 14,
+  },
+  readerVerse: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: READER_FONT_SIZE,
+    lineHeight: READER_LINE_HEIGHT,
+    marginBottom: 8,
+  },
+  readerVerseNum: {
+    fontFamily: 'Newsreader_600SemiBold',
+    fontSize: 10,
+    lineHeight: READER_LINE_HEIGHT,
+  },
+  // Verses after the day's verse run into a clipped window with a fade — the
+  // chapter keeps going below the card.
+  readerTrail: {
+    height: 76,
+    overflow: 'hidden',
+  },
+  readerTrailFade: {
+    ...StyleSheet.absoluteFillObject,
   },
   plateFoot: {
     alignItems: 'center',
-  },
-  giltRule: {
-    width: 36,
-    height: 1,
-    borderRadius: 0.5,
-  },
-  plateRef: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 11,
-    letterSpacing: 2.6,
-    paddingLeft: 2.6,
-    marginTop: 11,
+    marginTop: 13,
   },
   plateAction: {
     fontFamily: 'Newsreader_400Regular_Italic',
     fontSize: 14.5,
     lineHeight: 20,
-    marginTop: 6,
   },
 
   // 3 · The reply card
