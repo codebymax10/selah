@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   useColorScheme,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -179,6 +180,7 @@ export default function HomeScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeAreaInsets();
+  const { width: screenW } = useWindowDimensions();
   const router = useRouter();
   const { profile } = useOnboardingProfile();
   const [lastRead, setLastRead] = useLastRead();
@@ -236,14 +238,21 @@ export default function HomeScreen() {
     return out;
   }, [highlights, notes, reflections]);
 
-  // Adaptive scale: short verses sing at near-display size, long ones drop to
-  // a sturdier weight (300 Light optically thins when reversed out of the dark
-  // plate, so the smallest tier steps up to Regular).
+  // Deterministic, responsive verse sizing (Newsreader Regular, one weight).
+  // Start from a size set by total length (how full the plate feels), then cap
+  // it so the longest hand-set line fits this device's plate width at ~0.5em
+  // per glyph (a safe upper bound for Newsreader) — no line ever wraps, and
+  // bigger phones simply get a bigger verse. 84 = plate margins (16×2) + plate
+  // padding (26×2).
   const plainText = verse.text.replace(/~/g, '').replace(/\|/g, ' ');
-  const tier = plainText.length <= 60 ? 'short' : plainText.length <= 110 ? 'mid' : 'long';
-  const verseStyle =
-    tier === 'short' ? styles.plateVerseShort : tier === 'mid' ? styles.plateVerseMid : styles.plateVerseLong;
-  const verseEmStyle = tier === 'long' ? styles.plateVerseEmRegular : styles.plateVerseEmLight;
+  const longestLine = Math.max(...verse.text.replace(/~/g, '').split('|').map(s => s.trim().length));
+  const verseMeasure = screenW - 84;
+  const widthCap = Math.floor(verseMeasure / (longestLine * 0.5));
+  const baseSize = plainText.length <= 60 ? 34 : plainText.length <= 110 ? 28 : 25;
+  const verseFontSize = Math.max(17, Math.min(baseSize, widthCap));
+  const verseLineHeight = Math.round(verseFontSize * 1.42);
+  const verseLetterSpacing = verseFontSize >= 30 ? -0.5 : verseFontSize >= 24 ? -0.3 : -0.1;
+  const verseEmStyle = styles.plateVerseEm;
   const verseParts = useMemo(() => verse.text.replace(/\|/g, '\n').split('~'), [verse.text]);
 
   // ── Entrance choreography — one pass, no loops ─────────────────────────────
@@ -411,7 +420,12 @@ export default function HomeScreen() {
                     <View style={[styles.giltFrame, { borderColor: p.giltFrame }]} pointerEvents="none" />
                     <Text style={[styles.plateEyebrow, { color: p.gilt }]}>VERSE OF THE DAY</Text>
                     <View style={styles.plateVerseZone}>
-                      <Text style={[styles.plateVerse, verseStyle, { color: p.plateInk }]}>
+                      <Text
+                        style={[
+                          styles.plateVerse,
+                          { color: p.plateInk, fontSize: verseFontSize, lineHeight: verseLineHeight, letterSpacing: verseLetterSpacing, maxWidth: verseMeasure },
+                        ]}
+                      >
                         {verseParts.map((part, i) =>
                           i % 2 === 1 ? (
                             <Text key={i} style={verseEmStyle}>{part}</Text>
@@ -664,7 +678,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     minHeight: 288,
     paddingTop: 26,
-    paddingHorizontal: 30,
+    paddingHorizontal: 26,
     paddingBottom: 22,
     alignItems: 'center',
   },
@@ -691,32 +705,11 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
   plateVerse: {
+    fontFamily: 'Newsreader_400Regular',
     textAlign: 'center',
-    maxWidth: 286,
     includeFontPadding: false,
   },
-  plateVerseShort: {
-    fontFamily: 'Newsreader_300Light',
-    fontSize: 32,
-    lineHeight: 43,
-    letterSpacing: -0.5,
-  },
-  plateVerseMid: {
-    fontFamily: 'Newsreader_300Light',
-    fontSize: 26,
-    lineHeight: 36,
-    letterSpacing: -0.3,
-  },
-  plateVerseLong: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 22,
-    lineHeight: 31,
-    letterSpacing: -0.1,
-  },
-  plateVerseEmLight: {
-    fontFamily: 'Newsreader_300Light_Italic',
-  },
-  plateVerseEmRegular: {
+  plateVerseEm: {
     fontFamily: 'Newsreader_400Regular_Italic',
   },
   plateFoot: {
