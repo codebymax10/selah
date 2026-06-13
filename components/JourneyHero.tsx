@@ -22,28 +22,41 @@ import {
   type Journey,
 } from '@/lib/journey/types';
 
-// The hero is the screen's one elevated focal object: an espresso plate (opaque
-// warm-dark panel, the only thing here that carries a deep shadow) framed in
-// gilt, carrying the journey in cream Newsreader, with a solid terracotta action
+// The hero is the screen's one elevated focal object. In light mode it's an
+// illuminated ivory plate — the same warm parchment family as the cards, but
+// opaque and lifted on a soft warm shadow with a terracotta bloom behind it, so
+// it stays the hero without going dark. Framed in a fine terracotta hairline,
+// carrying the journey in espresso Newsreader, with a solid terracotta action
 // band fused at its base. It sits a clear step above the translucent prayer card.
 const palette = {
   light: {
-    plate: ['#3A2616', '#2C1B0D', '#221406'] as [string, string, string],
-    glow: '#B5622E',
-    gilt: '#D9A36B',
-    giltFrame: 'rgba(217, 163, 107, 0.30)',
-    track: 'rgba(247, 238, 223, 0.16)',
-    ink: '#F7EEDF',
-    ink2: '#E4D3BC',
-    ink3: '#B79B7C',
-    accent: '#C4733C',
-    accentPressed: '#B0632F',
-    onAccent: '#FBF1E6',
-    shadow: '#2A1B0D',
+    // A warm, illuminated surface — light catches the top and the cream deepens
+    // into a soft amber at the foot, so the plate has real dimension instead of
+    // sitting flat against the parchment.
+    plate: ['#FFFEFB', '#FBEFDC', '#F2DEBF'] as [string, string, string],
+    topEdge: 'rgba(255, 255, 255, 0.92)',
+    glow: '#C4733C',
+    glowOpacity: 0.34,
+    gilt: '#A85A28',
+    giltFrame: 'rgba(168, 90, 40, 0.26)',
+    track: 'rgba(58, 39, 22, 0.12)',
+    ink: '#2C1E13',
+    ink2: '#5A4B3B',
+    ink3: '#9C8870', // muted warm brown
+    accent: '#B5622E',
+    accentGrad: ['#D08049', '#B5622E', '#9C4F1E'] as [string, string, string],
+    accentTopEdge: 'rgba(255, 226, 196, 0.55)',
+    accentPressed: '#A4551F',
+    onAccent: '#FFF6EC',
+    shadow: '#4A3017',
+    shadowOpacity: 0.30,
+    shadowRadius: 30,
   },
   dark: {
     plate: ['#3B2817', '#2E1D0F', '#241608'] as [string, string, string],
+    topEdge: 'rgba(247, 238, 223, 0.10)',
     glow: '#D89A5A',
+    glowOpacity: 0.06,
     gilt: '#C8955F',
     giltFrame: 'rgba(217, 169, 113, 0.26)',
     track: 'rgba(247, 238, 223, 0.14)',
@@ -51,9 +64,13 @@ const palette = {
     ink2: '#DDCBB3',
     ink3: '#A98F71',
     accent: '#CE7B45',
+    accentGrad: ['#D98C52', '#CE7B45', '#B96834'] as [string, string, string],
+    accentTopEdge: 'rgba(255, 226, 196, 0.30)',
     accentPressed: '#B96834',
     onAccent: '#23170C',
     shadow: '#000000',
+    shadowOpacity: 0.26,
+    shadowRadius: 26,
   },
 } as const;
 
@@ -127,12 +144,20 @@ export default function JourneyHero({
     <View style={styles.zone}>
       {/* The warm bloom behind the plate. */}
       <View
-        style={[styles.glow, { backgroundColor: p.glow, shadowColor: p.glow }]}
+        style={[styles.glow, { backgroundColor: p.glow, shadowColor: p.glow, opacity: p.glowOpacity }]}
         pointerEvents="none"
       />
 
-      <View style={[styles.plateShadow, { shadowColor: p.shadow }]}>
-        <LinearGradient colors={p.plate} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.plate}>
+      <View
+        style={[
+          styles.plateShadow,
+          { shadowColor: p.shadow, shadowOpacity: p.shadowOpacity, shadowRadius: p.shadowRadius },
+        ]}
+      >
+        <LinearGradient colors={p.plate} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={styles.plate}>
+          {/* Light catching the top lip of the plate. */}
+          <View style={[styles.topEdge, { backgroundColor: p.topEdge }]} pointerEvents="none" />
+
           {/* Eyebrow */}
           <View style={styles.eyebrowRow}>
             <View style={[styles.tick, { backgroundColor: p.gilt }]} />
@@ -229,17 +254,44 @@ function ActiveBody({
         <View style={[styles.trackFill, { backgroundColor: p.gilt, width: `${Math.max(progress * 100, 3)}%` }]} />
       </View>
 
-      <Pressable
+      <ActionBand
+        p={p}
+        label={dayLabel}
         onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onContinue(idx); }}
-        style={({ pressed }) => [
-          styles.action,
-          { backgroundColor: pressed ? p.accentPressed : p.accent },
-        ]}
-      >
-        <Text style={[styles.actionText, { color: p.onAccent }]}>{dayLabel}</Text>
-        <Text style={[styles.actionArrow, { color: p.onAccent }]}>→</Text>
-      </Pressable>
+      />
     </>
+  );
+}
+
+// The one solid action — a polished terracotta band with a lit top lip and its
+// own warm shadow, so it reads as a raised, tappable object, not a flat fill.
+function ActionBand({
+  p,
+  label,
+  onPress,
+  style,
+}: {
+  p: Pal;
+  label: string;
+  onPress: () => void;
+  style?: object;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.actionShadow, { shadowColor: p.accentPressed }, style, pressed && styles.actionPressed]}
+    >
+      <LinearGradient
+        colors={p.accentGrad}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={styles.action}
+      >
+        <View style={[styles.actionTopEdge, { backgroundColor: p.accentTopEdge }]} pointerEvents="none" />
+        <Text style={[styles.actionText, { color: p.onAccent }]}>{label}</Text>
+        <Text style={[styles.actionArrow, { color: p.onAccent }]}>→</Text>
+      </LinearGradient>
+    </Pressable>
   );
 }
 
@@ -260,16 +312,7 @@ function InviteBody({
     <>
       <Text style={[styles.title, { color: p.ink }]}>{title}</Text>
       <Text style={[styles.invite, { color: p.ink2 }]}>{body}</Text>
-      <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [
-          styles.action,
-          { backgroundColor: pressed ? p.accentPressed : p.accent, marginTop: 18 },
-        ]}
-      >
-        <Text style={[styles.actionText, { color: p.onAccent }]}>{cta}</Text>
-        <Text style={[styles.actionArrow, { color: p.onAccent }]}>→</Text>
-      </Pressable>
+      <ActionBand p={p} label={cta} onPress={onPress} style={{ marginTop: 18 }} />
     </>
   );
 }
@@ -304,6 +347,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 20,
     paddingBottom: 20,
+  },
+  topEdge: {
+    position: 'absolute',
+    top: 0,
+    left: 18,
+    right: 18,
+    height: 1,
   },
   frame: {
     position: 'absolute',
@@ -376,14 +426,33 @@ const styles = StyleSheet.create({
     lineHeight: 27,
     marginTop: 12,
   },
+  actionShadow: {
+    borderRadius: 26,
+    marginTop: 20,
+    shadowOpacity: 0.34,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 7 },
+    elevation: 6,
+  },
+  actionPressed: {
+    opacity: 0.92,
+    transform: [{ scale: 0.99 }],
+  },
   action: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    height: 50,
-    borderRadius: 25,
-    marginTop: 20,
+    height: 52,
+    borderRadius: 26,
+    overflow: 'hidden',
+  },
+  actionTopEdge: {
+    position: 'absolute',
+    top: 0,
+    left: 20,
+    right: 20,
+    height: 1,
   },
   actionText: {
     fontFamily: 'Newsreader_500Medium',

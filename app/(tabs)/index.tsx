@@ -31,7 +31,7 @@ import { useStreak } from '@/lib/useStreak';
 import { useJourney } from '@/lib/useJourney';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
-import JourneyHero from '@/components/JourneyHero';
+import JourneySpine from '@/components/JourneySpine';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { generateDevotional } from '@/lib/quickDevotional';
@@ -347,7 +347,7 @@ export default function HomeScreen() {
         {/* ── 2 · The journey: the screen's star. A personalized reading plan,
              carried on an espresso plate above the quieter daily cards. ── */}
         <Animated.View style={cardStyle}>
-          <JourneyHero
+          <JourneySpine
             active={journey}
             hasHistory={journeyHistory.length > 0}
             isGuest={!user}
@@ -358,9 +358,8 @@ export default function HomeScreen() {
           />
         </Animated.View>
 
-        {/* ── 3 · Prayer for right now: the reader names what's on their heart
-             and a short, prayable prayer is written back into the card. ── */}
-        <Animated.View style={[styles.cardZone, cardStyle]}>
+        {/* ── 3 · Pray — a quiet card. ── */}
+        <Animated.View style={[styles.station, cardStyle]}>
           <View style={[styles.cardShadow, { shadowColor: p.shadow }]}>
             <View style={[styles.card, { backgroundColor: p.card }]}>
               <View style={styles.cardEyebrowRow}>
@@ -369,7 +368,6 @@ export default function HomeScreen() {
               </View>
 
               {prayer ? (
-                // The written prayer, with a way to start another.
                 <View>
                   <Text style={[styles.prayerText, { color: p.ink2 }]}>{prayer}</Text>
                   <View style={[styles.cardRule, { backgroundColor: p.divider }]} />
@@ -392,21 +390,15 @@ export default function HomeScreen() {
                         onSubmitEditing={prayForThis}
                         style={[styles.cardInput, { color: p.cardInk }]}
                       />
-                      {/* The rule hugs the input and arms terracotta once written. */}
                       <View style={[styles.cardRule, { backgroundColor: checkIn.trim() ? p.accent : p.divider }]} />
                     </View>
-                    {/* The send fills solid terracotta once something is written. */}
                     <Pressable
                       onPress={prayForThis}
                       hitSlop={8}
                       disabled={prayerLoading || !checkIn.trim()}
                       style={({ pressed }) => [
                         styles.cardSend,
-                        {
-                          backgroundColor: checkIn.trim() ? p.accent : p.accentTint,
-                          borderColor: p.accentBorder,
-                          opacity: pressed ? 0.6 : 1,
-                        },
+                        { backgroundColor: checkIn.trim() ? p.accent : p.accentTint, borderColor: p.accentBorder, opacity: pressed ? 0.6 : 1 },
                       ]}
                     >
                       {prayerLoading ? (
@@ -424,14 +416,14 @@ export default function HomeScreen() {
           </View>
         </Animated.View>
 
-        {/* ── 3 · Worth returning to: a saved highlight resurfaced, with a
-             simple devotional generated on it. ── */}
+        {/* ── 4 · Return — a saved highlight resurfaced, with a short devotional
+             written on it. The thread tapers out below the last card. ── */}
         {returnVerse && (
-          <Animated.View style={[styles.threadZone, threadStyle]}>
+          <Animated.View style={[styles.station, threadStyle]}>
             <View style={[styles.threadCard, { backgroundColor: p.rowFill, borderColor: p.cardBorder, shadowColor: p.shadow }]}>
               <View style={styles.cardEyebrowRow}>
                 <View style={[styles.cardTick, { backgroundColor: p.accent }]} />
-                <Text style={[styles.cardEyebrow, { color: p.ink3 }]}>FROM YOUR HIGHLIGHTS</Text>
+                <Text style={[styles.cardEyebrow, { color: p.ink3 }]}>WORTH RETURNING TO</Text>
               </View>
               <Text style={[styles.threadQuote, { color: p.ink2 }]}>&ldquo;{returnQuote}&rdquo;</Text>
               <Text style={[styles.threadAttr, { color: p.ink4 }]}>
@@ -688,5 +680,11 @@ const styles = StyleSheet.create({
     fontFamily: 'Newsreader_400Regular',
     fontSize: 15,
     includeFontPadding: false,
+  },
+
+  // Quieter cards below the hero, same family, clean vertical rhythm.
+  station: {
+    marginTop: 22,
+    marginHorizontal: 24,
   },
 });

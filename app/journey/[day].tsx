@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Dimensions,
   Platform,
   Pressable,
   ScrollView,
@@ -10,7 +11,6 @@ import {
   useColorScheme,
   View,
 } from 'react-native';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,11 +26,16 @@ import { setVerseTarget } from '@/lib/verseTarget';
 import { useLastRead } from '@/lib/useLastRead';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
-const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
+// The day strip is a progress thread: equal-width slots threaded by a hairline
+// rule, the traveled segment tinted accent. SLOT is the per-day step; STRIP_PAD
+// keeps the first/last node off the screen edge so the thread can be centered.
+const SLOT = 34;
+const STRIP_PAD = 14;
+const SCREEN_W = Dimensions.get('window').width;
 
 const palette = {
   light: {
-    bg: '#F5EFE5',
+    bg: '#FFFFFF',
     overlay: 'rgba(252, 247, 240, 0.22)',
     card: 'rgba(255, 251, 244, 0.62)',
     cardBorder: 'rgba(74, 52, 32, 0.09)',
@@ -152,6 +157,22 @@ export default function JourneyDayScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passageText, day?.explanation]);
 
+  // Keep the day strip centered on the current day as you move between them.
+  const stripRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    const center = STRIP_PAD + dayIndex * SLOT + SLOT / 2;
+    // viewport excludes the back chevron now sharing the row
+    const x = Math.max(0, center - (SCREEN_W - 52) / 2);
+    const t = setTimeout(() => stripRef.current?.scrollTo({ x, animated: false }), 0);
+    return () => clearTimeout(t);
+  }, [dayIndex]);
+
+  function goToDay(i: number) {
+    if (i === dayIndex) return;
+    Haptics.selectionAsync();
+    router.replace(`/journey/${i}`);
+  }
+
   function openInReader() {
     if (!day) return;
     Haptics.selectionAsync();
@@ -188,24 +209,56 @@ export default function JourneyDayScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: p.bg }]}>
-      {scheme === 'dark' ? (
+      {scheme === 'dark' && (
         <LinearGradient colors={['#151515', '#101112', '#0A0B0D']} locations={[0, 0.46, 1]} style={StyleSheet.absoluteFillObject} />
-      ) : (
-        <>
-          <Image source={BACKGROUND_TEXTURE} contentFit="cover" style={StyleSheet.absoluteFillObject} transition={0} />
-          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.overlay }]} />
-        </>
       )}
 
-      {/* Top bar */}
-      <View style={[styles.topBar, { paddingTop: insets.top + 10 }]}>
-        <Pressable onPress={() => router.back()} hitSlop={12} style={styles.iconBtn}>
-          <Ionicons name="chevron-back" size={24} color={p.ink2} />
+      {/* Top: a quiet back chevron threaded into the day-progress strip. */}
+      <View style={[styles.topBar, { paddingTop: insets.top + 12 }]}>
+        <Pressable onPress={() => router.back()} hitSlop={14} style={styles.backBtn}>
+          <Ionicons name="chevron-back" size={25} color={p.ink2} />
         </Pressable>
-        <Pressable onPress={openInReader} hitSlop={12} style={styles.readerLink}>
-          <Ionicons name="book-outline" size={15} color={p.ink3} />
-          <Text style={[styles.readerLinkText, { color: p.ink3 }]}>Reader</Text>
-        </Pressable>
+        <ScrollView
+          ref={stripRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.strip}
+        >
+        <View style={{ width: STRIP_PAD * 2 + journey.days.length * SLOT, height: 34 }}>
+          {/* the full thread, then the traveled segment tinted over it */}
+          <View
+            style={[
+              styles.track,
+              { left: STRIP_PAD + SLOT / 2, width: (journey.days.length - 1) * SLOT, backgroundColor: p.cardBorder },
+            ]}
+          />
+          <View
+            style={[
+              styles.track,
+              { left: STRIP_PAD + SLOT / 2, width: dayIndex * SLOT, backgroundColor: p.accent, opacity: 0.45 },
+            ]}
+          />
+          <View style={styles.nodeRow}>
+            {journey.days.map((d, i) => {
+              const isCurrent = i === dayIndex;
+              const done = d.completed;
+              return (
+                <Pressable key={d.index} onPress={() => goToDay(i)} style={styles.slot} hitSlop={6}>
+                  {isCurrent ? (
+                    <View style={[styles.nodeCurrent, { backgroundColor: p.accent, borderColor: p.bg, shadowColor: p.accent }]}>
+                      <Text style={[styles.nodeCurrentText, { color: p.onAccent }]}>{i + 1}</Text>
+                    </View>
+                  ) : done ? (
+                    <View style={[styles.nodeDone, { backgroundColor: p.accent, borderColor: p.bg }]} />
+                  ) : (
+                    <View style={[styles.nodeFuture, { borderColor: p.ink4, backgroundColor: p.bg }]} />
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+        </ScrollView>
       </View>
 
       <ScrollView
@@ -218,7 +271,13 @@ export default function JourneyDayScreen() {
           DAY {dayIndex + 1} OF {journey.days.length} · {journey.title.toUpperCase()}
         </Text>
         <Text style={[styles.theme, { color: p.ink }]}>{day.theme}</Text>
-        <Text style={[styles.reference, { color: p.accent }]}>{reference}</Text>
+        <View style={styles.refRow}>
+          <Text style={[styles.reference, { color: p.accent }]}>{reference}</Text>
+          <Pressable onPress={openInReader} hitSlop={10} style={styles.readerLink}>
+            <Text style={[styles.readerLinkText, { color: p.ink3 }]}>Open in Reader</Text>
+            <Ionicons name="arrow-forward" size={12} color={p.ink3} />
+          </Pressable>
+        </View>
 
         {/* Passage */}
         <View style={[styles.passageCard, { backgroundColor: p.card, borderColor: p.cardBorder, shadowColor: p.shadow }]}>
@@ -514,13 +573,34 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingBottom: 8,
+    paddingLeft: 10,
+    paddingBottom: 14,
   },
-  iconBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  readerLink: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, height: 36 },
-  readerLinkText: { fontFamily: 'Newsreader_500Medium', fontSize: 13, letterSpacing: 0.4 },
+  backBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  readerLink: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  readerLinkText: { fontFamily: 'Newsreader_500Medium', fontSize: 13, letterSpacing: 0.3 },
+
+  refRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, gap: 12 },
+
+  strip: { flex: 1, alignSelf: 'center' },
+  track: { position: 'absolute', top: 16.25, height: 1.5, borderRadius: 1 },
+  nodeRow: { position: 'absolute', left: STRIP_PAD, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center' },
+  slot: { width: SLOT, height: 34, alignItems: 'center', justifyContent: 'center' },
+  nodeCurrent: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowOpacity: 0.32,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  nodeCurrentText: { fontFamily: 'Newsreader_500Medium', fontSize: 14, includeFontPadding: false },
+  nodeDone: { width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
+  nodeFuture: { width: 9, height: 9, borderRadius: 4.5, borderWidth: 1.5, opacity: 0.55 },
 
   content: { paddingHorizontal: 24, paddingTop: 8 },
   kicker: {
@@ -540,7 +620,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Newsreader_500Medium',
     fontSize: 14,
     letterSpacing: 1.2,
-    marginTop: 10,
+    flexShrink: 1,
   },
 
   passageCard: {
