@@ -22,6 +22,10 @@ import { useLibrary } from '@/lib/useLibrary';
 import type { SavedHighlight, SavedInsight, SavedNote, SavedReflection } from '@/lib/useLibrary';
 import { useLastRead } from '@/lib/useLastRead';
 import { setVerseTarget } from '@/lib/verseTarget';
+import { useJourney } from '@/lib/useJourney';
+import { completedCount, currentDayIndex, type Journey } from '@/lib/journey/types';
+
+const JOURNEY_COLOR = '#C4834A';
 
 type ScopeFilter = 'all' | 'book' | 'collection';
 type TypeFilter = 'all' | 'highlight' | 'note' | 'reflection' | 'insight';
@@ -106,6 +110,8 @@ export default function LibraryScreen() {
     deleteInsight,
     refresh,
   } = useLibrary();
+
+  const { active: activeJourney, history: journeyHistory } = useJourney();
 
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
@@ -402,6 +408,48 @@ export default function LibraryScreen() {
 
   const totalItems = sections.reduce((sum, s) => sum + s.data.length, 0);
 
+  function renderJourneyCard(j: Journey, isActive: boolean) {
+    const total = j.days.length;
+    const done = completedCount(j);
+    const progress = total > 0 ? done / total : 0;
+    return (
+      <Pressable
+        key={j.id}
+        disabled={!isActive}
+        onPress={() => isActive && router.push(`/journey/${currentDayIndex(j)}`)}
+        style={({ pressed }) => [styles.journeyCard, { backgroundColor: colors.surface, opacity: pressed ? 0.8 : 1 }]}
+      >
+        <View style={[styles.cardBorder, { backgroundColor: JOURNEY_COLOR }]} />
+        <View style={styles.journeyBody}>
+          <View style={styles.journeyTopRow}>
+            <Text style={[styles.journeyKicker, { color: JOURNEY_COLOR }]}>
+              {isActive ? `DAY ${currentDayIndex(j) + 1} OF ${total}` : `COMPLETED · ${total} DAYS`}
+            </Text>
+            {isActive ? (
+              <Ionicons name="chevron-forward" size={15} color={colors.textSecondary} />
+            ) : (
+              <Ionicons name="checkmark-circle" size={15} color={JOURNEY_COLOR} />
+            )}
+          </View>
+          <Text style={[styles.journeyTitle, { color: colors.text }]} numberOfLines={2}>{j.title}</Text>
+          <Text style={[styles.journeySubtitle, { color: colors.textSecondary }]} numberOfLines={2}>{j.subtitle}</Text>
+          <View style={[styles.journeyTrack, { backgroundColor: colors.accentSubtle }]}>
+            <View style={[styles.journeyTrackFill, { backgroundColor: JOURNEY_COLOR, width: `${Math.max(progress * 100, 2)}%` }]} />
+          </View>
+        </View>
+      </Pressable>
+    );
+  }
+
+  const journeysHeader =
+    activeJourney || journeyHistory.length > 0 ? (
+      <View style={styles.journeysWrap}>
+        <Text style={[styles.sectionHeaderTitle, { color: colors.textSecondary, marginBottom: 10 }]}>JOURNEYS</Text>
+        {activeJourney && renderJourneyCard(activeJourney, true)}
+        {journeyHistory.map(j => renderJourneyCard(j, false))}
+      </View>
+    ) : null;
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Sticky header */}
@@ -548,6 +596,7 @@ export default function LibraryScreen() {
         ]}
         showsVerticalScrollIndicator={false}
         stickySectionHeadersEnabled={false}
+        ListHeaderComponent={journeysHeader}
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionHeaderTitle, { color: colors.textSecondary }]}>
@@ -1002,6 +1051,58 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 4,
     elevation: 1,
+  },
+
+  // Journeys rail (list header)
+  journeysWrap: {
+    paddingBottom: 4,
+  },
+  journeyCard: {
+    flexDirection: 'row',
+    borderRadius: 14,
+    overflow: 'hidden',
+    marginBottom: 8,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  journeyBody: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 13,
+    gap: 6,
+  },
+  journeyTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  journeyKicker: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  journeyTitle: {
+    fontSize: 17,
+    fontFamily: 'SourceSerif4_600SemiBold',
+    letterSpacing: -0.2,
+  },
+  journeySubtitle: {
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  journeyTrack: {
+    height: 3,
+    borderRadius: 2,
+    marginTop: 4,
+    overflow: 'hidden',
+  },
+  journeyTrackFill: {
+    height: 3,
+    borderRadius: 2,
   },
   cardBorder: {
     width: 4,

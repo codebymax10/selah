@@ -1,0 +1,91 @@
+import type { Translation } from '@/constants/BibleBooks';
+import type { CurrentNeed, ExperienceLevel, JoinReason } from '@/lib/useOnboardingProfile';
+
+// A single day of a journey. The plan skeleton (theme + canonical reference) is
+// produced once at generation time and validated against BibleBooks. The
+// `explanation` and `reflection` are filled in lazily the first time the day is
+// opened, then cached so re-reads are instant, free, and offline-friendly.
+export type JourneyDay = {
+  /** 0-based order within the journey. */
+  index: number;
+  /** Short human title for the day, e.g. "God's promise to Abraham". */
+  theme: string;
+  /** Canonical BibleBooks id (URL-safe), e.g. "1+corinthians". */
+  bookId: string;
+  /** Display name, e.g. "1 Corinthians". */
+  bookName: string;
+  chapter: number;
+  /** 1-based first verse of the focused passage. */
+  verseStart: number;
+  /** Inclusive last verse. Absent → read to the end of the chapter. */
+  verseEnd?: number;
+  completed: boolean;
+  completedAt?: number;
+  /** Cached "what this means" explanation, generated on first open. */
+  explanation?: string;
+  /** Optional saved reflection (also mirrored into the Library). */
+  reflection?: { questions: string[]; answers: string[] };
+};
+
+// The generation inputs captured at creation, so "graduate to the next journey"
+// can build on the same profile plus what the reader just finished.
+export type JourneyBasis = {
+  reason: JoinReason;
+  experience: ExperienceLevel;
+  needs: CurrentNeed[];
+};
+
+export type Journey = {
+  id: string;
+  title: string;
+  /** One-line description of the arc. */
+  subtitle: string;
+  createdAt: number;
+  completedAt?: number;
+  days: JourneyDay[];
+  /** Translation the passages are read in (matches the reader's at creation). */
+  translation: Translation;
+  basis: JourneyBasis;
+};
+
+export type JourneyState = {
+  version: 1;
+  active: Journey | null;
+  /** Completed journeys, newest first. */
+  history: Journey[];
+  /** Local mtime, used for last-write-wins against the synced copy. */
+  updatedAt: number;
+};
+
+export const EMPTY_JOURNEY_STATE: JourneyState = {
+  version: 1,
+  active: null,
+  history: [],
+  updatedAt: 0,
+};
+
+// ── Derived helpers ─────────────────────────────────────────────────────────
+
+/** A readable reference like "John 3:1-21" or "John 3" for a whole chapter. */
+export function dayReference(day: Pick<JourneyDay, 'bookName' | 'chapter' | 'verseStart' | 'verseEnd'>): string {
+  const wholeChapter = day.verseStart <= 1 && day.verseEnd == null;
+  if (wholeChapter) return `${day.bookName} ${day.chapter}`;
+  if (day.verseEnd && day.verseEnd > day.verseStart) {
+    return `${day.bookName} ${day.chapter}:${day.verseStart}-${day.verseEnd}`;
+  }
+  return `${day.bookName} ${day.chapter}:${day.verseStart}`;
+}
+
+/** Index of the first incomplete day, or the last day once everything is done. */
+export function currentDayIndex(journey: Journey): number {
+  const next = journey.days.findIndex(d => !d.completed);
+  return next === -1 ? journey.days.length - 1 : next;
+}
+
+export function completedCount(journey: Journey): number {
+  return journey.days.reduce((n, d) => (d.completed ? n + 1 : n), 0);
+}
+
+export function isJourneyComplete(journey: Journey): boolean {
+  return journey.days.length > 0 && journey.days.every(d => d.completed);
+}

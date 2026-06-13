@@ -22,16 +22,16 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
-  withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { BIBLE_BOOKS } from '@/constants/BibleBooks';
-import { Colors } from '@/constants/Colors';
-import { fetchChapter, type BibleVerse } from '@/lib/bibleApi';
 import { useLastRead } from '@/lib/useLastRead';
 import { useLibrary } from '@/lib/useLibrary';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { useStreak } from '@/lib/useStreak';
+import { useJourney } from '@/lib/useJourney';
+import { useAuth } from '@/lib/AuthContext';
+import { useGate } from '@/lib/GateContext';
+import JourneyHero from '@/components/JourneyHero';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { generateDevotional } from '@/lib/quickDevotional';
@@ -40,46 +40,8 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = Easing.out(Easing.cubic);
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Daily verse — curated rotation (KJV, public domain), chosen by day of the
-// year so it changes at midnight. The plate renders the verse on its actual
-// Bible page: the chapter is fetched (KJV) and the verses around it shown in
-// recessed ink with the day's verse highlighted. The curated text below is the
-// offline fallback — ~tildes~ and |pipes| are legacy emphasis/line-break
-// markup from the old display layout, stripped before rendering.
-// ─────────────────────────────────────────────────────────────────────────────
-type DailyVerse = {
-  text: string;
-  ref: string;
-  bookId: string;
-  chapter: number;
-  verse: number;
-};
-
-const DAILY_VERSES: DailyVerse[] = [
-  { text: 'Be ~still~, and know|that I am God.', ref: 'Psalm 46:10', bookId: 'psalms', chapter: 46, verse: 10 },
-  { text: 'The LORD is|my ~shepherd~;|I shall not want.', ref: 'Psalm 23:1', bookId: 'psalms', chapter: 23, verse: 1 },
-  { text: 'Trust in the LORD|with all thine ~heart~;|and lean not unto thine|own understanding.', ref: 'Proverbs 3:5', bookId: 'proverbs', chapter: 3, verse: 5 },
-  { text: 'Come unto me,|all ye that labour|and are heavy laden,|and I will give you ~rest~.', ref: 'Matthew 11:28', bookId: 'matthew', chapter: 11, verse: 28 },
-  { text: 'Thy word is a ~lamp~|unto my feet,|and a light|unto my path.', ref: 'Psalm 119:105', bookId: 'psalms', chapter: 119, verse: 105 },
-  { text: 'Fear thou not;|for I am ~with thee~:|be not dismayed;|for I am thy God.', ref: 'Isaiah 41:10', bookId: 'isaiah', chapter: 41, verse: 10 },
-  { text: 'They are new|every ~morning~:|great is thy|faithfulness.', ref: 'Lamentations 3:23', bookId: 'lamentations', chapter: 3, verse: 23 },
-  { text: 'The LORD is my ~light~|and my salvation;|whom shall I fear?', ref: 'Psalm 27:1', bookId: 'psalms', chapter: 27, verse: 1 },
-  { text: '~Peace~ I leave with you,|my peace I give unto you:|not as the world giveth,|give I unto you.', ref: 'John 14:27', bookId: 'john', chapter: 14, verse: 27 },
-  { text: 'But they that ~wait~|upon the LORD shall|renew their strength;|they shall mount up|with wings as eagles.', ref: 'Isaiah 40:31', bookId: 'isaiah', chapter: 40, verse: 31 },
-  { text: 'O ~taste and see~|that the LORD is good:|blessed is the man|that trusteth in him.', ref: 'Psalm 34:8', bookId: 'psalms', chapter: 34, verse: 8 },
-  { text: 'But seek ye ~first~|the kingdom of God,|and his righteousness;|and all these things|shall be added unto you.', ref: 'Matthew 6:33', bookId: 'matthew', chapter: 6, verse: 33 },
-  { text: 'I will lift up mine eyes|unto the ~hills~,|from whence cometh my help.', ref: 'Psalm 121:1', bookId: 'psalms', chapter: 121, verse: 1 },
-  { text: 'For we walk by ~faith~,|not by sight.', ref: '2 Corinthians 5:7', bookId: '2+corinthians', chapter: 5, verse: 7 },
-  { text: '~Delight~ thyself|also in the LORD;|and he shall give thee|the desires of thine heart.', ref: 'Psalm 37:4', bookId: 'psalms', chapter: 37, verse: 4 },
-  { text: 'I am the ~light~ of the world:|he that followeth me|shall not walk in darkness,|but shall have the light of life.', ref: 'John 8:12', bookId: 'john', chapter: 8, verse: 12 },
-  { text: 'And the ~peace~ of God,|which passeth all understanding,|shall keep your hearts and minds|through Christ Jesus.', ref: 'Philippians 4:7', bookId: 'philippians', chapter: 4, verse: 7 },
-  { text: 'Be strong and of a good ~courage~;|be not afraid:|for the LORD thy God is with thee|whithersoever thou goest.', ref: 'Joshua 1:9', bookId: 'joshua', chapter: 1, verse: 9 },
-  { text: 'And we know that all things|work together for ~good~|to them that love God.', ref: 'Romans 8:28', bookId: 'romans', chapter: 8, verse: 28 },
-  { text: 'The LORD thy God|in the midst of thee is ~mighty~;|he will save, he will rejoice|over thee with joy.', ref: 'Zephaniah 3:17', bookId: 'zephaniah', chapter: 3, verse: 17 },
-  { text: 'This is the ~day~|which the LORD hath made;|we will rejoice|and be glad in it.', ref: 'Psalm 118:24', bookId: 'psalms', chapter: 118, verse: 24 },
-];
-
+// The day index drives which saved highlight resurfaces in "Worth returning
+// to", rotated so a different one comes back each day.
 function dayOfYear(d: Date): number {
   const start = new Date(d.getFullYear(), 0, 0);
   return Math.floor((d.getTime() - start.getTime()) / 86400000);
@@ -95,9 +57,8 @@ function getGreeting(): string {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The material system. One rule governs every surface: only opaque surfaces
-// carry shadows. Five modules, five distinct constructions — bare type, the
-// espresso plate, the fused ivory reply card, a single translucent ribbon row,
-// and a containerless margin-rule block. Nothing repeats.
+// carry shadows. The greeting is bare type; the prayer reply card is fused
+// ivory; the highlight thread is a translucent margin-rule block.
 // ─────────────────────────────────────────────────────────────────────────────
 const palette = {
   light: {
@@ -190,66 +151,6 @@ const palette = {
   },
 } as const;
 
-// ─────────────────────────────────────────────────────────────────────────────
-// A verse exactly as the Bible tab sets it — same anatomy as bible.tsx's
-// VerseRow (small semibold accent number, Newsreader body, per-line golden
-// highlight rectangles measured with onTextLayout), scaled to the card's
-// typography so the excerpt reads as the reader in miniature.
-// ─────────────────────────────────────────────────────────────────────────────
-const READER_HIGHLIGHT = '#F0C050'; // HIGHLIGHT_COLORS[0] in bible.tsx
-const READER_FONT_SIZE = 17;
-const READER_LINE_HEIGHT = 27;
-
-type HighlightLine = { x: number; y: number; width: number };
-
-function ReaderVerse({
-  num,
-  text,
-  highlighted,
-  colors,
-}: {
-  num: number;
-  text: string;
-  highlighted: boolean;
-  colors: typeof Colors[keyof typeof Colors];
-}) {
-  const [lines, setLines] = useState<HighlightLine[]>([]);
-  const highlightHeight = Math.min(READER_LINE_HEIGHT - 6, READER_FONT_SIZE + 6);
-
-  return (
-    <View>
-      {highlighted &&
-        lines.map((line, i) => (
-          <View
-            key={i}
-            style={{
-              position: 'absolute',
-              left: line.x,
-              top: line.y + (READER_LINE_HEIGHT - highlightHeight) / 2,
-              width: line.width,
-              height: highlightHeight,
-              backgroundColor: READER_HIGHLIGHT + '72',
-              borderRadius: 4,
-            }}
-          />
-        ))}
-      <Text
-        style={[styles.readerVerse, { color: colors.text }]}
-        onTextLayout={
-          highlighted
-            ? (e) => setLines(e.nativeEvent.lines.map(l => ({ x: l.x, y: l.y, width: l.width })))
-            : undefined
-        }
-      >
-        <Text style={[styles.readerVerseNum, { color: colors.accent }]}>
-          {num}{'  '}
-        </Text>
-        {text}
-      </Text>
-    </View>
-  );
-}
-
 // The entrance plays on cold open only — replaying it on every tab return
 // reads as jank rather than ceremony.
 let entrancePlayed = false;
@@ -260,8 +161,11 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { profile } = useOnboardingProfile();
-  const [lastRead, setLastRead] = useLastRead();
+  const { user } = useAuth();
+  const { exitGuest } = useGate();
+  const [, setLastRead] = useLastRead();
   const { highlights, notes, reflections, insights } = useLibrary();
+  const { active: journey, history: journeyHistory, loading: journeyLoading, generate: generateJourneyPlan } = useJourney();
   const [checkIn, setCheckIn] = useState('');
   const [prayer, setPrayer] = useState<string | null>(null);
   const [prayerLoading, setPrayerLoading] = useState(false);
@@ -272,11 +176,6 @@ export default function HomeScreen() {
 
   const firstName = profile?.name?.split(' ')[0] ?? 'friend';
   const day = dayOfYear(new Date());
-  const verse = DAILY_VERSES[day % DAILY_VERSES.length];
-  const book = BIBLE_BOOKS.find(b => b.id === lastRead.bookId) ?? BIBLE_BOOKS[0];
-  // Reading progress through the current book — clamped so chapter 1 still
-  // shows a visible sliver rather than an empty track.
-  const progressPct = Math.min(100, Math.max(5, Math.round((lastRead.chapter / book.chapters) * 100)));
 
   const activityTimestamps = useMemo(
     () => [...highlights, ...notes, ...reflections, ...insights].map(item => item.savedAt),
@@ -300,121 +199,31 @@ export default function HomeScreen() {
     return t.length > 150 ? `${t.slice(0, 150).trimEnd()}…` : t;
   }, [returnVerse]);
 
-  // The page — fetch the daily verse's chapter (KJV, cached in bibleApi) so
-  // the plate can show the verse where it actually lives. Until it arrives
-  // (or offline) the curated fallback renders the verse alone in the same
-  // page style, so the plate is never empty.
-  const [chapterVerses, setChapterVerses] = useState<BibleVerse[] | null>(null);
-  useEffect(() => {
-    let alive = true;
-    setChapterVerses(null);
-    fetchChapter(verse.bookId, verse.chapter, 'kjv')
-      .then(data => { if (alive) setChapterVerses(data.verses); })
-      .catch(() => {});
-    return () => { alive = false; };
-  }, [verse.bookId, verse.chapter]);
-
-  // Build the excerpt: a short lead-in of preceding verses (≤160 chars, whole
-  // verses only) so the highlighted verse is always fully visible, then
-  // following verses (~300 chars) that run under the trailing fade — the
-  // chapter visibly continues past the card.
-  const pageExcerpt = useMemo(() => {
-    const clean = (t: string) => t.replace(/\s+/g, ' ').trim();
-    if (!chapterVerses) {
-      return [{ verse: verse.verse, text: clean(verse.text.replace(/~/g, '').replace(/\|/g, ' ')) }];
-    }
-    const idx = chapterVerses.findIndex(v => v.verse === verse.verse);
-    if (idx === -1) {
-      return [{ verse: verse.verse, text: clean(verse.text.replace(/~/g, '').replace(/\|/g, ' ')) }];
-    }
-    let start = idx;
-    let beforeChars = 0;
-    while (start > 0) {
-      const len = clean(chapterVerses[start - 1].text).length;
-      if (beforeChars + len > 160) break;
-      start -= 1;
-      beforeChars += len;
-    }
-    let end = idx;
-    let afterChars = 0;
-    while (end < chapterVerses.length - 1 && afterChars < 300) {
-      end += 1;
-      afterChars += clean(chapterVerses[end].text).length;
-    }
-    return chapterVerses.slice(start, end + 1).map(v => ({ verse: v.verse, text: clean(v.text) }));
-  }, [chapterVerses, verse]);
-
-  // The reader's header line: "Philippians 4".
-  const pageTitle = verse.ref.replace(/:\d+$/, '');
-  const reader = Colors[scheme];
-
   // ── Entrance choreography — one pass, no loops ─────────────────────────────
   const initial = entrancePlayed ? 1 : 0;
   const a0 = useSharedValue(initial); // greeting
-  const a1 = useSharedValue(initial); // the plate
   const a2 = useSharedValue(initial); // reply card
-  const a3 = useSharedValue(initial); // continue row
   const a4 = useSharedValue(initial); // thread
-  const press = useSharedValue(0);
-  // The breath — a continuous, slow respiratory cycle (~4.5s in, ~4.5s out)
-  // that drives the bloom behind the plate and the small mark beside the
-  // eyebrow. Never stops; it is the screen's pulse.
-  const breath = useSharedValue(0);
 
   useEffect(() => {
     if (entrancePlayed) return;
     entrancePlayed = true;
     a0.value = withTiming(1, { duration: 500, easing: EASE });
-    a1.value = withDelay(60, withTiming(1, { duration: 700, easing: EASE }));
-    a2.value = withDelay(200, withTiming(1, { duration: 550, easing: EASE }));
-    a3.value = withDelay(300, withTiming(1, { duration: 550, easing: EASE }));
-    a4.value = withDelay(380, withTiming(1, { duration: 550, easing: EASE }));
-  }, [a0, a1, a2, a3, a4]);
-
-  useEffect(() => {
-    breath.value = withRepeat(
-      withTiming(1, { duration: 4500, easing: Easing.inOut(Easing.quad) }),
-      -1,
-      true,
-    );
-  }, [breath]);
+    a2.value = withDelay(120, withTiming(1, { duration: 550, easing: EASE }));
+    a4.value = withDelay(220, withTiming(1, { duration: 550, easing: EASE }));
+  }, [a0, a2, a4]);
 
   const headerStyle = useAnimatedStyle(() => ({
     opacity: a0.value,
     transform: [{ translateY: (1 - a0.value) * 8 }],
   }));
-  // Press scale lives on the same wrapper as the shadows so the plate and its
-  // shadow move as one object — scaling an inner view detaches the shadow.
-  const plateStyle = useAnimatedStyle(() => ({
-    opacity: a1.value,
-    transform: [
-      { translateY: (1 - a1.value) * 18 },
-      { scale: 0.97 + a1.value * 0.03 - press.value * 0.015 },
-    ],
-  }));
   const cardStyle = useAnimatedStyle(() => ({
     opacity: a2.value,
     transform: [{ translateY: (1 - a2.value) * 12 }],
   }));
-  const rowStyle = useAnimatedStyle(() => ({
-    opacity: a3.value,
-    transform: [{ translateY: (1 - a3.value) * 10 }],
-  }));
   const threadStyle = useAnimatedStyle(() => ({
     opacity: a4.value,
     transform: [{ translateY: (1 - a4.value) * 10 }],
-  }));
-  // The bloom breathes in opacity and scale; it also rides the plate's entrance
-  // (a1) so it fades in with its object rather than glowing over empty space.
-  const glowStyle = useAnimatedStyle(() => ({
-    opacity: a1.value * (0.14 + breath.value * 0.46),
-    transform: [{ scale: 0.9 + breath.value * 0.12 }],
-  }));
-  // The small mark beside the eyebrow pulses on the same breath — a legible cue
-  // that the bloom is a breath, not just ambience.
-  const breathMarkStyle = useAnimatedStyle(() => ({
-    opacity: 0.28 + breath.value * 0.72,
-    transform: [{ scale: 0.7 + breath.value * 0.6 }],
   }));
 
   useFocusEffect(
@@ -422,18 +231,6 @@ export default function HomeScreen() {
       if (Platform.OS === 'ios') NativeTabBar.setVisible(true, true);
     }, []),
   );
-
-  function openVerse() {
-    Haptics.selectionAsync();
-    setVerseTarget(verse.verse);
-    setLastRead({ bookId: verse.bookId, chapter: verse.chapter });
-    router.navigate('/(tabs)/bible');
-  }
-
-  function openContinue() {
-    Haptics.selectionAsync();
-    router.navigate('/(tabs)/bible');
-  }
 
   async function prayForThis() {
     const heart = checkIn.trim();
@@ -462,6 +259,14 @@ export default function HomeScreen() {
   function openStats() {
     Haptics.selectionAsync();
     router.navigate('/(tabs)/account');
+  }
+
+  function openJourneyDay(dayIndex: number) {
+    router.push(`/journey/${dayIndex}`);
+  }
+
+  function goToSignIn() {
+    exitGuest();
   }
 
   function openPlace(place: { bookId: string; chapter: number; verse?: number; verseEnd?: number }) {
@@ -539,87 +344,18 @@ export default function HomeScreen() {
           </Pressable>
         </Animated.View>
 
-        {/* ── 2 · The page: the day's verse on its actual Bible page, lifted
-             on the breathing bloom. The label and action live on the parchment
-             so the sheet itself carries nothing but print. ── */}
-        <Animated.View style={[styles.plateZone, plateStyle]}>
-          <View style={styles.plateEyebrowRow}>
-            <Animated.View style={[styles.breathMark, { backgroundColor: p.breathMark }, breathMarkStyle]} />
-            <Text style={[styles.plateEyebrow, { color: p.gilt }]}>VERSE OF THE DAY</Text>
-          </View>
-          <View>
-          {/* The breath — a warm bloom that swells and recedes behind the page.
-              Inset so its colored body hides under the opaque sheet and only
-              the soft halo escapes around the edges. */}
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.plateGlow,
-              { backgroundColor: p.glowFill, shadowColor: p.glow },
-              glowStyle,
-            ]}
+        {/* ── 2 · The journey: the screen's star. A personalized reading plan,
+             carried on an espresso plate above the quieter daily cards. ── */}
+        <Animated.View style={cardStyle}>
+          <JourneyHero
+            active={journey}
+            hasHistory={journeyHistory.length > 0}
+            isGuest={!user}
+            loading={journeyLoading}
+            onContinue={openJourneyDay}
+            onGenerate={() => generateJourneyPlan({ previousTitle: journeyHistory[0]?.title })}
+            onSignIn={goToSignIn}
           />
-          <View style={[styles.plateAmbient, { shadowColor: p.shadow, shadowOpacity: p.plateAmbient }]}>
-            <View style={[styles.plateKey, { shadowColor: p.shadowDeep, shadowOpacity: p.plateKey }]}>
-              <View style={[styles.plateContact, { shadowColor: p.shadowDeep, shadowOpacity: p.plateContact }]}>
-                <Pressable
-                  onPress={openVerse}
-                  onPressIn={() => { press.value = withTiming(1, { duration: 120 }); }}
-                  onPressOut={() => { press.value = withTiming(0, { duration: 220 }); }}
-                >
-                  <View style={[styles.page, { backgroundColor: reader.background }]}>
-                    {/* The reader's header: book + chapter, translation pill,
-                        hairline rule — the Bible tab in miniature. */}
-                    <View style={styles.readerHeader}>
-                      <Text style={[styles.readerBookName, { color: reader.text }]} numberOfLines={1}>
-                        {pageTitle}
-                      </Text>
-                      <View style={[styles.readerBadge, { backgroundColor: reader.accentSubtle }]}>
-                        <Text style={[styles.readerBadgeText, { color: reader.accent }]}>KJV</Text>
-                      </View>
-                    </View>
-                    <View style={[styles.readerHeaderRule, { backgroundColor: reader.tabBarBorder }]} />
-                    {/* The passage, set like print. It clips at a fixed height
-                        and dissolves into the paper — the page keeps going past
-                        what the screen shows. */}
-                    <View style={styles.readerPassage}>
-                      {pageExcerpt.map(v =>
-                        v.verse <= verse.verse ? (
-                          <ReaderVerse
-                            key={v.verse}
-                            num={v.verse}
-                            text={v.text}
-                            highlighted={v.verse === verse.verse}
-                            colors={reader}
-                          />
-                        ) : null,
-                      )}
-                      {pageExcerpt.some(v => v.verse > verse.verse) && (
-                        <View style={styles.readerTrail}>
-                          {pageExcerpt.map(v =>
-                            v.verse > verse.verse ? (
-                              <ReaderVerse
-                                key={v.verse}
-                                num={v.verse}
-                                text={v.text}
-                                highlighted={false}
-                                colors={reader}
-                              />
-                            ) : null,
-                          )}
-                          <LinearGradient colors={p.readerFade} style={styles.readerTrailFade} pointerEvents="none" />
-                        </View>
-                      )}
-                    </View>
-                  </View>
-                </Pressable>
-              </View>
-            </View>
-          </View>
-          </View>
-          <Pressable onPress={openVerse} hitSlop={8} style={styles.plateFoot}>
-            <Text style={[styles.plateAction, { color: p.plateAction }]}>Read {verse.ref} in context &rarr;</Text>
-          </Pressable>
         </Animated.View>
 
         {/* ── 3 · Prayer for right now: the reader names what's on their heart
@@ -688,45 +424,7 @@ export default function HomeScreen() {
           </View>
         </Animated.View>
 
-        {/* ── 4 · Continue reading: same card anatomy as the reflection card —
-             tick eyebrow, then the place to resume ── */}
-        <Animated.View style={rowStyle}>
-          <Pressable
-            onPress={openContinue}
-            style={({ pressed }) => [
-              styles.continueRow,
-              {
-                backgroundColor: pressed ? p.rowFillPressed : p.rowFill,
-                borderColor: p.cardBorder,
-                shadowColor: p.shadow,
-              },
-            ]}
-          >
-            <View style={styles.cardEyebrowRow}>
-              <View style={[styles.cardTick, { backgroundColor: p.accent }]} />
-              <Text style={[styles.cardEyebrow, { color: p.ink3 }]}>CONTINUE READING</Text>
-            </View>
-            <View style={styles.continueMain}>
-              <View style={styles.continueCopy}>
-                <Text style={[styles.continueTitle, { color: p.ink }]}>
-                  {book.name}, chapter {lastRead.chapter}
-                </Text>
-              </View>
-              <Text style={[styles.continueChevron, { color: p.ink4 }]}>&rsaquo;</Text>
-            </View>
-            {/* Minimal progress through the book. */}
-            <View style={styles.continueProgress}>
-              <View style={[styles.continueTrack, { backgroundColor: p.divider }]}>
-                <View style={[styles.continueFill, { backgroundColor: p.accent, width: `${progressPct}%` }]} />
-              </View>
-              <Text style={[styles.continueProgressLabel, { color: p.ink4 }]}>
-                {lastRead.chapter} / {book.chapters}
-              </Text>
-            </View>
-          </Pressable>
-        </Animated.View>
-
-        {/* ── 5 · Worth returning to: a saved highlight resurfaced, with a
+        {/* ── 3 · Worth returning to: a saved highlight resurfaced, with a
              simple devotional generated on it. ── */}
         {returnVerse && (
           <Animated.View style={[styles.threadZone, threadStyle]}>
@@ -838,135 +536,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
 
-  // 2 · The reader excerpt — wider than the 24pt column on purpose, with the
-  // screen's entire depth budget: ambient + key + tight contact, all warm.
-  plateZone: {
-    marginTop: 24,
-    marginHorizontal: 16,
-  },
-  plateAmbient: {
-    borderRadius: 20,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 10 },
-  },
-  plateKey: {
-    borderRadius: 20,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-  },
-  plateContact: {
-    borderRadius: 20,
-    shadowRadius: 2.5,
-    shadowOffset: { width: 0, height: 1 },
-  },
-  page: {
-    borderRadius: 20,
-    overflow: 'hidden',
-    paddingTop: 16,
-    paddingBottom: 18,
-  },
-  // The breathing bloom. Its colored body sits just inside the plate footprint
-  // (hidden behind the opaque plate), and a large soft shadow pools the halo
-  // OUT past every edge — biased downward so it reads as warm light gathering
-  // under and around the plate, like a lamp. This is the part you actually see.
-  plateGlow: {
-    position: 'absolute',
-    top: 22,
-    left: 22,
-    right: 22,
-    bottom: 22,
-    borderRadius: 60,
-    shadowOpacity: 1,
-    shadowRadius: 60,
-    // Centered — the bloom radiates evenly on every side, an aura around the
-    // plate rather than a drop shadow pooled beneath it.
-    shadowOffset: { width: 0, height: 0 },
-  },
-  plateEyebrowRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingLeft: 3,
-    marginBottom: 14,
-  },
-  breathMark: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-  },
-  // Centered tracked caps carry a trailing letterspace that drags the ink left
-  // of true center — paddingLeft re-centers the glyphs optically.
-  plateEyebrow: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 10.5,
-    letterSpacing: 3,
-  },
-  // The reader in miniature — header, hairline, then verse blocks set exactly
-  // like bible.tsx's passage (scaled type, same anatomy).
-  readerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingHorizontal: 18,
-    paddingBottom: 12,
-  },
-  readerBookName: {
-    flex: 1,
-    fontSize: 18,
-    fontFamily: 'Newsreader_600SemiBold',
-    letterSpacing: -0.3,
-    includeFontPadding: false,
-  },
-  readerBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  readerBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-  },
-  readerHeaderRule: {
-    height: StyleSheet.hairlineWidth,
-  },
-  readerPassage: {
-    paddingHorizontal: 18,
-    paddingTop: 14,
-  },
-  readerVerse: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: READER_FONT_SIZE,
-    lineHeight: READER_LINE_HEIGHT,
-    marginBottom: 8,
-  },
-  readerVerseNum: {
-    fontFamily: 'Newsreader_600SemiBold',
-    fontSize: 10,
-    lineHeight: READER_LINE_HEIGHT,
-  },
-  // Verses after the day's verse run into a clipped window with a fade — the
-  // chapter keeps going below the card.
-  readerTrail: {
-    height: 76,
-    overflow: 'hidden',
-  },
-  readerTrailFade: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  plateFoot: {
-    alignItems: 'center',
-    marginTop: 13,
-  },
-  plateAction: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 14.5,
-    lineHeight: 20,
-  },
-
-  // 3 · The reply card
+  // 2 · The reply card
   cardZone: {
     marginTop: 24,
     marginHorizontal: 24,
@@ -1059,65 +629,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
 
-  // 4 · Continue reading — the only translucent row on the screen
-  continueRow: {
-    marginTop: 24,
-    marginHorizontal: 24,
-    paddingHorizontal: 20,
-    paddingTop: 17,
-    paddingBottom: 17,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 1,
-  },
-  continueMain: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    marginTop: 12,
-  },
-  continueCopy: {
-    flex: 1,
-  },
-  continueTitle: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 19,
-    lineHeight: 24,
-    includeFontPadding: false,
-  },
-  continueChevron: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 22,
-    includeFontPadding: false,
-    marginRight: 2,
-  },
-  continueProgress: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginTop: 16,
-  },
-  continueTrack: {
-    flex: 1,
-    height: 3,
-    borderRadius: 1.5,
-    overflow: 'hidden',
-  },
-  continueFill: {
-    height: 3,
-    borderRadius: 1.5,
-  },
-  continueProgressLabel: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 11,
-    letterSpacing: 0.4,
-    includeFontPadding: false,
-  },
-
-  // 5 · Still with you — same card family as the reflection / continue cards
+  // 3 · Still with you — same card family as the reply card
   threadZone: {
     marginTop: 24,
     marginHorizontal: 24,

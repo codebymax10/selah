@@ -10,6 +10,7 @@ import type {
 } from '@/lib/useLibrary';
 import type { BibleReaderSettings } from '@/lib/useBibleReaderSettings';
 import type { NotificationPreference } from '@/lib/useNotificationPreference';
+import { EMPTY_JOURNEY_STATE, type Journey, type JourneyState } from '@/lib/journey/types';
 
 export type LastRead = { bookId: string; chapter: number };
 
@@ -27,7 +28,8 @@ export type LocalDataArea =
   | 'lastRead'
   | 'readerSettings'
   | 'notificationPreference'
-  | 'onboardingProfile';
+  | 'onboardingProfile'
+  | 'journey';
 
 type Listener = () => void;
 
@@ -42,6 +44,7 @@ const LEGACY_LAST_BOOK_KEY = 'bible_last_book';
 const LEGACY_LAST_CHAPTER_KEY = 'bible_last_chapter';
 const READER_SETTINGS_KEY = 'bible_reader_settings_v1';
 const NOTIFICATION_KEY = 'selah_notification_preference';
+const JOURNEY_KEY = 'selah_journey_v1';
 const LEGACY_NOTIFICATION_ENABLED_KEY = 'selah_notifications_enabled';
 
 const DEFAULT_TRANSLATION: Translation = 'kjv';
@@ -226,4 +229,49 @@ export async function writeNotificationPreferenceData(
 ) {
   await writeJson(NOTIFICATION_KEY, preference);
   if (notify) notifyLocalData('notificationPreference');
+}
+
+function normalizeJourney(value: unknown): Journey | null {
+  if (!value || typeof value !== 'object') return null;
+  const j = value as Partial<Journey>;
+  if (
+    typeof j.id !== 'string' ||
+    typeof j.title !== 'string' ||
+    !Array.isArray(j.days) ||
+    j.days.length === 0
+  ) {
+    return null;
+  }
+  const days = j.days
+    .filter((d): d is Journey['days'][number] =>
+      !!d && typeof d.bookId === 'string' && typeof d.chapter === 'number')
+    .map((d, index) => ({ ...d, index, completed: !!d.completed }));
+  if (days.length === 0) return null;
+  return { ...(j as Journey), days };
+}
+
+export function normalizeJourneyState(value: unknown): JourneyState {
+  if (!value || typeof value !== 'object') return EMPTY_JOURNEY_STATE;
+  const s = value as Partial<JourneyState>;
+  return {
+    version: 1,
+    active: normalizeJourney(s.active),
+    history: Array.isArray(s.history)
+      ? s.history.map(normalizeJourney).filter((j): j is Journey => j !== null)
+      : [],
+    updatedAt: typeof s.updatedAt === 'number' && Number.isFinite(s.updatedAt) ? s.updatedAt : 0,
+  };
+}
+
+export async function readJourneyData(): Promise<JourneyState> {
+  return normalizeJourneyState(await readJson<unknown>(JOURNEY_KEY));
+}
+
+export async function writeJourneyData(state: JourneyState, notify = true) {
+  await writeJson(JOURNEY_KEY, state);
+  if (notify) notifyLocalData('journey');
+}
+
+export async function clearJourneyData() {
+  await writeJourneyData(EMPTY_JOURNEY_STATE);
 }

@@ -10,6 +10,7 @@ import {
   readReaderSettingsData,
   readTranslationData,
   writeAskHistoryData,
+  writeJourneyData,
   writeLastReadData,
   writeLibraryData,
   writeNotificationPreferenceData,
@@ -17,6 +18,7 @@ import {
   writeTranslationData,
   type LibraryData,
 } from '@/lib/localDataStore';
+import { EMPTY_JOURNEY_STATE } from '@/lib/journey/types';
 import {
   clearOnboardingProfile,
   readOnboardingProfile,
@@ -641,6 +643,7 @@ export async function clearLocalUserDataForSignOut() {
   await Promise.all([
     writeLibraryData(EMPTY_LIBRARY),
     writeAskHistoryData([]),
+    writeJourneyData({ ...EMPTY_JOURNEY_STATE }),
     writeLastReadData(DEFAULT_LAST_READ),
     writeTranslationData('kjv'),
     writeReaderSettingsData(DEFAULT_READER_SETTINGS),
