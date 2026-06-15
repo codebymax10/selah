@@ -15,35 +15,32 @@ import {
 } from '@/lib/journey/types';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// The journey is the home's hero, composed as the title page of a fine, gilt-
-// edged edition: deep ink, an inset gilt frame (a bookplate), a centered setting
-// with generous rhythm, a printer's ornament, and the day's reading as the hero.
-// Premium here is composition and material restraint — no glow, no gradients — so
-// the card reads as one deliberate, expensive object. The one action is a bone
-// pill: the high-contrast move against the ink.
+// The journey is the home's hero, composed as the title page of a fine edition —
+// the light-theme version: a warm ivory page, an inset gilt frame (the bookplate),
+// a centered setting with generous rhythm, a printer's ornament, the day's reading
+// as the hero, and the brand's terracotta as the one action. Gilt on ivory.
 // ─────────────────────────────────────────────────────────────────────────────
 const C = {
-  // richer tonal range top→bottom so the surface reads as a lit material, not a
-  // flat black rectangle
-  vessel: ['#2F2419', '#1B130B', '#080604'] as [string, string, string],
-  topSheen: ['rgba(255, 240, 214, 0.09)', 'rgba(255, 240, 214, 0)'] as [string, string],
-  ground: ['rgba(0,0,0,0)', 'rgba(0,0,0,0.42)'] as [string, string],
-  // crisp, luminous gold — not the murky tone from before
-  frame: 'rgba(226, 195, 124, 0.55)',
-  edge: 'rgba(226, 195, 124, 0.26)',
-  edgeLight: 'rgba(255, 244, 214, 0.20)',
-  gilt: '#E2C37C',
-  giltDim: '#B79A5E',
-  giltSoft: 'rgba(226, 195, 124, 0.55)',
-  ink: '#FAF4E9',
-  ink2: '#CDBDA2',
-  ink3: '#AC9A77',
-  ink4: '#8A7958',
-  bone: '#F4ECDD',
-  bonePressed: '#E4D8C2',
-  onBone: '#1A130C',
-  shadow: '#000000',
-  accentError: '#E0A268',
+  // warm ivory page kept light and even, top to bottom, so the lower edge stays
+  // crisp against the parchment instead of fading into it
+  vessel: ['#FFFDF8', '#FCF6EC', '#FAF3E5'] as [string, string, string],
+  topSheen: ['rgba(255, 255, 255, 0.6)', 'rgba(255, 255, 255, 0)'] as [string, string],
+  frame: 'rgba(168, 133, 74, 0.50)',
+  edge: 'rgba(120, 80, 40, 0.17)',
+  edgeLight: 'rgba(255, 255, 255, 0.7)',
+  gilt: '#A37E40',
+  giltSoft: 'rgba(168, 133, 74, 0.45)',
+  ink: '#33241A',
+  ink2: '#5A4B3B',
+  ink3: '#83715F',
+  ink4: '#A0876A',
+  // the home's button language: a soft terracotta-tint fill, a terracotta
+  // hairline, terracotta text — matching the "Reflect on this" / prayer actions
+  ctaFill: 'rgba(181, 98, 46, 0.10)',
+  ctaBorder: 'rgba(181, 98, 46, 0.30)',
+  accent: '#B5622E',
+  shadow: '#7A4E22',
+  accentError: '#B5622E',
 } as const;
 
 type Props = {
@@ -128,16 +125,14 @@ export default function JourneyCard({
   );
 }
 
-// The ink page: a deep gradient grounded by a soft vignette, a whisper of light
-// across the top, a hairline gilt outer edge, and an inset gilt frame — the
-// bookplate that turns the card into a title page.
+// The page: a warm ivory gradient, a whisper of light along the top, a hairline
+// warm edge, and an inset gilt frame — the bookplate.
 function Vessel({ children }: { children: React.ReactNode }) {
   return (
     <View style={[styles.lift, { shadowColor: C.shadow }]}>
       <View style={styles.clip}>
         <LinearGradient colors={C.vessel} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
         <LinearGradient colors={C.topSheen} locations={[0, 1]} style={styles.sheen} pointerEvents="none" />
-        <LinearGradient colors={C.ground} locations={[0.5, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
         <View style={[styles.edgeLight, { backgroundColor: C.edgeLight }]} pointerEvents="none" />
         <View style={[styles.frame, { borderColor: C.frame }]} pointerEvents="none" />
         <View style={styles.body}>{children}</View>
@@ -180,11 +175,11 @@ function ActiveBody({
       <Text style={[styles.theme, { color: C.ink }]} numberOfLines={3}>
         {day.theme}
       </Text>
-      <Text style={[styles.reference, { color: C.ink3 }]}>{dayReference(day).toUpperCase()}</Text>
+      <Text style={[styles.reference, { color: C.gilt }]}>{dayReference(day).toUpperCase()}</Text>
 
       <Ornament />
 
-      <Text style={[styles.meta, { color: C.giltDim }]} numberOfLines={1}>{meta}</Text>
+      <Text style={[styles.meta, { color: C.ink4 }]} numberOfLines={1}>{meta}</Text>
 
       <CtaButton
         label={dayLabel}
@@ -224,18 +219,18 @@ function BusyBody({ label }: { label: string }) {
   );
 }
 
-// The one solid action — a bone pill with near-black text.
+// The one action — the same soft terracotta-tint button the rest of the home uses.
 function CtaButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
         styles.cta,
-        { backgroundColor: pressed ? C.bonePressed : C.bone, shadowColor: C.shadow },
+        { backgroundColor: C.ctaFill, borderColor: C.ctaBorder, opacity: pressed ? 0.6 : 1 },
       ]}
     >
-      <Text style={[styles.ctaText, { color: C.onBone }]}>{label}</Text>
-      <Text style={[styles.ctaArrow, { color: C.onBone }]}>→</Text>
+      <Text style={[styles.ctaText, { color: C.accent }]}>{label}</Text>
+      <Text style={[styles.ctaArrow, { color: C.accent }]}>→</Text>
     </Pressable>
   );
 }
@@ -247,10 +242,10 @@ const styles = StyleSheet.create({
   },
   lift: {
     borderRadius: 22,
-    shadowOpacity: 0.42,
-    shadowRadius: 32,
-    shadowOffset: { width: 0, height: 20 },
-    elevation: 12,
+    shadowOpacity: 0.18,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 7,
   },
   clip: {
     borderRadius: 22,
@@ -261,7 +256,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: '38%',
+    height: '40%',
   },
   edgeLight: {
     position: 'absolute',
@@ -333,6 +328,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     transform: [{ rotate: '45deg' }],
   },
+  meta: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 10,
+    letterSpacing: 2.2,
+    textAlign: 'center',
+    marginTop: 18,
+  },
 
   // Invite + busy
   invite: {
@@ -356,38 +358,27 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
 
-  meta: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 10,
-    letterSpacing: 2.2,
-    textAlign: 'center',
-    marginTop: 18,
-  },
-
-  // CTA
+  // CTA — the home's soft terracotta-tint button.
   cta: {
     alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
-    height: 52,
-    borderRadius: 26,
-    marginTop: 22,
-    shadowOpacity: 0.22,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 7 },
-    elevation: 4,
+    gap: 8,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginTop: 24,
   },
   ctaText: {
-    fontFamily: 'Newsreader_600SemiBold',
-    fontSize: 16,
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 15,
     letterSpacing: 0.2,
     includeFontPadding: false,
   },
   ctaArrow: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 16,
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 15,
     includeFontPadding: false,
   },
   error: {
