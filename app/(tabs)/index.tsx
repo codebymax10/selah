@@ -31,7 +31,7 @@ import { useStreak } from '@/lib/useStreak';
 import { useJourney } from '@/lib/useJourney';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
-import JourneySpine from '@/components/JourneySpine';
+import JourneyCard from '@/components/JourneyCard';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { generateDevotional } from '@/lib/quickDevotional';
@@ -344,10 +344,11 @@ export default function HomeScreen() {
           </Pressable>
         </Animated.View>
 
-        {/* ── 2 · The journey: the screen's star. A personalized reading plan,
-             carried on an espresso plate above the quieter daily cards. ── */}
+        {/* ── 2 · The journey: the screen's star. A personalized reading plan on
+             a deep ink "fine edition" card — crisp bone serif, one gilt accent,
+             the one bold object on the page. ── */}
         <Animated.View style={cardStyle}>
-          <JourneySpine
+          <JourneyCard
             active={journey}
             hasHistory={journeyHistory.length > 0}
             isGuest={!user}
