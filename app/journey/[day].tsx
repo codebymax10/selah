@@ -13,9 +13,17 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
 import { fetchChapter } from '@/lib/bibleApi';
 import { explainBiblePassage, generateBibleReflectionQuestions } from '@/lib/bibleExplain';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
@@ -26,51 +34,113 @@ import { setVerseTarget } from '@/lib/verseTarget';
 import { useLastRead } from '@/lib/useLastRead';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
-// The day strip is a progress thread: equal-width slots threaded by a hairline
-// rule, the traveled segment tinted accent. SLOT is the per-day step; STRIP_PAD
-// keeps the first/last node off the screen edge so the thread can be centered.
+// ─────────────────────────────────────────────────────────────────────────────
+// By Lamplight.
+//
+// "Your word is a lamp to my feet, a light to my path." (Ps 119:105). Opening a
+// day is a hushed, focused reading moment lit by a single warm glow — the
+// Scripture is the light. Dark mode is a candlelit sanctuary (bone on near-
+// black); light mode is the same room at dawn (deep espresso ink on warm paper,
+// morning light washing over the opening). Both stay warm and high-contrast so
+// the reading reads crisp and premium. Gilt carries every editorial mark; one
+// warm terracotta band closes the day. The glow breathes slowly — a held
+// breath, the meaning of "Selah."
+// ─────────────────────────────────────────────────────────────────────────────
+const EASE = Easing.out(Easing.cubic);
+
+// The day thread: equal-width slots strung on a hairline, the traveled segment
+// lit gilt. SLOT is the per-day step; STRIP_PAD keeps the end nodes off-edge.
 const SLOT = 34;
 const STRIP_PAD = 14;
 const SCREEN_W = Dimensions.get('window').width;
 
-const palette = {
+type Pal = {
+  bg: readonly [string, string, string];
+  bgFlat: string;
+  lamp: string;
+  lampCore: string;
+  lampOpacity: { lamp: number; core: number };
+  bone: string;
+  bone2: string;
+  bone3: string;
+  bone4: string;
+  gilt: string;
+  giltDim: string;
+  giltSoft: string;
+  giltLine: string;
+  hairline: string;
+  field: string;
+  fieldBorder: string;
+  placeholder: string;
+  accentGrad: readonly [string, string, string];
+  accentTopEdge: string;
+  accentSoft: string;
+  accentBorder: string;
+  onAccent: string;
+  actionShadow: string;
+  nodeRing: string;
+  statusBar: 'light' | 'dark';
+};
+
+const palette: Record<'light' | 'dark', Pal> = {
   light: {
-    bg: '#FFFFFF',
-    overlay: 'rgba(252, 247, 240, 0.22)',
-    card: 'rgba(255, 251, 244, 0.62)',
-    cardBorder: 'rgba(74, 52, 32, 0.09)',
-    divider: 'rgba(74, 52, 32, 0.10)',
-    ink: '#33241A',
-    ink2: '#5A4B3B',
-    ink3: '#83715F',
-    ink4: '#A99888',
-    accent: '#B5622E',
-    accentPressed: '#A4551F',
-    onAccent: '#FBF6EE',
-    accentTint: 'rgba(181, 98, 46, 0.10)',
-    accentBorder: 'rgba(181, 98, 46, 0.30)',
-    shadow: '#3A2716',
-    placeholder: '#968675',
+    bg: ['#FCF7EF', '#F7EDDC', '#F1E3CE'],
+    bgFlat: '#FBF5EC',
+    // morning light washing over the opening
+    lamp: '#E6A258',
+    lampCore: '#F2C277',
+    lampOpacity: { lamp: 0.5, core: 0.55 },
+    // ink set — deep and warm for real contrast on paper
+    bone: '#2A1B10',
+    bone2: '#5A4632',
+    bone3: '#8A7156',
+    bone4: '#B6A088',
+    // gilt — bronze-gold that reads crisply on light
+    gilt: '#A8662A',
+    giltDim: '#9A6230',
+    giltSoft: 'rgba(168, 102, 42, 0.42)',
+    giltLine: 'rgba(168, 102, 42, 0.26)',
+    hairline: 'rgba(74, 52, 32, 0.12)',
+    field: 'rgba(168, 102, 42, 0.07)',
+    fieldBorder: 'rgba(168, 102, 42, 0.24)',
+    placeholder: '#A8927A',
+    accentGrad: ['#D8814A', '#C56A30', '#AC551E'],
+    accentTopEdge: 'rgba(255, 232, 204, 0.55)',
+    accentSoft: 'rgba(168, 102, 42, 0.10)',
+    accentBorder: 'rgba(168, 102, 42, 0.32)',
+    onAccent: '#FFF7EE',
+    actionShadow: '#9A4E1C',
+    nodeRing: '#F7EDDC',
+    statusBar: 'dark',
   },
   dark: {
-    bg: '#0A0B0D',
-    overlay: 'transparent',
-    card: 'rgba(255, 255, 255, 0.06)',
-    cardBorder: 'rgba(255, 255, 255, 0.08)',
-    divider: 'rgba(255, 255, 255, 0.10)',
-    ink: '#F1EEE8',
-    ink2: '#D1CEC7',
-    ink3: '#9A9791',
-    ink4: '#74716B',
-    accent: '#CE7B45',
-    accentPressed: '#B96834',
-    onAccent: '#23170C',
-    accentTint: 'rgba(206, 123, 69, 0.13)',
-    accentBorder: 'rgba(206, 123, 69, 0.34)',
-    shadow: '#000000',
-    placeholder: '#9A9791',
+    bg: ['#1A130C', '#120D08', '#0A0705'],
+    bgFlat: '#0E0A06',
+    lamp: '#C77A3C',
+    lampCore: '#E8A75C',
+    lampOpacity: { lamp: 1, core: 1 },
+    bone: '#EFE4D2',
+    bone2: '#CBB99F',
+    bone3: '#9C8B73',
+    bone4: '#766857',
+    gilt: '#E0B26E',
+    giltDim: '#B68C4E',
+    giltSoft: 'rgba(224, 178, 110, 0.42)',
+    giltLine: 'rgba(224, 178, 110, 0.22)',
+    hairline: 'rgba(239, 228, 210, 0.10)',
+    field: 'rgba(239, 224, 200, 0.05)',
+    fieldBorder: 'rgba(224, 178, 110, 0.22)',
+    placeholder: '#766857',
+    accentGrad: ['#E2A463', '#D0824A', '#B5622E'],
+    accentTopEdge: 'rgba(255, 228, 196, 0.5)',
+    accentSoft: 'rgba(224, 178, 110, 0.10)',
+    accentBorder: 'rgba(224, 178, 110, 0.34)',
+    onAccent: '#1C1207',
+    actionShadow: '#6E3F18',
+    nodeRing: '#120D08',
+    statusBar: 'light',
   },
-} as const;
+};
 
 type Verse = { verse: number; text: string };
 
@@ -80,7 +150,13 @@ export default function JourneyDayScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const params = useLocalSearchParams<{ day: string }>();
-  const dayIndex = Number(params.day);
+  // The day thread switches days IN PLACE — the content updates on this same
+  // page rather than pushing a new screen. The route param only decides which
+  // day we open on.
+  const [dayIndex, setDayIndex] = useState(() => Number(params.day));
+  useEffect(() => {
+    setDayIndex(Number(params.day));
+  }, [params.day]);
 
   const { active, loading: journeyLoading, markDayComplete, setDayExplanation, saveDayReflection } = useJourney();
   const { saveReflection } = useLibrary();
@@ -109,12 +185,33 @@ export default function JourneyDayScreen() {
     };
   }, []);
 
+  // The page settles in: a gentle one-pass rise. Replays per day so moving along
+  // the thread reads like turning to the next leaf.
+  const enter = useSharedValue(0);
+  useEffect(() => {
+    enter.value = 0;
+    enter.value = withTiming(1, { duration: 460, easing: EASE });
+  }, [dayIndex, enter]);
+  const enterStyle = useAnimatedStyle(() => ({
+    opacity: enter.value,
+    transform: [{ translateY: (1 - enter.value) * 14 }],
+  }));
+
+  // The lamp breathes — a slow, shallow swell. A held breath: Selah.
+  const breath = useSharedValue(0.7);
+  useEffect(() => {
+    breath.value = withRepeat(withTiming(1, { duration: 4200, easing: Easing.inOut(Easing.quad) }), -1, true);
+  }, [breath]);
+  const lampStyle = useAnimatedStyle(() => ({ opacity: (0.66 + breath.value * 0.34) * p.lampOpacity.lamp }));
+  const coreStyle = useAnimatedStyle(() => ({ opacity: (0.66 + breath.value * 0.34) * p.lampOpacity.core }));
+
   // Fetch the chapter and slice the focused passage.
   useEffect(() => {
     if (!day || !journey) return;
     let cancelled = false;
     setVerses(null);
     setPassageError(null);
+    setExplainError(null);
     (async () => {
       try {
         const chapter = await fetchChapter(day.bookId, day.chapter, journey.translation);
@@ -157,11 +254,11 @@ export default function JourneyDayScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passageText, day?.explanation]);
 
-  // Keep the day strip centered on the current day as you move between them.
+  // Keep the day thread centered on the current day as you move between them.
   const stripRef = useRef<ScrollView>(null);
+  const mainRef = useRef<ScrollView>(null);
   useEffect(() => {
     const center = STRIP_PAD + dayIndex * SLOT + SLOT / 2;
-    // viewport excludes the back chevron now sharing the row
     const x = Math.max(0, center - (SCREEN_W - 52) / 2);
     const t = setTimeout(() => stripRef.current?.scrollTo({ x, animated: false }), 0);
     return () => clearTimeout(t);
@@ -170,7 +267,9 @@ export default function JourneyDayScreen() {
   function goToDay(i: number) {
     if (i === dayIndex) return;
     Haptics.selectionAsync();
-    router.replace(`/journey/${i}`);
+    // jump back to the top so the new day reads from its opening, then swap
+    mainRef.current?.scrollTo({ y: 0, animated: false });
+    setDayIndex(i);
   }
 
   function openInReader() {
@@ -188,173 +287,198 @@ export default function JourneyDayScreen() {
     router.back();
   }
 
+  const Ground = () => (
+    <>
+      <LinearGradient colors={p.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFillObject} />
+      {/* the lamp: a warm glow high on the page, breathing slowly */}
+      <Animated.View style={[styles.lamp, { backgroundColor: p.lamp, shadowColor: p.lamp }, lampStyle]} pointerEvents="none" />
+      <Animated.View style={[styles.lampCore, { backgroundColor: p.lampCore, shadowColor: p.lampCore }, coreStyle]} pointerEvents="none" />
+    </>
+  );
+
   if (journeyLoading && !journey) {
     return (
-      <View style={[styles.root, styles.center, { backgroundColor: p.bg }]}>
-        <ActivityIndicator size="small" color={p.accent} />
+      <View style={[styles.root, styles.center, { backgroundColor: p.bgFlat }]}>
+        <StatusBar style={p.statusBar} />
+        <Ground />
+        <ActivityIndicator size="small" color={p.gilt} />
       </View>
     );
   }
 
   if (!journey || !day) {
     return (
-      <View style={[styles.root, styles.center, { backgroundColor: p.bg }]}>
-        <Text style={[styles.missing, { color: p.ink2 }]}>This day isn’t available.</Text>
-        <Pressable onPress={() => router.back()} hitSlop={10} style={styles.missingBack}>
-          <Text style={[styles.missingBackText, { color: p.accent }]}>Go back</Text>
+      <View style={[styles.root, styles.center, { backgroundColor: p.bgFlat }]}>
+        <StatusBar style={p.statusBar} />
+        <Ground />
+        <Text style={[styles.missing, { color: p.bone2 }]}>This day isn’t available.</Text>
+        <Pressable onPress={() => router.back()} hitSlop={10}>
+          <Text style={[styles.missingBack, { color: p.gilt }]}>Go back</Text>
         </Pressable>
       </View>
     );
   }
 
   return (
-    <View style={[styles.root, { backgroundColor: p.bg }]}>
-      {scheme === 'dark' && (
-        <LinearGradient colors={['#151515', '#101112', '#0A0B0D']} locations={[0, 0.46, 1]} style={StyleSheet.absoluteFillObject} />
-      )}
+    <View style={[styles.root, { backgroundColor: p.bgFlat }]}>
+      <StatusBar style={p.statusBar} />
+      <Ground />
 
-      {/* Top: a quiet back chevron threaded into the day-progress strip. */}
+      {/* Top: a quiet back chevron threaded into the gilt day-progress strip. */}
       <View style={[styles.topBar, { paddingTop: insets.top + 12 }]}>
         <Pressable onPress={() => router.back()} hitSlop={14} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={25} color={p.ink2} />
+          <Ionicons name="chevron-back" size={25} color={p.bone2} />
         </Pressable>
-        <ScrollView
-          ref={stripRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.strip}
-        >
-        <View style={{ width: STRIP_PAD * 2 + journey.days.length * SLOT, height: 34 }}>
-          {/* the full thread, then the traveled segment tinted over it */}
-          <View
-            style={[
-              styles.track,
-              { left: STRIP_PAD + SLOT / 2, width: (journey.days.length - 1) * SLOT, backgroundColor: p.cardBorder },
-            ]}
-          />
-          <View
-            style={[
-              styles.track,
-              { left: STRIP_PAD + SLOT / 2, width: dayIndex * SLOT, backgroundColor: p.accent, opacity: 0.45 },
-            ]}
-          />
-          <View style={styles.nodeRow}>
-            {journey.days.map((d, i) => {
-              const isCurrent = i === dayIndex;
-              const done = d.completed;
-              return (
-                <Pressable key={d.index} onPress={() => goToDay(i)} style={styles.slot} hitSlop={6}>
-                  {isCurrent ? (
-                    <View style={[styles.nodeCurrent, { backgroundColor: p.accent, borderColor: p.bg, shadowColor: p.accent }]}>
-                      <Text style={[styles.nodeCurrentText, { color: p.onAccent }]}>{i + 1}</Text>
-                    </View>
-                  ) : done ? (
-                    <View style={[styles.nodeDone, { backgroundColor: p.accent, borderColor: p.bg }]} />
-                  ) : (
-                    <View style={[styles.nodeFuture, { borderColor: p.ink4, backgroundColor: p.bg }]} />
-                  )}
-                </Pressable>
-              );
-            })}
+        <ScrollView ref={stripRef} horizontal showsHorizontalScrollIndicator={false} style={styles.strip}>
+          <View style={{ width: STRIP_PAD * 2 + journey.days.length * SLOT, height: 34 }}>
+            <View style={[styles.track, { left: STRIP_PAD + SLOT / 2, width: (journey.days.length - 1) * SLOT, backgroundColor: p.giltLine }]} />
+            <View style={[styles.track, { left: STRIP_PAD + SLOT / 2, width: dayIndex * SLOT, backgroundColor: p.gilt, opacity: 0.6 }]} />
+            <View style={styles.nodeRow}>
+              {journey.days.map((d, i) => {
+                const isCurrent = i === dayIndex;
+                return (
+                  <Pressable key={d.index} onPress={() => goToDay(i)} style={styles.slot} hitSlop={6}>
+                    {isCurrent ? (
+                      <View style={[styles.nodeCurrent, { backgroundColor: p.gilt, borderColor: p.nodeRing, shadowColor: p.gilt }]}>
+                        <Text style={[styles.nodeCurrentText, { color: p.onAccent }]}>{i + 1}</Text>
+                      </View>
+                    ) : d.completed ? (
+                      <View style={[styles.nodeDone, { backgroundColor: p.giltDim, borderColor: p.nodeRing }]} />
+                    ) : (
+                      <View style={[styles.nodeFuture, { borderColor: p.bone4 }]} />
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
-        </View>
         </ScrollView>
       </View>
 
       <ScrollView
+        ref={mainRef}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Header */}
-        <Text style={[styles.kicker, { color: p.ink4 }]}>
-          DAY {dayIndex + 1} OF {journey.days.length} · {journey.title.toUpperCase()}
-        </Text>
-        <Text style={[styles.theme, { color: p.ink }]}>{day.theme}</Text>
-        <View style={styles.refRow}>
-          <Text style={[styles.reference, { color: p.accent }]}>{reference}</Text>
-          <Pressable onPress={openInReader} hitSlop={10} style={styles.readerLink}>
-            <Text style={[styles.readerLinkText, { color: p.ink3 }]}>Open in Reader</Text>
-            <Ionicons name="arrow-forward" size={12} color={p.ink3} />
-          </Pressable>
-        </View>
-
-        {/* Passage */}
-        <View style={[styles.passageCard, { backgroundColor: p.card, borderColor: p.cardBorder, shadowColor: p.shadow }]}>
-          {passageError ? (
-            <Text style={[styles.passageError, { color: p.ink2 }]}>{passageError}</Text>
-          ) : !verses ? (
-            <ActivityIndicator size="small" color={p.accent} style={{ marginVertical: 24 }} />
-          ) : (
-            <Text style={[styles.passage, { color: p.ink }]}>
-              {verses.map(v => (
-                <Text key={v.verse}>
-                  <Text style={[styles.verseNum, { color: p.accent }]}>{v.verse} </Text>
-                  {v.text.trim().replace(/\s*\n\s*/g, ' ')}{'  '}
-                </Text>
-              ))}
-            </Text>
-          )}
-        </View>
-
-        {/* Explanation */}
-        <ExplanationBlock
-          p={p}
-          loading={explaining}
-          text={day.explanation}
-          error={explainError}
-          onRetry={runExplain}
-        />
-
-        {/* Optional Reflect */}
-        <ReflectBlock
-          p={p}
-          reference={reference}
-          passageText={passageText}
-          translation={journey.translation}
-          existing={day.reflection}
-          onSave={(questions, answers) => {
-            saveDayReflection(dayIndex, questions, answers);
-            saveReflection({
-              bookId: day.bookId,
-              bookName: day.bookName,
-              chapter: day.chapter,
-              chapterText: passageText,
-              questions,
-              answers,
-              translation: journey.translation,
-            });
-          }}
-        />
-
-        {/* Optional Pray */}
-        <PrayBlock p={p} theme={day.theme} reference={reference} />
-
-        {/* Complete */}
-        <Pressable
-          onPress={complete}
-          style={({ pressed }) => [
-            styles.completeBtn,
-            { backgroundColor: pressed ? p.accentPressed : p.accent, shadowColor: p.accent },
-          ]}
-        >
-          <Ionicons name="checkmark" size={18} color={p.onAccent} />
-          <Text style={[styles.completeText, { color: p.onAccent }]}>
-            {day.completed ? 'Completed' : 'Mark day complete'}
+        <Animated.View style={enterStyle}>
+          {/* ── The lit opening ── */}
+          <Text style={[styles.kicker, { color: p.gilt }]} numberOfLines={1}>
+            DAY {dayIndex + 1} OF {journey.days.length}   ·   {journey.title.toUpperCase()}
           </Text>
-        </Pressable>
+          <Text style={[styles.theme, { color: p.bone }]}>{day.theme}</Text>
+          <Text style={[styles.reference, { color: p.gilt }]}>{reference.toUpperCase()}</Text>
+          <Ornament p={p} />
+
+          {/* ── The Scripture: lit text, opened by a glowing initial. ── */}
+          <View style={styles.passageWrap}>
+            {passageError ? (
+              <Text style={[styles.passageError, { color: p.bone2 }]}>{passageError}</Text>
+            ) : !verses ? (
+              <ActivityIndicator size="small" color={p.gilt} style={{ marginVertical: 36 }} />
+            ) : (
+              <Text style={[styles.passage, { color: p.bone }]}>
+                {verses.map((v, i) => {
+                  const body = v.text.trim().replace(/\s*\n\s*/g, ' ');
+                  if (i === 0) {
+                    const m = body.match(/[\p{L}\p{N}]/u);
+                    const at = m ? body.indexOf(m[0]) : 0;
+                    return (
+                      <Text key={v.verse}>
+                        {body.slice(0, at)}
+                        <Text style={[styles.versal, { color: p.gilt }]}>{body.charAt(at)}</Text>
+                        {body.slice(at + 1)}{'  '}
+                      </Text>
+                    );
+                  }
+                  return (
+                    <Text key={v.verse}>
+                      <Text style={[styles.verseNum, { color: p.giltDim }]}>{v.verse} </Text>
+                      {body}{'  '}
+                    </Text>
+                  );
+                })}
+              </Text>
+            )}
+          </View>
+
+          <Ornament p={p} />
+
+          <Pressable onPress={openInReader} hitSlop={10} style={styles.readerLink}>
+            <Text style={[styles.readerLinkText, { color: p.bone3 }]}>Read the full chapter</Text>
+            <Ionicons name="arrow-forward" size={12} color={p.bone3} />
+          </Pressable>
+
+          {/* ── The apparatus, read by the same lamp: meaning, reflection, prayer. ── */}
+          <View style={styles.section}>
+            <View style={[styles.sectionRule, { backgroundColor: p.giltLine }]} />
+            <ExplanationBlock p={p} loading={explaining} text={day.explanation} error={explainError} onRetry={runExplain} />
+          </View>
+
+          <View style={styles.section}>
+            <View style={[styles.sectionRule, { backgroundColor: p.giltLine }]} />
+            <ReflectBlock
+              key={dayIndex}
+              p={p}
+              reference={reference}
+              passageText={passageText}
+              translation={journey.translation}
+              existing={day.reflection}
+              onSave={(questions, answers) => {
+                saveDayReflection(dayIndex, questions, answers);
+                saveReflection({
+                  bookId: day.bookId,
+                  bookName: day.bookName,
+                  chapter: day.chapter,
+                  chapterText: passageText,
+                  questions,
+                  answers,
+                  translation: journey.translation,
+                });
+              }}
+            />
+          </View>
+
+          <View style={styles.section}>
+            <View style={[styles.sectionRule, { backgroundColor: p.giltLine }]} />
+            <PrayBlock key={dayIndex} p={p} theme={day.theme} reference={reference} />
+          </View>
+
+          {/* ── Close the day: the one warm action. ── */}
+          <Pressable
+            onPress={complete}
+            style={({ pressed }) => [styles.completeShadow, { shadowColor: p.actionShadow }, pressed && styles.completePressed]}
+          >
+            <LinearGradient colors={p.accentGrad} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.complete}>
+              <View style={[styles.completeTopEdge, { backgroundColor: p.accentTopEdge }]} pointerEvents="none" />
+              <Ionicons name="checkmark" size={18} color={p.onAccent} />
+              <Text style={[styles.completeText, { color: p.onAccent }]}>
+                {day.completed ? 'Completed' : 'Mark day complete'}
+              </Text>
+            </LinearGradient>
+          </Pressable>
+        </Animated.View>
       </ScrollView>
     </View>
   );
 }
 
-type Pal = (typeof palette)[keyof typeof palette];
+// A printer's ornament: a gilt lozenge flanked by fine rules.
+function Ornament({ p }: { p: Pal }) {
+  return (
+    <View style={styles.ornament}>
+      <View style={[styles.ornRule, { backgroundColor: p.giltSoft }]} />
+      <View style={[styles.ornLozenge, { borderColor: p.gilt }]} />
+      <View style={[styles.ornRule, { backgroundColor: p.giltSoft }]} />
+    </View>
+  );
+}
 
 function SectionLabel({ p, label }: { p: Pal; label: string }) {
   return (
     <View style={styles.eyebrowRow}>
-      <View style={[styles.tick, { backgroundColor: p.accent }]} />
-      <Text style={[styles.eyebrow, { color: p.ink3 }]}>{label}</Text>
+      <View style={[styles.tick, { backgroundColor: p.gilt }]} />
+      <Text style={[styles.eyebrow, { color: p.gilt }]}>{label}</Text>
     </View>
   );
 }
@@ -373,20 +497,20 @@ function ExplanationBlock({
   onRetry: () => void;
 }) {
   return (
-    <View style={[styles.block, { borderColor: p.cardBorder }]}>
+    <View>
       <SectionLabel p={p} label="WHAT THIS MEANS" />
       {text ? (
-        <Text style={[styles.explanation, { color: p.ink2 }]}>{text}</Text>
+        <Text style={[styles.explanation, { color: p.bone2 }]}>{text}</Text>
       ) : loading ? (
         <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color={p.accent} />
-          <Text style={[styles.loadingText, { color: p.ink3 }]}>Reading it closely…</Text>
+          <ActivityIndicator size="small" color={p.gilt} />
+          <Text style={[styles.loadingText, { color: p.bone3 }]}>Reading it closely…</Text>
         </View>
       ) : error ? (
         <View>
-          <Text style={[styles.blockError, { color: p.ink2 }]}>{error}</Text>
+          <Text style={[styles.blockError, { color: p.bone2 }]}>{error}</Text>
           <Pressable onPress={onRetry} hitSlop={8} style={styles.retry}>
-            <Text style={[styles.retryText, { color: p.accent }]}>Try again</Text>
+            <Text style={[styles.retryText, { color: p.gilt }]}>Try again</Text>
           </Pressable>
         </View>
       ) : null}
@@ -444,47 +568,38 @@ function ReflectBlock({
   }
 
   if (!open) {
-    return (
-      <Pressable
-        onPress={begin}
-        style={({ pressed }) => [styles.optionRow, { borderColor: p.cardBorder, opacity: pressed ? 0.7 : 1 }]}
-      >
-        <Ionicons name="heart-outline" size={17} color={p.accent} />
-        <Text style={[styles.optionText, { color: p.ink }]}>Reflect on this</Text>
-        <Ionicons name="chevron-forward" size={16} color={p.ink4} />
-      </Pressable>
-    );
+    return <OptionRow p={p} icon="heart-outline" label="Reflect on this" onPress={begin} />;
   }
 
   return (
-    <View style={[styles.block, { borderColor: p.cardBorder }]}>
+    <View>
       <SectionLabel p={p} label="REFLECT" />
       {loading ? (
         <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color={p.accent} />
-          <Text style={[styles.loadingText, { color: p.ink3 }]}>Shaping questions…</Text>
+          <ActivityIndicator size="small" color={p.gilt} />
+          <Text style={[styles.loadingText, { color: p.bone3 }]}>Shaping questions…</Text>
         </View>
       ) : error ? (
         <View>
-          <Text style={[styles.blockError, { color: p.ink2 }]}>{error}</Text>
+          <Text style={[styles.blockError, { color: p.bone2 }]}>{error}</Text>
           <Pressable onPress={begin} hitSlop={8} style={styles.retry}>
-            <Text style={[styles.retryText, { color: p.accent }]}>Try again</Text>
+            <Text style={[styles.retryText, { color: p.gilt }]}>Try again</Text>
           </Pressable>
         </View>
       ) : (
         <>
           {questions.map((q, i) => (
             <View key={i} style={styles.reflectItem}>
-              <Text style={[styles.reflectQuestion, { color: p.ink }]}>{q}</Text>
+              <Text style={[styles.reflectQuestion, { color: p.bone }]}>{q}</Text>
               <TextInput
                 value={answers[i] ?? ''}
                 onChangeText={t => setAnswers(prev => { const n = [...prev]; n[i] = t; return n; })}
                 placeholder="Write your response…"
                 placeholderTextColor={p.placeholder}
-                selectionColor={p.accent}
+                selectionColor={p.gilt}
                 multiline
                 onFocus={() => setSaved(false)}
-                style={[styles.reflectInput, { color: p.ink, backgroundColor: p.accentTint, borderColor: p.cardBorder }]}
+                style={[styles.reflectInput, { color: p.bone, backgroundColor: p.field, borderColor: p.fieldBorder }]}
                 textAlignVertical="top"
               />
             </View>
@@ -492,9 +607,9 @@ function ReflectBlock({
           {questions.length > 0 && (
             <Pressable
               onPress={save}
-              style={({ pressed }) => [styles.saveReflect, { backgroundColor: p.accentTint, borderColor: p.accentBorder, opacity: pressed ? 0.7 : 1 }]}
+              style={({ pressed }) => [styles.softBtn, { backgroundColor: p.accentSoft, borderColor: p.accentBorder, opacity: pressed ? 0.7 : 1 }]}
             >
-              <Text style={[styles.saveReflectText, { color: p.accent }]}>
+              <Text style={[styles.softBtnText, { color: p.gilt }]}>
                 {saved ? 'Saved to Library ✓' : 'Save reflection'}
               </Text>
             </Pressable>
@@ -529,37 +644,38 @@ function PrayBlock({ p, theme, reference }: { p: Pal; theme: string; reference: 
   }
 
   if (!open) {
-    return (
-      <Pressable
-        onPress={pray}
-        style={({ pressed }) => [styles.optionRow, { borderColor: p.cardBorder, opacity: pressed ? 0.7 : 1 }]}
-      >
-        <Ionicons name="leaf-outline" size={17} color={p.accent} />
-        <Text style={[styles.optionText, { color: p.ink }]}>Pray about this</Text>
-        <Ionicons name="chevron-forward" size={16} color={p.ink4} />
-      </Pressable>
-    );
+    return <OptionRow p={p} icon="moon-outline" label="Pray about this" onPress={pray} />;
   }
 
   return (
-    <View style={[styles.block, { borderColor: p.cardBorder }]}>
+    <View>
       <SectionLabel p={p} label="A PRAYER" />
       {loading ? (
         <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color={p.accent} />
-          <Text style={[styles.loadingText, { color: p.ink3 }]}>Writing a prayer…</Text>
+          <ActivityIndicator size="small" color={p.gilt} />
+          <Text style={[styles.loadingText, { color: p.bone3 }]}>Writing a prayer…</Text>
         </View>
       ) : error ? (
         <View>
-          <Text style={[styles.blockError, { color: p.ink2 }]}>{error}</Text>
+          <Text style={[styles.blockError, { color: p.bone2 }]}>{error}</Text>
           <Pressable onPress={pray} hitSlop={8} style={styles.retry}>
-            <Text style={[styles.retryText, { color: p.accent }]}>Try again</Text>
+            <Text style={[styles.retryText, { color: p.gilt }]}>Try again</Text>
           </Pressable>
         </View>
       ) : prayer ? (
-        <Text style={[styles.prayer, { color: p.ink2 }]}>{prayer}</Text>
+        <Text style={[styles.prayer, { color: p.bone2 }]}>{prayer}</Text>
       ) : null}
     </View>
+  );
+}
+
+function OptionRow({ p, icon, label, onPress }: { p: Pal; icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.optionRow, { opacity: pressed ? 0.6 : 1 }]}>
+      <Ionicons name={icon} size={17} color={p.gilt} />
+      <Text style={[styles.optionText, { color: p.bone }]}>{label}</Text>
+      <Ionicons name="chevron-forward" size={16} color={p.bone4} />
+    </Pressable>
   );
 }
 
@@ -567,21 +683,37 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center', gap: 14 },
   missing: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 18 },
-  missingBack: {},
-  missingBackText: { fontFamily: 'Newsreader_500Medium', fontSize: 16 },
+  missingBack: { fontFamily: 'Newsreader_500Medium', fontSize: 16 },
 
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: 10,
-    paddingBottom: 14,
+  // The lamp — a small source casting a large, feathered glow downward over the
+  // opening (light from above). The disc sits off the top so only its blurred
+  // halo shows — a solid low-opacity circle reads as a hard ball.
+  lamp: {
+    position: 'absolute',
+    top: -64,
+    alignSelf: 'center',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    shadowOpacity: 0.6,
+    shadowRadius: 140,
+    shadowOffset: { width: 0, height: 168 },
   },
+  lampCore: {
+    position: 'absolute',
+    top: -48,
+    alignSelf: 'center',
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    shadowOpacity: 0.8,
+    shadowRadius: 84,
+    shadowOffset: { width: 0, height: 150 },
+  },
+
+  // Top bar + day thread
+  topBar: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingBottom: 12 },
   backBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  readerLink: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  readerLinkText: { fontFamily: 'Newsreader_500Medium', fontSize: 13, letterSpacing: 0.3 },
-
-  refRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, gap: 12 },
-
   strip: { flex: 1, alignSelf: 'center' },
   track: { position: 'absolute', top: 16.25, height: 1.5, borderRadius: 1 },
   nodeRow: { position: 'absolute', left: STRIP_PAD, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center' },
@@ -593,130 +725,121 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowOpacity: 0.32,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.55,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 0 },
     elevation: 3,
   },
   nodeCurrentText: { fontFamily: 'Newsreader_500Medium', fontSize: 14, includeFontPadding: false },
   nodeDone: { width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
-  nodeFuture: { width: 9, height: 9, borderRadius: 4.5, borderWidth: 1.5, opacity: 0.55 },
+  nodeFuture: { width: 9, height: 9, borderRadius: 4.5, borderWidth: 1.5, opacity: 0.6 },
 
-  content: { paddingHorizontal: 24, paddingTop: 8 },
-  kicker: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 10.5,
-    letterSpacing: 2,
-  },
+  content: { paddingHorizontal: 28, paddingTop: 18 },
+
+  // The lit opening
+  kicker: { fontFamily: 'Newsreader_500Medium', fontSize: 10.5, letterSpacing: 2.6, textAlign: 'center' },
   theme: {
-    fontFamily: 'Newsreader_300Light',
-    fontSize: 32,
-    lineHeight: 40,
-    letterSpacing: -0.6,
-    marginTop: 12,
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 37,
+    lineHeight: 45,
+    letterSpacing: -0.4,
+    textAlign: 'center',
+    marginTop: 18,
     includeFontPadding: false,
   },
   reference: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 14,
-    letterSpacing: 1.2,
-    flexShrink: 1,
+    fontFamily: 'Newsreader_500Medium_Italic',
+    fontSize: 12.5,
+    letterSpacing: 1.6,
+    textAlign: 'center',
+    marginTop: 16,
   },
 
-  passageCard: {
-    marginTop: 22,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 20,
-    paddingVertical: 18,
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 1,
-  },
+  // Scripture
+  passageWrap: { marginTop: 28 },
   passage: {
     fontFamily: 'Newsreader_400Regular',
-    fontSize: 19,
-    lineHeight: 31,
+    fontSize: 20.5,
+    lineHeight: 35,
   },
-  verseNum: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 12,
+  versal: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 46,
+    lineHeight: 46,
   },
-  passageError: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 16,
-    lineHeight: 24,
-  },
+  verseNum: { fontFamily: 'Newsreader_500Medium', fontSize: 12.5, letterSpacing: 0.3 },
+  passageError: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 16, lineHeight: 24 },
 
-  block: {
-    marginTop: 22,
-    paddingTop: 18,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
+  // Printer's ornament
+  ornament: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 26 },
+  ornRule: { width: 28, height: StyleSheet.hairlineWidth },
+  ornLozenge: { width: 6, height: 6, borderWidth: 1, transform: [{ rotate: '45deg' }] },
+
+  // Read the full chapter
+  readerLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 20 },
+  readerLinkText: { fontFamily: 'Newsreader_500Medium', fontSize: 13, letterSpacing: 0.3 },
+
+  // Apparatus sections
+  section: { marginTop: 30 },
+  sectionRule: { height: StyleSheet.hairlineWidth, marginBottom: 22 },
   eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   tick: { width: 16, height: 1.5, borderRadius: 1 },
   eyebrow: { fontFamily: 'Newsreader_500Medium', fontSize: 10.5, letterSpacing: 2.4 },
-  explanation: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 17,
-    lineHeight: 28,
-    marginTop: 14,
-  },
+  explanation: { fontFamily: 'Newsreader_400Regular', fontSize: 17.5, lineHeight: 29, marginTop: 16 },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16 },
   loadingText: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15 },
   blockError: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, lineHeight: 22, marginTop: 14 },
   retry: { marginTop: 10 },
   retryText: { fontFamily: 'Newsreader_500Medium', fontSize: 15 },
 
-  optionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginTop: 22,
-    paddingTop: 18,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  optionText: { flex: 1, fontFamily: 'Newsreader_400Regular', fontSize: 19, letterSpacing: 0.1 },
+  optionRow: { flexDirection: 'row', alignItems: 'center', gap: 13 },
+  optionText: { flex: 1, fontFamily: 'Newsreader_400Regular', fontSize: 20, letterSpacing: 0.1 },
 
-  reflectItem: { marginTop: 16 },
-  reflectQuestion: { fontFamily: 'Newsreader_500Medium', fontSize: 17, lineHeight: 25 },
+  reflectItem: { marginTop: 18 },
+  reflectQuestion: { fontFamily: 'Newsreader_500Medium', fontSize: 17.5, lineHeight: 26 },
   reflectInput: {
-    minHeight: 84,
+    minHeight: 88,
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    marginTop: 10,
+    marginTop: 12,
     fontFamily: 'Newsreader_400Regular',
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: 16.5,
+    lineHeight: 25,
   },
-  saveReflect: {
+  softBtn: {
     alignSelf: 'flex-start',
-    marginTop: 16,
+    marginTop: 18,
     paddingHorizontal: 18,
-    height: 42,
-    borderRadius: 21,
+    height: 44,
+    borderRadius: 22,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  saveReflectText: { fontFamily: 'Newsreader_500Medium', fontSize: 15, letterSpacing: 0.2 },
-  prayer: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 18, lineHeight: 29, marginTop: 14 },
+  softBtnText: { fontFamily: 'Newsreader_500Medium', fontSize: 15, letterSpacing: 0.2 },
+  prayer: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 18.5, lineHeight: 30, marginTop: 16 },
 
-  completeBtn: {
+  // Complete — the one warm action
+  completeShadow: {
+    borderRadius: 28,
+    marginTop: 38,
+    shadowOpacity: 0.32,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
+  },
+  completePressed: { opacity: 0.92, transform: [{ scale: 0.99 }] },
+  complete: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    height: 54,
-    borderRadius: 27,
-    marginTop: 30,
-    shadowOpacity: 0.18,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
+    height: 56,
+    borderRadius: 28,
+    overflow: 'hidden',
   },
+  completeTopEdge: { position: 'absolute', top: 0, left: 22, right: 22, height: 1 },
   completeText: { fontFamily: 'Newsreader_500Medium', fontSize: 16, letterSpacing: 0.2, includeFontPadding: false },
 });
