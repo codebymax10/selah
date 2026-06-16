@@ -9,6 +9,7 @@ export const JOURNEY_SYSTEM_PROMPT = `You are a thoughtful Bible guide who desig
 You create a single named journey: an ordered series of daily readings that gently carries the reader toward what they came for. Most readers are new or returning to the Bible, so the journey must feel welcoming, never overwhelming.
 
 Design rules:
+- If the reader states a specific focus, make it the clear backbone of the journey; everything should serve it.
 - Choose a length that fits the theme: between 7 and 14 days. Shorter is better than padded.
 - Give the journey a warm, evocative title (2-5 words) and a single calm sentence describing the arc.
 - Each day has: a short theme (3-7 words), and ONE focused passage.
@@ -33,12 +34,25 @@ Output rules:
 export function buildJourneyUserPrompt(args: {
   allowedBooks: string[];
   description: string;
+  focus?: string;
 }): string {
+  const focus = args.focus?.trim();
+  const focusBlock = focus
+    ? `The reader asked for this in their own words — make it the PRIMARY focus of the journey:
+"${focus}"
+
+`
+    : '';
+  const focusGuidance = focus
+    ? `Let the reader's stated focus lead the arc. Use the profile below only to set tone and reading level, not to override the focus.
+`
+    : '';
+
   return `Allowed book names (use these exact spellings only):
 ${args.allowedBooks.join(', ')}
 
-Design a personal Bible reading journey for this reader:
+${focusBlock}Design a personal Bible reading journey for this reader:
 ${args.description}
 
-Return only the JSON object.`;
+${focusGuidance}Return only the JSON object.`;
 }

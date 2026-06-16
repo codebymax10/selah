@@ -132,9 +132,10 @@ export class JourneyGenerationError extends Error {}
 export async function generateJourney(args: {
   profile: OnboardingProfile;
   translation: Translation;
+  focus?: string;
   previousTitle?: string;
 }): Promise<Journey> {
-  const { profile, translation, previousTitle } = args;
+  const { profile, translation, focus, previousTitle } = args;
 
   const content = await callOpenRouterProxy(
     {
@@ -148,6 +149,7 @@ export async function generateJourney(args: {
           content: buildJourneyUserPrompt({
             allowedBooks: BIBLE_BOOKS.map(b => b.name),
             description: describeReader(profile, previousTitle),
+            focus,
           }),
         },
       ],

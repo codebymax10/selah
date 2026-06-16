@@ -9,6 +9,7 @@ import {
 import { readOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { clearRemoteJourney, pullRemoteJourney, scheduleJourneySync } from '@/lib/journeySync';
 import { generateJourney } from '@/lib/journey/generateJourney';
+import { buildJourneyFromStarter } from '@/constants/StarterJourneys';
 import { isJourneyComplete, type Journey, type JourneyState } from '@/lib/journey/types';
 import { useAuth } from '@/lib/AuthContext';
 
@@ -69,17 +70,37 @@ export function useJourney() {
 
   useEffect(() => subscribeLocalData('journey', refresh), [refresh]);
 
-  // Generate a fresh journey from the saved onboarding profile. Replaces any
-  // active journey (the single-hero model). Throws on failure for the caller
-  // to surface.
-  const generate = useCallback(async (opts?: { previousTitle?: string }) => {
+  // Build a custom journey from the saved profile + a free-text focus, WITHOUT
+  // persisting it — so the create screen can reveal the plan before committing.
+  // Throws on failure for the caller to surface.
+  const buildCustom = useCallback(async (opts?: { focus?: string; previousTitle?: string }) => {
     const profile = await readOnboardingProfile();
     if (!profile) throw new Error('Finish setup first so your journey can be personalized.');
     const translation = await readTranslationData();
-    const journey = await generateJourney({ profile, translation, previousTitle: opts?.previousTitle });
+    return generateJourney({ profile, translation, focus: opts?.focus, previousTitle: opts?.previousTitle });
+  }, []);
+
+  // Make a journey the active one. Replaces any current journey (single-hero
+  // model); an incomplete previous journey is dropped (not archived).
+  const commit = useCallback((journey: Journey) => {
+    persist({ active: journey });
+  }, [persist]);
+
+  // Instantiate a pre-authored starter and make it active (instant, offline).
+  const startStarter = useCallback(async (starterKey: string) => {
+    const profile = await readOnboardingProfile();
+    const translation = await readTranslationData();
+    const journey = buildJourneyFromStarter(starterKey, translation, profile);
     persist({ active: journey });
     return journey;
   }, [persist]);
+
+  // Build + commit in one step (kept for callers that don't need a preview).
+  const generate = useCallback(async (opts?: { focus?: string; previousTitle?: string }) => {
+    const journey = await buildCustom(opts);
+    commit(journey);
+    return journey;
+  }, [buildCustom, commit]);
 
   // Discard the current journey and build a new one (the "not feeling this" path).
   const regenerate = useCallback(async () => {
@@ -140,6 +161,9 @@ export function useJourney() {
     history,
     loading,
     generate,
+    buildCustom,
+    commit,
+    startStarter,
     regenerate,
     discardActive,
     markDayComplete,

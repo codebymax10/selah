@@ -29,8 +29,6 @@ import { useLibrary } from '@/lib/useLibrary';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { useStreak } from '@/lib/useStreak';
 import { useJourney } from '@/lib/useJourney';
-import { useAuth } from '@/lib/AuthContext';
-import { useGate } from '@/lib/GateContext';
 import JourneyCard from '@/components/JourneyCard';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
@@ -161,11 +159,9 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { profile } = useOnboardingProfile();
-  const { user } = useAuth();
-  const { exitGuest } = useGate();
   const [, setLastRead] = useLastRead();
   const { highlights, notes, reflections, insights } = useLibrary();
-  const { active: journey, history: journeyHistory, loading: journeyLoading, generate: generateJourneyPlan } = useJourney();
+  const { active: journey, history: journeyHistory, loading: journeyLoading } = useJourney();
   const [checkIn, setCheckIn] = useState('');
   const [prayer, setPrayer] = useState<string | null>(null);
   const [prayerLoading, setPrayerLoading] = useState(false);
@@ -265,10 +261,6 @@ export default function HomeScreen() {
     router.push(`/journey/${dayIndex}`);
   }
 
-  function goToSignIn() {
-    exitGuest();
-  }
-
   function openPlace(place: { bookId: string; chapter: number; verse?: number; verseEnd?: number }) {
     Haptics.selectionAsync();
     if (place.verse != null) setVerseTarget(place.verse, place.verseEnd);
@@ -351,11 +343,9 @@ export default function HomeScreen() {
           <JourneyCard
             active={journey}
             hasHistory={journeyHistory.length > 0}
-            isGuest={!user}
             loading={journeyLoading}
             onContinue={openJourneyDay}
-            onGenerate={() => generateJourneyPlan({ previousTitle: journeyHistory[0]?.title })}
-            onSignIn={goToSignIn}
+            onOpenCreate={() => { router.push('/journey/new'); }}
           />
         </Animated.View>
 

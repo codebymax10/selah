@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Dimensions,
   Platform,
   Pressable,
@@ -280,6 +281,18 @@ export default function JourneyDayScreen() {
     router.replace('/(tabs)/bible');
   }
 
+  function startDifferentJourney() {
+    Haptics.selectionAsync();
+    Alert.alert(
+      'Start a different journey?',
+      "You can pick a new path or shape your own. We'll confirm before replacing this one.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Choose new', onPress: () => router.push('/journey/new') },
+      ],
+    );
+  }
+
   function complete() {
     if (!day) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -353,6 +366,9 @@ export default function JourneyDayScreen() {
             </View>
           </View>
         </ScrollView>
+        <Pressable onPress={startDifferentJourney} hitSlop={14} style={styles.backBtn}>
+          <Ionicons name="ellipsis-horizontal" size={22} color={p.bone3} />
+        </Pressable>
       </View>
 
       <ScrollView
@@ -712,7 +728,7 @@ const styles = StyleSheet.create({
   },
 
   // Top bar + day thread
-  topBar: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingBottom: 12 },
+  topBar: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 10, paddingBottom: 12 },
   backBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   strip: { flex: 1, alignSelf: 'center' },
   track: { position: 'absolute', top: 16.25, height: 1.5, borderRadius: 1 },

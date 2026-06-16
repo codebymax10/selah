@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -40,86 +39,57 @@ const C = {
   ctaBorder: 'rgba(181, 98, 46, 0.30)',
   accent: '#B5622E',
   shadow: '#7A4E22',
-  accentError: '#B5622E',
 } as const;
 
 type Props = {
   active: Journey | null;
   hasHistory: boolean;
-  isGuest: boolean;
   loading?: boolean;
   onContinue: (dayIndex: number) => void;
-  onGenerate: () => Promise<unknown>;
-  onSignIn: () => void;
+  onOpenCreate: () => void;
 };
 
 export default function JourneyCard({
   active,
   hasHistory,
-  isGuest,
   loading,
   onContinue,
-  onGenerate,
-  onSignIn,
+  onOpenCreate,
 }: Props) {
-  const [generating, setGenerating] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const busy = generating || (!!loading && !active);
-
-  async function runGenerate() {
-    if (generating) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setError(null);
-    setGenerating(true);
-    try {
-      await onGenerate();
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not shape your journey. Please try again.');
-    } finally {
-      setGenerating(false);
-    }
-  }
+  const showInvite = !active;
 
   const eyebrow = active
     ? 'YOUR JOURNEY'
-    : isGuest
-      ? 'YOUR JOURNEY AWAITS'
-      : hasHistory
-        ? 'WHAT’S NEXT'
-        : 'BEGIN YOUR JOURNEY';
+    : hasHistory
+      ? 'WHAT’S NEXT'
+      : 'BEGIN YOUR JOURNEY';
+
+  function openCreate() {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    onOpenCreate();
+  }
 
   return (
     <View style={styles.zone}>
       <Vessel>
         <Text style={[styles.eyebrow, { color: C.gilt }]} numberOfLines={1}>{eyebrow}</Text>
 
-        {busy ? (
-          <BusyBody label={generating ? 'Shaping your journey…' : 'Your journey'} />
+        {loading && showInvite ? (
+          <BusyBody label="Your journey" />
         ) : active ? (
           <ActiveBody journey={active} onContinue={onContinue} />
-        ) : isGuest ? (
-          <InviteBody
-            title="A path made for you"
-            body="Sign in and Selah will shape a personal reading journey from what you shared."
-            cta="Sign in to begin"
-            onPress={() => { Haptics.selectionAsync(); onSignIn(); }}
-          />
         ) : (
           <InviteBody
             title={hasHistory ? 'Ready for what’s next' : 'A path made for you'}
             body={
               hasHistory
-                ? 'Selah will shape your next journey from where you’ve been.'
-                : 'Selah will shape a personal reading journey from what you shared — a little each day.'
+                ? 'Pick a path or shape your own — a little each day.'
+                : 'Choose a starting point or tell Selah what you’re walking through.'
             }
-            cta={hasHistory ? 'Begin the next journey' : 'Shape my journey'}
-            onPress={runGenerate}
+            cta={hasHistory ? 'Begin the next journey' : 'Begin your journey'}
+            onPress={openCreate}
           />
         )}
-
-        {error && <Text style={[styles.error, { color: C.accentError }]}>{error}</Text>}
       </Vessel>
     </View>
   );
@@ -380,12 +350,5 @@ const styles = StyleSheet.create({
     fontFamily: 'Newsreader_400Regular',
     fontSize: 15,
     includeFontPadding: false,
-  },
-  error: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
-    marginTop: 14,
   },
 });
