@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Dimensions,
   Platform,
   Pressable,
   ScrollView,
@@ -49,11 +48,8 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 // ─────────────────────────────────────────────────────────────────────────────
 const EASE = Easing.out(Easing.cubic);
 
-// The day thread: equal-width slots strung on a hairline, the traveled segment
-// lit gilt. SLOT is the per-day step; STRIP_PAD keeps the end nodes off-edge.
-const SLOT = 34;
-const STRIP_PAD = 14;
-const SCREEN_W = Dimensions.get('window').width;
+// The day index: every day is a serif numeral you can read and tap. The current
+// day is lit gilt and underlined; days behind are dim gilt, days ahead faint.
 
 type Pal = {
   bg: readonly [string, string, string];
@@ -255,15 +251,7 @@ export default function JourneyDayScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passageText, day?.explanation]);
 
-  // Keep the day thread centered on the current day as you move between them.
-  const stripRef = useRef<ScrollView>(null);
   const mainRef = useRef<ScrollView>(null);
-  useEffect(() => {
-    const center = STRIP_PAD + dayIndex * SLOT + SLOT / 2;
-    const x = Math.max(0, center - (SCREEN_W - 52) / 2);
-    const t = setTimeout(() => stripRef.current?.scrollTo({ x, animated: false }), 0);
-    return () => clearTimeout(t);
-  }, [dayIndex]);
 
   function goToDay(i: number) {
     if (i === dayIndex) return;
@@ -337,37 +325,42 @@ export default function JourneyDayScreen() {
       <StatusBar style={p.statusBar} />
       <Ground />
 
-      {/* Top: a quiet back chevron threaded into the gilt day-progress strip. */}
+      {/* Top: a quiet back chevron, the day index (read & tap any day), a menu. */}
       <View style={[styles.topBar, { paddingTop: insets.top + 12 }]}>
-        <Pressable onPress={() => router.back()} hitSlop={14} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={25} color={p.bone2} />
+        <Pressable onPress={() => router.back()} hitSlop={14} style={styles.iconBtn}>
+          <Ionicons name="chevron-back" size={24} color={p.bone2} />
         </Pressable>
-        <ScrollView ref={stripRef} horizontal showsHorizontalScrollIndicator={false} style={styles.strip}>
-          <View style={{ width: STRIP_PAD * 2 + journey.days.length * SLOT, height: 34 }}>
-            <View style={[styles.track, { left: STRIP_PAD + SLOT / 2, width: (journey.days.length - 1) * SLOT, backgroundColor: p.giltLine }]} />
-            <View style={[styles.track, { left: STRIP_PAD + SLOT / 2, width: dayIndex * SLOT, backgroundColor: p.gilt, opacity: 0.6 }]} />
-            <View style={styles.nodeRow}>
-              {journey.days.map((d, i) => {
-                const isCurrent = i === dayIndex;
-                return (
-                  <Pressable key={d.index} onPress={() => goToDay(i)} style={styles.slot} hitSlop={6}>
-                    {isCurrent ? (
-                      <View style={[styles.nodeCurrent, { backgroundColor: p.gilt, borderColor: p.nodeRing, shadowColor: p.gilt }]}>
-                        <Text style={[styles.nodeCurrentText, { color: p.onAccent }]}>{i + 1}</Text>
-                      </View>
-                    ) : d.completed ? (
-                      <View style={[styles.nodeDone, { backgroundColor: p.giltDim, borderColor: p.nodeRing }]} />
-                    ) : (
-                      <View style={[styles.nodeFuture, { borderColor: p.bone4 }]} />
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        </ScrollView>
-        <Pressable onPress={startDifferentJourney} hitSlop={14} style={styles.backBtn}>
-          <Ionicons name="ellipsis-horizontal" size={22} color={p.bone3} />
+
+        <View style={styles.daysRow}>
+          {(() => {
+            const n = journey.days.length;
+            const numSize = n > 11 ? 13 : n > 8 ? 14 : 15;
+            return journey.days.map((d, i) => {
+              const isCurrent = i === dayIndex;
+              const past = i < dayIndex;
+              return (
+                <Pressable key={d.index} onPress={() => goToDay(i)} style={styles.dayCell} hitSlop={4}>
+                  <Text
+                    style={[
+                      isCurrent ? styles.dayNumCurrent : styles.dayNum,
+                      {
+                        fontSize: isCurrent ? numSize + 1 : numSize,
+                        color: isCurrent ? p.gilt : past ? p.giltDim : p.bone4,
+                        opacity: isCurrent || past ? 1 : 0.7,
+                      },
+                    ]}
+                  >
+                    {i + 1}
+                  </Text>
+                  <View style={[styles.dayMark, { backgroundColor: isCurrent ? p.gilt : 'transparent' }]} />
+                </Pressable>
+              );
+            });
+          })()}
+        </View>
+
+        <Pressable onPress={startDifferentJourney} hitSlop={14} style={styles.iconBtn}>
+          <Ionicons name="ellipsis-horizontal" size={20} color={p.bone3} />
         </Pressable>
       </View>
 
@@ -380,7 +373,7 @@ export default function JourneyDayScreen() {
         <Animated.View style={enterStyle}>
           {/* ── The lit opening ── */}
           <Text style={[styles.kicker, { color: p.gilt }]} numberOfLines={1}>
-            DAY {dayIndex + 1} OF {journey.days.length}   ·   {journey.title.toUpperCase()}
+            {journey.title.toUpperCase()}
           </Text>
           <Text style={[styles.theme, { color: p.bone }]}>{day.theme}</Text>
           <Text style={[styles.reference, { color: p.gilt }]}>{reference.toUpperCase()}</Text>
@@ -727,28 +720,16 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 150 },
   },
 
-  // Top bar + day thread
-  topBar: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 10, paddingBottom: 12 },
-  backBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  strip: { flex: 1, alignSelf: 'center' },
-  track: { position: 'absolute', top: 16.25, height: 1.5, borderRadius: 1 },
-  nodeRow: { position: 'absolute', left: STRIP_PAD, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center' },
-  slot: { width: SLOT, height: 34, alignItems: 'center', justifyContent: 'center' },
-  nodeCurrent: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowOpacity: 0.55,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 3,
-  },
-  nodeCurrentText: { fontFamily: 'Newsreader_500Medium', fontSize: 14, includeFontPadding: false },
-  nodeDone: { width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
-  nodeFuture: { width: 9, height: 9, borderRadius: 4.5, borderWidth: 1.5, opacity: 0.6 },
+  // Top bar + day index
+  topBar: { flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 8, paddingBottom: 14 },
+  iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  daysRow: { flex: 1, flexDirection: 'row', alignItems: 'center', height: 40, marginHorizontal: 4 },
+  dayCell: { flex: 1, height: 40, alignItems: 'center', justifyContent: 'center' },
+  dayNum: { fontFamily: 'Newsreader_400Regular', includeFontPadding: false, textAlign: 'center' },
+  dayNumCurrent: { fontFamily: 'Newsreader_500Medium', includeFontPadding: false, textAlign: 'center' },
+  // the "you are here" underline beneath the current day (transparent otherwise,
+  // so every numeral keeps the same vertical center)
+  dayMark: { marginTop: 3, width: 15, height: 2, borderRadius: 1 },
 
   content: { paddingHorizontal: 28, paddingTop: 18 },
 
