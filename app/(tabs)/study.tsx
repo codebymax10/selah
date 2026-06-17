@@ -22,12 +22,7 @@ import { useLibrary } from '@/lib/useLibrary';
 import type { SavedHighlight, SavedInsight, SavedNote, SavedReflection } from '@/lib/useLibrary';
 import { useLastRead } from '@/lib/useLastRead';
 import { setVerseTarget } from '@/lib/verseTarget';
-import { useJourney } from '@/lib/useJourney';
-import { completedCount, currentDayIndex, type Journey } from '@/lib/journey/types';
 
-const JOURNEY_COLOR = '#C4834A';
-
-type ScopeFilter = 'all' | 'book' | 'collection';
 type TypeFilter = 'all' | 'highlight' | 'note' | 'reflection' | 'insight';
 type SortOrder = 'newest' | 'oldest' | 'canonical';
 
@@ -111,12 +106,9 @@ export default function LibraryScreen() {
     refresh,
   } = useLibrary();
 
-  const { active: activeJourney, history: journeyHistory } = useJourney();
-
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('all');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [bookFilter, setBookFilter] = useState<string | null>(null);
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
@@ -144,7 +136,7 @@ export default function LibraryScreen() {
     else if (typeFilter === 'reflection') combined = combined.filter(i => i.kind === 'reflection');
     else if (typeFilter === 'insight') combined = combined.filter(i => i.kind === 'insight');
 
-    if (scopeFilter === 'book' && bookFilter) {
+    if (bookFilter) {
       combined = combined.filter(i => itemBookIdForSort(i) === bookFilter);
     }
 
@@ -195,7 +187,7 @@ export default function LibraryScreen() {
     return TIME_GROUP_ORDER
       .filter(g => groups[g]?.length)
       .map(g => ({ title: g, data: groups[g] }));
-  }, [highlights, notes, reflections, insights, typeFilter, scopeFilter, bookFilter, searchQuery, sortOrder]);
+  }, [highlights, notes, reflections, insights, typeFilter, bookFilter, searchQuery, sortOrder]);
 
   const bookFilterName = bookFilter
     ? [...OLD_TESTAMENT, ...NEW_TESTAMENT].find(b => b.id === bookFilter)?.name ?? bookFilter
@@ -408,48 +400,6 @@ export default function LibraryScreen() {
 
   const totalItems = sections.reduce((sum, s) => sum + s.data.length, 0);
 
-  function renderJourneyCard(j: Journey, isActive: boolean) {
-    const total = j.days.length;
-    const done = completedCount(j);
-    const progress = total > 0 ? done / total : 0;
-    return (
-      <Pressable
-        key={j.id}
-        disabled={!isActive}
-        onPress={() => isActive && router.push(`/journey/${currentDayIndex(j)}`)}
-        style={({ pressed }) => [styles.journeyCard, { backgroundColor: colors.surface, opacity: pressed ? 0.8 : 1 }]}
-      >
-        <View style={[styles.cardBorder, { backgroundColor: JOURNEY_COLOR }]} />
-        <View style={styles.journeyBody}>
-          <View style={styles.journeyTopRow}>
-            <Text style={[styles.journeyKicker, { color: JOURNEY_COLOR }]}>
-              {isActive ? `DAY ${currentDayIndex(j) + 1} OF ${total}` : `COMPLETED · ${total} DAYS`}
-            </Text>
-            {isActive ? (
-              <Ionicons name="chevron-forward" size={15} color={colors.textSecondary} />
-            ) : (
-              <Ionicons name="checkmark-circle" size={15} color={JOURNEY_COLOR} />
-            )}
-          </View>
-          <Text style={[styles.journeyTitle, { color: colors.text }]} numberOfLines={2}>{j.title}</Text>
-          <Text style={[styles.journeySubtitle, { color: colors.textSecondary }]} numberOfLines={2}>{j.subtitle}</Text>
-          <View style={[styles.journeyTrack, { backgroundColor: colors.accentSubtle }]}>
-            <View style={[styles.journeyTrackFill, { backgroundColor: JOURNEY_COLOR, width: `${Math.max(progress * 100, 2)}%` }]} />
-          </View>
-        </View>
-      </Pressable>
-    );
-  }
-
-  const journeysHeader =
-    activeJourney || journeyHistory.length > 0 ? (
-      <View style={styles.journeysWrap}>
-        <Text style={[styles.sectionHeaderTitle, { color: colors.textSecondary, marginBottom: 10 }]}>JOURNEYS</Text>
-        {activeJourney && renderJourneyCard(activeJourney, true)}
-        {journeyHistory.map(j => renderJourneyCard(j, false))}
-      </View>
-    ) : null;
-
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* Sticky header */}
@@ -466,9 +416,9 @@ export default function LibraryScreen() {
           <Pressable
             onPress={() => setSortPickerVisible(true)}
             hitSlop={8}
-            style={[styles.sortBtn, { backgroundColor: colors.accentSubtle }]}
+            style={[styles.sortBtn, { backgroundColor: bookFilter ? colors.accent : colors.accentSubtle }]}
           >
-            <Ionicons name="swap-vertical-outline" size={16} color={colors.accent} />
+            <Ionicons name="options-outline" size={16} color={bookFilter ? '#fff' : colors.accent} />
           </Pressable>
         </View>
 
@@ -488,55 +438,8 @@ export default function LibraryScreen() {
           />
         </View>
 
-        {/* View By */}
-        <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>View by</Text>
-        <View style={styles.filterRow}>
-          {([
-            { key: 'all', label: 'All' },
-            { key: 'book', label: bookFilterName && scopeFilter === 'book' ? bookFilterName : 'By Book' },
-            { key: 'collection', label: 'By Collection', disabled: true },
-          ] as { key: ScopeFilter; label: string; disabled?: boolean }[]).map(opt => {
-            const active = scopeFilter === opt.key;
-            return (
-              <Pressable
-                key={opt.key}
-                disabled={opt.disabled}
-                onPress={() => {
-                  if (opt.disabled) return;
-                  if (opt.key === 'book') {
-                    if (active && bookFilter) { setScopeFilter('all'); setBookFilter(null); }
-                    else { setScopeFilter('book'); setBookPickerVisible(true); }
-                  } else {
-                    setScopeFilter(opt.key);
-                    setBookFilter(null);
-                  }
-                }}
-                style={[
-                  styles.scopeChip,
-                  active
-                    ? { backgroundColor: colors.accent }
-                    : { backgroundColor: colors.accentSubtle, opacity: opt.disabled ? 0.45 : 1 },
-                ]}
-              >
-                <Text style={[styles.scopeChipText, { color: active ? '#fff' : colors.text }]}>
-                  {opt.label}
-                </Text>
-                {active && opt.key === 'book' && bookFilter && (
-                  <Pressable
-                    onPress={(e) => { e.stopPropagation(); setScopeFilter('all'); setBookFilter(null); }}
-                    hitSlop={8}
-                    style={{ marginLeft: 5 }}
-                  >
-                    <Ionicons name="close" size={12} color="#fff" />
-                  </Pressable>
-                )}
-              </Pressable>
-            );
-          })}
-        </View>
-
         {/* Filter By Type */}
-        <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 12 }]}>Filter by type</Text>
+        <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Filter by type</Text>
         <View style={styles.typeFilterWrap}>
           <ScrollView
             horizontal
@@ -596,7 +499,6 @@ export default function LibraryScreen() {
         ]}
         showsVerticalScrollIndicator={false}
         stickySectionHeadersEnabled={false}
-        ListHeaderComponent={journeysHeader}
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionHeaderTitle, { color: colors.textSecondary }]}>
@@ -644,7 +546,7 @@ export default function LibraryScreen() {
           </View>
           {bookFilter && (
             <Pressable
-              onPress={() => { setScopeFilter('all'); setBookFilter(null); setBookPickerVisible(false); }}
+              onPress={() => { setBookFilter(null); setBookPickerVisible(false); }}
               style={[styles.clearFilterRow, { borderBottomColor: colors.tabBarBorder }]}
             >
               <Ionicons name="close-circle-outline" size={17} color={colors.accent} />
@@ -701,6 +603,28 @@ export default function LibraryScreen() {
       >
         <Pressable style={styles.overlay} onPress={() => setSortPickerVisible(false)}>
           <View style={[styles.sortSheet, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.sortSheetTitle, { color: colors.textSecondary }]}>VIEW</Text>
+            <Pressable
+              onPress={() => { setSortPickerVisible(false); setBookPickerVisible(true); }}
+              style={({ pressed }) => [styles.sortRow, { opacity: pressed ? 0.7 : 1 }]}
+            >
+              <View style={styles.sortRowLeft}>
+                <Ionicons name="book-outline" size={18} color={bookFilter ? colors.accent : colors.text} />
+                <Text style={[styles.sortRowLabel, { color: bookFilter ? colors.accent : colors.text }]} numberOfLines={1}>
+                  {bookFilter ? bookFilterName : 'By Book'}
+                </Text>
+              </View>
+              {bookFilter ? (
+                <Pressable onPress={(e) => { e.stopPropagation(); setBookFilter(null); }} hitSlop={10}>
+                  <Ionicons name="close-circle" size={19} color={colors.accent} />
+                </Pressable>
+              ) : (
+                <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+              )}
+            </Pressable>
+
+            <View style={[styles.sortDivider, { backgroundColor: colors.tabBarBorder }]} />
+
             <Text style={[styles.sortSheetTitle, { color: colors.textSecondary }]}>SORT BY</Text>
             {(['newest', 'oldest', 'canonical'] as SortOrder[]).map(s => (
               <Pressable
@@ -970,30 +894,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     marginBottom: 8,
   },
-  filterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    gap: 7,
-  },
   typeFilterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 18,
     gap: 7,
-  },
-
-  // View By chips — filled style
-  scopeChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 999,
-  },
-  scopeChipText: {
-    fontSize: 14,
-    fontWeight: '600',
   },
 
   typeFilterWrap: {
@@ -1053,57 +958,6 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
 
-  // Journeys rail (list header)
-  journeysWrap: {
-    paddingBottom: 4,
-  },
-  journeyCard: {
-    flexDirection: 'row',
-    borderRadius: 14,
-    overflow: 'hidden',
-    marginBottom: 8,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  journeyBody: {
-    flex: 1,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 13,
-    gap: 6,
-  },
-  journeyTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  journeyKicker: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1,
-  },
-  journeyTitle: {
-    fontSize: 17,
-    fontFamily: 'SourceSerif4_600SemiBold',
-    letterSpacing: -0.2,
-  },
-  journeySubtitle: {
-    fontSize: 13,
-    lineHeight: 19,
-    fontFamily: 'SourceSerif4_400Regular',
-  },
-  journeyTrack: {
-    height: 3,
-    borderRadius: 2,
-    marginTop: 4,
-    overflow: 'hidden',
-  },
-  journeyTrackFill: {
-    height: 3,
-    borderRadius: 2,
-  },
   cardBorder: {
     width: 4,
     alignSelf: 'stretch',
@@ -1277,7 +1131,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 14,
   },
+  sortRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
   sortRowLabel: { fontSize: 16, fontWeight: '500' },
+  sortDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginHorizontal: 20,
+    marginVertical: 8,
+  },
 
   noteVersePreview: {
     paddingHorizontal: 20,
