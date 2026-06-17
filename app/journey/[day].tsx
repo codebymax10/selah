@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -54,6 +54,7 @@ const EASE = Easing.out(Easing.cubic);
 type Pal = {
   bg: readonly [string, string, string];
   bgFlat: string;
+  card: string;
   lamp: string;
   lampCore: string;
   lampOpacity: { lamp: number; core: number };
@@ -83,6 +84,7 @@ const palette: Record<'light' | 'dark', Pal> = {
   light: {
     bg: ['#FCF7EF', '#F7EDDC', '#F1E3CE'],
     bgFlat: '#FBF5EC',
+    card: '#FFFCF6',
     // morning light washing over the opening
     lamp: '#E6A258',
     lampCore: '#F2C277',
@@ -113,6 +115,7 @@ const palette: Record<'light' | 'dark', Pal> = {
   dark: {
     bg: ['#1A130C', '#120D08', '#0A0705'],
     bgFlat: '#0E0A06',
+    card: '#1C140C',
     lamp: '#C77A3C',
     lampCore: '#E8A75C',
     lampOpacity: { lamp: 1, core: 1 },
@@ -202,6 +205,15 @@ export default function JourneyDayScreen() {
   const lampStyle = useAnimatedStyle(() => ({ opacity: (0.66 + breath.value * 0.34) * p.lampOpacity.lamp }));
   const coreStyle = useAnimatedStyle(() => ({ opacity: (0.66 + breath.value * 0.34) * p.lampOpacity.core }));
 
+  // The day index lives in a button; tapping it drops a small picker. `menu`
+  // (0=closed, 1=open) drives the card's fade/slide, the backdrop, and the
+  // chevron flip.
+  const [dayMenuOpen, setDayMenuOpen] = useState(false);
+  const menu = useSharedValue(0);
+  const menuCardStyle = useAnimatedStyle(() => ({ opacity: menu.value, transform: [{ translateY: (1 - menu.value) * -10 }] }));
+  const menuBackdropStyle = useAnimatedStyle(() => ({ opacity: menu.value }));
+  const dayChevronStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${menu.value * 180}deg` }] }));
+
   // Fetch the chapter and slice the focused passage.
   useEffect(() => {
     if (!day || !journey) return;
@@ -254,11 +266,26 @@ export default function JourneyDayScreen() {
   const mainRef = useRef<ScrollView>(null);
 
   function goToDay(i: number) {
+    closeDayMenu();
     if (i === dayIndex) return;
     Haptics.selectionAsync();
     // jump back to the top so the new day reads from its opening, then swap
     mainRef.current?.scrollTo({ y: 0, animated: false });
     setDayIndex(i);
+  }
+
+  function toggleDayMenu() {
+    Haptics.selectionAsync();
+    setDayMenuOpen(open => {
+      const next = !open;
+      menu.value = withTiming(next ? 1 : 0, { duration: 220, easing: EASE });
+      return next;
+    });
+  }
+
+  function closeDayMenu() {
+    setDayMenuOpen(false);
+    menu.value = withTiming(0, { duration: 200, easing: EASE });
   }
 
   function openInReader() {
@@ -325,43 +352,44 @@ export default function JourneyDayScreen() {
       <StatusBar style={p.statusBar} />
       <Ground />
 
-      {/* Top: a quiet back chevron, the day index (read & tap any day), a menu. */}
-      <View style={[styles.topBar, { paddingTop: insets.top + 12 }]}>
-        <Pressable onPress={() => router.back()} hitSlop={14} style={styles.iconBtn}>
-          <Ionicons name="chevron-back" size={24} color={p.bone2} />
-        </Pressable>
+      {/* The header — a single quiet row: bare gilt back-chevron, a compact day
+          button at center (tap to drop the day picker), and the journey menu.
+          The day rail no longer occupies a permanent tier; it lives in the
+          picker below. */}
+      <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+        <View style={styles.chromeRow}>
+          <Pressable
+            onPress={() => router.back()}
+            hitSlop={14}
+            style={({ pressed }) => [styles.chromeBtn, { opacity: pressed ? 0.4 : 1 }]}
+          >
+            <Feather name="chevron-left" size={25} color={p.gilt} />
+          </Pressable>
 
-        <View style={styles.daysRow}>
-          {(() => {
-            const n = journey.days.length;
-            const numSize = n > 11 ? 13 : n > 8 ? 14 : 15;
-            return journey.days.map((d, i) => {
-              const isCurrent = i === dayIndex;
-              const past = i < dayIndex;
-              return (
-                <Pressable key={d.index} onPress={() => goToDay(i)} style={styles.dayCell} hitSlop={4}>
-                  <Text
-                    style={[
-                      isCurrent ? styles.dayNumCurrent : styles.dayNum,
-                      {
-                        fontSize: isCurrent ? numSize + 1 : numSize,
-                        color: isCurrent ? p.gilt : past ? p.giltDim : p.bone4,
-                        opacity: isCurrent || past ? 1 : 0.7,
-                      },
-                    ]}
-                  >
-                    {i + 1}
-                  </Text>
-                  <View style={[styles.dayMark, { backgroundColor: isCurrent ? p.gilt : 'transparent' }]} />
-                </Pressable>
-              );
-            });
-          })()}
+          <Pressable
+            onPress={toggleDayMenu}
+            hitSlop={10}
+            style={({ pressed }) => [
+              styles.dayButton,
+              { borderColor: p.giltSoft, backgroundColor: p.field, opacity: pressed ? 0.62 : 1 },
+            ]}
+          >
+            <Text style={[styles.dayButtonText, { color: p.gilt }]}>
+              {`DAY ${dayIndex + 1} OF ${journey.days.length}`}
+            </Text>
+            <Animated.View style={dayChevronStyle}>
+              <Feather name="chevron-down" size={13} color={p.gilt} />
+            </Animated.View>
+          </Pressable>
+
+          <Pressable
+            onPress={startDifferentJourney}
+            hitSlop={14}
+            style={({ pressed }) => [styles.chromeBtn, styles.chromeBtnEnd, { opacity: pressed ? 0.4 : 1 }]}
+          >
+            <Feather name="more-horizontal" size={20} color={p.gilt} />
+          </Pressable>
         </View>
-
-        <Pressable onPress={startDifferentJourney} hitSlop={14} style={styles.iconBtn}>
-          <Ionicons name="ellipsis-horizontal" size={20} color={p.bone3} />
-        </Pressable>
       </View>
 
       <ScrollView
@@ -372,9 +400,6 @@ export default function JourneyDayScreen() {
       >
         <Animated.View style={enterStyle}>
           {/* ── The lit opening ── */}
-          <Text style={[styles.kicker, { color: p.gilt }]} numberOfLines={1}>
-            {journey.title.toUpperCase()}
-          </Text>
           <Text style={[styles.theme, { color: p.bone }]}>{day.theme}</Text>
           <Text style={[styles.reference, { color: p.gilt }]}>{reference.toUpperCase()}</Text>
           <Ornament p={p} />
@@ -468,6 +493,60 @@ export default function JourneyDayScreen() {
           </Pressable>
         </Animated.View>
       </ScrollView>
+
+      {/* The day picker — a small card that drops from the day button. Each day
+          is a serif numeral pinned to a fine rule: current lit gilt with a bold
+          node, days behind keep a small node, days ahead sit faint and open. */}
+      <Animated.View
+        pointerEvents={dayMenuOpen ? 'auto' : 'none'}
+        style={[styles.menuBackdrop, menuBackdropStyle]}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={closeDayMenu} />
+      </Animated.View>
+      <Animated.View
+        pointerEvents={dayMenuOpen ? 'auto' : 'none'}
+        style={[
+          styles.menuCard,
+          { top: insets.top + 58, backgroundColor: p.card, borderColor: p.giltLine, shadowColor: p.actionShadow },
+          menuCardStyle,
+        ]}
+      >
+        <Text style={[styles.menuTitle, { color: p.bone }]} numberOfLines={2}>{journey.title}</Text>
+        <View style={styles.daysRow}>
+          <View style={[styles.measureRule, { backgroundColor: p.giltLine }]} pointerEvents="none" />
+          {journey.days.map((d, i) => {
+            const isCurrent = i === dayIndex;
+            const past = i < dayIndex;
+            return (
+              <Pressable key={d.index} onPress={() => goToDay(i)} style={styles.dayCell} hitSlop={6}>
+                <View style={styles.dayNumWrap}>
+                  <Text
+                    style={[
+                      isCurrent ? styles.dayNumCurrent : styles.dayNum,
+                      {
+                        color: isCurrent ? p.gilt : past ? p.giltDim : p.bone3,
+                        opacity: isCurrent ? 1 : past ? 0.95 : 0.85,
+                      },
+                    ]}
+                  >
+                    {i + 1}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.node,
+                    isCurrent
+                      ? { backgroundColor: p.gilt, borderColor: p.gilt, transform: [{ scale: 1.5 }] }
+                      : past
+                        ? { backgroundColor: p.giltDim, borderColor: p.giltDim }
+                        : { backgroundColor: p.card, borderColor: p.giltSoft },
+                  ]}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+      </Animated.View>
     </View>
   );
 }
@@ -720,21 +799,57 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 150 },
   },
 
-  // Top bar + day index
-  topBar: { flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 8, paddingBottom: 14 },
-  iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  daysRow: { flex: 1, flexDirection: 'row', alignItems: 'center', height: 40, marginHorizontal: 4 },
-  dayCell: { flex: 1, height: 40, alignItems: 'center', justifyContent: 'center' },
-  dayNum: { fontFamily: 'Newsreader_400Regular', includeFontPadding: false, textAlign: 'center' },
-  dayNumCurrent: { fontFamily: 'Newsreader_500Medium', includeFontPadding: false, textAlign: 'center' },
-  // the "you are here" underline beneath the current day (transparent otherwise,
-  // so every numeral keeps the same vertical center)
-  dayMark: { marginTop: 3, width: 15, height: 2, borderRadius: 1 },
+  // Header — one quiet row: bare gilt glyphs flanking the compact day button.
+  header: { paddingBottom: 6 },
+  chromeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 44, paddingHorizontal: 16 },
+  chromeBtn: { width: 40, height: 40, alignItems: 'flex-start', justifyContent: 'center' },
+  chromeBtnEnd: { alignItems: 'flex-end' },
+  // a slim gilt-hairline pill: the day index, tap to drop the picker
+  dayButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    height: 32,
+    paddingLeft: 16,
+    paddingRight: 13,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  dayButtonText: { fontFamily: 'Newsreader_500Medium', fontSize: 11, letterSpacing: 1.8, includeFontPadding: false },
+
+  // The day picker card + its backdrop
+  menuBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(20, 13, 6, 0.22)', zIndex: 15 },
+  menuCard: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 16,
+    zIndex: 20,
+    shadowOpacity: 0.2,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 14 },
+    elevation: 12,
+  },
+  menuTitle: { fontFamily: 'Newsreader_500Medium', fontSize: 17, lineHeight: 23, letterSpacing: -0.1, textAlign: 'center', includeFontPadding: false, marginBottom: 20 },
+
+  // The measure — serif day numerals pinned to a fine rule, each over a node.
+  daysRow: { flexDirection: 'row', alignItems: 'flex-start', position: 'relative' },
+  // the continuous rule runs through every node's center (node center ≈ 37.5px)
+  measureRule: { position: 'absolute', left: 4, right: 4, top: 37, height: StyleSheet.hairlineWidth },
+  dayCell: { flex: 1, alignItems: 'center' },
+  dayNumWrap: { height: 26, alignItems: 'center', justifyContent: 'center' },
+  dayNum: { fontFamily: 'Newsreader_400Regular', fontSize: 16, lineHeight: 22, includeFontPadding: false, textAlign: 'center' },
+  dayNumCurrent: { fontFamily: 'Newsreader_600SemiBold', fontSize: 18, lineHeight: 22, includeFontPadding: false, textAlign: 'center' },
+  // a node punctuating the rule: filled for done/current, open (paper-filled) ahead
+  node: { width: 5, height: 5, borderRadius: 2.5, borderWidth: StyleSheet.hairlineWidth, marginTop: 9 },
 
   content: { paddingHorizontal: 28, paddingTop: 18 },
 
   // The lit opening
-  kicker: { fontFamily: 'Newsreader_500Medium', fontSize: 10.5, letterSpacing: 2.6, textAlign: 'center' },
   theme: {
     fontFamily: 'Newsreader_400Regular',
     fontSize: 37,
