@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Settings } from 'react-native';
 import { isTranslation, type Translation } from '@/constants/BibleBooks';
 import type { AskHistoryItem } from '@/lib/useAskHistory';
+import type { ReadingHistoryItem } from '@/lib/useReadingHistory';
 import type {
   SavedHighlight,
   SavedInsight,
@@ -24,6 +25,7 @@ export type LibraryData = {
 export type LocalDataArea =
   | 'library'
   | 'askHistory'
+  | 'readingHistory'
   | 'translation'
   | 'lastRead'
   | 'readerSettings'
@@ -38,6 +40,7 @@ const NOTES_KEY = 'bible_notes_v1';
 const REFLECTIONS_KEY = 'bible_reflections_v1';
 const INSIGHTS_KEY = 'bible_saved_insights_v1';
 const ASK_HISTORY_KEY = 'bible_ask_recent_v1';
+const READING_HISTORY_KEY = 'bible_reading_history_v1';
 const TRANSLATION_KEY = 'bible_translation';
 const LAST_READ_KEY = 'bible_last_read_v1';
 const LEGACY_LAST_BOOK_KEY = 'bible_last_book';
@@ -159,6 +162,19 @@ export async function writeAskHistoryData(items: AskHistoryItem[], notify = true
 
 export async function clearAskHistoryData() {
   await writeAskHistoryData([]);
+}
+
+export async function readReadingHistoryData(): Promise<ReadingHistoryItem[]> {
+  return asArray<ReadingHistoryItem>(await readJson<ReadingHistoryItem[]>(READING_HISTORY_KEY));
+}
+
+export async function writeReadingHistoryData(items: ReadingHistoryItem[], notify = true) {
+  await writeJson(READING_HISTORY_KEY, items);
+  if (notify) notifyLocalData('readingHistory');
+}
+
+export async function clearReadingHistoryData() {
+  await writeReadingHistoryData([]);
 }
 
 export async function readTranslationData(): Promise<Translation> {

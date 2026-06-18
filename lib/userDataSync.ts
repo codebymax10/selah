@@ -10,6 +10,7 @@ import {
   readReaderSettingsData,
   readTranslationData,
   writeAskHistoryData,
+  clearReadingHistoryData,
   writeJourneyData,
   writeLastReadData,
   writeLibraryData,
@@ -643,6 +644,7 @@ export async function clearLocalUserDataForSignOut() {
   await Promise.all([
     writeLibraryData(EMPTY_LIBRARY),
     writeAskHistoryData([]),
+    clearReadingHistoryData(),
     writeJourneyData({ ...EMPTY_JOURNEY_STATE }),
     writeLastReadData(DEFAULT_LAST_READ),
     writeTranslationData('kjv'),

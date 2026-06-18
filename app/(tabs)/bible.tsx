@@ -13,6 +13,7 @@ import {
   ActivityIndicator,
   Platform,
   KeyboardAvoidingView,
+  useWindowDimensions,
   type NativeSyntheticEvent,
   type NativeScrollEvent,
   type LayoutChangeEvent,
@@ -43,6 +44,7 @@ import type { BibleBook, Translation } from '@/constants/BibleBooks';
 import { fetchChapter, hasCachedChapter } from '@/lib/bibleApi';
 import type { BibleVerse } from '@/lib/bibleApi';
 import { useLastRead } from '@/lib/useLastRead';
+import { useReadingHistory } from '@/lib/useReadingHistory';
 import { useTranslation } from '@/lib/useTranslation';
 import {
   useBibleReaderSettings,
@@ -63,6 +65,20 @@ const BOOK_SECTIONS = [
   { title: 'OLD TESTAMENT', data: OLD_TESTAMENT },
   { title: 'NEW TESTAMENT', data: NEW_TESTAMENT },
 ];
+
+function relativeTime(ts: number): string {
+  const min = Math.floor((Date.now() - ts) / 60000);
+  if (min < 1) return 'Just now';
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const day = Math.floor(hr / 24);
+  if (day === 1) return 'Yesterday';
+  if (day < 7) return `${day}d ago`;
+  const wk = Math.floor(day / 7);
+  if (wk < 5) return `${wk}w ago`;
+  return `${Math.floor(day / 30)}mo ago`;
+}
 
 const HIGHLIGHT_COLORS = [
   '#F0C050', // warm golden yellow — primary
@@ -362,6 +378,11 @@ export default function BibleScreen() {
   const insets = useSafeAreaInsets();
   const [translation, setTranslation] = useTranslation();
   const [{ bookId, chapter }, setLastRead] = useLastRead();
+  const {
+    items: readingHistory,
+    record: recordReadingHistory,
+    clearAll: clearReadingHistory,
+  } = useReadingHistory();
   const readerTypography = useMemo(() => {
     const fontFamily = getReaderFontFamily(readerSettings.font);
     return {
@@ -470,6 +491,7 @@ export default function BibleScreen() {
   const [moreMenuVisible, setMoreMenuVisible] = useState(false);
   const [customizeVisible, setCustomizeVisible] = useState(false);
   const [pickerBook, setPickerBook] = useState<BibleBook | null>(null);
+  const [pickerHistory, setPickerHistory] = useState(false);
 
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -501,11 +523,26 @@ export default function BibleScreen() {
   const translationAvailable = bookMeta ? translationSupportsBook(translation, bookMeta) : true;
   const visibleTranslations = getVisibleTranslations(APP_TRANSLATIONS, showMoreTranslations);
 
+  // Chapter-grid cell size: 5 columns, 20px gutters, 8px gaps → fills the sheet edge-to-edge.
+  const { width: windowWidth } = useWindowDimensions();
+  const chapterCellSize = useMemo(() => Math.floor((windowWidth - 72) / 5), [windowWidth]);
+
   useEffect(() => {
     if (bookMeta && !translationSupportsBook(translation, bookMeta)) {
       setTranslation('kjv');
     }
   }, [bookMeta, translation, setTranslation]);
+
+  // Record visited chapters for the "Recent" history in the book picker.
+  // Skip the first run so the pre-hydration default isn't logged as a phantom visit.
+  const historyMountRef = useRef(false);
+  useEffect(() => {
+    if (!historyMountRef.current) {
+      historyMountRef.current = true;
+      return;
+    }
+    if (bookMeta) recordReadingHistory(bookId, chapter);
+  }, [bookId, chapter, bookMeta, recordReadingHistory]);
 
   const load = useCallback(async (bId: string, ch: number, tr: Translation) => {
     if (!hasCachedChapter(bId, ch, tr)) setLoading(true);
@@ -835,11 +872,13 @@ export default function BibleScreen() {
     setLastRead({ bookId: book.id, chapter: ch });
     setBookPickerVisible(false);
     setPickerBook(null);
+    setPickerHistory(false);
   }
 
   function closeBookPicker() {
     setBookPickerVisible(false);
     setPickerBook(null);
+    setPickerHistory(false);
   }
 
   function openCustomizeSheet() {
@@ -963,7 +1002,7 @@ export default function BibleScreen() {
           {/* Left: chapter title + version inline */}
           <View style={styles.headerLeft}>
             <Pressable
-              onPress={() => { setPickerBook(null); setBookPickerVisible(true); }}
+              onPress={() => { setPickerBook(null); setPickerHistory(false); setBookPickerVisible(true); }}
               style={({ pressed }) => ({ opacity: pressed ? 0.55 : 1, flexShrink: 1 })}
             >
               <ReAnimated.Text style={[styles.headerBookName, { color: colors.text }, headerTitleStyle]} numberOfLines={1}>
@@ -1527,32 +1566,122 @@ export default function BibleScreen() {
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
           {/* Modal header */}
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
-            {pickerBook ? (
-              <Pressable onPress={() => setPickerBook(null)} hitSlop={12} style={styles.modalSideBtn}>
-                <Ionicons name="chevron-back" size={19} color={colors.accent} />
-                <Text style={[styles.modalSideBtnLabel, { color: colors.accent }]}>Books</Text>
+            {pickerBook || pickerHistory ? (
+              <Pressable
+                onPress={() => { setPickerBook(null); setPickerHistory(false); }}
+                hitSlop={10}
+                style={({ pressed }) => [styles.pickerIconBtn, { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Ionicons name="chevron-back" size={23} color={colors.accent} />
               </Pressable>
             ) : (
-              <View style={styles.modalSideBtn} />
+              <Pressable
+                onPress={() => setPickerHistory(true)}
+                hitSlop={10}
+                style={({ pressed }) => [styles.pickerIconBtn, { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Ionicons name="time-outline" size={22} color={colors.accent} />
+              </Pressable>
             )}
 
-            <Text style={[styles.modalTitle, { color: colors.text }]}>
-              {pickerBook ? pickerBook.name : 'Choose Book'}
+            <Text style={[styles.modalTitle, { color: colors.text, fontFamily: 'SourceSerif4_600SemiBold', fontSize: 18 }]} numberOfLines={1}>
+              {pickerHistory ? 'Recent' : pickerBook ? pickerBook.name : 'Choose Book'}
             </Text>
 
-            <Pressable onPress={closeBookPicker} hitSlop={12} style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}>
-              <Text style={[styles.modalDone, { color: colors.accent }]}>Done</Text>
-            </Pressable>
+            {pickerBook ? (
+              <View style={styles.pickerIconBtn} />
+            ) : (
+              <Pressable
+                onPress={closeBookPicker}
+                hitSlop={10}
+                style={({ pressed }) => [styles.pickerIconBtn, { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Ionicons name="checkmark" size={24} color={colors.accent} />
+              </Pressable>
+            )}
           </View>
 
-          {pickerBook ? (
-            // Chapter grid
+          {pickerHistory ? (
+            // Recently visited chapters
+            readingHistory.length === 0 ? (
+              <View style={styles.historyEmpty}>
+                <View style={[styles.historyEmptyIcon, { backgroundColor: colors.accentSubtle }]}>
+                  <Ionicons name="time-outline" size={26} color={colors.accent} />
+                </View>
+                <Text style={[styles.historyEmptyTitle, { color: colors.text }]}>No history yet</Text>
+                <Text style={[styles.historyEmptySub, { color: colors.textSecondary }]}>
+                  Chapters you read will appear here for quick access.
+                </Text>
+              </View>
+            ) : (
+              <FlatList
+                data={readingHistory}
+                keyExtractor={(item) => `${item.bookId}:${item.chapter}:${item.visitedAt}`}
+                contentContainerStyle={styles.bookList}
+                showsVerticalScrollIndicator={false}
+                renderItem={({ item, index }) => {
+                  const book = BIBLE_BOOKS.find(b => b.id === item.bookId);
+                  if (!book) return null;
+                  const isCurrent = item.bookId === bookId && item.chapter === chapter;
+                  return (
+                    <Pressable
+                      onPress={() => pickChapter(book, item.chapter)}
+                      style={({ pressed }) => [
+                        styles.bookRow,
+                        {
+                          backgroundColor: isCurrent ? colors.accentSubtle : colors.surface,
+                          opacity: pressed ? 0.7 : 1,
+                        },
+                        index === 0 && styles.bookRowFirst,
+                        index === readingHistory.length - 1 && styles.bookRowLast,
+                      ]}
+                    >
+                      <View style={styles.historyRowLeft}>
+                        <Ionicons
+                          name="book-outline"
+                          size={15}
+                          color={isCurrent ? colors.accent : colors.textSecondary}
+                        />
+                        <Text style={[styles.bookRowName, { color: isCurrent ? colors.accent : colors.text }]}>
+                          {book.name} {item.chapter}
+                        </Text>
+                      </View>
+                      <Text style={[styles.bookRowChapters, { color: colors.textSecondary }]}>
+                        {relativeTime(item.visitedAt)}
+                      </Text>
+                    </Pressable>
+                  );
+                }}
+                ItemSeparatorComponent={() => (
+                  <View style={[styles.separator, { backgroundColor: colors.background }]} />
+                )}
+                ListFooterComponent={
+                  <Pressable
+                    onPress={clearReadingHistory}
+                    style={({ pressed }) => [styles.historyClearBtn, { opacity: pressed ? 0.6 : 1 }]}
+                  >
+                    <Ionicons name="trash-outline" size={15} color={colors.textSecondary} />
+                    <Text style={[styles.historyClearText, { color: colors.textSecondary }]}>Clear history</Text>
+                  </Pressable>
+                }
+              />
+            )
+          ) : pickerBook ? (
+            // Chapter grid — serif numerals, editorial kicker, single accent focal cell
             <FlatList
               data={Array.from({ length: pickerBook.chapters }, (_, i) => i + 1)}
               keyExtractor={(item) => String(item)}
-              numColumns={6}
+              numColumns={5}
+              columnWrapperStyle={styles.chapterRow}
               contentContainerStyle={styles.chapterGrid}
               showsVerticalScrollIndicator={false}
+              ListHeaderComponent={
+                <View style={styles.chapterIntro}>
+                  <Text style={[styles.chapterIntroMeta, { color: colors.textSecondary }]}>
+                    {pickerBook.chapters} {pickerBook.chapters === 1 ? 'chapter' : 'chapters'}
+                  </Text>
+                </View>
+              }
               renderItem={({ item }) => {
                 const isCurrent = pickerBook.id === bookId && item === chapter;
                 return (
@@ -1561,12 +1690,22 @@ export default function BibleScreen() {
                     style={({ pressed }) => [
                       styles.chapterCell,
                       {
-                        backgroundColor: isCurrent ? colors.accentSubtle : colors.surface,
+                        width: chapterCellSize,
+                        height: chapterCellSize,
+                        backgroundColor: isCurrent ? colors.accent : colors.surface,
+                        borderColor: isCurrent ? colors.accent : colors.tabBarBorder,
                         opacity: pressed ? 0.7 : 1,
+                      },
+                      isCurrent && {
+                        shadowColor: colors.accent,
+                        shadowOffset: { width: 0, height: 2 },
+                        shadowOpacity: 0.3,
+                        shadowRadius: 8,
+                        elevation: 4,
                       },
                     ]}
                   >
-                    <Text style={[styles.chapterCellText, { color: isCurrent ? colors.accent : colors.text }]}>
+                    <Text style={[styles.chapterCellText, { color: isCurrent ? colors.background : colors.text }]}>
                       {item}
                     </Text>
                   </Pressable>
@@ -2357,6 +2496,15 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
 
+  // ── Book picker header buttons (circular, icon-only) ──
+  pickerIconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
   // ── AI explanation modal ──
   aiBody: {
     paddingHorizontal: 20,
@@ -2653,8 +2801,8 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 14,
   },
   bookRowName: {
-    fontSize: 16,
-    fontWeight: '400',
+    fontSize: 16.5,
+    fontFamily: 'SourceSerif4_400Regular',
   },
   bookRowRight: {
     flexDirection: 'row',
@@ -2668,27 +2816,79 @@ const styles = StyleSheet.create({
     height: 1,
   },
 
+  // ── Recent history in modal ──
+  historyRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    flexShrink: 1,
+  },
+  historyClearBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 24,
+    paddingVertical: 10,
+  },
+  historyClearText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  historyEmpty: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 44,
+    paddingBottom: 80,
+    gap: 6,
+  },
+  historyEmptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  historyEmptyTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+  },
+  historyEmptySub: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+
   // ── Chapter grid in modal ──
   chapterGrid: {
     paddingHorizontal: 20,
-    paddingTop: 16,
     paddingBottom: 40,
+    gap: 8,
+  },
+  chapterRow: {
+    gap: 8,
+  },
+  chapterIntro: {
+    alignItems: 'center',
+    paddingTop: 18,
+    paddingBottom: 16,
+    gap: 3,
+  },
+  chapterIntroMeta: {
+    fontSize: 13,
+    fontFamily: 'SourceSerif4_400Regular',
   },
   chapterCell: {
-    flex: 1,
-    margin: 4,
-    aspectRatio: 1,
-    borderRadius: 12,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
   },
   chapterCellText: {
-    fontSize: 15,
-    fontWeight: '500',
+    fontSize: 17,
+    fontFamily: 'SourceSerif4_600SemiBold',
   },
 
   // ── Translation picker ──
