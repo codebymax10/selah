@@ -24,7 +24,6 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import HoldToBegin from '@/components/HoldToBegin';
 import { useJourney } from '@/lib/useJourney';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
@@ -51,8 +50,10 @@ const C = {
   field: 'rgba(168, 102, 42, 0.07)',
   fieldBorder: 'rgba(168, 102, 42, 0.24)',
   placeholder: '#A8927A',
-  chip: 'rgba(168, 102, 42, 0.08)',
-  chipBorder: 'rgba(168, 102, 42, 0.22)',
+  // the home's button language: soft terracotta-tint fill, terracotta hairline + text
+  accent: '#B5622E',
+  ctaFill: 'rgba(181, 98, 46, 0.10)',
+  ctaBorder: 'rgba(181, 98, 46, 0.30)',
   accentGrad: ['#D8814A', '#C56A30', '#AC551E'] as const,
   onAccent: '#FFF7EE',
   actionShadow: '#9A4E1C',
@@ -69,13 +70,13 @@ const EXAMPLE_CHIPS = [
 type Mode =
   | { kind: 'compose' }
   | { kind: 'generating' }
-  | { kind: 'reveal'; journey: Journey }
+  | { kind: 'reveal'; journey: Journey; reviseError?: string }
   | { kind: 'error'; message: string };
 
 export default function CustomJourneyScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { active, buildCustom, commit } = useJourney();
+  const { active, buildCustom, reviseCustom, commit } = useJourney();
   const { user } = useAuth();
   const { exitGuest } = useGate();
 
@@ -117,7 +118,7 @@ export default function CustomJourneyScreen() {
     }
   }
 
-  function onHoldComplete() {
+  function onSubmit() {
     if (!user) {
       Alert.alert(
         'Sign in to continue',
@@ -130,6 +131,24 @@ export default function CustomJourneyScreen() {
       return;
     }
     runGenerate();
+  }
+
+  // Revise the previewed plan in place. Plays the same "shaping" lamp state, then
+  // returns to the revised preview. On failure the current preview is kept.
+  async function runRevise(current: Journey, instruction: string) {
+    const text = instruction.trim();
+    if (!text) return;
+    setMode({ kind: 'generating' });
+    try {
+      const journey = await reviseCustom({ journey: current, instruction: text, focus: focus.trim() || undefined });
+      setMode({ kind: 'reveal', journey });
+    } catch (e) {
+      setMode({
+        kind: 'reveal',
+        journey: current,
+        reviseError: e instanceof Error ? e.message : 'Could not revise your journey. Please try again.',
+      });
+    }
   }
 
   function onBeginRevealed(journey: Journey) {
@@ -162,9 +181,9 @@ export default function CustomJourneyScreen() {
         <Reveal
           journey={mode.journey}
           insets={insets}
+          reviseError={mode.reviseError}
           onBegin={() => onBeginRevealed(mode.journey)}
-          onShapeDifferent={() => runGenerate(mode.journey.title)}
-          onEdit={() => setMode({ kind: 'compose' })}
+          onRevise={(instruction) => runRevise(mode.journey, instruction)}
         />
       ) : (
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
@@ -191,21 +210,37 @@ export default function CustomJourneyScreen() {
                   style={[styles.input, { color: C.ink, backgroundColor: C.field, borderColor: C.fieldBorder }]}
                   textAlignVertical="top"
                 />
-                <View style={styles.chips}>
-                  {EXAMPLE_CHIPS.map(c => (
+                <View style={styles.suggestHead}>
+                  <View style={[styles.suggestTick, { backgroundColor: C.gilt }]} />
+                  <Text style={[styles.suggestLabel, { color: C.gilt }]}>TRY A STARTING POINT</Text>
+                </View>
+                <View style={styles.suggestList}>
+                  {EXAMPLE_CHIPS.map((c, i) => (
                     <Pressable
                       key={c}
                       onPress={() => { Haptics.selectionAsync(); setFocus(c); }}
-                      style={[styles.chipBtn, { backgroundColor: C.chip, borderColor: C.chipBorder }]}
+                      style={({ pressed }) => [
+                        styles.suggestRow,
+                        i > 0 && { borderTopColor: C.hairline, borderTopWidth: StyleSheet.hairlineWidth },
+                        { opacity: pressed ? 0.55 : 1 },
+                      ]}
                     >
-                      <Text style={[styles.chipText, { color: C.gilt }]}>{c}</Text>
+                      <Text style={[styles.suggestText, { color: C.ink }]}>{c}</Text>
+                      <Ionicons name="add" size={18} color={C.gilt} />
                     </Pressable>
                   ))}
                 </View>
-                <View style={styles.holdWrap}>
-                  <HoldToBegin label="Hold to begin" onComplete={onHoldComplete} disabled={!focus.trim()} />
-                  <Text style={[styles.holdHint, { color: C.ink4 }]}>Press and hold</Text>
-                </View>
+                <Pressable
+                  onPress={onSubmit}
+                  disabled={!focus.trim()}
+                  style={({ pressed }) => [
+                    styles.cta,
+                    { backgroundColor: C.ctaFill, borderColor: C.ctaBorder, opacity: !focus.trim() ? 0.4 : pressed ? 0.6 : 1 },
+                  ]}
+                >
+                  <Text style={[styles.ctaText, { color: C.accent }]}>Shape my path</Text>
+                  <Text style={[styles.ctaArrow, { color: C.accent }]}>→</Text>
+                </Pressable>
                 {mode.kind === 'error' && <Text style={[styles.error, { color: C.gilt }]}>{mode.message}</Text>}
               </>
             ) : (
@@ -262,53 +297,101 @@ function Generating() {
 function Reveal({
   journey,
   insets,
+  reviseError,
   onBegin,
-  onShapeDifferent,
-  onEdit,
+  onRevise,
 }: {
   journey: Journey;
   insets: { bottom: number };
+  reviseError?: string;
   onBegin: () => void;
-  onShapeDifferent: () => void;
-  onEdit: () => void;
+  onRevise: (instruction: string) => void;
 }) {
+  // Open the edit field automatically when returning from a failed revision, so
+  // the error has somewhere to live and the reader can retry.
+  const [editing, setEditing] = useState(!!reviseError);
+  const [instruction, setInstruction] = useState('');
+
+  function submit() {
+    const text = instruction.trim();
+    if (!text) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onRevise(text);
+  }
+
   return (
-    <ScrollView
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
-    >
-      <Text style={[styles.revealKicker, { color: C.gilt }]}>YOUR JOURNEY</Text>
-      <Text style={[styles.revealTitle, { color: C.ink }]}>{journey.title}</Text>
-      <Text style={[styles.revealSubtitle, { color: C.ink2 }]}>{journey.subtitle}</Text>
-      <Ornament />
-
-      <View style={styles.dayList}>
-        {journey.days.map((d, i) => (
-          <View key={d.index} style={[styles.dayRow, { borderColor: C.hairline }]}>
-            <Text style={[styles.dayNum, { color: C.gilt }]}>{i + 1}</Text>
-            <View style={styles.flex}>
-              <Text style={[styles.dayTheme, { color: C.ink }]}>{d.theme}</Text>
-              <Text style={[styles.dayRef, { color: C.ink3 }]}>{dayReference(d)}</Text>
-            </View>
-          </View>
-        ))}
-      </View>
-
-      <Pressable
-        onPress={onBegin}
-        style={({ pressed }) => [styles.beginShadow, { shadowColor: C.actionShadow }, pressed && styles.beginPressed]}
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
       >
-        <LinearGradient colors={C.accentGrad} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.begin}>
-          <Text style={[styles.beginText, { color: C.onAccent }]}>Begin journey</Text>
-          <Ionicons name="arrow-forward" size={17} color={C.onAccent} />
-        </LinearGradient>
-      </Pressable>
+        <Text style={[styles.revealKicker, { color: C.gilt }]}>YOUR JOURNEY</Text>
+        <Text style={[styles.revealTitle, { color: C.ink }]}>{journey.title}</Text>
+        <Text style={[styles.revealSubtitle, { color: C.ink2 }]}>{journey.subtitle}</Text>
+        <Ornament />
 
-      <View style={styles.revealLinks}>
-        <Pressable onPress={onShapeDifferent} hitSlop={8}><Text style={[styles.revealLink, { color: C.gilt }]}>Shape a different one</Text></Pressable>
-        <Pressable onPress={onEdit} hitSlop={8}><Text style={[styles.revealLinkMuted, { color: C.ink4 }]}>Edit my words</Text></Pressable>
-      </View>
-    </ScrollView>
+        <View style={styles.dayList}>
+          {journey.days.map((d, i) => (
+            <View key={d.index} style={[styles.dayRow, { borderColor: C.hairline }]}>
+              <Text style={[styles.dayNum, { color: C.gilt }]}>{i + 1}</Text>
+              <View style={styles.flex}>
+                <Text style={[styles.dayTheme, { color: C.ink }]}>{d.theme}</Text>
+                <Text style={[styles.dayRef, { color: C.ink3 }]}>{dayReference(d)}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+
+        <Pressable
+          onPress={onBegin}
+          style={({ pressed }) => [styles.beginShadow, { shadowColor: C.actionShadow }, pressed && styles.beginPressed]}
+        >
+          <LinearGradient colors={C.accentGrad} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.begin}>
+            <Text style={[styles.beginText, { color: C.onAccent }]}>Begin journey</Text>
+            <Ionicons name="arrow-forward" size={17} color={C.onAccent} />
+          </LinearGradient>
+        </Pressable>
+
+        {editing ? (
+          <View style={styles.editWrap}>
+            <View style={styles.editFieldRow}>
+              <TextInput
+                value={instruction}
+                onChangeText={setInstruction}
+                placeholder="Tell Selah what to change…"
+                placeholderTextColor={C.placeholder}
+                selectionColor={C.gilt}
+                autoFocus
+                multiline
+                style={[styles.editInput, { color: C.ink, backgroundColor: C.field, borderColor: C.fieldBorder }]}
+                textAlignVertical="top"
+              />
+              <Pressable
+                onPress={submit}
+                disabled={!instruction.trim()}
+                style={({ pressed }) => [
+                  styles.editSend,
+                  { backgroundColor: instruction.trim() ? C.accent : C.ctaFill, borderColor: C.ctaBorder, opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <Ionicons name="arrow-forward" size={18} color={instruction.trim() ? C.onAccent : C.accent} />
+              </Pressable>
+            </View>
+            {reviseError && <Text style={[styles.editError, { color: C.gilt }]}>{reviseError}</Text>}
+            <Pressable onPress={() => setEditing(false)} hitSlop={8} style={styles.editCancel}>
+              <Text style={[styles.revealLinkMuted, { color: C.ink4 }]}>Cancel</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={styles.revealLinks}>
+            <Pressable onPress={() => setEditing(true)} hitSlop={8}>
+              <Text style={[styles.revealLink, { color: C.gilt }]}>Edit this journey</Text>
+            </Pressable>
+          </View>
+        )}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -354,11 +437,21 @@ const styles = StyleSheet.create({
     minHeight: 120, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 15,
     fontFamily: 'Newsreader_400Regular_Italic', fontSize: 18, lineHeight: 26, marginTop: 18,
   },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  chipBtn: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
-  chipText: { fontFamily: 'Newsreader_400Regular', fontSize: 13.5 },
-  holdWrap: { marginTop: 28, gap: 8, alignItems: 'center' },
-  holdHint: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 13, textAlign: 'center' },
+  // Suggestions — a tidy, aligned list under a gilt eyebrow, not scattered pills
+  suggestHead: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 24, marginBottom: 2 },
+  suggestTick: { width: 16, height: 1.5, borderRadius: 1 },
+  suggestLabel: { fontFamily: 'Newsreader_500Medium', fontSize: 10.5, letterSpacing: 2.4 },
+  suggestList: { marginTop: 6 },
+  suggestRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14, paddingVertical: 14 },
+  suggestText: { flex: 1, fontFamily: 'Newsreader_400Regular', fontSize: 16, lineHeight: 22 },
+
+  // The action — the home's "continue reading" button design
+  cta: {
+    alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    height: 48, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, marginTop: 28,
+  },
+  ctaText: { fontFamily: 'Newsreader_500Medium', fontSize: 15, letterSpacing: 0.2, includeFontPadding: false },
+  ctaArrow: { fontFamily: 'Newsreader_400Regular', fontSize: 15, includeFontPadding: false },
 
   signInCard: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 60, borderRadius: 18,
@@ -391,6 +484,20 @@ const styles = StyleSheet.create({
   revealLinks: { alignItems: 'center', gap: 16, marginTop: 22 },
   revealLink: { fontFamily: 'Newsreader_500Medium', fontSize: 15 },
   revealLinkMuted: { fontFamily: 'Newsreader_400Regular', fontSize: 14 },
+
+  // Edit this journey — an inline composer that revises the preview in place
+  editWrap: { marginTop: 24 },
+  editFieldRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  editInput: {
+    flex: 1, minHeight: 48, maxHeight: 120, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 15, paddingVertical: 13, fontFamily: 'Newsreader_400Regular', fontSize: 16, lineHeight: 22,
+  },
+  editSend: {
+    width: 48, height: 48, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  editError: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 13.5, lineHeight: 19, textAlign: 'center', marginTop: 14 },
+  editCancel: { alignSelf: 'center', marginTop: 16 },
 
   ornament: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 22 },
   ornRule: { width: 28, height: StyleSheet.hairlineWidth },

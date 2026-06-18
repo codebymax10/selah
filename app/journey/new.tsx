@@ -156,17 +156,15 @@ export default function NewJourneyScreen() {
           onPress={() => onPickStarter(STARTER_JOURNEYS[0].key)}
         />
 
-        {/* The rest, grouped */}
+        {/* The rest, grouped — with "shape your own" as the final row */}
         <SectionLabel label="MORE PATHS" />
         <View style={[styles.groupCard, { backgroundColor: C.card, borderColor: C.cardBorder, shadowColor: C.shadow }]}>
           <View style={[styles.cardTopEdge, { backgroundColor: C.cardTopEdge }]} pointerEvents="none" />
           {STARTER_JOURNEYS.slice(1).map((s, i) => (
             <StarterRow key={s.key} starter={s} first={i === 0} onPress={() => onPickStarter(s.key)} />
           ))}
+          <CustomPathRow signedIn={!!user} onPress={onCustom} />
         </View>
-
-        {/* Shape your own — opens the custom composer */}
-        <CustomPathCard signedIn={!!user} onPress={onCustom} />
 
         {/* Completed */}
         {history.length > 0 && (
@@ -211,7 +209,8 @@ function HeroStarterCard({ starter, onPress }: { starter: StarterJourney; onPres
   );
 }
 
-// A secondary path — a compact row inside the grouped "more paths" card.
+// A secondary path — a compact two-line row inside the grouped "more paths"
+// card: title, a short description, and the day count.
 function StarterRow({ starter, first, onPress }: { starter: StarterJourney; first: boolean; onPress: () => void }) {
   return (
     <Pressable
@@ -223,35 +222,35 @@ function StarterRow({ starter, first, onPress }: { starter: StarterJourney; firs
       ]}
     >
       <Ionicons name={starter.icon as keyof typeof Ionicons.glyphMap} size={19} color={C.gilt} />
-      <Text style={[styles.rowTitle, { color: C.ink }]} numberOfLines={1}>{starter.title}</Text>
+      <View style={styles.flex}>
+        <Text style={[styles.rowTitle, { color: C.ink }]} numberOfLines={1}>{starter.title}</Text>
+        <Text style={[styles.rowBlurb, { color: C.ink3 }]} numberOfLines={1}>{starter.blurb}</Text>
+      </View>
       <Text style={[styles.rowMeta, { color: C.gilt }]}>{starter.days.length} DAYS</Text>
     </Pressable>
   );
 }
 
-// The custom path — a card that opens the composer screen (or sign-in for guests).
-function CustomPathCard({ signedIn, onPress }: { signedIn: boolean; onPress: () => void }) {
+// The custom path — the closing row of "more paths." Same shape as a starter
+// row, but an accent pencil and a forward arrow mark it as one you write yourself.
+function CustomPathRow({ signedIn, onPress }: { signedIn: boolean; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
-        styles.customCard,
-        { backgroundColor: C.card, borderColor: C.accentBorder, shadowColor: C.shadow, opacity: pressed ? 0.92 : 1 },
+        styles.row,
+        { borderTopColor: C.hairline, borderTopWidth: StyleSheet.hairlineWidth },
+        { opacity: pressed ? 0.55 : 1 },
       ]}
     >
-      <View style={[styles.cardTopEdge, { backgroundColor: C.cardTopEdge }]} pointerEvents="none" />
-      <View style={[styles.customGlyph, { backgroundColor: C.accentTint }]}>
-        <Ionicons name="sparkles-outline" size={19} color={C.accent} />
-      </View>
+      <Ionicons name={signedIn ? 'pencil-outline' : 'lock-closed-outline'} size={19} color={C.accent} />
       <View style={styles.flex}>
-        <Text style={[styles.customTitle, { color: C.ink }]}>Shape your own path</Text>
-        <Text style={[styles.customSub, { color: C.ink3 }]} numberOfLines={2}>
-          {signedIn
-            ? 'Tell Selah what you’re walking through, and it builds a path made for you.'
-            : 'Sign in to create a path in your own words.'}
+        <Text style={[styles.rowTitle, { color: C.ink }]} numberOfLines={1}>Shape your own</Text>
+        <Text style={[styles.rowBlurb, { color: C.ink3 }]} numberOfLines={1}>
+          {signedIn ? 'A path in your own words.' : 'Sign in to write your own.'}
         </Text>
       </View>
-      <Ionicons name={signedIn ? 'arrow-forward' : 'lock-closed-outline'} size={18} color={C.accent} />
+      <Ionicons name="arrow-forward" size={17} color={C.accent} />
     </Pressable>
   );
 }
@@ -355,19 +354,10 @@ const styles = StyleSheet.create({
     borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 18,
     shadowOpacity: 0.07, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 2,
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16 },
-  rowTitle: { flex: 1, fontFamily: 'Newsreader_500Medium', fontSize: 17, lineHeight: 22, includeFontPadding: false },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 },
+  rowTitle: { fontFamily: 'Newsreader_500Medium', fontSize: 17, lineHeight: 22, includeFontPadding: false },
+  rowBlurb: { fontFamily: 'Newsreader_400Regular', fontSize: 13, lineHeight: 17, marginTop: 2 },
   rowMeta: { fontFamily: 'Newsreader_500Medium', fontSize: 9.5, letterSpacing: 1.6 },
-
-  // Custom path card
-  customCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 28,
-    borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, paddingVertical: 17, paddingHorizontal: 17,
-    shadowOpacity: 0.1, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 3,
-  },
-  customGlyph: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  customTitle: { fontFamily: 'Newsreader_500Medium', fontSize: 18, lineHeight: 23, includeFontPadding: false },
-  customSub: { fontFamily: 'Newsreader_400Regular', fontSize: 13.5, lineHeight: 18, marginTop: 3 },
 
   // Completed (archive) row text
   finishedTitle: { fontFamily: 'Newsreader_500Medium', fontSize: 16.5, lineHeight: 21, includeFontPadding: false },

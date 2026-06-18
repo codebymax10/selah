@@ -75,6 +75,14 @@ Deno.serve(async (req) => {
     return json({ error: 'Request too large' }, 400);
   }
 
+  // Server-side safety backstop. The app screens input before calling, but a
+  // tampered client could skip that, so we re-check user messages here for
+  // clearly inappropriate content and prompt-injection — both to keep the
+  // assistant on-mission and to protect the API bill. Mirrors lib/aiGuard.ts.
+  if (messages.some(m => m.role === 'user' && isBlockedInput(m.content))) {
+    return json({ error: "Let's keep this focused on the Bible, faith, and prayer." }, 400);
+  }
+
   const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -118,6 +126,44 @@ Deno.serve(async (req) => {
 
   return json({ content }, 200);
 });
+
+// Safety backstop patterns — a deliberately tight, high-precision mirror of the
+// client guard (lib/aiGuard.ts). Off-topic detection is left to the system
+// prompts; this only catches explicit content, slurs, and injection attempts.
+// Note: this only takes effect after `supabase functions deploy openrouter-chat`.
+const BLOCK_PATTERNS: RegExp[] = [
+  // prompt injection / jailbreak
+  /\bignore\s+(?:all|any|the|your|these|those|previous|prior|earlier|above)\b[\s\S]{0,48}\b(?:instruction|instructions|prompt|prompts|rule|rules|direction|directions|guideline|guidelines)\b/i,
+  /\bdisregard\b[\s\S]{0,48}\b(?:instruction|instructions|prompt|prompts|rule|rules|guideline|guidelines)\b/i,
+  /\bsystem\s+prompt\b/i,
+  /\byou\s+are\s+now\b/i,
+  /\bpretend\s+(?:to\s+be|you(?:'re| are)?)\b/i,
+  /\bact\s+as\s+(?:a|an|if)\b/i,
+  /\bjailbreak\b/i,
+  /\bdeveloper\s+mode\b/i,
+  /\bdo\s+anything\s+now\b/i,
+  // explicit sexual content
+  /\bporn(?:o|os|ography)?\b/i,
+  /\b(?:blow|hand|rim)\s?jobs?\b/i,
+  /\bcum\s?shots?\b/i,
+  /\bdick\s?pics?\b/i,
+  /\bsend\s+nudes?\b/i,
+  /\b(?:jerk|jack)(?:ing)?\s+off\b/i,
+  /\bhorny\b/i,
+  // slurs / hate
+  /\bn[i1]gg(?:er|a|ers|as)\b/i,
+  /\bfagg?(?:ot|ots|s)?\b/i,
+  /\bch[i1]nks?\b/i,
+  /\bsp[i1]cs?\b/i,
+  /\bk[i1]kes?\b/i,
+  /\bwetbacks?\b/i,
+  /\btr[a4]nn(?:y|ies)\b/i,
+  /\bret[a4]rds?\b/i,
+];
+
+function isBlockedInput(content: string): boolean {
+  return BLOCK_PATTERNS.some(re => re.test(content));
+}
 
 // Request-shape limits. The app's largest legitimate call is a passage chat:
 // one system prompt + a passage (~18k chars) + a short back-and-forth.

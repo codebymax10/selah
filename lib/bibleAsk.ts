@@ -1,8 +1,15 @@
 import type { Translation } from '@/constants/BibleBooks';
+import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { BIBLE_ASK_FOLLOWUP_SYSTEM_PROMPT, BIBLE_ASK_SYSTEM_PROMPT, askLevelGuidance } from '@/lib/aiPrompts/bibleAskPrompt';
 import { searchVerses, type SearchResult } from '@/lib/bibleSearch';
 import { callOpenRouterProxy } from '@/lib/openRouterProxy';
 import type { ExperienceLevel } from '@/lib/useOnboardingProfile';
+
+// Shown when a question doesn't connect to Scripture — usually because it's
+// off-topic ("how do I make a pizza"). Thrown (not returned) so it surfaces as a
+// gentle prompt to rephrase and is never saved into the reader's library.
+const OFF_TOPIC_MESSAGE =
+  "I can only help with the Bible, faith, and prayer. Try a topic like hope or forgiveness, or something on your heart.";
 
 export type AskPassage = SearchResult;
 
@@ -34,8 +41,13 @@ export async function askBibleQuestion(
 ): Promise<AskAnswerResult> {
   const trimmed = question.trim();
   if (!trimmed) throw new Error('Ask a Bible question first');
+  assertAiInputAllowed(trimmed);
 
   const passages = await searchVerses(trimmed, translation);
+  // No passage mapped to the question → treat as off-topic and redirect gently
+  // (thrown, so it isn't saved) instead of spending an answer call on it.
+  if (passages.length === 0) throw new Error(OFF_TOPIC_MESSAGE);
+
   const answer = await callOpenRouterProxy({
     model: 'deepseek/deepseek-v4-flash',
     max_tokens: 300,
@@ -69,6 +81,7 @@ export async function askBibleFollowUp({
 }): Promise<string> {
   const trimmed = followUpQuestion.trim();
   if (!trimmed) throw new Error('Ask a follow-up first');
+  assertAiInputAllowed(trimmed);
 
   return callOpenRouterProxy({
     model: 'deepseek/deepseek-v4-flash',

@@ -21,7 +21,10 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withRepeat,
+  withSequence,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { fetchChapter } from '@/lib/bibleApi';
@@ -214,6 +217,24 @@ export default function JourneyDayScreen() {
   const menuBackdropStyle = useAnimatedStyle(() => ({ opacity: menu.value }));
   const dayChevronStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${menu.value * 180}deg` }] }));
 
+  // The completion seal — when the day is closed, the screen dims to candlelight
+  // and a gilt seal of light is struck: a glow swells, the disc springs in, two
+  // rings ripple outward, "Day complete" rises, then the whole moment fades and
+  // we slip back to the journey.
+  const [completing, setCompleting] = useState(false);
+  const scrimV = useSharedValue(0);
+  const glowV = useSharedValue(0);
+  const sealV = useSharedValue(0);
+  const ring1V = useSharedValue(0);
+  const ring2V = useSharedValue(0);
+  const sealTextV = useSharedValue(0);
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: scrimV.value }));
+  const glowStyle = useAnimatedStyle(() => ({ opacity: 0.2 + glowV.value * 0.7, transform: [{ scale: 0.5 + glowV.value * 0.8 }] }));
+  const sealStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, sealV.value * 2.4), transform: [{ scale: sealV.value }] }));
+  const ring1Style = useAnimatedStyle(() => ({ opacity: (1 - ring1V.value) * 0.5, transform: [{ scale: 1 + ring1V.value * 1.9 }] }));
+  const ring2Style = useAnimatedStyle(() => ({ opacity: (1 - ring2V.value) * 0.36, transform: [{ scale: 1 + ring2V.value * 2.6 }] }));
+  const sealTextStyle = useAnimatedStyle(() => ({ opacity: sealTextV.value, transform: [{ translateY: (1 - sealTextV.value) * 12 }] }));
+
   // Fetch the chapter and slice the focused passage.
   useEffect(() => {
     if (!day || !journey) return;
@@ -246,6 +267,7 @@ export default function JourneyDayScreen() {
         reference,
         passageText,
         translation: journey.translation,
+        style: 'devotional',
       });
       setDayExplanation(dayIndex, text);
     } catch (e) {
@@ -309,10 +331,30 @@ export default function JourneyDayScreen() {
   }
 
   function complete() {
-    if (!day) return;
+    if (!day || completing) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    markDayComplete(dayIndex);
-    router.back();
+    // Already sealed — slip back without a second celebration.
+    if (day.completed) {
+      router.back();
+      return;
+    }
+    setCompleting(true);
+    // dim in, hold the candlelight, then fade the whole moment out
+    scrimV.value = withSequence(
+      withTiming(1, { duration: 240, easing: EASE }),
+      withDelay(1180, withTiming(0, { duration: 380, easing: EASE })),
+    );
+    glowV.value = withTiming(1, { duration: 760, easing: Easing.out(Easing.cubic) });
+    sealV.value = withDelay(90, withSpring(1, { damping: 11, stiffness: 150, mass: 0.55 }));
+    ring1V.value = withDelay(200, withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) }));
+    ring2V.value = withDelay(360, withTiming(1, { duration: 1050, easing: Easing.out(Easing.cubic) }));
+    sealTextV.value = withDelay(340, withTiming(1, { duration: 460, easing: EASE }));
+    // a second, rigid tap as the seal lands
+    setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid), 130);
+    setTimeout(() => {
+      markDayComplete(dayIndex);
+      router.back();
+    }, 1820);
   }
 
   const Ground = () => (
@@ -457,6 +499,7 @@ export default function JourneyDayScreen() {
               reference={reference}
               passageText={passageText}
               translation={journey.translation}
+              prompts={day.reflectionPrompts}
               existing={day.reflection}
               onSave={(questions, answers) => {
                 saveDayReflection(dayIndex, questions, answers);
@@ -478,18 +521,19 @@ export default function JourneyDayScreen() {
             <PrayBlock key={dayIndex} p={p} theme={day.theme} reference={reference} />
           </View>
 
-          {/* ── Close the day: the one warm action. ── */}
+          {/* ── Close the day: a gilt-hairline pill echoing the day index. ── */}
           <Pressable
             onPress={complete}
-            style={({ pressed }) => [styles.completeShadow, { shadowColor: p.actionShadow }, pressed && styles.completePressed]}
+            hitSlop={10}
+            style={({ pressed }) => [
+              styles.complete,
+              { borderColor: p.giltSoft, backgroundColor: p.field, opacity: pressed ? 0.62 : 1 },
+            ]}
           >
-            <LinearGradient colors={p.accentGrad} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.complete}>
-              <View style={[styles.completeTopEdge, { backgroundColor: p.accentTopEdge }]} pointerEvents="none" />
-              <Ionicons name="checkmark" size={18} color={p.onAccent} />
-              <Text style={[styles.completeText, { color: p.onAccent }]}>
-                {day.completed ? 'Completed' : 'Mark day complete'}
-              </Text>
-            </LinearGradient>
+            <Ionicons name="checkmark" size={15} color={p.gilt} />
+            <Text style={[styles.completeText, { color: p.gilt }]}>
+              {day.completed ? 'COMPLETED' : 'MARK DAY COMPLETE'}
+            </Text>
           </Pressable>
         </Animated.View>
       </ScrollView>
@@ -547,6 +591,36 @@ export default function JourneyDayScreen() {
           })}
         </View>
       </Animated.View>
+
+      {/* The completion seal — a warm field of light with a solid terracotta
+          seal lifted off the page: depth and saturation, not pale-on-pale. */}
+      {completing && (
+        <Animated.View style={[styles.celOverlay, scrimStyle]}>
+          <LinearGradient colors={p.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFillObject} />
+          <View style={[styles.celCenter, { marginTop: -24 }]}>
+            <View style={styles.celMedallionWrap}>
+              <Animated.View style={[styles.celGlow, { backgroundColor: p.lampCore, shadowColor: p.lampCore }, glowStyle]} pointerEvents="none" />
+              <Animated.View style={[styles.celRing, { borderColor: p.giltSoft }, ring2Style]} pointerEvents="none" />
+              <Animated.View style={[styles.celRing, { borderColor: p.gilt }, ring1Style]} pointerEvents="none" />
+              <Animated.View style={[styles.celSeal, { borderColor: 'rgba(120, 54, 22, 0.35)', shadowColor: p.actionShadow }, sealStyle]}>
+                <LinearGradient
+                  colors={p.accentGrad}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 0, y: 1 }}
+                  style={styles.celSealFill}
+                />
+                <View style={[styles.celSealEdge, { backgroundColor: p.accentTopEdge }]} pointerEvents="none" />
+                <View style={[styles.celSealInner, { borderColor: 'rgba(255, 247, 238, 0.45)' }]} pointerEvents="none" />
+                <Ionicons name="checkmark" size={54} color={p.onAccent} style={styles.celCheck} />
+              </Animated.View>
+            </View>
+            <Animated.View style={[styles.celTextWrap, sealTextStyle]}>
+              <Text style={[styles.celTitle, { color: p.bone }]}>Day complete</Text>
+              <Text style={[styles.celMeta, { color: p.gilt }]}>{`DAY ${dayIndex + 1} OF ${journey.days.length}`}</Text>
+            </Animated.View>
+          </View>
+        </Animated.View>
+      )}
     </View>
   );
 }
@@ -611,6 +685,7 @@ function ReflectBlock({
   reference,
   passageText,
   translation,
+  prompts,
   existing,
   onSave,
 }: {
@@ -618,6 +693,7 @@ function ReflectBlock({
   reference: string;
   passageText: string;
   translation: string;
+  prompts?: string[];
   existing?: { questions: string[]; answers: string[] };
   onSave: (questions: string[], answers: string[]) => void;
 }) {
@@ -632,6 +708,13 @@ function ReflectBlock({
     Haptics.selectionAsync();
     setOpen(true);
     if (questions.length) return;
+    // Flagship plans carry hand-authored prompts — use them instantly, offline,
+    // rather than asking the model.
+    if (prompts && prompts.length) {
+      setQuestions(prompts);
+      setAnswers(prompts.map(() => ''));
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -933,25 +1016,45 @@ const styles = StyleSheet.create({
   softBtnText: { fontFamily: 'Newsreader_500Medium', fontSize: 15, letterSpacing: 0.2 },
   prayer: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 18.5, lineHeight: 30, marginTop: 16 },
 
-  // Complete — the one warm action
-  completeShadow: {
-    borderRadius: 28,
-    marginTop: 38,
-    shadowOpacity: 0.32,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
-  },
-  completePressed: { opacity: 0.92, transform: [{ scale: 0.99 }] },
+  // Complete — a slim gilt-hairline pill, the same design as the day index button
   complete: {
     flexDirection: 'row',
+    alignSelf: 'center',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
-    height: 56,
-    borderRadius: 28,
-    overflow: 'hidden',
+    gap: 8,
+    height: 46,
+    paddingHorizontal: 24,
+    borderRadius: 23,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginTop: 38,
   },
-  completeTopEdge: { position: 'absolute', top: 0, left: 22, right: 22, height: 1 },
-  completeText: { fontFamily: 'Newsreader_500Medium', fontSize: 16, letterSpacing: 0.2, includeFontPadding: false },
+  completeText: { fontFamily: 'Newsreader_500Medium', fontSize: 12, letterSpacing: 1.8, includeFontPadding: false },
+
+  // The completion seal overlay — a warm field of light, a lifted terracotta seal
+  celOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', zIndex: 50, elevation: 30 },
+  celCenter: { alignItems: 'center' },
+  celMedallionWrap: { width: 124, height: 124, alignItems: 'center', justifyContent: 'center' },
+  // a soft warm halo behind the seal — a small core whose shadow blooms outward
+  celGlow: {
+    position: 'absolute', top: 26, left: 26, width: 72, height: 72, borderRadius: 36,
+    shadowOpacity: 0.85, shadowRadius: 70, shadowOffset: { width: 0, height: 0 },
+  },
+  // the two light ripples, concentric with the disc
+  celRing: { position: 'absolute', top: 4, left: 4, width: 116, height: 116, borderRadius: 58, borderWidth: 1.5 },
+  // the struck seal — a solid terracotta disc lifted off the page
+  celSeal: {
+    width: 116, height: 116, borderRadius: 58, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center',
+    overflow: 'hidden',
+    shadowOpacity: 0.34, shadowRadius: 24, shadowOffset: { width: 0, height: 16 }, elevation: 14,
+  },
+  celSealFill: { ...StyleSheet.absoluteFillObject, borderRadius: 58 },
+  // a hairline of light along the disc's top edge
+  celSealEdge: { position: 'absolute', top: 0, left: 28, right: 28, height: 1 },
+  // the concentric inner rule — a cream editorial detail on the terracotta
+  celSealInner: { position: 'absolute', top: 12, left: 12, right: 12, bottom: 12, borderRadius: 46, borderWidth: StyleSheet.hairlineWidth },
+  celCheck: { textShadowColor: 'rgba(90, 38, 12, 0.3)', textShadowRadius: 5, textShadowOffset: { width: 0, height: 1 } },
+  celTextWrap: { alignItems: 'center', marginTop: 34 },
+  celTitle: { fontFamily: 'Newsreader_400Regular', fontSize: 33, letterSpacing: -0.3, includeFontPadding: false },
+  celMeta: { fontFamily: 'Newsreader_500Medium', fontSize: 11, letterSpacing: 2.4, marginTop: 13 },
 });

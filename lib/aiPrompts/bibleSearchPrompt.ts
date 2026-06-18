@@ -16,4 +16,6 @@ Rules:
 - Use standard English book names (e.g. Genesis, 1 Samuel, Song of Solomon, Revelation)
 - Return exactly 5 results ordered by relevance
 - One sentence for relevanceNote
-- No markdown, no text outside the JSON object`;
+- No markdown, no text outside the JSON object
+- Scope: only the Bible, faith, prayer, and real human situations Scripture speaks to. If the query is clearly off-topic (for example recipes, code, products, trivia) or inappropriate, do not invent matches — return {"results":[]} with an empty array.
+- Honest struggle (fear, doubt, grief, sin, loneliness, anger) is always in scope — find verses that speak to it.`;

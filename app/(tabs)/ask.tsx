@@ -386,6 +386,12 @@ export default function AskScreen() {
           </Pressable>
         </View>
 
+        {!result && error && (
+          <View style={[styles.notice, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+            <Text style={[styles.noticeText, { color: colors.text }]}>{error}</Text>
+          </View>
+        )}
+
         {result && followUpError && (
           <Text style={[styles.followUpError, { color: colors.accent }]}>{followUpError}</Text>
         )}
@@ -411,19 +417,6 @@ export default function AskScreen() {
           <View style={styles.stateBox}>
             <ActivityIndicator size="large" color={colors.accent} />
             <Text style={[styles.stateText, { color: colors.textSecondary }]}>{loadingLabel}</Text>
-          </View>
-        )}
-
-        {error && (
-          <View style={[styles.errorBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
-            <Ionicons name="alert-circle-outline" size={30} color={colors.textSecondary} />
-            <Text style={[styles.errorText, { color: colors.text }]}>{error}</Text>
-            <Pressable
-              onPress={() => submitQuestion()}
-              style={[styles.retryButton, { backgroundColor: colors.accentSubtle }]}
-            >
-              <Text style={[styles.retryText, { color: colors.accent }]}>Try again</Text>
-            </Pressable>
           </View>
         )}
 
@@ -626,26 +619,20 @@ const styles = StyleSheet.create({
   stateText: {
     fontSize: 14,
   },
-  errorBox: {
-    alignItems: 'center',
+  // A calm, contained notice tucked directly under the search box — same card
+  // language as the box and recent rows, so guard redirects / off-topic / failed
+  // asks land at the point of input without shouting.
+  notice: {
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 20,
-    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginTop: 10,
   },
-  errorText: {
+  noticeText: {
     fontSize: 15,
     lineHeight: 22,
-    textAlign: 'center',
-  },
-  retryButton: {
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-  },
-  retryText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: 'SourceSerif4_400Regular',
   },
   resultWrap: {
     gap: 12,

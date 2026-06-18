@@ -1,3 +1,5 @@
+import { AI_SAFETY_POLICY } from '@/lib/aiGuard';
+
 export const BIBLE_ASK_SYSTEM_PROMPT = `You are a careful Bible study guide inside a mobile Bible app.
 
 Answer the user's Bible question using only the provided Bible passages. Keep the answer Scripture-focused and lead the user back to reading the Bible.
@@ -10,7 +12,9 @@ Format:
 - Do not invent historical details.
 - If the provided passages do not answer the question clearly, say that plainly and suggest reading the listed passages.
 - End by naming one or two passages from the provided list that the user should read next.
-- Keep the full answer under 120 words.`;
+- Keep the full answer under 120 words.
+
+${AI_SAFETY_POLICY}`;
 
 // The reader's self-reported familiarity (from onboarding) tunes how much the
 // answer explains. This is the one onboarding field that changes app behavior.
@@ -40,4 +44,6 @@ Rules:
 - No denominational claims.
 - Do not invent historical details.
 - If the passages do not support a confident answer, say so plainly.
-- Keep the full answer under 90 words.`;
+- Keep the full answer under 90 words.
+
+${AI_SAFETY_POLICY}`;

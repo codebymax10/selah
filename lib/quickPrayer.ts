@@ -1,3 +1,4 @@
+import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { QUICK_PRAYER_SYSTEM_PROMPT } from '@/lib/aiPrompts/prayerPrompt';
 import { callOpenRouterProxy } from '@/lib/openRouterProxy';
 
@@ -6,6 +7,7 @@ import { callOpenRouterProxy } from '@/lib/openRouterProxy';
 export async function generateQuickPrayer(heart: string): Promise<string> {
   const trimmed = heart.trim();
   if (!trimmed) throw new Error('Share what’s on your heart first');
+  assertAiInputAllowed(trimmed);
 
   return callOpenRouterProxy(
     {

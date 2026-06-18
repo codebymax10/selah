@@ -1,4 +1,5 @@
 import { BIBLE_BOOKS, type BibleBook, type Translation } from '@/constants/BibleBooks';
+import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { JOURNEY_SYSTEM_PROMPT, buildJourneyUserPrompt } from '@/lib/aiPrompts/journeyPrompt';
 import { callOpenRouterProxy } from '@/lib/openRouterProxy';
 import {
@@ -55,7 +56,7 @@ function findBook(name: unknown): BibleBook | null {
 
 // ── Profile → prompt description ─────────────────────────────────────────────
 
-function describeReader(profile: OnboardingProfile, previousTitle?: string): string {
+export function describeReader(profile: OnboardingProfile, previousTitle?: string): string {
   const reason =
     profile.reason === 'other' && profile.customReason
       ? profile.customReason
@@ -137,6 +138,11 @@ export async function generateJourney(args: {
 }): Promise<Journey> {
   const { profile, translation, focus, previousTitle } = args;
 
+  // Inappropriate / injection focus → tell the reader and stop (don't build a
+  // plan around it). Off-topic-but-clean focus (e.g. "pizza recipe") passes the
+  // screen and is neutralized by the prompt's scope guard, so a plan still forms.
+  if (focus) assertAiInputAllowed(focus);
+
   const content = await callOpenRouterProxy(
     {
       model: 'deepseek/deepseek-v4-pro',
@@ -157,6 +163,19 @@ export async function generateJourney(args: {
     'Journey request failed',
   );
 
+  return finalizeJourney(content, translation, profile);
+}
+
+/**
+ * Parse, validate, and assemble a model response into a Journey. Shared by
+ * generation and revision: every reference is checked against BibleBooks, invalid
+ * days are dropped, and the result is bounded to the 5–14 day envelope.
+ */
+export function finalizeJourney(
+  content: string,
+  translation: Translation,
+  profile: OnboardingProfile,
+): Journey {
   let plan: RawPlan;
   try {
     plan = parsePlan(content);

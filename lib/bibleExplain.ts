@@ -1,5 +1,9 @@
 import type { Translation } from '@/constants/BibleBooks';
-import { BIBLE_EXPLANATION_SYSTEM_PROMPT } from '@/lib/aiPrompts/bibleExplanationPrompt';
+import { assertAiInputAllowed } from '@/lib/aiGuard';
+import {
+  BIBLE_DEVOTIONAL_EXPLANATION_SYSTEM_PROMPT,
+  BIBLE_EXPLANATION_SYSTEM_PROMPT,
+} from '@/lib/aiPrompts/bibleExplanationPrompt';
 import { BIBLE_PASSAGE_CHAT_SYSTEM_PROMPT } from '@/lib/aiPrompts/biblePassageChatPrompt';
 import {
   BIBLE_REFLECTION_QUESTION_COUNT,
@@ -9,11 +13,16 @@ import { callOpenRouterProxy } from '@/lib/openRouterProxy';
 
 type ExplainKind = 'chapter' | 'verse';
 
+// 'sections' → the labeled Meaning/Context/For today cards used by the Bible
+// reader. 'devotional' → one flowing block used by reading plans (journeys).
+type ExplainStyle = 'sections' | 'devotional';
+
 type ExplainOptions = {
   kind: ExplainKind;
   reference: string;
   passageText: string;
   translation: Translation;
+  style?: ExplainStyle;
 };
 
 type ReflectOptions = {
@@ -54,14 +63,17 @@ export async function explainBiblePassage({
   reference,
   passageText,
   translation,
+  style = 'sections',
 }: ExplainOptions): Promise<string> {
   const label = kind === 'chapter' ? 'chapter' : 'verse selection';
+  const systemPrompt =
+    style === 'devotional' ? BIBLE_DEVOTIONAL_EXPLANATION_SYSTEM_PROMPT : BIBLE_EXPLANATION_SYSTEM_PROMPT;
   return callOpenRouterProxy({
     model: 'deepseek/deepseek-v4-flash',
     max_tokens: 360,
     temperature: 0.4,
     messages: [
-      { role: 'system', content: BIBLE_EXPLANATION_SYSTEM_PROMPT },
+      { role: 'system', content: systemPrompt },
       {
         role: 'user',
         content: `Explain this ${label} from the ${translation.toUpperCase()} translation.\n\nReference: ${reference}\n\nPassage:\n${truncatePassage(passageText)}`,
@@ -106,6 +118,10 @@ export async function chatAboutBiblePassage({
   translation: Translation;
   messages: BibleChatMessage[];
 }): Promise<string> {
+  // Screen the reader's most recent message before sending it on.
+  const lastUser = [...messages].reverse().find(m => m.role === 'user');
+  if (lastUser) assertAiInputAllowed(lastUser.content);
+
   return callOpenRouterProxy({
     model: 'deepseek/deepseek-v4-flash',
     max_tokens: 450,

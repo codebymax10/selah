@@ -21,8 +21,12 @@ export type JourneyDay = {
   verseEnd?: number;
   completed: boolean;
   completedAt?: number;
-  /** Cached "what this means" explanation, generated on first open. */
+  /** Cached "what this means" explanation, generated on first open. Pre-authored
+   *  for flagship (starter) plans, so those days are instant and offline. */
   explanation?: string;
+  /** Pre-authored reflection prompts (flagship plans). When present, the Reflect
+   *  block uses these instead of generating questions with the model. */
+  reflectionPrompts?: string[];
   /** Optional saved reflection (also mirrored into the Library). */
   reflection?: { questions: string[]; answers: string[] };
 };

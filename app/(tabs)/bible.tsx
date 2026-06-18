@@ -54,6 +54,7 @@ import { useLibrary } from '@/lib/useLibrary';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { searchVerses } from '@/lib/bibleSearch';
 import type { SearchResult } from '@/lib/bibleSearch';
+import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { chatAboutBiblePassage, explainBiblePassage, generateBibleReflectionQuestions } from '@/lib/bibleExplain';
 import type { BibleChatMessage } from '@/lib/bibleExplain';
 import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
@@ -572,8 +573,13 @@ export default function BibleScreen() {
     setSearchError(null);
     setSearchResults([]);
     try {
+      assertAiInputAllowed(query.trim());
       const results = await searchVerses(query.trim(), translation);
-      setSearchResults(results);
+      if (results.length === 0) {
+        setSearchError('No verses matched that. Try rephrasing, or search a theme like hope, fear, or forgiveness.');
+      } else {
+        setSearchResults(results);
+      }
     } catch (e: unknown) {
       setSearchError(e instanceof Error ? e.message : 'Search failed — please try again');
     } finally {

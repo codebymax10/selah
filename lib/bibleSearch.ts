@@ -108,7 +108,7 @@ export async function searchVerses(
     }),
   );
 
-  const filtered = results.filter(Boolean) as SearchResult[];
-  if (filtered.length === 0) throw new Error('No results found — try rephrasing your search');
-  return filtered;
+  // May be empty — e.g. an off-topic query the model declined to map to verses
+  // (it returns {"results":[]}). Callers decide how to handle a gentle redirect.
+  return results.filter(Boolean) as SearchResult[];
 }

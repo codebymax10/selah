@@ -9,6 +9,7 @@ import {
 import { readOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { clearRemoteJourney, pullRemoteJourney, scheduleJourneySync } from '@/lib/journeySync';
 import { generateJourney } from '@/lib/journey/generateJourney';
+import { reviseJourney } from '@/lib/journey/reviseJourney';
 import { buildJourneyFromStarter } from '@/constants/StarterJourneys';
 import { isJourneyComplete, type Journey, type JourneyState } from '@/lib/journey/types';
 import { useAuth } from '@/lib/AuthContext';
@@ -79,6 +80,24 @@ export function useJourney() {
     const translation = await readTranslationData();
     return generateJourney({ profile, translation, focus: opts?.focus, previousTitle: opts?.previousTitle });
   }, []);
+
+  // Revise an already-previewed custom journey from a free-text instruction,
+  // WITHOUT persisting it — the create screen swaps the preview for the result.
+  const reviseCustom = useCallback(
+    async (opts: { journey: Journey; instruction: string; focus?: string }) => {
+      const profile = await readOnboardingProfile();
+      if (!profile) throw new Error('Finish setup first so your journey can be personalized.');
+      const translation = await readTranslationData();
+      return reviseJourney({
+        profile,
+        translation,
+        journey: opts.journey,
+        instruction: opts.instruction,
+        focus: opts.focus,
+      });
+    },
+    [],
+  );
 
   // Make a journey the active one. Replaces any current journey (single-hero
   // model); an incomplete previous journey is dropped (not archived).
@@ -162,6 +181,7 @@ export function useJourney() {
     loading,
     generate,
     buildCustom,
+    reviseCustom,
     commit,
     startStarter,
     regenerate,
