@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { Appearance } from 'react-native';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Appearance, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -18,6 +18,26 @@ import {
   Newsreader_600SemiBold,
   Newsreader_600SemiBold_Italic,
 } from '@expo-google-fonts/newsreader';
+import * as Sentry from '@sentry/react-native';
+
+Sentry.init({
+  dsn: 'https://1c580c7e159ea88e06e01b1382d9c9fe@o4511590680625152.ingest.us.sentry.io/4511590689013760',
+
+  // Keep PII (IP address, etc.) out of crash events. Users type private prayers
+  // in this app, so we report only technical crash data.
+  sendDefaultPii: false,
+
+  // Enable Logs
+  enableLogs: true,
+
+  // Configure Session Replay
+  replaysSessionSampleRate: 0.1,
+  replaysOnErrorSampleRate: 1,
+  integrations: [Sentry.mobileReplayIntegration(), Sentry.feedbackIntegration()],
+
+  // uncomment the line below to enable Spotlight (https://spotlightjs.com)
+  // spotlight: __DEV__,
+});
 
 // Keep the app shell light. Bible reading has its own page-specific theme.
 Appearance.setColorScheme('light');
@@ -74,7 +94,80 @@ function UserDataSyncGate() {
   return null;
 }
 
-export default function RootLayout() {
+// Expo Router renders this in place of any route/layout that throws during
+// render, instead of a blank white screen. Also forwards the error to Sentry.
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    Sentry.captureException(error);
+  }, [error]);
+
+  return (
+    <View style={errorStyles.root}>
+      <View style={errorStyles.card}>
+        <Text style={errorStyles.kicker}>SELAH</Text>
+        <Text style={errorStyles.title}>Something interrupted us</Text>
+        <Text style={errorStyles.body}>
+          A quiet hiccup on our end. Your saved highlights, notes, and reading are safe.
+        </Text>
+        <Pressable
+          onPress={retry}
+          style={({ pressed }) => [errorStyles.button, { opacity: pressed ? 0.85 : 1 }]}
+        >
+          <Text style={errorStyles.buttonLabel}>Try again</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const errorStyles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#F5EFE5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+  },
+  card: { alignItems: 'center', maxWidth: 360 },
+  kicker: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 11,
+    letterSpacing: 3,
+    color: '#A99888',
+    marginBottom: 18,
+  },
+  title: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 28,
+    lineHeight: 34,
+    letterSpacing: -0.4,
+    color: '#33241A',
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+  body: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 16,
+    lineHeight: 24,
+    color: '#83715F',
+    textAlign: 'center',
+    marginBottom: 28,
+  },
+  button: {
+    backgroundColor: '#C4834A',
+    paddingHorizontal: 32,
+    paddingVertical: 14,
+    borderRadius: 100,
+  },
+  buttonLabel: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 16,
+    color: '#FBF7F0',
+    letterSpacing: 0.2,
+  },
+});
+
+function RootLayout() {
   const [fontsLoaded] = useFonts({
     SourceSerif4_400Regular,
     SourceSerif4_600SemiBold,
@@ -106,3 +199,6 @@ export default function RootLayout() {
     </GestureHandlerRootView>
   );
 }
+
+// Sentry.wrap enables native crash context + touch/navigation breadcrumbs.
+export default Sentry.wrap(RootLayout);

@@ -14,6 +14,9 @@ export type ChapterResponse = {
 
 const cache = new Map<string, ChapterResponse>();
 
+// Abort a stalled request instead of leaving the reader spinning forever.
+const REQUEST_TIMEOUT_MS = 10_000;
+
 function cacheKey(bookId: string, chapter: number, translation: Translation) {
   return `${bookId}:${chapter}:${translation}`;
 }
@@ -32,7 +35,19 @@ export async function fetchChapter(
   if (hit) return hit;
 
   const url = `https://bible-api.com/${bookId}+${chapter}?translation=${translation}`;
-  const res = await fetch(url);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let res: Response;
+  try {
+    res = await fetch(url, { signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Request timed out');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json() as ChapterResponse;
   // Never cache a malformed payload — every consumer maps over `verses`.
