@@ -15,7 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import Animated, {
   Easing,
@@ -180,13 +180,14 @@ export default function JourneyDayScreen() {
     [verses],
   );
 
-  // Focused reading — hide the tab bar while inside a day.
-  useEffect(() => {
-    if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
-    return () => {
-      if (Platform.OS === 'ios') NativeTabBar.setVisible(true, true);
-    };
-  }, []);
+  // Focused reading — hide the tab bar while inside a day. Re-hides on every
+  // focus (not just mount) so returning from a pushed screen (e.g. /journey/new)
+  // keeps the bar hidden; the tab screens restore it when you leave the flow.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
+    }, []),
+  );
 
   // The page settles in: a gentle one-pass rise. Replays per day so moving along
   // the thread reads like turning to the next leaf.

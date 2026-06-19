@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import {
   Alert,
   Platform,
@@ -12,7 +12,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import Animated, {
   cancelAnimation,
@@ -67,12 +67,13 @@ export default function NewJourneyScreen() {
   const { exitGuest } = useGate();
 
   // A dedicated, immersive flow — hide the tab bar while choosing a path.
-  useEffect(() => {
-    if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
-    return () => {
-      if (Platform.OS === 'ios') NativeTabBar.setVisible(true, true);
-    };
-  }, []);
+  // Re-hides on every focus (not just mount) so returning from a pushed screen
+  // (e.g. /journey/custom) keeps the bar hidden; tab screens restore it on exit.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
+    }, []),
+  );
 
   // Run `proceed` directly, or behind a replace-warning if a journey is active.
   function withReplaceGuard(proceed: () => void) {

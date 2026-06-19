@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -14,7 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import Animated, {
   cancelAnimation,
@@ -83,13 +83,14 @@ export default function CustomJourneyScreen() {
   const [focus, setFocus] = useState('');
   const [mode, setMode] = useState<Mode>({ kind: 'compose' });
 
-  // A dedicated, immersive flow — hide the tab bar while composing.
-  useEffect(() => {
-    if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
-    return () => {
-      if (Platform.OS === 'ios') NativeTabBar.setVisible(true, true);
-    };
-  }, []);
+  // A dedicated, immersive flow — hide the tab bar while composing. Re-hides on
+  // every focus (not just mount) so the bar stays hidden across pushes; the tab
+  // screens restore it when you leave the flow.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
+    }, []),
+  );
 
   function withReplaceGuard(proceed: () => void) {
     if (!active) {
