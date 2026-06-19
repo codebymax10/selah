@@ -10,6 +10,7 @@ import {
   Alert,
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Share,
   useColorScheme,
@@ -33,7 +34,7 @@ import { useLibrary } from '@/lib/useLibrary';
 import { useAskHistory } from '@/lib/useAskHistory';
 import { useSyncStatus } from '@/lib/useSyncStatus';
 import type { SyncStatus } from '@/lib/userDataSync';
-import { sendSupportMessage, type SupportKind } from '@/lib/supportEmail';
+import { sendSupportMessage, SUPPORT_EMAIL, type SupportKind } from '@/lib/supportEmail';
 import { useTranslation } from '@/lib/useTranslation';
 import { useNotificationPreference, type NotificationPreference } from '@/lib/useNotificationPreference';
 import {
@@ -50,8 +51,6 @@ import {
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
-const FEEDBACK_EMAIL = 'maksimten0709w@gmail.com';
-// Update once the App Store listing is live.
 const SHARE_URL = 'https://apps.apple.com/app/selah';
 
 const EXPERIENCE_OPTIONS = Object.keys(EXPERIENCE_LABELS) as ExperienceLevel[];
@@ -257,6 +256,22 @@ export default function AccountScreen() {
     setSupportKind(null);
   }
 
+  // Alternative to the in-app (database) submission: open the user's mail client
+  // addressed to support, pre-filling the subject and anything already typed.
+  async function emailSupport() {
+    const kind = supportKind;
+    const subject = kind === 'problem' ? 'Selah — Problem report' : 'Selah — Feedback';
+    const body = supportDraft.trim();
+    const url = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}${
+      body ? `&body=${encodeURIComponent(body)}` : ''
+    }`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert('No email app found', `Please email us at ${SUPPORT_EMAIL}.`);
+    }
+  }
+
   async function submitSupport() {
     const kind = supportKind;
     const message = supportDraft.trim();
@@ -269,7 +284,7 @@ export default function AccountScreen() {
       Alert.alert('Thank you', 'Your message has been received. We read every one.');
     } catch {
       setSendingSupport(false);
-      Alert.alert('Could not send', `Please try again, or email us at ${FEEDBACK_EMAIL}.`);
+      Alert.alert('Could not send', `Please try again, or email us at ${SUPPORT_EMAIL}.`);
     }
   }
 
@@ -472,6 +487,17 @@ export default function AccountScreen() {
                 selectionColor={p.accent}
                 editable={!sendingSupport}
               />
+              <Pressable
+                onPress={emailSupport}
+                hitSlop={6}
+                disabled={sendingSupport}
+                style={({ pressed }) => [styles.supportEmailRow, { opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Ionicons name="mail-outline" size={14} color={p.ink3} />
+                <Text style={[styles.supportEmailLink, { color: p.ink3 }]}>
+                  Prefer email? Write to us directly
+                </Text>
+              </Pressable>
               <View style={styles.nameActions}>
                 <Pressable onPress={closeSupport} hitSlop={8} disabled={sendingSupport} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
                   <Text style={[styles.nameCancel, { color: p.ink3 }]}>Cancel</Text>
@@ -888,6 +914,18 @@ const styles = StyleSheet.create({
     fontFamily: 'Newsreader_400Regular',
     fontSize: 18,
     lineHeight: 26,
+    letterSpacing: 0.1,
+  },
+  supportEmailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 14,
+    paddingVertical: 2,
+  },
+  supportEmailLink: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 14,
     letterSpacing: 0.1,
   },
 

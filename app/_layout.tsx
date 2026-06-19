@@ -30,6 +30,18 @@ Sentry.init({
   // Only report from real (production) builds — keep local dev noise out.
   enabled: !__DEV__,
 
+  // Belt-and-suspenders PII scrub: strip IP address, email, and username from
+  // every event before it leaves the device — even if a future change flips
+  // sendDefaultPii. Keeps our privacy policy honest (no IP / no location).
+  beforeSend(event) {
+    if (event.user) {
+      delete event.user.ip_address;
+      delete event.user.email;
+      delete event.user.username;
+    }
+    return event;
+  },
+
   // Enable Logs
   enableLogs: true,
 

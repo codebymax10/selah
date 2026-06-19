@@ -2,6 +2,7 @@ import { View, Text, StyleSheet, Pressable, ScrollView, useColorScheme } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { PRIVACY_POLICY, PRIVACY_LAST_UPDATED, type LegalBlock } from '@/constants/privacyPolicy';
 
 type DocKey = 'privacy' | 'terms';
 
@@ -19,6 +20,8 @@ export default function LegalScreen() {
   const { doc } = useLocalSearchParams<{ doc: string }>();
   const key: DocKey = doc === 'terms' ? 'terms' : 'privacy';
   const meta = DOCS[key];
+
+  const blocks = key === 'privacy' ? PRIVACY_POLICY : null;
 
   return (
     <View style={[styles.root, { backgroundColor: p.bg }]}>
@@ -44,14 +47,45 @@ export default function LegalScreen() {
 
         <Text style={[styles.title, { color: p.ink }]}>{meta.title}</Text>
 
+        {blocks ? (
+          <Text style={[styles.updated, { color: p.ink4 }]}>Last updated {PRIVACY_LAST_UPDATED}</Text>
+        ) : null}
+
         <View style={[styles.rule, { backgroundColor: p.rule }]} />
 
-        <Text style={[styles.body, { color: p.ink3 }]}>
-          This document is being prepared and will be available here soon.
-        </Text>
+        {blocks ? (
+          blocks.map((block, i) => <Block key={i} block={block} p={p} />)
+        ) : (
+          <Text style={[styles.body, { color: p.ink3 }]}>
+            This document is being prepared and will be available here soon.
+          </Text>
+        )}
       </ScrollView>
     </View>
   );
+}
+
+type Palette = { bg: string; rule: string; ink: string; ink2: string; ink3: string; ink4: string };
+
+function Block({ block, p }: { block: LegalBlock; p: Palette }) {
+  switch (block.k) {
+    case 'h1':
+      return <Text style={[styles.h1, { color: p.ink }]}>{block.t}</Text>;
+    case 'h2':
+      return <Text style={[styles.h2, { color: p.ink2 }]}>{block.t}</Text>;
+    case 'em':
+      return <Text style={[styles.em, { color: p.ink3 }]}>{block.t}</Text>;
+    case 'li':
+      return (
+        <View style={styles.liRow}>
+          <Text style={[styles.bullet, { color: p.ink4 }]}>{'•'}</Text>
+          <Text style={[styles.li, { color: p.ink3 }]}>{block.t}</Text>
+        </View>
+      );
+    case 'p':
+    default:
+      return <Text style={[styles.body, { color: p.ink3 }]}>{block.t}</Text>;
+  }
 }
 
 const palette = {
@@ -92,11 +126,56 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     paddingHorizontal: 4,
   },
+  updated: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 13,
+    marginTop: 8,
+    paddingHorizontal: 4,
+  },
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 24, marginHorizontal: 4 },
+
+  h1: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 20,
+    lineHeight: 27,
+    letterSpacing: -0.2,
+    marginTop: 30,
+    marginBottom: 8,
+    paddingHorizontal: 4,
+  },
+  h2: {
+    fontFamily: 'Newsreader_600SemiBold',
+    fontSize: 16,
+    lineHeight: 23,
+    marginTop: 18,
+    marginBottom: 4,
+    paddingHorizontal: 4,
+  },
+  em: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 16,
+    lineHeight: 26,
+    marginTop: 10,
+    paddingHorizontal: 4,
+  },
   body: {
     fontFamily: 'Newsreader_400Regular',
-    fontSize: 17,
-    lineHeight: 28,
+    fontSize: 16,
+    lineHeight: 26,
+    marginTop: 12,
     paddingHorizontal: 4,
+  },
+  liRow: { flexDirection: 'row', marginTop: 8, paddingHorizontal: 4 },
+  bullet: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 16,
+    lineHeight: 24,
+    width: 16,
+  },
+  li: {
+    flex: 1,
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 16,
+    lineHeight: 24,
   },
 });

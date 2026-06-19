@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { supabase } from '@/lib/supabase';
 
-export const SUPPORT_EMAIL = 'maksimten0709w@gmail.com';
+export const SUPPORT_EMAIL = 'selahsupport.app@gmail.com';
 
 export type SupportKind = 'feedback' | 'problem';
 
