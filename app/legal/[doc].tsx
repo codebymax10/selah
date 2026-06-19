@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { PRIVACY_POLICY, PRIVACY_LAST_UPDATED, type LegalBlock } from '@/constants/privacyPolicy';
+import { TERMS_OF_USE, TERMS_LAST_UPDATED } from '@/constants/termsOfUse';
 
 type DocKey = 'privacy' | 'terms';
 
@@ -21,7 +22,8 @@ export default function LegalScreen() {
   const key: DocKey = doc === 'terms' ? 'terms' : 'privacy';
   const meta = DOCS[key];
 
-  const blocks = key === 'privacy' ? PRIVACY_POLICY : null;
+  const blocks = key === 'privacy' ? PRIVACY_POLICY : TERMS_OF_USE;
+  const lastUpdated = key === 'privacy' ? PRIVACY_LAST_UPDATED : TERMS_LAST_UPDATED;
 
   return (
     <View style={[styles.root, { backgroundColor: p.bg }]}>
@@ -47,19 +49,11 @@ export default function LegalScreen() {
 
         <Text style={[styles.title, { color: p.ink }]}>{meta.title}</Text>
 
-        {blocks ? (
-          <Text style={[styles.updated, { color: p.ink4 }]}>Last updated {PRIVACY_LAST_UPDATED}</Text>
-        ) : null}
+        <Text style={[styles.updated, { color: p.ink4 }]}>Last updated {lastUpdated}</Text>
 
         <View style={[styles.rule, { backgroundColor: p.rule }]} />
 
-        {blocks ? (
-          blocks.map((block, i) => <Block key={i} block={block} p={p} />)
-        ) : (
-          <Text style={[styles.body, { color: p.ink3 }]}>
-            This document is being prepared and will be available here soon.
-          </Text>
-        )}
+        {blocks.map((block, i) => <Block key={i} block={block} p={p} />)}
       </ScrollView>
     </View>
   );

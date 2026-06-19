@@ -1,4 +1,5 @@
-// Privacy Policy content for Selah, generated via Termly and transcribed into
+// Privacy Policy content for Selah. This MUST stay in sync with the hosted
+// version (privacy-policy2.html). Generated via Termly and transcribed into
 // structured blocks so the legal screen can render it natively (no WebView).
 // Contact: selahsupport.app@gmail.com
 
@@ -14,14 +15,14 @@ export const PRIVACY_LAST_UPDATED = 'June 19, 2026';
 export const PRIVACY_POLICY: LegalBlock[] = [
   {
     k: 'p',
-    t: "This Privacy Notice for tatyana kim (doing business as Selah) ('we', 'us', or 'our') describes how and why we might access, collect, store, use, and/or share ('process') your personal information when you use our services ('Services'), including when you:",
+    t: "This Privacy Notice for Selah ('we', 'us', or 'our'), describes how and why we might access, collect, store, use, and/or share ('process') your personal information when you use our services ('Services'), including when you:",
   },
-  { k: 'li', t: 'Download and use our mobile application (Selah), or any other application of ours that links to this Privacy Notice' },
+  { k: 'li', t: 'Download and use our mobile application (Selah), or any other application of ours that links to this Privacy Notice.' },
   {
     k: 'li',
     t: 'Use Selah. Selah is a mobile application that helps people read and engage with the Bible. It provides Scripture reading across multiple translations, guided reading plans, verse highlights and personal notes, AI-assisted explanations and reflections, Scripture questions and answers, and short prayers and devotionals. You can use Selah as a guest, or create an account to save your highlights, notes, reading progress, and insights and sync them across your devices.',
   },
-  { k: 'li', t: 'Engage with us in other related ways, including any marketing or events' },
+  { k: 'li', t: 'Engage with us in other related ways, including any marketing or events.' },
   {
     k: 'p',
     t: 'Questions or concerns? Reading this Privacy Notice will help you understand your privacy rights and choices. We are responsible for making decisions about how your personal information is processed. If you do not agree with our policies and practices, please do not use our Services. If you still have any questions or concerns, please contact us at selahsupport.app@gmail.com.',
@@ -87,7 +88,7 @@ export const PRIVACY_POLICY: LegalBlock[] = [
   { k: 'li', t: 'information revealing religious or philosophical beliefs' },
   {
     k: 'p',
-    t: "Social Media Login Data. We may provide you with the option to register with us using your existing social media account details, like your Facebook, X, or other social media account. If you choose to register in this way, we will collect certain profile information about you from the social media provider, as described in the section called 'HOW DO WE HANDLE YOUR SOCIAL LOGINS?' below.",
+    t: "Social Media Login Data. We provide you with the option to register and log in using your existing Google or Apple account. If you choose to register in this way, we will collect certain profile information about you from that provider, as described in the section called 'HOW DO WE HANDLE YOUR SOCIAL LOGINS?' below.",
   },
   {
     k: 'p',
@@ -216,7 +217,7 @@ export const PRIVACY_POLICY: LegalBlock[] = [
   { k: 'em', t: 'In Short: We may share information in specific situations described in this section and/or with the following categories of third parties.' },
   {
     k: 'p',
-    t: "Vendors, Consultants, and Other Third-Party Service Providers. We may share your data with third-party vendors, service providers, contractors, or agents ('third parties') who perform services for us or on our behalf and require access to such information to do that work. We have contracts in place with our third parties, which are designed to help safeguard your personal information.",
+    t: "Vendors, Consultants, and Other Third-Party Service Providers. We may share your data with third-party vendors, service providers, contractors, or agents ('third parties') who perform services for us or on our behalf and require access to such information to do that work. We have contracts in place with our third parties, which are designed to help safeguard your personal information. This means that they cannot do anything with your personal information unless we have instructed them to do it. They will also not share your personal information with any organisation apart from us. They also commit to protect the data they hold on our behalf and to retain it for the period we instruct.",
   },
   { k: 'p', t: 'The categories of third parties we may share personal information with are as follows:' },
   { k: 'li', t: 'AI Platforms' },
@@ -239,11 +240,12 @@ export const PRIVACY_POLICY: LegalBlock[] = [
   { k: 'h2', t: 'Use of AI Technologies' },
   {
     k: 'p',
-    t: "We provide the AI Products through third-party service providers ('AI Service Providers'), including OpenRouter and Google. As outlined in this Privacy Notice, your input, output, and personal information will be shared with and processed by these AI Service Providers to enable your use of our AI Products for purposes outlined in 'WHAT LEGAL BASES DO WE RELY ON TO PROCESS YOUR PERSONAL INFORMATION?' You must not use the AI Products in any way that violates the terms or policies of any AI Service Provider.",
+    t: "We provide the AI Products through third-party service providers ('AI Service Providers'). We use OpenRouter to route requests to underlying AI model providers, including Google (Gemini). As outlined in this Privacy Notice, your input, output, and personal information will be shared with and processed by these AI Service Providers to enable your use of our AI Products for purposes outlined in 'WHAT LEGAL BASES DO WE RELY ON TO PROCESS YOUR PERSONAL INFORMATION?' These AI Service Providers may process this information on servers located outside your country of residence, including in the United States and the European Union. You must not use the AI Products in any way that violates the terms or policies of any AI Service Provider.",
   },
   { k: 'h2', t: 'Our AI Products' },
   { k: 'p', t: 'Our AI Products are designed for the following functions:' },
-  { k: 'li', t: 'AI applications' },
+  { k: 'li', t: 'Generating reflections, explanations, and responses to spiritual questions and prayers' },
+  { k: 'li', t: 'Providing personalised insights based on the content and preferences you share' },
   { k: 'h2', t: 'How We Process Your Data Using AI' },
   {
     k: 'p',
@@ -258,26 +260,27 @@ export const PRIVACY_POLICY: LegalBlock[] = [
   { k: 'em', t: 'In Short: If you choose to register or log in to our Services using a social media account, we may have access to certain information about you.' },
   {
     k: 'p',
-    t: 'Our Services offer you the ability to register and log in using your third-party social media account details (like your Facebook or X logins). Where you choose to do this, we will receive certain profile information about you from your social media provider. The profile information we receive may vary depending on the social media provider concerned, but will often include your name, email address, friends list, and profile picture, as well as other information you choose to make public on such a social media platform.',
+    t: 'Our Services offer you the ability to register and log in using your Google or Apple account. Where you choose to do this, we will receive certain profile information about you from that provider. The profile information we receive will typically include your name, email address, and (where available) your profile picture. If you sign in with Apple, you may choose to hide your email address, in which case Apple will provide us with a private relay email address instead of your personal one.',
   },
   {
     k: 'p',
-    t: 'We will use the information we receive only for the purposes that are described in this Privacy Notice or that are otherwise made clear to you on the relevant Services. Please note that we do not control, and are not responsible for, other uses of your personal information by your third-party social media provider. We recommend that you review their privacy notice to understand how they collect, use, and share your personal information.',
+    t: 'We will use the information we receive only for the purposes that are described in this Privacy Notice or that are otherwise made clear to you on the relevant Services. Please note that we do not control, and are not responsible for, other uses of your personal information by your third-party social media provider. We recommend that you review their privacy notice to understand how they collect, use, and share your personal information, and how you can set your privacy preferences on their sites and apps.',
   },
 
   { k: 'h1', t: '7. IS YOUR INFORMATION TRANSFERRED INTERNATIONALLY?' },
   { k: 'em', t: 'In Short: We may transfer, store, and process your information in countries other than your own.' },
   {
     k: 'p',
-    t: "Our servers are located in Japan and the United States. If you are accessing our Services from outside, please be aware that your information may be transferred to, stored by, and processed by us in our facilities and in the facilities of the third parties with whom we may share your personal information (see 'WHEN AND WITH WHOM DO WE SHARE YOUR PERSONAL INFORMATION?' above), including facilities in the United States, Japan, and other countries.",
+    t: "Our servers are located in Japan and the United States. Regardless of your location, please be aware that your information may be transferred to, stored by, and processed by us in our facilities and in the facilities of the third parties with whom we may share your personal information (see 'WHEN AND WITH WHOM DO WE SHARE YOUR PERSONAL INFORMATION?' above), including facilities in the United States, Japan, and other countries.",
   },
   {
     k: 'p',
     t: 'If you are a resident in the European Economic Area (EEA), United Kingdom (UK), or Switzerland, then these countries may not necessarily have data protection laws or other similar laws as comprehensive as those in your country. However, we will take all necessary measures to protect your personal information in accordance with this Privacy Notice and applicable law.',
   },
+  { k: 'h2', t: "European Commission's Standard Contractual Clauses" },
   {
     k: 'p',
-    t: "European Commission's Standard Contractual Clauses: We have implemented measures to protect your personal information, including by using the European Commission's Standard Contractual Clauses for transfers of personal information between our group companies and between us and our third-party providers. These clauses require all recipients to protect all personal information that they process originating from the EEA or UK in accordance with European data protection laws and regulations. Our Standard Contractual Clauses can be provided upon request.",
+    t: "We have implemented measures to protect your personal information, including by using the European Commission's Standard Contractual Clauses for transfers of personal information between our group companies and between us and our third-party providers. These clauses require all recipients to protect all personal information that they process originating from the EEA or UK in accordance with European data protection laws and regulations. Our Standard Contractual Clauses can be provided upon request. We have implemented similar appropriate safeguards with our third-party service providers and partners and further details can be provided upon request.",
   },
 
   { k: 'h1', t: '8. HOW LONG DO WE KEEP YOUR INFORMATION?' },
@@ -299,10 +302,10 @@ export const PRIVACY_POLICY: LegalBlock[] = [
   },
 
   { k: 'h1', t: '10. DO WE COLLECT INFORMATION FROM MINORS?' },
-  { k: 'em', t: 'In Short: We do not knowingly collect data from or market to children under 18 years of age or the equivalent age as specified by law in your jurisdiction.' },
+  { k: 'em', t: 'In Short: We do not knowingly collect data from or market to children under 13 years of age.' },
   {
     k: 'p',
-    t: "We do not knowingly collect, solicit data from, or market to children under 18 years of age or the equivalent age as specified by law in your jurisdiction, nor do we knowingly sell such personal information. By using the Services, you represent that you are at least 18 or that you are the parent or guardian of such a minor and consent to such minor dependent's use of the Services. If we learn that personal information from users less than 18 years of age has been collected, we will deactivate the account and take reasonable measures to promptly delete such data from our records. If you become aware of any data we may have collected from children under age 18, please contact us at selahsupport.app@gmail.com.",
+    t: "We do not knowingly collect, solicit data from, or market to children under 13 years of age, nor do we knowingly sell such personal information. By using the Services, you represent that you are at least 13 years of age. If you are under the age of 18, you represent that you have your parent's or guardian's permission to use the Services. If we learn that personal information from users less than 13 years of age has been collected, we will deactivate the account and take reasonable measures to promptly delete such data from our records. If you become aware of any data we may have collected from children under age 13, please contact us at selahsupport.app@gmail.com.",
   },
 
   { k: 'h1', t: '11. WHAT ARE YOUR PRIVACY RIGHTS?' },
@@ -312,7 +315,7 @@ export const PRIVACY_POLICY: LegalBlock[] = [
   },
   {
     k: 'p',
-    t: "In some regions (like the EEA, UK, Switzerland, and Canada), you have certain rights under applicable data protection laws. These may include the right (i) to request access and obtain a copy of your personal information, (ii) to request rectification or erasure; (iii) to restrict the processing of your personal information; (iv) if applicable, to data portability; and (v) not to be subject to automated decision-making. In certain circumstances, you may also have the right to object to the processing of your personal information. You can make such a request by contacting us by using the contact details provided in the section 'HOW CAN YOU CONTACT US ABOUT THIS NOTICE?' below.",
+    t: "In some regions (like the EEA, UK, Switzerland, and Canada), you have certain rights under applicable data protection laws. These may include the right (i) to request access and obtain a copy of your personal information, (ii) to request rectification or erasure; (iii) to restrict the processing of your personal information; (iv) if applicable, to data portability; and (v) not to be subject to automated decision-making. If a decision that produces legal or similarly significant effects is made solely by automated means, we will inform you, explain the main factors, and offer a simple way to request human review. In certain circumstances, you may also have the right to object to the processing of your personal information. You can make such a request by contacting us by using the contact details provided in the section 'HOW CAN YOU CONTACT US ABOUT THIS NOTICE?' below.",
   },
   { k: 'p', t: 'We will consider and act upon any request in accordance with applicable data protection laws.' },
   {
@@ -402,7 +405,7 @@ export const PRIVACY_POLICY: LegalBlock[] = [
 
   { k: 'h1', t: '15. HOW CAN YOU CONTACT US ABOUT THIS NOTICE?' },
   { k: 'p', t: 'If you have questions or comments about this notice, you may email us at selahsupport.app@gmail.com or contact us by post at:' },
-  { k: 'p', t: 'tatyana kim\nSports City\nDubai\nUnited Arab Emirates' },
+  { k: 'p', t: 'Selah\nDubai\nUnited Arab Emirates' },
 
   { k: 'h1', t: '16. HOW CAN YOU REVIEW, UPDATE, OR DELETE THE DATA WE COLLECT FROM YOU?' },
   {
