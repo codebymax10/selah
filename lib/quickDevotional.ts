@@ -9,7 +9,7 @@ export async function generateDevotional(verseText: string, reference: string): 
 
   return callOpenRouterProxy(
     {
-      model: 'deepseek/deepseek-v4-flash',
+      model: 'google/gemini-3.1-flash-lite',
       max_tokens: 240,
       temperature: 0.5,
       messages: [

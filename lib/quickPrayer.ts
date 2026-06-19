@@ -11,7 +11,7 @@ export async function generateQuickPrayer(heart: string): Promise<string> {
 
   return callOpenRouterProxy(
     {
-      model: 'deepseek/deepseek-v4-flash',
+      model: 'google/gemini-3.1-flash-lite',
       max_tokens: 220,
       temperature: 0.6,
       messages: [

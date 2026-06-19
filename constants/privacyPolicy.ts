@@ -239,7 +239,7 @@ export const PRIVACY_POLICY: LegalBlock[] = [
   { k: 'h2', t: 'Use of AI Technologies' },
   {
     k: 'p',
-    t: "We provide the AI Products through third-party service providers ('AI Service Providers'), including DeepSeek. As outlined in this Privacy Notice, your input, output, and personal information will be shared with and processed by these AI Service Providers to enable your use of our AI Products for purposes outlined in 'WHAT LEGAL BASES DO WE RELY ON TO PROCESS YOUR PERSONAL INFORMATION?' You must not use the AI Products in any way that violates the terms or policies of any AI Service Provider.",
+    t: "We provide the AI Products through third-party service providers ('AI Service Providers'), including OpenRouter and Google. As outlined in this Privacy Notice, your input, output, and personal information will be shared with and processed by these AI Service Providers to enable your use of our AI Products for purposes outlined in 'WHAT LEGAL BASES DO WE RELY ON TO PROCESS YOUR PERSONAL INFORMATION?' You must not use the AI Products in any way that violates the terms or policies of any AI Service Provider.",
   },
   { k: 'h2', t: 'Our AI Products' },
   { k: 'p', t: 'Our AI Products are designed for the following functions:' },

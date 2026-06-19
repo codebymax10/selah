@@ -67,7 +67,7 @@ export async function searchVerses(
 ): Promise<SearchResult[]> {
   const rawText = await callOpenRouterProxy(
     {
-      model: 'deepseek/deepseek-v4-flash',
+      model: 'google/gemini-3.1-flash-lite',
       max_tokens: 600,
       messages: [
         { role: 'system', content: BIBLE_SEARCH_SYSTEM_PROMPT },

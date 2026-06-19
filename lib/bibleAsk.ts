@@ -49,7 +49,7 @@ export async function askBibleQuestion(
   if (passages.length === 0) throw new Error(OFF_TOPIC_MESSAGE);
 
   const answer = await callOpenRouterProxy({
-    model: 'deepseek/deepseek-v4-flash',
+    model: 'google/gemini-3.1-flash-lite',
     max_tokens: 300,
     temperature: 0.35,
     messages: [
@@ -84,7 +84,7 @@ export async function askBibleFollowUp({
   assertAiInputAllowed(trimmed);
 
   return callOpenRouterProxy({
-    model: 'deepseek/deepseek-v4-flash',
+    model: 'google/gemini-3.1-flash-lite',
     max_tokens: 240,
     temperature: 0.35,
     messages: [

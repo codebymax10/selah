@@ -44,7 +44,7 @@ export async function reviseJourney(args: {
 
   const content = await callOpenRouterProxy(
     {
-      model: 'deepseek/deepseek-v4-pro',
+      model: 'google/gemini-3.1-flash-lite',
       max_tokens: 1800,
       temperature: 0.6,
       messages: [

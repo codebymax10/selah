@@ -189,23 +189,27 @@ function checkRateLimit(userId: string): boolean {
   return bucket.count <= RATE_LIMIT;
 }
 
-// The app shipped a model id that does not exist on OpenRouter
-// (`deepseek/deepseek-v4-flash`). OpenRouter ids are date-suffixed, so we map
-// the bad/undated slugs to the real ones here. This lets the function be the
-// single source of truth for model ids without requiring an app rebuild.
+// OpenRouter ids are date-suffixed, so we map the undated slugs to the real ones
+// here. This lets the function be the single source of truth for model ids
+// without requiring an app rebuild — older app builds still send the legacy
+// deepseek slugs, so those are remapped to the current model too.
 //
 // Only allowlisted models are ever forwarded — the key belongs to the app
 // owner, so an arbitrary client-chosen slug would let any signed-in user run
 // expensive models on that account. Unknown slugs fall back to the default.
+const GEMINI_FLASH_LITE = 'google/gemini-3.1-flash-lite-20260507';
 const MODEL_ALLOWLIST = new Map<string, string>([
-  ['deepseek/deepseek-v4-flash', 'deepseek/deepseek-v4-flash-20260423'],
-  ['deepseek/deepseek-v4-flash-20260423', 'deepseek/deepseek-v4-flash-20260423'],
-  ['deepseek/deepseek-v4-pro', 'deepseek/deepseek-v4-pro-20260423'],
-  ['deepseek/deepseek-v4-pro-20260423', 'deepseek/deepseek-v4-pro-20260423'],
+  ['google/gemini-3.1-flash-lite', GEMINI_FLASH_LITE],
+  ['google/gemini-3.1-flash-lite-20260507', GEMINI_FLASH_LITE],
+  // Legacy slugs from already-shipped app builds → current model.
+  ['deepseek/deepseek-v4-flash', GEMINI_FLASH_LITE],
+  ['deepseek/deepseek-v4-flash-20260423', GEMINI_FLASH_LITE],
+  ['deepseek/deepseek-v4-pro', GEMINI_FLASH_LITE],
+  ['deepseek/deepseek-v4-pro-20260423', GEMINI_FLASH_LITE],
 ]);
 
 function resolveModel(requested: unknown): string {
-  const DEFAULT = 'deepseek/deepseek-v4-flash-20260423';
+  const DEFAULT = GEMINI_FLASH_LITE;
   if (typeof requested !== 'string') return DEFAULT;
   return MODEL_ALLOWLIST.get(requested.trim()) ?? DEFAULT;
 }

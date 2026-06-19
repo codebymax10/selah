@@ -69,7 +69,7 @@ export async function explainBiblePassage({
   const systemPrompt =
     style === 'devotional' ? BIBLE_DEVOTIONAL_EXPLANATION_SYSTEM_PROMPT : BIBLE_EXPLANATION_SYSTEM_PROMPT;
   return callOpenRouterProxy({
-    model: 'deepseek/deepseek-v4-flash',
+    model: 'google/gemini-3.1-flash-lite',
     max_tokens: 360,
     temperature: 0.4,
     messages: [
@@ -88,7 +88,7 @@ export async function generateBibleReflectionQuestions({
   translation,
 }: ReflectOptions): Promise<string[]> {
   const content = await callOpenRouterProxy({
-    model: 'deepseek/deepseek-v4-flash',
+    model: 'google/gemini-3.1-flash-lite',
     max_tokens: 280,
     temperature: 0.72,
     messages: [
@@ -123,7 +123,7 @@ export async function chatAboutBiblePassage({
   if (lastUser) assertAiInputAllowed(lastUser.content);
 
   return callOpenRouterProxy({
-    model: 'deepseek/deepseek-v4-flash',
+    model: 'google/gemini-3.1-flash-lite',
     max_tokens: 450,
     temperature: 0.55,
     messages: [
