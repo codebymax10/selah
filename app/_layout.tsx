@@ -27,6 +27,9 @@ Sentry.init({
   // in this app, so we report only technical crash data.
   sendDefaultPii: false,
 
+  // Only report from real (production) builds — keep local dev noise out.
+  enabled: !__DEV__,
+
   // Enable Logs
   enableLogs: true,
 
