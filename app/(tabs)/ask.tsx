@@ -373,15 +373,15 @@ export default function AskScreen() {
             style={({ pressed }) => [
               styles.askSubmit,
               {
-                backgroundColor: colors.accent,
-                opacity: inputDisabled ? 0.36 : pressed ? 0.76 : 1,
+                backgroundColor: colors.accentSubtle,
+                opacity: inputDisabled ? 0.4 : pressed ? 0.6 : 1,
               },
             ]}
           >
             {inputLoading ? (
-              <ActivityIndicator size="small" color="#fff" />
+              <ActivityIndicator size="small" color={colors.accent} />
             ) : (
-              <Ionicons name="search" size={17} color="#fff" />
+              <Ionicons name="arrow-forward" size={19} color={colors.accent} />
             )}
           </Pressable>
         </View>

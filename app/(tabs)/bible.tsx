@@ -225,8 +225,12 @@ function ReaderCustomizeSheet({
               <Text style={[styles.readerSheetKicker, { color: colors.textSecondary }]}>BIBLE</Text>
               <Text style={[styles.readerSheetTitle, { color: colors.text }]}>Customize page</Text>
             </View>
-            <Pressable onPress={onClose} hitSlop={10} style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}>
-              <Text style={[styles.readerDoneText, { color: colors.accent }]}>Done</Text>
+            <Pressable
+              onPress={onClose}
+              hitSlop={10}
+              style={({ pressed }) => [styles.pickerIconBtn, { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Ionicons name="checkmark" size={24} color={colors.accent} />
             </Pressable>
           </View>
 
@@ -1254,7 +1258,7 @@ export default function BibleScreen() {
             onPress={explainSelectedVerses}
             style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}
           >
-            <Ionicons name="search" size={21} color={colors.accent} />
+            <Ionicons name="bulb-outline" size={21} color={colors.accent} />
             <Text style={[styles.popupActionLabel, { color: colors.text }]}>Explain</Text>
           </Pressable>
           <Pressable
@@ -1293,10 +1297,14 @@ export default function BibleScreen() {
       >
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
-            <View style={styles.modalSideBtn} />
-            <Text style={[styles.modalTitle, { color: colors.text }]}>Search</Text>
-            <Pressable onPress={closeSearch} hitSlop={12} style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}>
-              <Text style={[styles.modalDone, { color: colors.accent }]}>Done</Text>
+            <View style={styles.pickerIconBtn} />
+            <Text style={[styles.modalTitle, { color: colors.text, fontFamily: 'SourceSerif4_600SemiBold', fontSize: 18 }]} numberOfLines={1}>Search</Text>
+            <Pressable
+              onPress={closeSearch}
+              hitSlop={10}
+              style={({ pressed }) => [styles.pickerIconBtn, { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Ionicons name="checkmark" size={24} color={colors.accent} />
             </Pressable>
           </View>
 
@@ -1392,10 +1400,14 @@ export default function BibleScreen() {
           style={[styles.modalContainer, { backgroundColor: colors.background }]}
         >
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
-            <View style={styles.modalSideBtn} />
-            <Text style={[styles.modalTitle, { color: colors.text }]}>AI Explanation</Text>
-            <Pressable onPress={closeAiModal} hitSlop={12} style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}>
-              <Text style={[styles.modalDone, { color: colors.accent }]}>Done</Text>
+            <View style={styles.pickerIconBtn} />
+            <Text style={[styles.modalTitle, { color: colors.text, fontFamily: 'SourceSerif4_600SemiBold', fontSize: 18 }]} numberOfLines={1}>Explanation</Text>
+            <Pressable
+              onPress={closeAiModal}
+              hitSlop={10}
+              style={({ pressed }) => [styles.pickerIconBtn, { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Ionicons name="checkmark" size={24} color={colors.accent} />
             </Pressable>
           </View>
 
@@ -1404,9 +1416,6 @@ export default function BibleScreen() {
             showsVerticalScrollIndicator={false}
           >
             <View style={[styles.aiHero, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
-              <View style={[styles.aiIconBubble, { backgroundColor: colors.accentSubtle }]}>
-                <Ionicons name="sparkles" size={22} color={colors.accent} />
-              </View>
               <Text style={[styles.aiKicker, { color: colors.accent }]}>
                 {aiRequest?.kind === 'chapter' ? 'Chapter insight' : 'Verse insight'}
               </Text>
@@ -1475,11 +1484,11 @@ export default function BibleScreen() {
                     onPress={() => setAiChatOpen(true)}
                     style={({ pressed }) => [
                       styles.aiAskButton,
-                      { backgroundColor: colors.accent, opacity: pressed ? 0.82 : 1 },
+                      { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 },
                     ]}
                   >
-                    <Ionicons name="chatbubble-ellipses-outline" size={16} color="#fff" />
-                    <Text style={styles.aiAskButtonText}>Ask anything</Text>
+                    <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.accent} />
+                    <Text style={[styles.aiAskButtonText, { color: colors.accent }]}>Ask anything</Text>
                   </Pressable>
                 ) : (
                   <View style={[styles.aiChatBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
@@ -1782,7 +1791,7 @@ export default function BibleScreen() {
                 onPress={explainChapter}
                 style={({ pressed }) => [styles.moreMenuItem, { opacity: pressed ? 0.6 : 1 }]}
               >
-                <Ionicons name="search" size={17} color={colors.accent} />
+                <Ionicons name="bulb-outline" size={19} color={colors.accent} />
                 <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Explain chapter</Text>
               </Pressable>
               <View style={[styles.moreMenuDivider, { backgroundColor: colors.tabBarBorder }]} />
@@ -1829,12 +1838,12 @@ export default function BibleScreen() {
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
             <Pressable
               onPress={closeNoteModal}
-              hitSlop={12}
-              style={styles.modalSideBtn}
+              hitSlop={10}
+              style={({ pressed }) => [styles.pickerIconBtn, { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 }]}
             >
-              <Text style={[styles.modalDone, { color: colors.textSecondary, fontWeight: '400' }]}>Cancel</Text>
+              <Ionicons name="close" size={22} color={colors.accent} />
             </Pressable>
-            <Text style={[styles.modalTitle, { color: colors.text }]}>
+            <Text style={[styles.modalTitle, { color: colors.text, fontFamily: 'SourceSerif4_600SemiBold', fontSize: 18 }]} numberOfLines={1}>
               {bookName} {chapter}:{noteVerseNum}
             </Text>
             <Pressable
@@ -1853,31 +1862,37 @@ export default function BibleScreen() {
                 }
                 closeNoteModal();
               }}
-              hitSlop={12}
-              style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}
+              hitSlop={10}
+              disabled={!noteDraftText.trim()}
+              style={({ pressed }) => [
+                styles.pickerIconBtn,
+                { backgroundColor: colors.accentSubtle, opacity: !noteDraftText.trim() ? 0.4 : pressed ? 0.6 : 1 },
+              ]}
             >
-              <Text style={[styles.modalDone, { color: colors.accent }]}>Save</Text>
+              <Ionicons name="checkmark" size={24} color={colors.accent} />
             </Pressable>
           </View>
 
-          {/* Verse preview */}
-          <View style={[styles.noteVersePreview, { borderBottomColor: colors.tabBarBorder }]}>
-            <Text style={[styles.noteVerseText, { color: colors.textSecondary }]} numberOfLines={3}>
-              {verses.find(v => v.verse === noteVerseNum)?.text.trim()}
-            </Text>
-          </View>
+          {/* Verse */}
+          <Text style={[styles.noteSectionLabel, { color: colors.accent }]}>Verse</Text>
+          <Text style={[styles.noteVerseText, { color: colors.text }]} numberOfLines={5}>
+            {verses.find(v => v.verse === noteVerseNum)?.text.trim()}
+          </Text>
 
-          {/* Note input */}
-          <TextInput
-            style={[styles.noteInput, { color: colors.text }]}
-            placeholder="Write your note…"
-            placeholderTextColor={colors.textSecondary}
-            value={noteDraftText}
-            onChangeText={setNoteDraftText}
-            multiline
-            autoFocus
-            textAlignVertical="top"
-          />
+          {/* Note input — elevated writing card (the focal object) */}
+          <Text style={[styles.noteSectionLabel, { color: colors.accent }]}>Your note</Text>
+          <View style={[styles.noteInputCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder, shadowColor: colors.text }]}>
+            <TextInput
+              style={[styles.noteInput, { color: colors.text }]}
+              placeholder="Write your reflection…"
+              placeholderTextColor={colors.textSecondary}
+              value={noteDraftText}
+              onChangeText={setNoteDraftText}
+              multiline
+              autoFocus
+              textAlignVertical="top"
+            />
+          </View>
         </View>
       </Modal>
 
@@ -1893,24 +1908,27 @@ export default function BibleScreen() {
           style={[styles.modalContainer, { backgroundColor: colors.background }]}
         >
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
-            <Pressable onPress={closeReflectModal} hitSlop={12} style={styles.modalSideBtn}>
-              <Text style={[styles.modalDone, { color: colors.textSecondary, fontWeight: '400' }]}>Cancel</Text>
+            <Pressable
+              onPress={closeReflectModal}
+              hitSlop={10}
+              style={({ pressed }) => [styles.pickerIconBtn, { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Ionicons name="close" size={22} color={colors.accent} />
             </Pressable>
-            <Text style={[styles.modalTitle, { color: colors.text }]}>Reflect</Text>
+            <Text style={[styles.modalTitle, { color: colors.text, fontFamily: 'SourceSerif4_600SemiBold', fontSize: 18 }]} numberOfLines={1}>Reflect</Text>
             <Pressable
               onPress={saveCurrentReflection}
               disabled={!canSaveReflection || reflectLoading || !!reflectError}
-              hitSlop={12}
-              style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}
+              hitSlop={10}
+              style={({ pressed }) => [
+                styles.pickerIconBtn,
+                {
+                  backgroundColor: colors.accentSubtle,
+                  opacity: !canSaveReflection || reflectLoading || !!reflectError ? 0.4 : pressed ? 0.6 : 1,
+                },
+              ]}
             >
-              <Text
-                style={[
-                  styles.modalDone,
-                  { color: canSaveReflection && !reflectLoading && !reflectError ? colors.accent : colors.textSecondary },
-                ]}
-              >
-                Save
-              </Text>
+              <Ionicons name="checkmark" size={24} color={colors.accent} />
             </Pressable>
           </View>
 
@@ -2000,13 +2018,13 @@ export default function BibleScreen() {
                   style={({ pressed }) => [
                     styles.reflectPrimaryButton,
                     {
-                      backgroundColor: colors.accent,
-                      opacity: !currentReflectAnswer.trim() ? 0.38 : pressed ? 0.78 : 1,
+                      backgroundColor: colors.accentSubtle,
+                      opacity: !currentReflectAnswer.trim() ? 0.4 : pressed ? 0.6 : 1,
                     },
                   ]}
                 >
-                  <Text style={styles.reflectPrimaryText}>{isLastReflectQuestion ? 'Save reflection' : 'Next question'}</Text>
-                  {!isLastReflectQuestion && <Ionicons name="chevron-forward" size={16} color="#fff" />}
+                  <Text style={[styles.reflectPrimaryText, { color: colors.accent }]}>{isLastReflectQuestion ? 'Save reflection' : 'Next question'}</Text>
+                  {!isLastReflectQuestion && <Ionicons name="chevron-forward" size={16} color={colors.accent} />}
                 </Pressable>
               </View>
             </ScrollView>
@@ -2261,10 +2279,6 @@ const styles = StyleSheet.create({
     fontFamily: 'SourceSerif4_600SemiBold',
     marginTop: 2,
   },
-  readerDoneText: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
   readerPreview: {
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
@@ -2475,25 +2489,11 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  modalSideBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    minWidth: 70,
-  },
-  modalSideBtnLabel: {
-    fontSize: 15,
-    fontWeight: '400',
-  },
   modalTitle: {
     fontSize: 16,
     fontWeight: '600',
     flex: 1,
     textAlign: 'center',
-  },
-  modalDone: {
-    fontSize: 15,
-    fontWeight: '600',
   },
 
   // ── Book picker header buttons (circular, icon-only) ──
@@ -2522,14 +2522,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 12,
     elevation: 2,
-  },
-  aiIconBubble: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 2,
   },
   aiKicker: {
     fontSize: 11,
@@ -2615,9 +2607,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   aiAskButtonText: {
-    color: '#fff',
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   aiChatBox: {
     borderRadius: 18,
@@ -2768,7 +2759,6 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   reflectPrimaryText: {
-    color: '#fff',
     fontSize: 15,
     fontWeight: '700',
   },
@@ -2951,22 +2941,38 @@ const styles = StyleSheet.create({
   },
 
   // ── Note modal ──
-  noteVersePreview: {
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+  noteSectionLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
+    marginHorizontal: 24,
+    marginTop: 22,
+    marginBottom: 8,
   },
   noteVerseText: {
-    fontSize: 16,
-    lineHeight: 24,
+    marginHorizontal: 24,
+    fontSize: 18,
+    lineHeight: 28,
     fontFamily: 'SourceSerif4_400Regular',
     fontStyle: 'italic',
   },
+  noteInputCard: {
+    flex: 1,
+    marginHorizontal: 20,
+    marginBottom: 20,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 2,
+  },
   noteInput: {
     flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 20,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 16,
     fontSize: 16,
     lineHeight: 26,
     fontFamily: 'SourceSerif4_400Regular',
