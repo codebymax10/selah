@@ -32,7 +32,7 @@ export type AiFeature =
 export class GuestLimitError extends Error {
   feature: string | null;
   constructor(feature: string | null) {
-    super('Create a free account to keep going — it’s free.');
+    super('Create a free account — AI is unlimited during the beta.');
     this.name = 'GuestLimitError';
     this.feature = feature;
   }

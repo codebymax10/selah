@@ -411,7 +411,7 @@ export default function AccountScreen() {
                 ))}
               </Section>
               <Text style={[styles.quotaCaption, { color: p.ink4 }]}>
-                Create a free account for unlimited AI.
+                Free account = unlimited AI while Selah’s in beta.
               </Text>
             </>
           )}

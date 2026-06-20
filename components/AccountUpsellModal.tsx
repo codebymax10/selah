@@ -63,22 +63,25 @@ export function AccountUpsellModal() {
             <Text style={styles.dateline}>SELAH</Text>
           </View>
 
-          <Text style={styles.title}>Keep going — it’s free</Text>
+          <Text style={styles.title}>Free while we’re in beta</Text>
           <Text style={styles.body}>
-            You’ve reached the end of your free taste of Selah’s guidance. Create a free
-            account to unlock unlimited explanations, journeys, and prayers — and keep
-            everything synced across your devices.
+            You’ve reached the end of your free preview. Selah is still in beta — so
+            create a free account and your AI stays unlimited for now: explanations,
+            journeys, and prayers, with your library synced across devices.
           </Text>
 
           <Pressable
             onPress={onCreate}
             disabled={pending}
-            style={({ pressed }) => [styles.cta, { opacity: pending ? 0.7 : pressed ? 0.85 : 1 }]}
+            style={({ pressed }) => [styles.cta, { opacity: pending ? 0.6 : pressed ? 0.6 : 1 }]}
           >
             {pending ? (
-              <ActivityIndicator size="small" color="#FBF7F0" />
+              <ActivityIndicator size="small" color="#B5622E" />
             ) : (
-              <Text style={styles.ctaText}>Create a free account</Text>
+              <>
+                <Text style={styles.ctaText}>Create a free account</Text>
+                <Text style={styles.ctaArrow}>→</Text>
+              </>
             )}
           </Pressable>
 
@@ -133,19 +136,32 @@ const styles = StyleSheet.create({
     color: '#5A4B3B',
     marginTop: 14,
   },
+  // Home-screen button language: soft terracotta-tint fill, terracotta hairline,
+  // terracotta text + arrow (matches the home "Reflect on this →" CTA).
   cta: {
-    height: 54,
-    borderRadius: 16,
-    backgroundColor: '#B5622E',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: 'rgba(181, 98, 46, 0.10)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(181, 98, 46, 0.30)',
     marginTop: 24,
   },
   ctaText: {
     fontFamily: 'Newsreader_500Medium',
-    fontSize: 17,
+    fontSize: 16,
     letterSpacing: 0.2,
-    color: '#FBF7F0',
+    color: '#B5622E',
+    includeFontPadding: false,
+  },
+  ctaArrow: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 16,
+    color: '#B5622E',
+    includeFontPadding: false,
   },
   error: {
     fontFamily: 'Newsreader_400Regular_Italic',

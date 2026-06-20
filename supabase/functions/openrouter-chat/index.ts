@@ -92,7 +92,15 @@ Deno.serve(async (req) => {
   const guestLimit = user.is_anonymous ? GUEST_LIMITS[feature] : undefined;
   let consumed = false;
   if (guestLimit !== undefined) {
-    const { data: allowed, error: quotaError } = await supabase.rpc('consume_ai_quota', {
+    // Counts are changed only with the service-role key, never the user's token,
+    // so a guest can't call the quota functions directly to reset their usage.
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!serviceRoleKey) {
+      return json({ error: 'Server is missing service role credentials' }, 500);
+    }
+    const admin = createClient(supabaseUrl, serviceRoleKey);
+    const { data: allowed, error: quotaError } = await admin.rpc('consume_ai_quota', {
+      p_user_id: user.id,
       p_feature: feature,
       p_limit: guestLimit,
     });
@@ -125,7 +133,7 @@ Deno.serve(async (req) => {
   });
 
   if (!response.ok) {
-    if (consumed) await releaseQuota(supabase, feature);
+    if (consumed) await releaseQuota(user.id, feature);
     const text = await response.text().catch(() => response.statusText);
     return json({ error: `OpenRouter request failed (${response.status}): ${text.slice(0, 300)}` }, 502);
   }
@@ -144,7 +152,7 @@ Deno.serve(async (req) => {
     ''
   );
   if (!content) {
-    if (consumed) await releaseQuota(supabase, feature);
+    if (consumed) await releaseQuota(user.id, feature);
     return json({ error: `No response returned (finish_reason: ${choice?.finish_reason ?? 'unknown'})` }, 502);
   }
 
@@ -204,13 +212,15 @@ const GUEST_LIMITS: Record<string, number> = {
 };
 
 // Best-effort refund of one guest credit when the downstream AI call fails, so a
-// guest isn't charged for an error they didn't get an answer from.
-async function releaseQuota(
-  supabase: ReturnType<typeof createClient>,
-  feature: string,
-): Promise<void> {
+// guest isn't charged for an error they didn't get an answer from. Uses the
+// service-role key (clients can't call the quota functions directly).
+async function releaseQuota(userId: string, feature: string): Promise<void> {
   try {
-    await supabase.rpc('release_ai_quota', { p_feature: feature });
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!supabaseUrl || !serviceRoleKey) return;
+    const admin = createClient(supabaseUrl, serviceRoleKey);
+    await admin.rpc('release_ai_quota', { p_user_id: userId, p_feature: feature });
   } catch {
     // best effort — a stale count self-heals on the next successful call
   }
