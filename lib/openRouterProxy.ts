@@ -70,7 +70,7 @@ export async function callOpenRouterProxy(
   const session = sessionData.session;
   const accessToken = session?.access_token;
   if (!accessToken) {
-    throw new Error(`${errorLabel}: Sign in to use AI features.`);
+    throw new Error(`${errorLabel}: Sign in to continue.`);
   }
   const isGuest = session?.user?.is_anonymous === true;
 
@@ -132,7 +132,7 @@ async function parseFunctionError(error: unknown): Promise<FunctionErrorInfo> {
   }
 
   if (status === 404) return { message: 'Edge Function openrouter-chat is not deployed.' };
-  if (status === 401) return { message: 'Sign in again to use AI features.' };
+  if (status === 401) return { message: 'Sign in again to continue.' };
   if (status === 500) return { message: 'Edge Function is missing OPENROUTER_API_KEY.' };
   return { message: fallback };
 }

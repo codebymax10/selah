@@ -32,7 +32,8 @@ Deno.serve(async (req) => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
   const openRouterKey = Deno.env.get('OPENROUTER_API_KEY');
-  if (!supabaseUrl || !anonKey || !openRouterKey) {
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!supabaseUrl || !anonKey || !openRouterKey || !serviceRoleKey) {
     return json({ error: 'Server is missing required credentials' }, 500);
   }
 
@@ -88,17 +89,14 @@ Deno.serve(async (req) => {
   // feature; permanent accounts are never metered here. The app maps each call
   // to a feature label and reacts to GUEST_LIMIT by prompting account creation.
   // This is the cost half of the guest limit — the single source of truth.
+  // Service-role client: the only thing allowed to touch the quota counters
+  // (clients can't call those functions directly, so a guest can't reset usage).
+  const admin = createClient(supabaseUrl, serviceRoleKey);
+
   const feature = typeof body.feature === 'string' ? body.feature : '';
   const guestLimit = user.is_anonymous ? GUEST_LIMITS[feature] : undefined;
   let consumed = false;
   if (guestLimit !== undefined) {
-    // Counts are changed only with the service-role key, never the user's token,
-    // so a guest can't call the quota functions directly to reset their usage.
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    if (!serviceRoleKey) {
-      return json({ error: 'Server is missing service role credentials' }, 500);
-    }
-    const admin = createClient(supabaseUrl, serviceRoleKey);
     const { data: allowed, error: quotaError } = await admin.rpc('consume_ai_quota', {
       p_user_id: user.id,
       p_feature: feature,
@@ -111,6 +109,25 @@ Deno.serve(async (req) => {
       return json({ error: 'guest_limit', code: 'GUEST_LIMIT', feature }, 403);
     }
     consumed = true;
+  }
+
+  // Identity-independent backstop on the shared OpenRouter bill. The per-user
+  // guest quota can be reset by creating a fresh anonymous session, and the rate
+  // limit below is per-isolate, so neither bounds TOTAL daily spend. This hard
+  // daily ceiling (across ALL users) only trips on abuse / a runaway loop. We
+  // consume AFTER the guest check so a quota-blocked guest doesn't spend from it.
+  const today = new Date().toISOString().slice(0, 10); // UTC day, YYYY-MM-DD
+  const { data: globalAllowed, error: globalError } = await admin.rpc('consume_global_ai_quota', {
+    p_day: today,
+    p_limit: GLOBAL_DAILY_LIMIT,
+  });
+  if (globalError) {
+    if (consumed) await releaseQuota(user.id, feature);
+    return json({ error: 'Could not verify availability — please try again.' }, 500);
+  }
+  if (!globalAllowed) {
+    if (consumed) await releaseQuota(user.id, feature);
+    return json({ error: 'Selah is unusually busy right now. Please try again later.' }, 503);
   }
 
   const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -134,8 +151,12 @@ Deno.serve(async (req) => {
 
   if (!response.ok) {
     if (consumed) await releaseQuota(user.id, feature);
+    await releaseGlobalQuota(today);
+    // Log the upstream detail server-side; don't forward it to the client (it
+    // can leak provider/account internals and isn't actionable for the user).
     const text = await response.text().catch(() => response.statusText);
-    return json({ error: `OpenRouter request failed (${response.status}): ${text.slice(0, 300)}` }, 502);
+    console.error(`[openrouter-chat] upstream ${response.status}: ${text.slice(0, 300)}`);
+    return json({ error: 'The assistant is unavailable right now. Please try again.' }, 502);
   }
 
   const data = await response.json() as {
@@ -153,7 +174,9 @@ Deno.serve(async (req) => {
   );
   if (!content) {
     if (consumed) await releaseQuota(user.id, feature);
-    return json({ error: `No response returned (finish_reason: ${choice?.finish_reason ?? 'unknown'})` }, 502);
+    await releaseGlobalQuota(today);
+    console.error(`[openrouter-chat] empty content (finish_reason: ${choice?.finish_reason ?? 'unknown'})`);
+    return json({ error: 'The assistant is unavailable right now. Please try again.' }, 502);
   }
 
   return json({ content }, 200);
@@ -223,6 +246,24 @@ async function releaseQuota(userId: string, feature: string): Promise<void> {
     await admin.rpc('release_ai_quota', { p_user_id: userId, p_feature: feature });
   } catch {
     // best effort — a stale count self-heals on the next successful call
+  }
+}
+
+// Hard daily ceiling on total upstream AI calls across ALL users — the
+// identity-independent cost backstop. Override with the AI_GLOBAL_DAILY_LIMIT
+// secret; defaults well above normal traffic so it only trips on abuse.
+const GLOBAL_DAILY_LIMIT = clampInt(Number(Deno.env.get('AI_GLOBAL_DAILY_LIMIT')), 1, 1_000_000, 5000);
+
+// Best-effort refund of one global credit when the downstream call fails.
+async function releaseGlobalQuota(day: string): Promise<void> {
+  try {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!supabaseUrl || !serviceRoleKey) return;
+    const admin = createClient(supabaseUrl, serviceRoleKey);
+    await admin.rpc('release_global_ai_quota', { p_day: day });
+  } catch {
+    // best effort — a stale count self-heals at next UTC day rollover
   }
 }
 

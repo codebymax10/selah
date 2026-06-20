@@ -19,6 +19,7 @@ class NativeTabBarManager: NSObject, UITabBarDelegate {
     private var tabBar: UITabBar?
     private weak var containerView: TabBarContainerView?
     private var isSettingProgrammatically = false
+    private var installAttempts = 0
     var onTabPress: ((Int) -> Void)?
 
     func install(tabs: [[String: String]]) {
@@ -35,8 +36,21 @@ class NativeTabBarManager: NSObject, UITabBarDelegate {
             return
         }
 
-        guard tabBar == nil,
-              let window = Self.keyWindow() else { return }
+        guard let window = Self.keyWindow() else {
+            // The key window isn't ready yet (early launch, between scenes, or
+            // launched into the background). The JS side has already flipped its
+            // `installed` flag, so it won't call us again — retry on the next
+            // runloop instead of silently never installing the bar. Bounded so a
+            // genuinely window-less state can't spin forever (~5s of attempts).
+            installAttempts += 1
+            if installAttempts <= 50 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    self?._install(tabs: tabs)
+                }
+            }
+            return
+        }
+        installAttempts = 0
 
         let nativeTabBar = UITabBar()
         nativeTabBar.delegate = self
@@ -100,7 +114,13 @@ class NativeTabBarManager: NSObject, UITabBarDelegate {
         DispatchQueue.main.async {
             guard let tabBar = self.tabBar else { return }
             self.relayout()
-            let target: CGAffineTransform = visible ? .identity : CGAffineTransform(translationX: 0, y: 200)
+            // Derive the off-screen distance from the bar's actual height plus the
+            // bottom safe-area inset (a hardcoded 200pt left a visible sliver on
+            // taller devices / larger insets). relayout() above ensures the frame
+            // is valid; floor the height in case it isn't yet.
+            let bottomInset = tabBar.window?.safeAreaInsets.bottom ?? 0
+            let hiddenOffset = max(tabBar.frame.height, 60) + bottomInset + 24
+            let target: CGAffineTransform = visible ? .identity : CGAffineTransform(translationX: 0, y: hiddenOffset)
             if animated {
                 UIView.animate(
                     withDuration: 0.62,

@@ -397,7 +397,7 @@ export default function AccountScreen() {
           {/* Free AI — guests only; shows how much of the free taste is left */}
           {quota.isGuest && (
             <>
-              <SectionHeader label="Free AI" p={p} />
+              <SectionHeader label="Guidance" p={p} />
               <Section p={p}>
                 {quota.items.map((it, i) => (
                   <QuotaRow
@@ -411,7 +411,7 @@ export default function AccountScreen() {
                 ))}
               </Section>
               <Text style={[styles.quotaCaption, { color: p.ink4 }]}>
-                Free account = unlimited AI while Selah’s in beta.
+                Free account = unlimited during launch.
               </Text>
             </>
           )}

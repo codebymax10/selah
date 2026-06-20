@@ -26,6 +26,7 @@ import {
   saveOnboardingProfile,
   type OnboardingProfile,
 } from '@/lib/useOnboardingProfile';
+import { clearStreakData } from '@/lib/useStreak';
 import type { AskFollowUp, AskHistoryItem } from '@/lib/useAskHistory';
 import type {
   SavedHighlight,
@@ -220,17 +221,34 @@ function mergeLibrary(local: LibraryData, remote: LibraryData): LibraryData {
 }
 
 function mergeAskHistory(local: AskHistoryItem[], remote: AskHistoryItem[]): AskHistoryItem[] {
-  return byNewest(
-    [...local, ...remote],
-    item => item.id,
-    item => item.createdAt,
-  )
+  // Merge copies of the same ask item by id, UNIONING their follow-ups. A plain
+  // newest-wins dedup would keep only one copy and silently drop the other
+  // copy's follow-ups — so a follow-up added on device A and one added on device
+  // B (to the same question) couldn't both survive a sync.
+  const byId = new Map<string, AskHistoryItem>();
+  for (const item of [...local, ...remote]) {
+    const existing = byId.get(item.id);
+    if (!existing) {
+      byId.set(item.id, item);
+      continue;
+    }
+    const newer = item.createdAt >= existing.createdAt ? item : existing;
+    byId.set(item.id, {
+      ...newer,
+      followUps: byNewest(
+        [...existing.followUps, ...item.followUps],
+        followUp => followUp.id,
+        followUp => followUp.createdAt,
+      ),
+    });
+  }
+
+  return [...byId.values()]
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, 20)
     .map(item => ({
       ...item,
-      followUps: byNewest(item.followUps, followUp => followUp.id, followUp => followUp.createdAt)
-        .sort((a, b) => a.createdAt - b.createdAt),
+      followUps: [...item.followUps].sort((a, b) => a.createdAt - b.createdAt),
     }));
 }
 
@@ -650,6 +668,20 @@ export async function clearLocalUserDataForSignOut() {
     writeTranslationData('kjv'),
     writeReaderSettingsData(DEFAULT_READER_SETTINGS),
     writeNotificationPreferenceData('off'),
+  ]);
+}
+
+// Full local wipe for permanent account deletion. Unlike sign-out (which keeps
+// the onboarding profile so a returning user skips onboarding), deletion must
+// leave nothing behind — including the sensitive onboarding profile (name +
+// spiritual reasons/needs), the engagement streak, and the last-synced-user
+// marker, so the next account on this device starts genuinely fresh.
+export async function clearLocalUserDataForAccountDeletion() {
+  await clearLocalUserDataForSignOut();
+  await Promise.all([
+    clearOnboardingProfile(),
+    clearStreakData(),
+    AsyncStorage.removeItem(LAST_SYNCED_USER_KEY).catch(() => {}),
   ]);
 }
 

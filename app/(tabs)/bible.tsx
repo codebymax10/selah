@@ -433,7 +433,7 @@ export default function BibleScreen() {
   const headerCollapsed = useSharedValue(0);
   const headerCollapsedRef = useRef(false);
 
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<FlatList<BibleVerse>>(null);
   const lastScrollY = useRef(0);
   const tabBarShown = useRef(true);
 
@@ -578,7 +578,7 @@ export default function BibleScreen() {
     setFocusRange(target ? { start: target.verse, end: target.verseEnd ?? target.verse } : null);
     setPopupOpen(false);
     popupAnim.value = 0;
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
 
     // Restore persisted highlights for this chapter (read ref to avoid re-running on every highlight change)
     const chapterHighlights = libraryHighlightsRef.current.filter(
@@ -1127,67 +1127,72 @@ export default function BibleScreen() {
           </Pressable>
         </View>
       ) : (
-        <ScrollView
+        <FlatList
           ref={scrollRef}
+          data={verses}
+          keyExtractor={(v) => String(v.verse)}
+          // Virtualized: only the visible verses mount (and run onTextLayout),
+          // so opening a long chapter like Psalm 119 (176 verses) no longer
+          // mounts every row + fires a layout state write for each one at once.
+          // extraData is a fresh tuple so the few visible rows re-render when the
+          // selection or highlight map changes (VirtualizedList caches cells).
+          extraData={[selectedVerses, highlights, colors, readerTypography]}
+          initialNumToRender={12}
+          windowSize={11}
+          renderItem={({ item: v }) => (
+            <VerseRow
+              verse={v}
+              cleanText={cleanVerseText(v.text)}
+              isSelected={selectedVerses.includes(v.verse)}
+              highlightColor={highlights[v.verse] ?? null}
+              colors={colors}
+              typography={readerTypography}
+              onPress={() => handleVersePress(v.verse)}
+            />
+          )}
           contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + 100 }]}
           showsVerticalScrollIndicator={false}
           onScroll={handleScroll}
           scrollEventThrottle={16}
-        >
-          {verses.map((v) => {
-            const isSelected = selectedVerses.includes(v.verse);
-            const cleanText = cleanVerseText(v.text);
-            return (
-              <VerseRow
-                key={v.verse}
-                verse={v}
-                cleanText={cleanText}
-                isSelected={isSelected}
-                highlightColor={highlights[v.verse] ?? null}
-                colors={colors}
-                typography={readerTypography}
-                onPress={() => handleVersePress(v.verse)}
-              />
-            );
-          })}
-
-          {/* Prev / Next */}
-          <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
-            <Pressable
-              onPress={() => goChapter(-1)}
-              disabled={chapter <= 1}
-              style={({ pressed }) => [styles.navBtn, { opacity: chapter <= 1 ? 0.28 : pressed ? 0.6 : 1 }]}
-            >
-              <Ionicons name="chevron-back" size={19} color={colors.accent} />
-              <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Prev</Text>
-            </Pressable>
-
-            <View style={styles.navCenter}>
+          ListFooterComponent={
+            /* Prev / Next */
+            <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
               <Pressable
-                onPress={startReflection}
-                style={({ pressed }) => [
-                  styles.navReflectBtn,
-                  {
-                    borderColor: colors.accent + '80',
-                    backgroundColor: 'transparent',
-                    opacity: pressed ? 0.62 : 1,
-                  },
-                ]}
+                onPress={() => goChapter(-1)}
+                disabled={chapter <= 1}
+                style={({ pressed }) => [styles.navBtn, { opacity: chapter <= 1 ? 0.28 : pressed ? 0.6 : 1 }]}
               >
-                <Text style={[styles.navReflectText, { color: colors.accent }]}>Reflect</Text>
+                <Ionicons name="chevron-back" size={19} color={colors.accent} />
+                <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Prev</Text>
+              </Pressable>
+
+              <View style={styles.navCenter}>
+                <Pressable
+                  onPress={startReflection}
+                  style={({ pressed }) => [
+                    styles.navReflectBtn,
+                    {
+                      borderColor: colors.accent + '80',
+                      backgroundColor: 'transparent',
+                      opacity: pressed ? 0.62 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.navReflectText, { color: colors.accent }]}>Reflect</Text>
+                </Pressable>
+              </View>
+
+              <Pressable
+                onPress={() => goChapter(1)}
+                disabled={chapter >= totalChapters}
+                style={({ pressed }) => [styles.navBtn, { opacity: chapter >= totalChapters ? 0.28 : pressed ? 0.6 : 1 }]}
+              >
+                <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Next</Text>
+                <Ionicons name="chevron-forward" size={19} color={colors.accent} />
               </Pressable>
             </View>
-
-            <Pressable
-              onPress={() => goChapter(1)}
-              disabled={chapter >= totalChapters}
-              style={({ pressed }) => [styles.navBtn, { opacity: chapter >= totalChapters ? 0.28 : pressed ? 0.6 : 1 }]}
-            >
-              <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Next</Text>
-              <Ionicons name="chevron-forward" size={19} color={colors.accent} />
-            </Pressable>
-          </View>
-        </ScrollView>
+          }
+        />
       )}
       </ReAnimated.View>
       </GestureDetector>

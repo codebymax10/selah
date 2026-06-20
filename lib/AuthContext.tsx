@@ -64,6 +64,14 @@ async function clearLocalUserDataForAuthExit() {
     .catch(() => {});
 }
 
+// Deletion wipes more than sign-out: it also clears the onboarding profile,
+// streak, and sync marker so no personal data survives a "delete account".
+async function clearLocalUserDataForDeletion() {
+  await import('@/lib/userDataSync')
+    .then(({ clearLocalUserDataForAccountDeletion }) => clearLocalUserDataForAccountDeletion())
+    .catch(() => {});
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -229,7 +237,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { error } = await supabase.functions.invoke('delete-account');
     if (error) throw error;
     await supabase.auth.signOut();
-    await clearLocalUserDataForAuthExit();
+    await clearLocalUserDataForDeletion();
   }, []);
 
   const value = useMemo<AuthContextValue>(() => {

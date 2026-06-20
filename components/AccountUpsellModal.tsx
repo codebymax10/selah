@@ -63,11 +63,12 @@ export function AccountUpsellModal() {
             <Text style={styles.dateline}>SELAH</Text>
           </View>
 
-          <Text style={styles.title}>Free while we’re in beta</Text>
+          <Text style={styles.title}>Free during launch</Text>
           <Text style={styles.body}>
-            You’ve reached the end of your free preview. Selah is still in beta — so
-            create a free account and your AI stays unlimited for now: explanations,
-            journeys, and prayers, with your library synced across devices.
+            You’ve reached the end of your free preview. While Selah is getting started,
+            a free account unlocks unlimited explanations, journeys, and prayers, with
+            your library synced across your devices — free for now, as a thank-you for
+            being here early.
           </Text>
 
           <Pressable

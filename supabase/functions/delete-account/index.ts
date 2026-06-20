@@ -38,11 +38,28 @@ Deno.serve(async (req) => {
     return json({ error: 'Invalid or expired session' }, 401);
   }
 
-  // Delete the account with the service-role key.
   const adminClient = createClient(supabaseUrl, serviceRoleKey);
+
+  // support_messages.user_id is ON DELETE SET NULL, so deleting the auth user
+  // would leave the user's feedback rows behind with their email/name/message
+  // intact — residual PII surviving a "permanent" deletion. Hard-delete those
+  // first (and bail if it fails, since the whole flow is retry-safe and we'd
+  // rather block than half-delete). All other user tables are ON DELETE CASCADE
+  // and are removed by deleteUser below.
+  const { error: supportError } = await adminClient
+    .from('support_messages')
+    .delete()
+    .eq('user_id', user.id);
+  if (supportError) {
+    console.error('[delete-account] support_messages cleanup failed', supportError);
+    return json({ error: 'Could not delete account. Please try again.' }, 500);
+  }
+
+  // Delete the account with the service-role key.
   const { error: deleteError } = await adminClient.auth.admin.deleteUser(user.id);
   if (deleteError) {
-    return json({ error: deleteError.message }, 500);
+    console.error('[delete-account] deleteUser failed', deleteError);
+    return json({ error: 'Could not delete account. Please try again.' }, 500);
   }
 
   return json({ success: true }, 200);

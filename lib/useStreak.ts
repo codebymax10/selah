@@ -4,6 +4,12 @@ import { useEffect, useMemo, useState } from 'react';
 const KEY = 'selah_active_days_v1';
 const CAP = 400;
 
+// Wipe the activity log (used when permanently deleting an account, so no
+// engagement history lingers on the device).
+export async function clearStreakData() {
+  await AsyncStorage.removeItem(KEY).catch(() => {});
+}
+
 function dayKey(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');

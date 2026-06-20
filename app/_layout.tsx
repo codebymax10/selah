@@ -46,10 +46,22 @@ Sentry.init({
   // Enable Logs
   enableLogs: true,
 
-  // Configure Session Replay
-  replaysSessionSampleRate: 0.1,
+  // Session Replay. This app's screens show private prayers, reflections, and
+  // questions about personal struggle, so we do NOT record random sessions —
+  // only the screens leading up to a crash, with EVERYTHING masked. The masking
+  // options below are made explicit (not left to SDK defaults) so this privacy
+  // contract is load-bearing in code and can't be silently weakened by an
+  // SDK upgrade. See the privacy policy's "Performance Monitoring" disclosure.
+  replaysSessionSampleRate: 0,
   replaysOnErrorSampleRate: 1,
-  integrations: [Sentry.mobileReplayIntegration(), Sentry.feedbackIntegration()],
+  integrations: [
+    Sentry.mobileReplayIntegration({
+      maskAllText: true,
+      maskAllImages: true,
+      maskAllVectors: true,
+    }),
+    Sentry.feedbackIntegration(),
+  ],
 
   // uncomment the line below to enable Spotlight (https://spotlightjs.com)
   // spotlight: __DEV__,
