@@ -12,6 +12,7 @@ import * as Linking from 'expo-linking';
 // imports when restoring it: `expo-apple-authentication`, `expo-crypto`.
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
+import { clearGuestUsageCache, prefetchGuestUsage } from '@/lib/guestQuotaCache';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -37,6 +38,14 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+// Keep the instant-block quota cache valid: warm it for a guest, wipe it the
+// moment they upgrade or sign out (so a real account is never falsely blocked).
+function syncGuestQuotaCache(session: Session | null) {
+  const user = session?.user;
+  if (user?.is_anonymous) prefetchGuestUsage(user.id);
+  else clearGuestUsageCache();
+}
 
 function deriveDisplayName(user: User | null): string | null {
   if (!user) return null;
@@ -66,10 +75,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!mounted) return;
       setSession(data.session);
       setLoading(false);
+      syncGuestQuotaCache(data.session);
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       setSession(next);
+      syncGuestQuotaCache(next);
     });
 
     return () => {

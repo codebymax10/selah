@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { showAccountUpsell } from '@/lib/accountUpsell';
+import { bumpGuestUsage, guestFeatureExhausted, markGuestExhausted } from '@/lib/guestQuotaCache';
 
 type ChatMessage = {
   role: 'system' | 'user' | 'assistant';
@@ -31,8 +32,12 @@ export type AiFeature =
 // gentle fallback for any UI that surfaces thrown errors inline).
 export class GuestLimitError extends Error {
   feature: string | null;
+  // Message is intentionally EMPTY. The app-wide <AccountUpsellModal> (fired by
+  // the proxy just before this throws) is the single, universal place a guest is
+  // told they're out. Screens do `setError(e.message)`, so an empty message
+  // means no duplicate inline text shows anywhere — the pop-up is the only surface.
   constructor(feature: string | null) {
-    super('Create a free account — AI is unlimited during the beta.');
+    super('');
     this.name = 'GuestLimitError';
     this.feature = feature;
   }
@@ -42,16 +47,32 @@ function cleanOpenRouterText(content: string) {
   return content.replace(/^```(?:text)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
 }
 
+// Instant guard (synchronous, no network or session read): if a guest is already
+// known to be out of this feature, pop the upsell and throw now — so the screen
+// never shows a spinner waiting for the server to say no. Safe to call anywhere;
+// the cache only holds data while an anonymous guest is the active user.
+export function ensureGuestHasQuota(feature?: AiFeature): void {
+  if (feature && guestFeatureExhausted(feature)) {
+    showAccountUpsell(feature);
+    throw new GuestLimitError(feature);
+  }
+}
+
 export async function callOpenRouterProxy(
   body: ChatCompletionBody,
   errorLabel: string,
   feature?: AiFeature,
 ): Promise<string> {
+  // Fast path: out of quota → no round-trip, instant pop-up.
+  ensureGuestHasQuota(feature);
+
   const { data: sessionData } = await supabase.auth.getSession();
-  const accessToken = sessionData.session?.access_token;
+  const session = sessionData.session;
+  const accessToken = session?.access_token;
   if (!accessToken) {
     throw new Error(`${errorLabel}: Sign in to use AI features.`);
   }
+  const isGuest = session?.user?.is_anonymous === true;
 
   const { data, error } = await supabase.functions.invoke('openrouter-chat', {
     body: feature ? { ...body, feature } : body,
@@ -61,7 +82,8 @@ export async function callOpenRouterProxy(
     const info = await parseFunctionError(error);
     if (info.code === 'GUEST_LIMIT') {
       const limited = info.feature ?? feature ?? null;
-      // Pop the global upsell prompt, then signal the caller to stop.
+      // Remember so the next attempt of this feature is blocked instantly.
+      markGuestExhausted(limited);
       showAccountUpsell(limited);
       throw new GuestLimitError(limited);
     }
@@ -73,6 +95,9 @@ export async function callOpenRouterProxy(
     const message = typeof data?.error === 'string' ? data.error : 'No response returned - please try again';
     throw new Error(`${errorLabel}: ${message}`);
   }
+
+  // Count this successful guest call so the next over-limit attempt is instant.
+  if (feature && isGuest) bumpGuestUsage(feature);
 
   return cleanOpenRouterText(content);
 }

@@ -2,7 +2,7 @@ import type { Translation } from '@/constants/BibleBooks';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { BIBLE_ASK_FOLLOWUP_SYSTEM_PROMPT, BIBLE_ASK_SYSTEM_PROMPT, askLevelGuidance } from '@/lib/aiPrompts/bibleAskPrompt';
 import { searchVerses, type SearchResult } from '@/lib/bibleSearch';
-import { callOpenRouterProxy } from '@/lib/openRouterProxy';
+import { callOpenRouterProxy, ensureGuestHasQuota } from '@/lib/openRouterProxy';
 import type { ExperienceLevel } from '@/lib/useOnboardingProfile';
 
 // Shown when a question doesn't connect to Scripture — usually because it's
@@ -42,6 +42,9 @@ export async function askBibleQuestion(
   const trimmed = question.trim();
   if (!trimmed) throw new Error('Ask a Bible question first');
   assertAiInputAllowed(trimmed);
+  // Guard before the (uncapped) verse search so an out-of-quota guest gets the
+  // pop-up instantly, with no search round-trip first.
+  ensureGuestHasQuota('ask');
 
   const passages = await searchVerses(trimmed, translation);
   // No passage mapped to the question → treat as off-topic and redirect gently

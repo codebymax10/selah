@@ -2,22 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import type { AiFeature } from '@/lib/openRouterProxy';
-
-// CLIENT-SIDE MIRROR of the edge function's GUEST_LIMITS
-// (supabase/functions/openrouter-chat/index.ts). This is for DISPLAY ONLY — the
-// edge function remains the single source of truth that actually enforces the
-// limits. If you change the numbers there, change them here too (or the "N left"
-// shown to guests will be off; enforcement stays correct regardless).
-export const GUEST_AI_LIMITS: Record<string, number> = {
-  journey: 2,
-  journey_day: 14,
-  ask: 3,
-  explanation: 5,
-  extra: 4,
-};
+import { GUEST_AI_LIMITS, primeGuestUsage } from '@/lib/guestQuotaCache';
 
 // What to show, in order, with human labels. Trim this list if you'd rather not
-// surface every bucket to guests.
+// surface every bucket to guests. (Limits themselves live in guestQuotaCache.ts,
+// which mirrors the edge function's GUEST_LIMITS.)
 export const GUEST_AI_DISPLAY: { feature: AiFeature; label: string }[] = [
   { feature: 'ask', label: 'Ask Selah' },
   { feature: 'explanation', label: 'Verse explanations' },
@@ -35,8 +24,8 @@ export type GuestAiRemaining = {
 };
 
 // Reads the guest's own ai_usage rows (allowed by the ai_usage_select_own RLS
-// policy) and computes how many free uses are left per feature. Returns
-// isGuest=false for real accounts (which are unlimited — no counter to show).
+// policy) and computes how many free uses are left per feature. Also primes the
+// instant-block cache. Returns isGuest=false for real accounts (unlimited).
 export function useGuestAiUsage() {
   const { user, isGuest } = useAuth();
   const userId = user?.id ?? null;
@@ -60,6 +49,7 @@ export function useGuestAiUsage() {
         next[row.feature] = row.count;
       }
       setCounts(next);
+      primeGuestUsage(next); // keep the instant-block cache fresh
     } catch {
       // Table not deployed yet / offline → treat as nothing used (shows full).
       setCounts({});

@@ -58,6 +58,8 @@ import { searchVerses } from '@/lib/bibleSearch';
 import type { SearchResult } from '@/lib/bibleSearch';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { chatAboutBiblePassage, explainBiblePassage, generateBibleReflectionQuestions } from '@/lib/bibleExplain';
+import { showAccountUpsell } from '@/lib/accountUpsell';
+import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
 import type { BibleChatMessage } from '@/lib/bibleExplain';
 import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
 
@@ -686,6 +688,13 @@ export default function BibleScreen() {
   }
 
   async function startAiExplanation(request: AiExplainRequest, restoreTabBar: boolean) {
+    // Guest already out of explanations → show the pop-up and DON'T open the
+    // panel. Opening this modal and the account modal in the same tick freezes
+    // iOS (you can't present one modal while another is transitioning).
+    if (guestFeatureExhausted('explanation')) {
+      showAccountUpsell('explanation');
+      return;
+    }
     const requestId = aiRequestId.current + 1;
     aiRequestId.current = requestId;
     aiTabBarWasShown.current = restoreTabBar;
@@ -716,6 +725,9 @@ export default function BibleScreen() {
       if (aiRequestId.current === requestId) setAiText(result);
     } catch (e: unknown) {
       if (aiRequestId.current === requestId) {
+        // GuestLimitError carries an empty message → no inline text shows; the
+        // global pop-up is the surface. (Backstop only — the guard above stops it
+        // before the panel opens in the common case.)
         setAiError(e instanceof Error ? e.message : 'Explanation failed - please try again');
       }
     } finally {
@@ -733,12 +745,24 @@ export default function BibleScreen() {
 
   function explainChapter() {
     if (verses.length === 0) return;
+    // Block before dismissing the (modal) menu, so we never dismiss one modal and
+    // present the account pop-up in the same tick (the iOS freeze).
+    if (guestFeatureExhausted('explanation')) {
+      showAccountUpsell('explanation');
+      return;
+    }
     setMoreMenuVisible(false);
     startAiExplanation(buildChapterAiRequest(), tabBarShown.current);
   }
 
   async function startReflection() {
     if (verses.length === 0) return;
+    // Shares the 'explanation' allowance — block before the reflection modal
+    // opens so it never collides with the account pop-up (see startAiExplanation).
+    if (guestFeatureExhausted('explanation')) {
+      showAccountUpsell('explanation');
+      return;
+    }
 
     const requestId = reflectRequestId.current + 1;
     reflectRequestId.current = requestId;
