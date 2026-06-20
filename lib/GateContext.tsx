@@ -1,13 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { readOnboardingProfile, clearOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { useAuth } from '@/lib/AuthContext';
+import { supabase } from '@/lib/supabase';
 import { subscribeLocalData } from '@/lib/localDataStore';
 
-const GUEST_KEY = 'selah_guest_mode_v1';
-
 interface GateContextValue {
-  // null while the initial AsyncStorage reads are in flight.
+  // null while the initial onboarding-profile read is in flight.
   onboarded: boolean | null;
   guest: boolean;
   loading: boolean;
@@ -15,29 +13,29 @@ interface GateContextValue {
   completeOnboarding: () => void;
   /** Wipe the profile and send the user back through personalization. */
   restartOnboarding: () => Promise<void>;
-  /** Continue into the app without an account. */
+  /** Continue into the app without an account (a Supabase anonymous session). */
   continueAsGuest: () => Promise<void>;
-  /** Leave guest mode (e.g. a guest choosing to sign in) — routes back to the gate. */
+  /** Abandon the guest session — routes back to sign-in. */
   exitGuest: () => Promise<void>;
 }
 
 const GateContext = createContext<GateContextValue | undefined>(undefined);
 
 export function GateProvider({ children }: { children: React.ReactNode }) {
-  const { session } = useAuth();
+  // Guest mode is now a real Supabase *anonymous* session, derived from auth —
+  // not a separate local flag. That keeps the AI proxy and per-user sync working
+  // unchanged for guests, and lets "create a free account" link in place (so the
+  // guest's journey and library carry over).
+  const { isGuest } = useAuth();
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
-  const [guest, setGuest] = useState(false);
 
   // Hydrate from storage and stay in sync when profile sync/onboarding changes it.
   useEffect(() => {
     let mounted = true;
-    const refresh = () => Promise.all([readOnboardingProfile(), AsyncStorage.getItem(GUEST_KEY)]).then(
-      ([profile, guestFlag]) => {
-        if (!mounted) return;
-        setOnboarded(!!profile?.completed);
-        setGuest(guestFlag === 'true');
-      },
-    );
+    const refresh = () =>
+      readOnboardingProfile().then(profile => {
+        if (mounted) setOnboarded(!!profile?.completed);
+      });
     refresh();
     const unsubscribe = subscribeLocalData('onboardingProfile', refresh);
     return () => {
@@ -46,14 +44,6 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // A real session supersedes guest mode — drop the flag once signed in.
-  useEffect(() => {
-    if (session && guest) {
-      setGuest(false);
-      AsyncStorage.removeItem(GUEST_KEY).catch(() => {});
-    }
-  }, [session, guest]);
-
   const completeOnboarding = useCallback(() => setOnboarded(true), []);
 
   const restartOnboarding = useCallback(async () => {
@@ -61,27 +51,31 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
     setOnboarded(false);
   }, []);
 
+  // Start an anonymous session so the gate lets them into the tabs. No-op if a
+  // session already exists, so we never strand a second orphaned anon user.
   const continueAsGuest = useCallback(async () => {
-    await AsyncStorage.setItem(GUEST_KEY, 'true');
-    setGuest(true);
+    const { data } = await supabase.auth.getSession();
+    if (data.session) return;
+    const { error } = await supabase.auth.signInAnonymously();
+    if (error) throw error;
   }, []);
 
+  // Signing out an anonymous user discards it; the gate then routes to sign-in.
   const exitGuest = useCallback(async () => {
-    await AsyncStorage.removeItem(GUEST_KEY);
-    setGuest(false);
+    await supabase.auth.signOut();
   }, []);
 
   const value = useMemo<GateContextValue>(
     () => ({
       onboarded,
-      guest,
+      guest: isGuest,
       loading: onboarded === null,
       completeOnboarding,
       restartOnboarding,
       continueAsGuest,
       exitGuest,
     }),
-    [onboarded, guest, completeOnboarding, restartOnboarding, continueAsGuest, exitGuest],
+    [onboarded, isGuest, completeOnboarding, restartOnboarding, continueAsGuest, exitGuest],
   );
 
   return <GateContext.Provider value={value}>{children}</GateContext.Provider>;

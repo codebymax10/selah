@@ -161,6 +161,7 @@ export async function generateJourney(args: {
       ],
     },
     'Journey request failed',
+    'journey',
   );
 
   return finalizeJourney(content, translation, profile);

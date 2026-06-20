@@ -33,6 +33,7 @@ import { useGate } from '@/lib/GateContext';
 import { useLibrary } from '@/lib/useLibrary';
 import { useAskHistory } from '@/lib/useAskHistory';
 import { useSyncStatus } from '@/lib/useSyncStatus';
+import { useGuestAiUsage } from '@/lib/aiQuota';
 import type { SyncStatus } from '@/lib/userDataSync';
 import { sendSupportMessage, SUPPORT_EMAIL, type SupportKind } from '@/lib/supportEmail';
 import { useTranslation } from '@/lib/useTranslation';
@@ -108,16 +109,18 @@ export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const { user, session, displayName, signOut, updateDisplayName, deleteAccount } = useAuth();
-  const { restartOnboarding, exitGuest } = useGate();
+  const { user, isSignedIn, displayName, createAccount, signOut, updateDisplayName, deleteAccount } = useAuth();
+  const { restartOnboarding } = useGate();
   const { highlights, notes, reflections, insights, refresh, clearAll } = useLibrary();
   const { items: askItems, clearAll: clearAskHistory } = useAskHistory();
   const syncState = useSyncStatus();
   const { profile, update: updateProfile } = useOnboardingProfile();
   const [translation, setTranslation] = useTranslation();
   const [notificationPreference, setNotificationPreference] = useNotificationPreference();
+  const quota = useGuestAiUsage();
+  const refreshQuota = quota.refresh;
 
-  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
+  useFocusEffect(useCallback(() => { refresh(); refreshQuota(); }, [refresh, refreshQuota]));
 
   const name = profile?.name ?? displayName ?? 'Friend';
   const email = user?.email ?? null;
@@ -132,7 +135,24 @@ export default function AccountScreen() {
   }, [translation, setTranslation]);
 
   const savedTotal = highlights.length + notes.length + reflections.length + insights.length;
-  const sync = describeSync(syncState, session != null);
+  const sync = describeSync(syncState, isSignedIn);
+
+  // Guest → real account, linked in place so their library & journey carry over.
+  const [creatingAccount, setCreatingAccount] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  async function handleCreateAccount() {
+    if (creatingAccount) return;
+    setAuthError(null);
+    setCreatingAccount(true);
+    try {
+      await createAccount('google');
+    } catch (e) {
+      setAuthError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+    } finally {
+      setCreatingAccount(false);
+    }
+  }
 
   // sheets / editing
   const [editingName, setEditingName] = useState(false);
@@ -335,7 +355,7 @@ export default function AccountScreen() {
 
           <Text style={[styles.name, { color: p.ink }]} numberOfLines={2}>{name}</Text>
           <Text style={[styles.identityMeta, { color: p.ink3 }]} numberOfLines={1}>
-            {session
+            {isSignedIn
               ? email ?? `Signed in${provider ? ` with ${titleCase(provider)}` : ''}`
               : 'Reading as a guest'}
           </Text>
@@ -346,23 +366,56 @@ export default function AccountScreen() {
             <Text style={[styles.syncText, { color: p.ink3 }]} numberOfLines={1}>{sync.label}</Text>
           </View>
 
-          {/* Guests get a quiet sign-in pill; signed-in users need no action here */}
-          {!session && (
-            <Pressable
-              onPress={exitGuest}
-              style={({ pressed }) => [
-                styles.authCta,
-                { backgroundColor: p.ctaFill, borderColor: p.accentBorder, opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <Text style={[styles.authCtaText, { color: p.accent }]}>Sign in or create account</Text>
-              <Text style={[styles.authCtaArrow, { color: p.accent }]}>→</Text>
-            </Pressable>
+          {/* Guests get a quiet "create account" pill; signed-in users need none.
+              Links the guest session in place, so their library & journey carry over. */}
+          {!isSignedIn && (
+            <>
+              <Pressable
+                onPress={handleCreateAccount}
+                disabled={creatingAccount}
+                style={({ pressed }) => [
+                  styles.authCta,
+                  { backgroundColor: p.ctaFill, borderColor: p.accentBorder, opacity: creatingAccount ? 0.6 : pressed ? 0.6 : 1 },
+                ]}
+              >
+                {creatingAccount ? (
+                  <ActivityIndicator size="small" color={p.accent} />
+                ) : (
+                  <>
+                    <Text style={[styles.authCtaText, { color: p.accent }]}>Create a free account</Text>
+                    <Text style={[styles.authCtaArrow, { color: p.accent }]}>→</Text>
+                  </>
+                )}
+              </Pressable>
+              {authError && <Text style={[styles.authError, { color: p.accent }]}>{authError}</Text>}
+            </>
           )}
         </Animated.View>
 
         {/* ───────── Profile ───────── */}
         <Animated.View style={s1}>
+          {/* Free AI — guests only; shows how much of the free taste is left */}
+          {quota.isGuest && (
+            <>
+              <SectionHeader label="Free AI" p={p} />
+              <Section p={p}>
+                {quota.items.map((it, i) => (
+                  <QuotaRow
+                    key={it.feature}
+                    label={it.label}
+                    remaining={it.remaining}
+                    limit={it.limit}
+                    last={i === quota.items.length - 1}
+                    p={p}
+                  />
+                ))}
+              </Section>
+              <Text style={[styles.quotaCaption, { color: p.ink4 }]}>
+                Create a free account for unlimited AI.
+              </Text>
+            </>
+          )}
+
           <SectionHeader label="Profile" p={p} />
           <Section p={p}>
             <Row label="Name" value={name} onPress={openEditName} p={p} last={!profile} />
@@ -405,7 +458,7 @@ export default function AccountScreen() {
             <Row label="Share Selah" onPress={shareSelah} p={p} last />
           </Section>
 
-          {session && (
+          {isSignedIn && (
             <>
               <SectionHeader label="Account" p={p} />
               <Section p={p}>
@@ -598,6 +651,35 @@ function Row({
       </View>
       {!last && <View style={[styles.rowDivider, { backgroundColor: p.rule }]} />}
     </Pressable>
+  );
+}
+
+// A static, non-pressable row for the guest "Free AI" counter — same divider
+// rhythm as Row, but shows "N of M left" instead of a chevron.
+function QuotaRow({
+  label,
+  remaining,
+  limit,
+  last,
+  p,
+}: {
+  label: string;
+  remaining: number;
+  limit: number;
+  last?: boolean;
+  p: Pal;
+}) {
+  const out = remaining <= 0;
+  return (
+    <View style={styles.row}>
+      <View style={styles.rowInner}>
+        <Text style={[styles.rowLabel, { color: p.ink2 }]}>{label}</Text>
+        <Text style={[styles.quotaValue, { color: out ? p.danger : p.ink3 }]}>
+          {out ? 'Used up' : `${remaining} of ${limit} left`}
+        </Text>
+      </View>
+      {!last && <View style={[styles.rowDivider, { backgroundColor: p.rule }]} />}
+    </View>
   );
 }
 
@@ -823,6 +905,14 @@ const styles = StyleSheet.create({
   },
   authCtaText: { fontFamily: 'Newsreader_400Regular', fontSize: 17, letterSpacing: 0.1 },
   authCtaArrow: { fontFamily: 'Newsreader_400Regular', fontSize: 16 },
+  authError: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 14,
+    lineHeight: 19,
+    textAlign: 'center',
+    marginTop: 12,
+    paddingHorizontal: 4,
+  },
 
   // ── Sections
   sectionHeader: {
@@ -855,6 +945,14 @@ const styles = StyleSheet.create({
   rowValue: { fontFamily: 'Newsreader_400Regular', fontSize: 16, letterSpacing: 0.1, flexShrink: 1, textAlign: 'right' },
   rowChevron: { fontFamily: 'Newsreader_400Regular', fontSize: 20, marginTop: -2 },
   rowDivider: { height: StyleSheet.hairlineWidth },
+  quotaValue: { fontFamily: 'Newsreader_400Regular', fontSize: 15.5, letterSpacing: 0.1 },
+  quotaCaption: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 13.5,
+    letterSpacing: 0.1,
+    marginTop: 10,
+    marginLeft: 6,
+  },
 
   // ── Footer
   version: { fontFamily: 'Newsreader_400Regular', fontSize: 13, letterSpacing: 0.2, textAlign: 'center', marginTop: 32 },

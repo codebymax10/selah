@@ -18,6 +18,7 @@ type ChatRequest = {
   max_tokens?: number;
   temperature?: number;
   messages?: ChatMessage[];
+  feature?: string;
 };
 
 Deno.serve(async (req) => {
@@ -83,6 +84,27 @@ Deno.serve(async (req) => {
     return json({ error: "Let's keep this focused on the Bible, faith, and prayer." }, 400);
   }
 
+  // Guest (anonymous) sessions get only a small lifetime taste of each AI
+  // feature; permanent accounts are never metered here. The app maps each call
+  // to a feature label and reacts to GUEST_LIMIT by prompting account creation.
+  // This is the cost half of the guest limit — the single source of truth.
+  const feature = typeof body.feature === 'string' ? body.feature : '';
+  const guestLimit = user.is_anonymous ? GUEST_LIMITS[feature] : undefined;
+  let consumed = false;
+  if (guestLimit !== undefined) {
+    const { data: allowed, error: quotaError } = await supabase.rpc('consume_ai_quota', {
+      p_feature: feature,
+      p_limit: guestLimit,
+    });
+    if (quotaError) {
+      return json({ error: 'Could not verify your free usage — please try again.' }, 500);
+    }
+    if (!allowed) {
+      return json({ error: 'guest_limit', code: 'GUEST_LIMIT', feature }, 403);
+    }
+    consumed = true;
+  }
+
   const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -103,6 +125,7 @@ Deno.serve(async (req) => {
   });
 
   if (!response.ok) {
+    if (consumed) await releaseQuota(supabase, feature);
     const text = await response.text().catch(() => response.statusText);
     return json({ error: `OpenRouter request failed (${response.status}): ${text.slice(0, 300)}` }, 502);
   }
@@ -121,6 +144,7 @@ Deno.serve(async (req) => {
     ''
   );
   if (!content) {
+    if (consumed) await releaseQuota(supabase, feature);
     return json({ error: `No response returned (finish_reason: ${choice?.finish_reason ?? 'unknown'})` }, 502);
   }
 
@@ -163,6 +187,33 @@ const BLOCK_PATTERNS: RegExp[] = [
 
 function isBlockedInput(content: string): boolean {
   return BLOCK_PATTERNS.some(re => re.test(content));
+}
+
+// Per-feature lifetime taste for guests (anonymous sessions). This is the single
+// source of truth for the limits — tune freely; the app never enforces a count
+// itself, it only reacts to a GUEST_LIMIT response. Features not listed here
+// (e.g. 'search') are uncapped for guests, still bounded by the rate limit.
+// NOTE: lib/aiQuota.ts mirrors these numbers for the "N left" display only —
+// keep the two in sync when you change a limit.
+const GUEST_LIMITS: Record<string, number> = {
+  journey: 2,       // create/revise a custom reading plan
+  journey_day: 14,  // per-day devotional + reflection content (≈ one full journey)
+  ask: 3,           // Ask answers, follow-ups, passage chat
+  explanation: 5,   // reader verse/chapter explanations + reflections
+  extra: 4,         // home quick prayer + highlight devotionals
+};
+
+// Best-effort refund of one guest credit when the downstream AI call fails, so a
+// guest isn't charged for an error they didn't get an answer from.
+async function releaseQuota(
+  supabase: ReturnType<typeof createClient>,
+  feature: string,
+): Promise<void> {
+  try {
+    await supabase.rpc('release_ai_quota', { p_feature: feature });
+  } catch {
+    // best effort — a stale count self-heals on the next successful call
+  }
 }
 
 // Request-shape limits. The app's largest legitimate call is a passage chat:

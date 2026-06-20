@@ -62,6 +62,7 @@ export async function reviseJourney(args: {
       ],
     },
     'Journey revision failed',
+    'journey',
   );
 
   return finalizeJourney(content, translation, profile);

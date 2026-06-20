@@ -9,7 +9,7 @@ import {
   BIBLE_REFLECTION_QUESTION_COUNT,
   BIBLE_REFLECTION_SYSTEM_PROMPT,
 } from '@/lib/aiPrompts/bibleReflectionPrompt';
-import { callOpenRouterProxy } from '@/lib/openRouterProxy';
+import { callOpenRouterProxy, type AiFeature } from '@/lib/openRouterProxy';
 
 type ExplainKind = 'chapter' | 'verse';
 
@@ -29,6 +29,9 @@ type ReflectOptions = {
   reference: string;
   passageText: string;
   translation: Translation;
+  // Reader reflections count against the 'explanation' taste; journey-day
+  // reflections count against the journey's own allowance.
+  feature?: AiFeature;
 };
 
 export type BibleChatMessage = {
@@ -79,13 +82,14 @@ export async function explainBiblePassage({
         content: `Explain this ${label} from the ${translation.toUpperCase()} translation.\n\nReference: ${reference}\n\nPassage:\n${truncatePassage(passageText)}`,
       },
     ],
-  }, 'Explanation request failed');
+  }, 'Explanation request failed', style === 'devotional' ? 'journey_day' : 'explanation');
 }
 
 export async function generateBibleReflectionQuestions({
   reference,
   passageText,
   translation,
+  feature = 'explanation',
 }: ReflectOptions): Promise<string[]> {
   const content = await callOpenRouterProxy({
     model: 'google/gemini-3.1-flash-lite',
@@ -98,7 +102,7 @@ export async function generateBibleReflectionQuestions({
         content: `Create reflection questions for this Bible chapter from the ${translation.toUpperCase()} translation.\n\nReference: ${reference}\n\nPassage:\n${truncatePassage(passageText)}`,
       },
     ],
-  }, 'Reflection request failed');
+  }, 'Reflection request failed', feature);
 
   try {
     return parseReflectionQuestions(content);
@@ -141,5 +145,5 @@ export async function chatAboutBiblePassage({
         content: message.content,
       })),
     ],
-  }, 'Chat request failed');
+  }, 'Chat request failed', 'ask');
 }

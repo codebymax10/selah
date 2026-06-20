@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { GateProvider, useGate } from '@/lib/GateContext';
 import { syncUserData } from '@/lib/userDataSync';
+import { AccountUpsellModal } from '@/components/AccountUpsellModal';
 import { useFonts, SourceSerif4_400Regular, SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4';
 import {
   Newsreader_300Light,
@@ -208,6 +209,7 @@ function RootLayout() {
           <GateProvider>
             <UserDataSyncGate />
             <RootNavigator />
+            <AccountUpsellModal />
           </GateProvider>
         </AuthProvider>
       </SafeAreaProvider>

@@ -32,7 +32,7 @@ export default function SignInScreen() {
   const { signInWithApple, signInWithGoogle } = useAuth();
   const { continueAsGuest } = useGate();
 
-  const [pending, setPending] = useState<null | 'apple' | 'google'>(null);
+  const [pending, setPending] = useState<null | 'apple' | 'google' | 'guest'>(null);
   const [error, setError] = useState<string | null>(null);
 
   const a0 = useSharedValue(0);
@@ -64,6 +64,23 @@ export default function SignInScreen() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
+      setPending(null);
+    }
+  }
+
+  // Guest mode now starts a Supabase anonymous session (so AI + sync work and a
+  // later account can link in place), which means it can fail offline — handle it.
+  async function handleGuest() {
+    if (pending) return;
+    setError(null);
+    setPending('guest');
+    try {
+      await continueAsGuest();
+      // On success the gate routes to the tabs as this screen unmounts.
+    } catch (e) {
+      // Surface the real reason — most often "Anonymous sign-ins are disabled"
+      // until the Supabase dashboard toggle is on.
+      setError(e instanceof Error ? e.message : 'Could not continue as guest. Check your connection and try again.');
       setPending(null);
     }
   }
@@ -121,12 +138,14 @@ export default function SignInScreen() {
           {error && <Text style={[styles.error, { color: p.accent }]}>{error}</Text>}
 
           <Pressable
-            onPress={continueAsGuest}
+            onPress={handleGuest}
             disabled={pending !== null}
             hitSlop={8}
             style={({ pressed }) => [styles.guest, { opacity: pending ? 0.4 : pressed ? 0.5 : 1 }]}
           >
-            <Text style={[styles.guestText, { color: p.ink4 }]}>Continue as guest</Text>
+            <Text style={[styles.guestText, { color: p.ink4 }]}>
+              {pending === 'guest' ? 'One moment…' : 'Continue as guest'}
+            </Text>
           </Pressable>
         </Animated.View>
 

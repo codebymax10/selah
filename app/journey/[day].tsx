@@ -723,6 +723,7 @@ function ReflectBlock({
         reference,
         passageText,
         translation: translation as never,
+        feature: 'journey_day',
       });
       setQuestions(qs);
       setAnswers(qs.map(() => ''));

@@ -18,5 +18,6 @@ export async function generateDevotional(verseText: string, reference: string): 
       ],
     },
     'Devotional request failed',
+    'extra',
   );
 }

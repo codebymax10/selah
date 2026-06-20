@@ -59,7 +59,7 @@ export async function askBibleQuestion(
         content: `Question: ${trimmed}\nTranslation: ${translation.toUpperCase()}\n\nBible passages:\n${formatPassages(passages)}`,
       },
     ],
-  }, 'Ask request failed');
+  }, 'Ask request failed', 'ask');
 
   return { question: trimmed, answer, passages, translation };
 }
@@ -101,5 +101,5 @@ export async function askBibleFollowUp({
         ].join('\n'),
       },
     ],
-  }, 'Follow-up request failed');
+  }, 'Follow-up request failed', 'ask');
 }

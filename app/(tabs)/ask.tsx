@@ -22,17 +22,60 @@ import { useLastRead } from '@/lib/useLastRead';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { askBibleFollowUp, askBibleQuestion, type AskPassage } from '@/lib/bibleAsk';
 import { useAskHistory, type AskHistoryItem } from '@/lib/useAskHistory';
-import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
+import { useOnboardingProfile, type CurrentNeed } from '@/lib/useOnboardingProfile';
 import { APP_TRANSLATIONS } from '@/constants/BibleBooks';
 
 const DEFAULT_ASK_TRANSLATION = APP_TRANSLATIONS[0];
 
-const SUGGESTIONS = [
+const DEFAULT_SUGGESTIONS = [
   'What does the Bible say about anxiety?',
   'Where should I read about forgiveness?',
   'What is grace?',
   'How can I pray when I feel distant from God?',
 ];
+
+// Tailored openers so a brand-new reader's blank Ask screen already speaks to
+// why they came — keyed to the first need they picked in onboarding, with a
+// general set as the fallback. Tapping one runs it exactly like a typed question.
+const SUGGESTIONS_BY_NEED: Record<CurrentNeed, string[]> = {
+  explanations: [
+    'What does it mean that Jesus is the Word?',
+    'Can you explain the parable of the prodigal son?',
+    'What is Psalm 23 really about?',
+    'What does grace mean in the Bible?',
+  ],
+  verses: [
+    'What are some verses for when I feel anxious?',
+    'Where does the Bible talk about hope?',
+    'What does Scripture say about God’s love?',
+    'What are good verses for hard times?',
+  ],
+  reading_path: [
+    'Where should I start reading the Bible?',
+    'What order should I read the Gospels in?',
+    'What is a good chapter to read today?',
+    'How do I build a daily reading habit?',
+  ],
+  reflection: [
+    'What can I learn from the story of Job?',
+    'What does it mean to be still before God?',
+    'How do I apply the Sermon on the Mount?',
+    'How can I reflect on Scripture more deeply?',
+  ],
+  prayer: [
+    'How can I pray when I feel distant from God?',
+    'What did Jesus teach about prayer?',
+    'How do I pray when I don’t have words?',
+    'What is the Lord’s Prayer about?',
+  ],
+  answers: [
+    'What does the Bible say about doubt?',
+    'Why does God allow suffering?',
+    'How can I know God is real?',
+    'What does the Bible say about fear?',
+  ],
+  other: DEFAULT_SUGGESTIONS,
+};
 
 function formatRelativeTime(ts: number): string {
   const diff = Date.now() - ts;
@@ -105,6 +148,13 @@ export default function AskScreen() {
   const savedInsightByKey = useMemo(() => {
     return new Map(insights.map(item => [insightKey(item.question, item.answer), item]));
   }, [insights]);
+
+  // A new reader has no recent questions to fill the landing — offer prompts
+  // instead, tailored to the need they picked in onboarding.
+  const suggestions = useMemo(
+    () => SUGGESTIONS_BY_NEED[profile?.needs?.[0] ?? 'other'] ?? DEFAULT_SUGGESTIONS,
+    [profile],
+  );
 
   function openPassage(passage: AskPassage) {
     setVerseTarget(passage.verse);
@@ -396,18 +446,27 @@ export default function AskScreen() {
           <Text style={[styles.followUpError, { color: colors.accent }]}>{followUpError}</Text>
         )}
 
-        {!result && !loading && (
-          <View style={styles.suggestions}>
-            {SUGGESTIONS.map(suggestion => (
+        {!result && !loading && items.length === 0 && (
+          <View style={styles.suggestBlock}>
+            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Try asking</Text>
+            {suggestions.map(suggestion => (
               <Pressable
                 key={suggestion}
                 onPress={() => submitQuestion(suggestion)}
                 style={({ pressed }) => [
-                  styles.suggestionChip,
-                  { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.7 : 1 },
+                  styles.suggestRow,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.tabBarBorder,
+                    opacity: pressed ? 0.7 : 1,
+                  },
                 ]}
               >
-                <Text style={[styles.suggestionText, { color: colors.text }]}>{suggestion}</Text>
+                <View style={[styles.suggestRule, { backgroundColor: colors.accent }]} />
+                <Text style={[styles.suggestText, { color: colors.text }]} numberOfLines={2}>
+                  {suggestion}
+                </Text>
+                <Ionicons name="chevron-forward" size={15} color={colors.textSecondary} />
               </Pressable>
             ))}
           </View>
@@ -425,6 +484,25 @@ export default function AskScreen() {
             <View style={styles.answerEntriesStack}>
               {answerEntries.map(renderAnswerEntry)}
             </View>
+          </View>
+        )}
+
+        {!result && !loading && items.length > 0 && (
+          <View style={styles.suggestChips}>
+            {suggestions.map(suggestion => (
+              <Pressable
+                key={suggestion}
+                onPress={() => submitQuestion(suggestion)}
+                style={({ pressed }) => [
+                  styles.suggestChip,
+                  { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.7 : 1 },
+                ]}
+              >
+                <Text style={[styles.suggestChipText, { color: colors.text }]} numberOfLines={1}>
+                  {suggestion}
+                </Text>
+              </Pressable>
+            ))}
           </View>
         )}
 
@@ -593,7 +671,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  suggestions: {
+  suggestBlock: {
+    gap: 9,
+    paddingTop: 4,
+  },
+  suggestRow: {
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  suggestRule: {
+    width: 3,
+    alignSelf: 'stretch',
+    borderRadius: 2,
+  },
+  suggestText: {
+    flex: 1,
+    fontSize: 15.5,
+    lineHeight: 22,
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  suggestChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
@@ -601,12 +703,13 @@ const styles = StyleSheet.create({
     maxWidth: 560,
     gap: 8,
   },
-  suggestionChip: {
+  suggestChip: {
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
+    maxWidth: '100%',
   },
-  suggestionText: {
+  suggestChipText: {
     fontSize: 13,
     fontFamily: 'SourceSerif4_400Regular',
   },

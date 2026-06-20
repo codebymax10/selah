@@ -21,9 +21,16 @@ interface AuthContextValue {
   session: Session | null;
   user: User | null;
   loading: boolean;
+  // True when the session is an anonymous (guest) one, false for a real account.
+  // `session`/`user` are truthy for BOTH — always use these to tell them apart.
+  isGuest: boolean;
+  isSignedIn: boolean;
   displayName: string | null;
   signInWithApple: () => Promise<boolean>;
   signInWithGoogle: () => Promise<boolean>;
+  // Turn the current guest session into a real account (preserving their data),
+  // or sign in normally if there's no guest session to upgrade.
+  createAccount: (provider: OAuthProvider) => Promise<boolean>;
   signOut: () => Promise<void>;
   updateDisplayName: (name: string) => Promise<void>;
   deleteAccount: () => Promise<void>;
@@ -159,6 +166,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = useCallback(() => signInWithProvider('google'), [signInWithProvider]);
 
+  // Upgrade an anonymous (guest) session into a real account WITHOUT losing the
+  // guest's data: linkIdentity keeps the same user id, so their journey, library,
+  // and AI usage carry straight over. Falls back to a normal sign-in when there's
+  // no guest session to upgrade, or when that identity already belongs to another
+  // account (a returning user signing in on a fresh install).
+  const createAccount = useCallback(async (provider: OAuthProvider) => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const isAnon = sessionData.session?.user?.is_anonymous === true;
+    if (!isAnon) return signInWithProvider(provider);
+
+    const redirectTo = Linking.createURL('/auth/callback');
+    const { data, error } = await supabase.auth.linkIdentity({
+      provider,
+      options: { redirectTo, skipBrowserRedirect: true },
+    });
+    // Manual linking unavailable (e.g. disabled in the project) → sign in fresh.
+    if (error || !data?.url) return signInWithProvider(provider);
+
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+    if (result.type !== 'success') {
+      if (result.type === 'cancel' || result.type === 'dismiss') return false;
+      throw new Error('Account creation was interrupted.');
+    }
+
+    const { queryParams } = Linking.parse(result.url);
+    const code = queryParams?.code;
+    // That identity already belongs to another account (or another error) →
+    // fall back to signing into the existing account.
+    if (queryParams?.error || typeof code !== 'string') return signInWithProvider(provider);
+
+    const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+    if (exchangeError) throw exchangeError;
+    return true;
+  }, [signInWithProvider]);
+
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
     await clearLocalUserDataForAuthExit();
@@ -179,20 +221,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await clearLocalUserDataForAuthExit();
   }, []);
 
-  const value = useMemo<AuthContextValue>(
-    () => ({
+  const value = useMemo<AuthContextValue>(() => {
+    const currentUser = session?.user ?? null;
+    const guest = currentUser?.is_anonymous === true;
+    return {
       session,
-      user: session?.user ?? null,
+      user: currentUser,
       loading,
-      displayName: deriveDisplayName(session?.user ?? null),
+      isGuest: guest,
+      isSignedIn: !!session && !guest,
+      displayName: deriveDisplayName(currentUser),
       signInWithApple,
       signInWithGoogle,
+      createAccount,
       signOut,
       updateDisplayName,
       deleteAccount,
-    }),
-    [session, loading, signInWithApple, signInWithGoogle, signOut, updateDisplayName, deleteAccount]
-  );
+    };
+  }, [session, loading, signInWithApple, signInWithGoogle, createAccount, signOut, updateDisplayName, deleteAccount]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

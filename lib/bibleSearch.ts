@@ -75,6 +75,7 @@ export async function searchVerses(
       ],
     },
     'Search request failed',
+    'search',
   );
 
   let refs: ClaudeRef[];

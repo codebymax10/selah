@@ -20,5 +20,6 @@ export async function generateQuickPrayer(heart: string): Promise<string> {
       ],
     },
     'Prayer request failed',
+    'extra',
   );
 }
