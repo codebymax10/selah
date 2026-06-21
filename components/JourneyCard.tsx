@@ -33,10 +33,12 @@ const C = {
   ink2: '#5A4B3B',
   ink3: '#83715F',
   ink4: '#A0876A',
-  // the home's button language: a soft terracotta-tint fill, a terracotta
-  // hairline, terracotta text — matching the "Reflect on this" / prayer actions
-  ctaFill: 'rgba(181, 98, 46, 0.10)',
-  ctaBorder: 'rgba(181, 98, 46, 0.30)',
+  // the hero's one primary action — a SOLID terracotta press with cream type.
+  // This is the home's single solid-accent CTA; every secondary card keeps the
+  // soft tint, so the eye knows immediately which card to act on.
+  ctaFill: '#BC7148',
+  ctaFillPressed: '#A86138',
+  onAccent: '#FCF6EC',
   accent: '#B5622E',
   shadow: '#7A4E22',
 } as const;
@@ -58,8 +60,10 @@ export default function JourneyCard({
 }: Props) {
   const showInvite = !active;
 
+  // With an active plan, the eyebrow carries the plan's own name; without one it
+  // keeps the "your journey" framing for the invite states.
   const eyebrow = active
-    ? 'YOUR JOURNEY'
+    ? (active.title?.trim() ? active.title.trim().toUpperCase() : 'YOUR JOURNEY')
     : hasHistory
       ? 'WHAT’S NEXT'
       : 'BEGIN YOUR JOURNEY';
@@ -135,21 +139,21 @@ function ActiveBody({
   const idx = currentDayIndex(journey);
   const day = journey.days[idx];
   const dayLabel = done === 0 ? 'Begin today’s reading' : 'Continue reading';
-  const arc = journey.title?.trim().toUpperCase();
-  const meta = arc
-    ? `DAY ${idx + 1} OF ${total}   ·   ${arc}`
-    : `DAY ${idx + 1} OF ${total}`;
+  // The plan name now lives in the card's eyebrow, so the meta is just position.
+  const meta = `DAY ${idx + 1} OF ${total}`;
 
   return (
     <>
       <Text style={[styles.theme, { color: C.ink }]} numberOfLines={3}>
         {day.theme}
       </Text>
-      <Text style={[styles.reference, { color: C.gilt }]}>{dayReference(day).toUpperCase()}</Text>
 
-      <Ornament />
-
-      <Text style={[styles.meta, { color: C.ink4 }]} numberOfLines={1}>{meta}</Text>
+      {/* Day position and the day's reference, side by side under the title. */}
+      <Text style={styles.metaLine} numberOfLines={1}>
+        <Text style={{ color: C.ink4 }}>{meta}</Text>
+        <Text style={{ color: C.giltSoft }}>{'   ·   '}</Text>
+        <Text style={{ color: C.gilt }}>{dayReference(day).toUpperCase()}</Text>
+      </Text>
 
       <CtaButton
         label={dayLabel}
@@ -189,33 +193,34 @@ function BusyBody({ label }: { label: string }) {
   );
 }
 
-// The one action — the same soft terracotta-tint button the rest of the home uses.
+// The one action — the home's single SOLID terracotta CTA, cream type, lifted on
+// its own shadow. Every secondary card uses the soft tint; this is the hero's.
 function CtaButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
         styles.cta,
-        { backgroundColor: C.ctaFill, borderColor: C.ctaBorder, opacity: pressed ? 0.6 : 1 },
+        { backgroundColor: pressed ? C.ctaFillPressed : C.ctaFill, shadowColor: C.accent },
       ]}
     >
-      <Text style={[styles.ctaText, { color: C.accent }]}>{label}</Text>
-      <Text style={[styles.ctaArrow, { color: C.accent }]}>→</Text>
+      <Text style={[styles.ctaText, { color: C.onAccent }]}>{label}</Text>
+      <Text style={[styles.ctaArrow, { color: C.onAccent }]}>→</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   zone: {
-    marginTop: 18,
+    marginTop: 12,
     marginHorizontal: 24,
   },
   lift: {
     borderRadius: 22,
-    shadowOpacity: 0.18,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 7,
+    shadowOpacity: 0.24,
+    shadowRadius: 28,
+    shadowOffset: { width: 0, height: 16 },
+    elevation: 10,
   },
   clip: {
     borderRadius: 22,
@@ -246,8 +251,10 @@ const styles = StyleSheet.create({
   },
   body: {
     paddingHorizontal: 34,
-    paddingTop: 38,
-    paddingBottom: 34,
+    // Roomy top with a normal bottom — the height lives above the CTA (see the
+    // cta marginTop), so the card stays tall without the button floating.
+    paddingTop: 54,
+    paddingBottom: 30,
     alignItems: 'center',
   },
   cardBorder: {
@@ -269,15 +276,16 @@ const styles = StyleSheet.create({
     lineHeight: 47,
     letterSpacing: -0.5,
     textAlign: 'center',
-    marginTop: 20,
+    marginTop: 14,
     includeFontPadding: false,
   },
-  reference: {
-    fontFamily: 'Newsreader_500Medium_Italic',
-    fontSize: 12,
-    letterSpacing: 1.4,
+  // Day position + reference on one centered line; color is set per span.
+  metaLine: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 11.5,
+    letterSpacing: 1.5,
     textAlign: 'center',
-    marginTop: 18,
+    marginTop: 14,
   },
 
   // Printer's ornament
@@ -286,7 +294,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
-    marginTop: 24,
+    marginTop: 16,
   },
   ornRule: {
     width: 30,
@@ -298,14 +306,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     transform: [{ rotate: '45deg' }],
   },
-  meta: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 10,
-    letterSpacing: 2.2,
-    textAlign: 'center',
-    marginTop: 18,
-  },
-
   // Invite + busy
   invite: {
     fontFamily: 'Newsreader_400Regular',
@@ -335,10 +335,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginTop: 24,
+    height: 50,
+    borderRadius: 25,
+    marginTop: 40,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.20,
+    shadowRadius: 11,
+    elevation: 3,
   },
   ctaText: {
     fontFamily: 'Newsreader_500Medium',

@@ -7,7 +7,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useColorScheme,
   View,
 } from 'react-native';
@@ -30,8 +29,8 @@ import { useOnboardingProfile, type CurrentNeed } from '@/lib/useOnboardingProfi
 import { useStreak } from '@/lib/useStreak';
 import { useJourney } from '@/lib/useJourney';
 import JourneyCard from '@/components/JourneyCard';
+import FeelingCard from '@/components/FeelingCard';
 import { setVerseTarget } from '@/lib/verseTarget';
-import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { generateDevotional } from '@/lib/quickDevotional';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
@@ -206,10 +205,6 @@ export default function HomeScreen() {
   const [, setLastRead] = useLastRead();
   const { highlights, notes, reflections, insights } = useLibrary();
   const { active: journey, history: journeyHistory, loading: journeyLoading } = useJourney();
-  const [checkIn, setCheckIn] = useState('');
-  const [prayer, setPrayer] = useState<string | null>(null);
-  const [prayerLoading, setPrayerLoading] = useState(false);
-  const [prayerError, setPrayerError] = useState<string | null>(null);
   const [devotional, setDevotional] = useState<string | null>(null);
   const [devotionalLoading, setDevotionalLoading] = useState(false);
   const [devotionalError, setDevotionalError] = useState<string | null>(null);
@@ -280,30 +275,6 @@ export default function HomeScreen() {
     }, []),
   );
 
-  async function prayForThis() {
-    const heart = checkIn.trim();
-    if (!heart || prayerLoading) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setPrayerError(null);
-    setPrayerLoading(true);
-    try {
-      const result = await generateQuickPrayer(heart);
-      setPrayer(result);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (e) {
-      setPrayerError(e instanceof Error ? e.message : 'Could not write a prayer right now. Please try again.');
-    } finally {
-      setPrayerLoading(false);
-    }
-  }
-
-  function newPrayer() {
-    Haptics.selectionAsync();
-    setPrayer(null);
-    setPrayerError(null);
-    setCheckIn('');
-  }
-
   function openStats() {
     Haptics.selectionAsync();
     router.navigate('/(tabs)/account');
@@ -366,7 +337,7 @@ export default function HomeScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 18, paddingBottom: insets.bottom + 120 }]}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 120 }]}
       >
         {/* ── 1 · Greeting (bare type) + streak satellite ── */}
         <Animated.View style={[styles.header, headerStyle]}>
@@ -427,65 +398,7 @@ export default function HomeScreen() {
           />
         </Animated.View>
 
-        {/* ── 3 · Pray — a quiet card. ── */}
-        <Animated.View style={[styles.station, cardStyle]}>
-          <View style={[styles.cardShadow, { shadowColor: p.shadow }]}>
-            <View style={[styles.card, { backgroundColor: p.card }]}>
-              <View style={styles.cardEyebrowRow}>
-                <View style={[styles.cardTick, { backgroundColor: p.accent }]} />
-                <Text style={[styles.cardEyebrow, { color: p.ink3 }]}>PRAYER FOR RIGHT NOW</Text>
-              </View>
-
-              {prayer ? (
-                <View>
-                  <Text style={[styles.prayerText, { color: p.ink2 }]}>{prayer}</Text>
-                  <View style={[styles.cardRule, { backgroundColor: p.divider }]} />
-                  <Pressable onPress={newPrayer} hitSlop={8} style={styles.prayerAgain}>
-                    <Text style={[styles.prayerAgainText, { color: p.accent }]}>Pray for something else</Text>
-                  </Pressable>
-                </View>
-              ) : (
-                <>
-                  <View style={styles.cardFieldRow}>
-                    <View style={styles.cardFieldCol}>
-                      <TextInput
-                        value={checkIn}
-                        onChangeText={setCheckIn}
-                        placeholder="What’s on your heart?"
-                        placeholderTextColor={p.placeholder}
-                        selectionColor={p.accent}
-                        returnKeyType="go"
-                        editable={!prayerLoading}
-                        onSubmitEditing={prayForThis}
-                        style={[styles.cardInput, { color: p.cardInk }]}
-                      />
-                      <View style={[styles.cardRule, { backgroundColor: checkIn.trim() ? p.accent : p.divider }]} />
-                    </View>
-                    <Pressable
-                      onPress={prayForThis}
-                      hitSlop={8}
-                      disabled={prayerLoading || !checkIn.trim()}
-                      style={({ pressed }) => [
-                        styles.cardSend,
-                        { backgroundColor: checkIn.trim() ? p.accent : p.accentTint, borderColor: p.accentBorder, opacity: pressed ? 0.6 : 1 },
-                      ]}
-                    >
-                      {prayerLoading ? (
-                        <ActivityIndicator size="small" color={checkIn.trim() ? p.onAccent : p.accent} />
-                      ) : (
-                        <Text style={[styles.cardSendArrow, { color: checkIn.trim() ? p.onAccent : p.accent }]}>&rarr;</Text>
-                      )}
-                    </Pressable>
-                  </View>
-                  {prayerError && <Text style={[styles.prayerError, { color: p.accent }]}>{prayerError}</Text>}
-                </>
-              )}
-            </View>
-            <View style={[styles.cardBorder, { borderColor: p.cardBorder }]} pointerEvents="none" />
-          </View>
-        </Animated.View>
-
-        {/* ── 4 · Return — a saved highlight resurfaced, with a short devotional
+        {/* ── 3 · Return — a saved highlight resurfaced, with a short devotional
              written on it. The thread tapers out below the last card. ── */}
         {returnVerse && (
           <Animated.View style={[styles.station, threadStyle]}>
@@ -536,6 +449,12 @@ export default function HomeScreen() {
             </View>
           </Animated.View>
         )}
+
+        {/* ── 4 · Bring it to scripture — tap a feeling, get one fitting verse,
+             a quiet line of why, and the option to read it or pray with it. ── */}
+        <Animated.View style={[styles.station, threadStyle]}>
+          <FeelingCard colors={p} onReadInFull={(passage) => openPlace(passage)} />
+        </Animated.View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -627,24 +546,6 @@ const styles = StyleSheet.create({
     marginTop: 24,
     marginHorizontal: 24,
   },
-  cardShadow: {
-    borderRadius: 18,
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-  },
-  card: {
-    borderRadius: 18,
-    overflow: 'hidden',
-    paddingHorizontal: 20,
-    paddingTop: 17,
-    paddingBottom: 17,
-  },
-  cardBorder: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   cardEyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -659,45 +560,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Newsreader_500Medium',
     fontSize: 10.5,
     letterSpacing: 2.4,
-  },
-  cardFieldRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    marginTop: 14,
-  },
-  cardFieldCol: {
-    flex: 1,
-  },
-  cardInput: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 19,
-    lineHeight: 26,
-    paddingVertical: 0,
-  },
-  cardSend: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardSendArrow: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 18,
-    includeFontPadding: false,
-    marginTop: -1,
-  },
-  cardRule: {
-    height: 1,
-    marginTop: 9,
-  },
-  prayerText: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 18.5,
-    lineHeight: 29,
-    marginTop: 14,
   },
   prayerAgain: {
     alignSelf: 'flex-start',
@@ -722,14 +584,14 @@ const styles = StyleSheet.create({
   },
   threadCard: {
     paddingHorizontal: 20,
-    paddingTop: 17,
-    paddingBottom: 17,
+    paddingTop: 14,
+    paddingBottom: 14,
     borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 1,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.02,
+    shadowRadius: 6,
+    elevation: 0,
   },
   threadQuote: {
     fontFamily: 'Newsreader_400Regular',
@@ -778,7 +640,7 @@ const styles = StyleSheet.create({
 
   // Quieter cards below the hero, same family, clean vertical rhythm.
   station: {
-    marginTop: 22,
+    marginTop: 14,
     marginHorizontal: 24,
   },
 });

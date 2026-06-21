@@ -1,0 +1,348 @@
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
+import {
+  CORE_FEELINGS,
+  MORE_FEELINGS,
+  type Feeling,
+  type FeelingPassage,
+} from '@/lib/feelingVerses';
+import { generateQuickPrayer } from '@/lib/quickPrayer';
+
+// The subset of the Home palette this card paints with. The Home palette is a
+// superset, so it can be passed straight through as `colors`.
+export type FeelingCardColors = {
+  card: string;
+  cardBorder: string;
+  shadow: string;
+  ink: string;
+  ink2: string;
+  ink3: string;
+  ink4: string;
+  accent: string;
+  accentTint: string;
+  accentBorder: string;
+  divider: string;
+  rowFill: string;
+  rowFillPressed: string;
+};
+
+type Props = {
+  colors: FeelingCardColors;
+  // Reuses Home's openPlace → sets the verse target, marks last-read, and jumps
+  // to the Bible tab at the passage. Read-in-full, no new screen.
+  onReadInFull: (passage: FeelingPassage) => void;
+};
+
+function refOf(p: FeelingPassage): string {
+  const span = p.verseEnd && p.verseEnd > p.verse ? `-${p.verseEnd}` : '';
+  return `${p.bookName} ${p.chapter}:${p.verse}${span}`;
+}
+
+function Eyebrow({ tint, ink, text }: { tint: string; ink: string; text: string }) {
+  return (
+    <View style={styles.eyebrowRow}>
+      <View style={[styles.tick, { backgroundColor: tint }]} />
+      <Text style={[styles.eyebrow, { color: ink }]}>{text}</Text>
+    </View>
+  );
+}
+
+export default function FeelingCard({ colors: c, onReadInFull }: Props) {
+  const [selected, setSelected] = useState<Feeling | null>(null);
+  const [passageIdx, setPassageIdx] = useState(0);
+  const [showMore, setShowMore] = useState(false);
+  const [prayer, setPrayer] = useState<string | null>(null);
+  const [prayerLoading, setPrayerLoading] = useState(false);
+  const [prayerError, setPrayerError] = useState<string | null>(null);
+
+  function resetPrayer() {
+    setPrayer(null);
+    setPrayerError(null);
+    setPrayerLoading(false);
+  }
+
+  function pickFeeling(f: Feeling) {
+    Haptics.selectionAsync();
+    setSelected(f);
+    setPassageIdx(0);
+    resetPrayer();
+  }
+
+  function showAnother() {
+    if (!selected) return;
+    Haptics.selectionAsync();
+    setPassageIdx(i => (i + 1) % selected.passages.length);
+    resetPrayer();
+  }
+
+  function close() {
+    Haptics.selectionAsync();
+    setSelected(null);
+    resetPrayer();
+  }
+
+  async function prayWith(passage: FeelingPassage) {
+    if (prayerLoading || !selected) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setPrayerError(null);
+    setPrayerLoading(true);
+    try {
+      const heart = `I'm feeling ${selected.label.toLowerCase()}. I'm sitting with ${refOf(passage)} — "${passage.verseText}"`;
+      const result = await generateQuickPrayer(heart);
+      setPrayer(result);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      setPrayerError(e instanceof Error ? e.message : 'Could not write a prayer right now. Please try again.');
+    } finally {
+      setPrayerLoading(false);
+    }
+  }
+
+  const cardStyle = [
+    styles.card,
+    { backgroundColor: c.rowFill, borderColor: c.cardBorder, shadowColor: c.shadow },
+  ];
+
+  // ── Chip view: the card IS the chips. Taps only, no text field. ──
+  if (!selected) {
+    const chips = showMore ? [...CORE_FEELINGS, ...MORE_FEELINGS] : CORE_FEELINGS;
+    return (
+      <View style={cardStyle}>
+        <Eyebrow tint={c.accent} ink={c.ink3} text="BRING IT TO SCRIPTURE" />
+        <Text style={[styles.prompt, { color: c.ink3 }]}>Tap what you’re carrying today.</Text>
+        <View style={styles.chipWrap}>
+          {chips.map(f => (
+            <Pressable
+              key={f.id}
+              onPress={() => pickFeeling(f)}
+              style={({ pressed }) => [
+                styles.chip,
+                { backgroundColor: pressed ? c.rowFillPressed : c.card, borderColor: c.cardBorder },
+              ]}
+            >
+              <Text style={[styles.chipText, { color: c.ink2 }]}>{f.label}</Text>
+            </Pressable>
+          ))}
+          {!showMore && (
+            <Pressable
+              onPress={() => { Haptics.selectionAsync(); setShowMore(true); }}
+              style={({ pressed }) => [
+                styles.chip,
+                { backgroundColor: pressed ? c.accentTint : 'transparent', borderColor: c.accentBorder },
+              ]}
+            >
+              <Text style={[styles.chipText, { color: c.accent }]}>Something else</Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  // ── Result view: one passage, one quiet line, two light actions. ──
+  const passage = selected.passages[passageIdx];
+  return (
+    <View style={cardStyle}>
+      <View style={styles.resultHead}>
+        <Eyebrow tint={c.accent} ink={c.ink3} text={selected.label.toUpperCase()} />
+        <Pressable onPress={close} hitSlop={12} style={({ pressed }) => [styles.close, { opacity: pressed ? 0.5 : 1 }]}>
+          <Text style={[styles.closeGlyph, { color: c.ink3 }]}>×</Text>
+        </Pressable>
+      </View>
+
+      <Animated.View key={`${selected.id}-${passageIdx}`} entering={FadeIn.duration(220)}>
+        <Text style={[styles.verse, { color: c.ink }]}>&ldquo;{passage.verseText}&rdquo;</Text>
+        <Text style={[styles.ref, { color: c.ink4 }]}>{refOf(passage).toUpperCase()}</Text>
+
+        <View style={[styles.rule, { backgroundColor: c.divider }]} />
+        <Text style={[styles.context, { color: c.ink3 }]}>{passage.context}</Text>
+
+        {prayer && <Text style={[styles.prayer, { color: c.ink2 }]}>{prayer}</Text>}
+        {prayerError && <Text style={[styles.prayerError, { color: c.accent }]}>{prayerError}</Text>}
+
+        <Pressable
+          onPress={() => onReadInFull(passage)}
+          style={({ pressed }) => [
+            styles.cta,
+            { backgroundColor: c.accentTint, borderColor: c.accentBorder, opacity: pressed ? 0.6 : 1 },
+          ]}
+        >
+          <Text style={[styles.ctaText, { color: c.accent }]}>Read in full</Text>
+          <Text style={[styles.ctaArrow, { color: c.accent }]}>&rarr;</Text>
+        </Pressable>
+
+        <View style={styles.subActions}>
+          <Pressable
+            onPress={() => prayWith(passage)}
+            hitSlop={8}
+            disabled={prayerLoading}
+            style={({ pressed }) => [styles.link, { opacity: pressed ? 0.5 : 1 }]}
+          >
+            {prayerLoading ? (
+              <ActivityIndicator size="small" color={c.accent} />
+            ) : (
+              <Text style={[styles.linkText, { color: c.accent }]}>{prayer ? 'Pray again' : 'Pray with this'}</Text>
+            )}
+          </Pressable>
+          {selected.passages.length > 1 && (
+            <Pressable onPress={showAnother} hitSlop={8} style={({ pressed }) => [styles.link, { opacity: pressed ? 0.5 : 1 }]}>
+              <Text style={[styles.linkText, { color: c.ink3 }]}>Show another</Text>
+            </Pressable>
+          )}
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    paddingHorizontal: 20,
+    paddingTop: 17,
+    paddingBottom: 17,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.02,
+    shadowRadius: 6,
+    elevation: 0,
+  },
+
+  eyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  tick: {
+    width: 16,
+    height: 1.5,
+    borderRadius: 1,
+  },
+  eyebrow: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 10.5,
+    letterSpacing: 2.4,
+  },
+  prompt: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 16,
+    lineHeight: 22,
+    marginTop: 11,
+  },
+
+  // Chips
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 15,
+  },
+  chip: {
+    paddingHorizontal: 15,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipText: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 15,
+    letterSpacing: 0.2,
+    includeFontPadding: false,
+  },
+
+  // Result
+  resultHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  close: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -6,
+    marginTop: -6,
+  },
+  closeGlyph: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 24,
+    lineHeight: 26,
+    includeFontPadding: false,
+  },
+  verse: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 19,
+    lineHeight: 29,
+    marginTop: 13,
+  },
+  ref: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 10.5,
+    letterSpacing: 1.8,
+    marginTop: 10,
+  },
+  rule: {
+    height: 1,
+    marginTop: 16,
+  },
+  context: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 16,
+    lineHeight: 25,
+    marginTop: 14,
+  },
+  prayer: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 16.5,
+    lineHeight: 27,
+    marginTop: 16,
+  },
+  prayerError: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 12,
+  },
+  cta: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginTop: 18,
+  },
+  ctaText: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 15,
+    letterSpacing: 0.2,
+    includeFontPadding: false,
+  },
+  ctaArrow: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 15,
+    includeFontPadding: false,
+  },
+  subActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 22,
+    marginTop: 14,
+  },
+  link: {
+    paddingVertical: 2,
+  },
+  linkText: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 14,
+    letterSpacing: 0.2,
+  },
+});
