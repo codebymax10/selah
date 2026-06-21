@@ -1287,7 +1287,7 @@ export default function BibleScreen() {
             onPress={explainSelectedVerses}
             style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}
           >
-            <Ionicons name="bulb-outline" size={21} color={colors.accent} />
+            <Ionicons name="book-outline" size={21} color={colors.accent} />
             <Text style={[styles.popupActionLabel, { color: colors.text }]}>Explain</Text>
           </Pressable>
           <Pressable
@@ -1820,7 +1820,7 @@ export default function BibleScreen() {
                 onPress={explainChapter}
                 style={({ pressed }) => [styles.moreMenuItem, { opacity: pressed ? 0.6 : 1 }]}
               >
-                <Ionicons name="bulb-outline" size={19} color={colors.accent} />
+                <Ionicons name="book-outline" size={19} color={colors.accent} />
                 <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Explain chapter</Text>
               </Pressable>
               <View style={[styles.moreMenuDivider, { backgroundColor: colors.tabBarBorder }]} />

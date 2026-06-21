@@ -10,8 +10,10 @@ const TABS = [
   { title: 'Bible',   icon: 'book',         selectedIcon: 'book.fill'         },
   { title: 'Ask',     icon: 'questionmark.bubble', selectedIcon: 'questionmark.bubble.fill' },
   { title: 'Library', icon: 'book.closed', selectedIcon: 'book.closed.fill' },
-  { title: 'Account', icon: 'person.circle', selectedIcon: 'person.circle.fill' },
 ];
+// NOTE: 'account' stays a registered <Tabs.Screen> below so router.navigate
+// to it still resolves — it just no longer has a tab-bar button. The Home
+// header avatar is now the entry point.
 
 // Module-level refs so the event listener closure always reads the latest values
 // without needing to be re-registered on every render.

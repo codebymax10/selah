@@ -207,7 +207,7 @@ function CtaButton({ label, onPress }: { label: string; onPress: () => void }) {
 
 const styles = StyleSheet.create({
   zone: {
-    marginTop: 26,
+    marginTop: 18,
     marginHorizontal: 24,
   },
   lift: {

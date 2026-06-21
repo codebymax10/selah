@@ -46,11 +46,7 @@ function dayOfYear(d: Date): number {
 }
 
 function getGreeting(): string {
-  const h = new Date().getHours();
-  if (h < 5) return 'Good evening';
-  if (h < 12) return 'Good morning';
-  if (h < 17) return 'Good afternoon';
-  return 'Good evening';
+  return 'Hello';
 }
 
 // The minimal shape the "return" card needs — a saved highlight is a superset,
@@ -313,6 +309,11 @@ export default function HomeScreen() {
     router.navigate('/(tabs)/account');
   }
 
+  function openAccount() {
+    Haptics.selectionAsync();
+    router.navigate('/(tabs)/account');
+  }
+
   function openJourneyDay(dayIndex: number) {
     router.push(`/journey/${dayIndex}`);
   }
@@ -374,22 +375,43 @@ export default function HomeScreen() {
               {getGreeting()}, <Text style={[styles.greetingName, { color: p.ink }]}>{firstName}</Text>
             </Text>
           </View>
-          <Pressable
-            onPress={openStats}
-            hitSlop={8}
-            style={({ pressed }) => [
-              styles.streakPill,
-              {
-                backgroundColor: p.card,
-                borderColor: p.cardBorder,
-                shadowColor: p.shadow,
-                opacity: pressed ? 0.6 : 1,
-              },
-            ]}
-          >
-            <Ionicons name="flame" size={13} color={p.accent} style={styles.streakGlyph} />
-            <Text style={[styles.streakCount, { color: p.ink2 }]}>{streak}</Text>
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              onPress={openStats}
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.streakPill,
+                {
+                  backgroundColor: p.card,
+                  borderColor: p.cardBorder,
+                  shadowColor: p.shadow,
+                  opacity: pressed ? 0.6 : 1,
+                },
+              ]}
+            >
+              <Ionicons name="flame" size={13} color={p.accent} style={styles.streakGlyph} />
+              <Text style={[styles.streakCount, { color: p.ink2 }]}>{streak}</Text>
+            </Pressable>
+            <Pressable
+              onPress={openAccount}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Account"
+              style={({ pressed }) => [
+                styles.avatarBtn,
+                {
+                  backgroundColor: p.card,
+                  borderColor: p.cardBorder,
+                  shadowColor: p.shadow,
+                  opacity: pressed ? 0.6 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.avatarInitial, { color: p.ink }]}>
+                {firstName.charAt(0).toUpperCase()}
+              </Text>
+            </Pressable>
+          </View>
         </Animated.View>
 
         {/* ── 2 · The journey: the screen's star. A personalized reading plan on
@@ -545,6 +567,29 @@ const styles = StyleSheet.create({
   },
   headerCopy: {
     flex: 1,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  avatarBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  avatarInitial: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 16,
+    lineHeight: 20,
+    includeFontPadding: false,
+    marginTop: -1,
   },
   greetingLine: {
     fontFamily: 'Newsreader_300Light',

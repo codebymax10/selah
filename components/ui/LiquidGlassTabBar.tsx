@@ -115,7 +115,11 @@ export default function LiquidGlassTabBar({ state, navigation }: BottomTabBarPro
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const activeIndex = useSharedValue(state.index);
-  const tabWidth = PILL_WIDTH / Math.max(state.routes.length, 1);
+  // 'account' is reachable via the Home header avatar, not the tab bar. It is
+  // the last registered route, so its original index never collides with the
+  // visible tabs (0–3) and state.index stays valid for the highlight.
+  const visibleRoutes = state.routes.filter(route => route.name !== 'account');
+  const tabWidth = PILL_WIDTH / Math.max(visibleRoutes.length, 1);
 
   React.useEffect(() => {
     activeIndex.value = withTiming(state.index, TIMING);
@@ -131,7 +135,7 @@ export default function LiquidGlassTabBar({ state, navigation }: BottomTabBarPro
           style={[StyleSheet.absoluteFill, { borderRadius: 999 }]}
         />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.tabBarBg, borderRadius: 999 }]} />
-        {state.routes.map((route, index) => (
+        {visibleRoutes.map((route, index) => (
           <TabItem
             key={route.key}
             route={route}
