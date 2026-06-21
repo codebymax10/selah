@@ -129,17 +129,21 @@ function VerseRow({
   cleanText,
   isSelected,
   highlightColor,
+  hasNote,
   colors,
   typography,
   onPress,
+  onOpenNote,
 }: {
   verse: BibleVerse;
   cleanText: string;
   isSelected: boolean;
   highlightColor: string | null;
+  hasNote: boolean;
   colors: BibleColors;
   typography: ReaderTypography;
   onPress: () => void;
+  onOpenNote: () => void;
 }) {
   const [lineLayout, setLineLayout] = useState<HighlightLine[]>([]);
   const highlightHeight = Math.min(typography.lineHeight - 6, typography.fontSize + 6);
@@ -147,42 +151,69 @@ function VerseRow({
 
   return (
     <Pressable onPress={onPress}>
+      {/* Full-bleed row. The reading inset lives on `verseContent`, not the list
+          container, so each row spans the whole width — that lets the note dot's
+          44pt tap target sit out in the right margin and still receive touches
+          (a child outside its item's box does not get taps). */}
       <View>
-        {highlightColor
-          ? lineLayout.map((line, i) => (
-              <View
-                key={i}
-                style={{
-                  position: 'absolute',
-                  left: line.x,
-                  top: line.y + (typography.lineHeight - highlightHeight) / 2,
-                  width: line.width,
-                  height: highlightHeight,
-                  backgroundColor: highlightColor + '72',
-                  borderRadius: 4,
-                }}
-              />
-            ))
-          : null}
-        <Text
-          style={[styles.verseBlock, { color: colors.text }, typography]}
-          onTextLayout={(e) =>
-            setLineLayout(e.nativeEvent.lines.map(l => ({ x: l.x, y: l.y, width: l.width, height: l.height })))
-          }
-        >
+        <View style={styles.verseContent}>
+          {highlightColor
+            ? lineLayout.map((line, i) => (
+                <View
+                  key={i}
+                  style={{
+                    position: 'absolute',
+                    left: line.x,
+                    top: line.y + (typography.lineHeight - highlightHeight) / 2,
+                    width: line.width,
+                    height: highlightHeight,
+                    backgroundColor: highlightColor + '72',
+                    borderRadius: 4,
+                  }}
+                />
+              ))
+            : null}
           <Text
-            style={[
-              styles.verseNumber,
-              { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
-            ]}
+            style={[styles.verseBlock, { color: colors.text }, typography]}
+            onTextLayout={(e) =>
+              setLineLayout(e.nativeEvent.lines.map(l => ({ x: l.x, y: l.y, width: l.width, height: l.height })))
+            }
           >
-            {verse.verse}{'  '}
+            <Text
+              style={[
+                styles.verseNumber,
+                { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
+              ]}
+            >
+              {verse.verse}{'  '}
+            </Text>
+            {isSelected
+              ? <Text style={{ textDecorationLine: 'underline', textDecorationColor: colors.accent }}>{cleanText}</Text>
+              : cleanText
+            }
           </Text>
-          {isSelected
-            ? <Text style={{ textDecorationLine: 'underline', textDecorationColor: colors.accent }}>{cleanText}</Text>
-            : cleanText
-          }
-        </Text>
+        </View>
+        {/* Note marker — a small dot in the right margin (mirrors the left reading
+            inset, nudged just clear of the text so it never covers a glyph). The
+            visible dot is ~7pt; the Pressable is a 44pt tap target centered on
+            it. Vertically centered on the first line, level with the verse
+            number. */}
+        {hasNote ? (
+          <Pressable
+            onPress={onOpenNote}
+            accessibilityLabel="Open note"
+            style={[styles.noteHit, { top: typography.lineHeight / 2 - 22 }]}
+          >
+            {({ pressed }) => (
+              <View
+                style={[
+                  styles.noteDot,
+                  { backgroundColor: colors.accent, opacity: pressed ? 0.4 : 1, transform: [{ scale: pressed ? 0.8 : 1 }] },
+                ]}
+              />
+            )}
+          </Pressable>
+        ) : null}
       </View>
     </Pressable>
   );
@@ -404,6 +435,7 @@ export default function BibleScreen() {
     saveHighlight,
     deleteHighlight,
     saveNote,
+    deleteNote,
     saveReflection,
     refresh: refreshLibrary,
   } = useLibrary();
@@ -609,6 +641,30 @@ export default function BibleScreen() {
     });
     setHighlights(highlightMap);
   }, [libraryHighlights, bookId, chapter, translation]);
+
+  // The set of verses in the open chapter that have a saved note, so the reader
+  // can mark each one with a tappable note glyph. Recomputes when a note is
+  // added or removed (here or from the Library screen).
+  const notesByVerse = useMemo(() => {
+    const set = new Set<number>();
+    libraryNotes.forEach(n => {
+      if (n.bookId === bookId && n.chapter === chapter && n.translation === translation) set.add(n.verse);
+    });
+    return set;
+  }, [libraryNotes, bookId, chapter, translation]);
+
+  // The saved note (if any) for the verse the note modal is open on — used to
+  // update it, or to delete it when the user clears the text and confirms.
+  const existingNoteForVerse = useMemo(
+    () => libraryNotes.find(
+      n => n.bookId === bookId && n.chapter === chapter && n.verse === noteVerseNum && n.translation === translation,
+    ),
+    [libraryNotes, bookId, chapter, noteVerseNum, translation],
+  );
+
+  // The draft differs from what's saved — only then is the confirm (✓) actionable.
+  // Just opening a note leaves it unchanged, so ✓ stays disabled and only ✕ acts.
+  const noteDirty = noteDraftText.trim() !== (existingNoteForVerse?.noteText ?? '');
 
   async function executeSearch(query: string) {
     if (!query.trim()) return;
@@ -882,6 +938,19 @@ export default function BibleScreen() {
     }
   }
 
+  // Pull up the note for a verse, pre-filled with whatever was last saved. Used
+  // by both the selection popup's "Note" action and the inline note glyph.
+  function openNoteForVerse(verseNum: number) {
+    if (!verseNum) return;
+    const existing = libraryNotes.find(
+      n => n.bookId === bookId && n.chapter === chapter && n.verse === verseNum && n.translation === translation,
+    );
+    setNoteVerseNum(verseNum);
+    setNoteDraftText(existing?.noteText ?? '');
+    closePopup(false);
+    setNoteModalVisible(true);
+  }
+
   function closeNoteModal() {
     setNoteModalVisible(false);
     if (tabBarWasShown.current && Platform.OS === 'ios') {
@@ -1109,9 +1178,11 @@ export default function BibleScreen() {
                 cleanText={cleanText}
                 isSelected={isSelected}
                 highlightColor={highlights[v.verse] ?? null}
+                hasNote={notesByVerse.has(v.verse)}
                 colors={colors}
                 typography={readerTypography}
                 onPress={() => handleVersePress(v.verse)}
+                onOpenNote={() => openNoteForVerse(v.verse)}
               />
             );
           })}
@@ -1136,7 +1207,7 @@ export default function BibleScreen() {
           // mounts every row + fires a layout state write for each one at once.
           // extraData is a fresh tuple so the few visible rows re-render when the
           // selection or highlight map changes (VirtualizedList caches cells).
-          extraData={[selectedVerses, highlights, colors, readerTypography]}
+          extraData={[selectedVerses, highlights, notesByVerse, colors, readerTypography]}
           initialNumToRender={12}
           windowSize={11}
           renderItem={({ item: v }) => (
@@ -1145,9 +1216,11 @@ export default function BibleScreen() {
               cleanText={cleanVerseText(v.text)}
               isSelected={selectedVerses.includes(v.verse)}
               highlightColor={highlights[v.verse] ?? null}
+              hasNote={notesByVerse.has(v.verse)}
               colors={colors}
               typography={readerTypography}
               onPress={() => handleVersePress(v.verse)}
+              onOpenNote={() => openNoteForVerse(v.verse)}
             />
           )}
           contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + 100 }]}
@@ -1291,20 +1364,10 @@ export default function BibleScreen() {
             <Text style={[styles.popupActionLabel, { color: colors.text }]}>Explain</Text>
           </Pressable>
           <Pressable
-            onPress={() => {
-              const verseNum = [...selectedVersesRef.current].sort((a, b) => a - b)[0];
-              if (!verseNum) return;
-              const existing = libraryNotes.find(
-                n => n.bookId === bookId && n.chapter === chapter && n.verse === verseNum && n.translation === translation
-              );
-              setNoteVerseNum(verseNum);
-              setNoteDraftText(existing?.noteText ?? '');
-              closePopup(false);
-              setNoteModalVisible(true);
-            }}
+            onPress={() => openNoteForVerse([...selectedVersesRef.current].sort((a, b) => a - b)[0])}
             style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}
           >
-            <Ionicons name="pencil-outline" size={21} color={colors.accent} />
+            <Ionicons name="create-outline" size={21} color={colors.accent} />
             <Text style={[styles.popupActionLabel, { color: colors.text }]}>Note</Text>
           </Pressable>
           <Pressable
@@ -1497,17 +1560,6 @@ export default function BibleScreen() {
                   );
                 })}
 
-                <Pressable
-                  onPress={() => aiRequest && startAiExplanation(aiRequest, aiTabBarWasShown.current)}
-                  style={({ pressed }) => [
-                    styles.aiRegenerate,
-                    { borderColor: colors.accent + '55', opacity: pressed ? 0.7 : 1 },
-                  ]}
-                >
-                  <Ionicons name="refresh" size={14} color={colors.accent} />
-                  <Text style={[styles.aiRegenerateText, { color: colors.accent }]}>Regenerate</Text>
-                </Pressable>
-
                 {!aiChatOpen ? (
                   <Pressable
                     onPress={() => setAiChatOpen(true)}
@@ -1552,13 +1604,6 @@ export default function BibleScreen() {
                       </View>
                     )}
 
-                    {aiChatLoading && (
-                      <View style={styles.aiChatLoading}>
-                        <ActivityIndicator size="small" color={colors.accent} />
-                        <Text style={[styles.aiChatLoadingText, { color: colors.textSecondary }]}>Thinking...</Text>
-                      </View>
-                    )}
-
                     {aiChatError && (
                       <Text style={[styles.aiChatError, { color: colors.accent }]}>{aiChatError}</Text>
                     )}
@@ -1578,12 +1623,16 @@ export default function BibleScreen() {
                         style={({ pressed }) => [
                           styles.aiChatSend,
                           {
-                            backgroundColor: colors.accent,
-                            opacity: !aiChatInput.trim() || aiChatLoading ? 0.35 : pressed ? 0.75 : 1,
+                            backgroundColor: colors.accentSubtle,
+                            opacity: !aiChatInput.trim() || aiChatLoading ? 0.4 : pressed ? 0.6 : 1,
                           },
                         ]}
                       >
-                        <Ionicons name="arrow-up" size={17} color="#fff" />
+                        {aiChatLoading ? (
+                          <ActivityIndicator size="small" color={colors.accent} />
+                        ) : (
+                          <Ionicons name="arrow-forward" size={19} color={colors.accent} />
+                        )}
                       </Pressable>
                     </View>
                   </View>
@@ -1868,6 +1917,7 @@ export default function BibleScreen() {
             <Pressable
               onPress={closeNoteModal}
               hitSlop={10}
+              accessibilityLabel="Close"
               style={({ pressed }) => [styles.pickerIconBtn, { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 }]}
             >
               <Ionicons name="close" size={22} color={colors.accent} />
@@ -1888,14 +1938,17 @@ export default function BibleScreen() {
                     noteText: noteDraftText.trim(),
                     translation,
                   });
+                } else if (existingNoteForVerse) {
+                  // Cleared an existing note → deleting it is the change being confirmed.
+                  deleteNote(existingNoteForVerse.id);
                 }
                 closeNoteModal();
               }}
               hitSlop={10}
-              disabled={!noteDraftText.trim()}
+              disabled={!noteDirty}
               style={({ pressed }) => [
                 styles.pickerIconBtn,
-                { backgroundColor: colors.accentSubtle, opacity: !noteDraftText.trim() ? 0.4 : pressed ? 0.6 : 1 },
+                { backgroundColor: colors.accentSubtle, opacity: !noteDirty ? 0.4 : pressed ? 0.6 : 1 },
               ]}
             >
               <Ionicons name="checkmark" size={24} color={colors.accent} />
@@ -2394,7 +2447,27 @@ const styles = StyleSheet.create({
 
   // ── Passage ──
   passage: {
-    paddingHorizontal: 22,
+    // No horizontal inset here: rows are full-width so the note dot's tap target
+    // can live in the right margin. The reading inset is on `verseContent`.
+  },
+  verseContent: {
+    marginHorizontal: 22,
+  },
+  noteHit: {
+    position: 'absolute',
+    // 44pt tap target centered on the dot. Anchored to the full-width row's right
+    // edge (= screen edge); right:-5 lands the dot in the right margin ~1.5pt
+    // clear of the text edge, with the box poking ~5pt off-screen.
+    right: -5,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noteDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
   },
   verseBlock: {
     fontSize: 20,
@@ -2445,7 +2518,8 @@ const styles = StyleSheet.create({
   passageFocus: {
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: 22,
+    // No horizontal inset: VerseRow self-insets via `verseContent`, and the
+    // "Read full chapter" button is alignSelf:'center'.
   },
 
   // ── Read full chapter button (minimal pill) ──
@@ -2471,6 +2545,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    // marginHorizontal preserves the previous inset now that the list container
+    // is full-width (it used to come from the container's paddingHorizontal).
+    marginHorizontal: 22,
     paddingHorizontal: 24,
     paddingVertical: 20,
     marginTop: 16,
@@ -2610,21 +2687,6 @@ const styles = StyleSheet.create({
     lineHeight: 27,
     fontFamily: 'SourceSerif4_400Regular',
   },
-  aiRegenerate: {
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  aiRegenerateText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
   aiAskButton: {
     marginTop: 6,
     borderRadius: 999,
@@ -2673,14 +2735,6 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontFamily: 'SourceSerif4_400Regular',
   },
-  aiChatLoading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  aiChatLoadingText: {
-    fontSize: 13,
-  },
   aiChatError: {
     fontSize: 13,
     lineHeight: 18,
@@ -2707,9 +2761,9 @@ const styles = StyleSheet.create({
     fontFamily: 'SourceSerif4_400Regular',
   },
   aiChatSend: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
