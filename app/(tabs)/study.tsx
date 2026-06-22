@@ -449,7 +449,7 @@ export default function LibraryScreen() {
             {([
               { key: 'all',        label: 'All',         icon: 'apps-outline',       color: colors.accent },
               { key: 'highlight',  label: 'Highlights',  icon: 'color-fill-outline', color: colors.accent },
-              { key: 'note',       label: 'Notes',       icon: 'pencil-outline',     color: NOTE_COLOR },
+              { key: 'note',       label: 'Notes',       icon: 'create-outline',     color: NOTE_COLOR },
               { key: 'reflection', label: 'Reflections', icon: 'heart-outline',      color: REFLECTION_COLOR },
               { key: 'insight',    label: 'Insights',    icon: 'bookmark-outline',   color: INSIGHT_COLOR },
             ] as { key: string; label: string; icon: string; color: string }[]).map(opt => {

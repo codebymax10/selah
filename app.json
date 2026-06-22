@@ -10,8 +10,9 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "app.selah.bible",
+      "bundleIdentifier": "com.selahbible.reader",
       "buildNumber": "1",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -50,7 +51,9 @@
           "project": "react-native",
           "organization": "maksim-4c"
         }
-      ]
+      ],
+      "expo-apple-authentication",
+      "./plugins/withSigning"
     ],
     "experiments": {
       "typedRoutes": true,

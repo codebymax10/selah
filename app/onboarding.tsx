@@ -569,15 +569,18 @@ export default function OnboardingScreen() {
                 whenever you return.
               </Text>
               <View style={styles.authActions}>
-                <OnboardingAuthButton
-                  label="Continue with Apple"
-                  icon="logo-apple"
-                  loading={pendingAuth === 'apple'}
-                  disabled={authDisabled}
-                  onPress={() => handleProvider('apple')}
-                  p={p}
-                  featured
-                />
+                {/* Native Apple sign-in is iOS-only — hide the button elsewhere. */}
+                {Platform.OS === 'ios' && (
+                  <OnboardingAuthButton
+                    label="Continue with Apple"
+                    icon="logo-apple"
+                    loading={pendingAuth === 'apple'}
+                    disabled={authDisabled}
+                    onPress={() => handleProvider('apple')}
+                    p={p}
+                    featured
+                  />
+                )}
                 <OnboardingAuthButton
                   label="Continue with Google"
                   icon="logo-google"

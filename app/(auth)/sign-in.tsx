@@ -119,14 +119,17 @@ export default function SignInScreen() {
 
         {/* Sign-in options */}
         <Animated.View style={[styles.actions, s1]}>
-          <ProviderButton
-            label="Continue with Apple"
-            loading={pending === 'apple'}
-            disabled={pending !== null}
-            onPress={() => handle('apple')}
-            p={p}
-            featured
-          />
+          {/* Native Apple sign-in is iOS-only — hide the button elsewhere. */}
+          {Platform.OS === 'ios' && (
+            <ProviderButton
+              label="Continue with Apple"
+              loading={pending === 'apple'}
+              disabled={pending !== null}
+              onPress={() => handle('apple')}
+              p={p}
+              featured
+            />
+          )}
           <ProviderButton
             label="Continue with Google"
             loading={pending === 'google'}
