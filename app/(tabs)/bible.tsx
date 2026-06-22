@@ -103,7 +103,6 @@ const READER_FONTS: { label: string; value: BibleReaderFont }[] = [
   { label: 'System', value: 'system' },
 ];
 
-type HighlightLine = { x: number; y: number; width: number; height: number };
 type BibleColors = typeof Colors[keyof typeof Colors];
 type ReaderTypography = { fontFamily?: string; fontSize: number; lineHeight: number };
 
@@ -159,9 +158,14 @@ function VerseRow({
   onPress: () => void;
   onOpenNote: () => void;
 }) {
-  const [lineLayout, setLineLayout] = useState<HighlightLine[]>([]);
-  const highlightHeight = Math.min(typography.lineHeight - 6, typography.fontSize + 6);
   const verseNumberSize = Math.max(10, Math.round(typography.fontSize * 0.55));
+  // Render the verse one word per <Text> in a flex-wrap row instead of a single
+  // multiline <Text>. On RN 0.81 + iOS New Architecture, a multiline custom-font
+  // <Text> intermittently drops a wrapped line from BOTH its paint and its
+  // onTextLayout report while still reserving the line's height (the cut-off
+  // verses, e.g. Phil 4:17 / 2:18). Single-line word <Text>es never hit that
+  // path; flexbox does the wrapping, so every word always renders.
+  const words = cleanText.split(' ');
 
   return (
     <Pressable onPress={onPress}>
@@ -170,53 +174,28 @@ function VerseRow({
           44pt tap target sit out in the right margin and still receive touches
           (a child outside its item's box does not get taps). */}
       <View>
-        <View style={styles.verseContent}>
-          {highlightColor
-            ? lineLayout.map((line, i) => (
-                <View
-                  key={i}
-                  style={{
-                    position: 'absolute',
-                    left: line.x,
-                    top: line.y + (typography.lineHeight - highlightHeight) / 2,
-                    width: line.width,
-                    height: highlightHeight,
-                    backgroundColor: highlightColor + '72',
-                    borderRadius: 4,
-                  }}
-                />
-              ))
-            : null}
+        <View style={[styles.verseContent, styles.verseWrap]}>
           <Text
-            style={[styles.verseBlock, { color: colors.text }, typography]}
-            // The per-line geometry feeds ONLY the highlight overlay above, so
-            // measure it just for highlighted verses. Running onTextLayout on every
-            // verse fired a post-layout setState + re-render on each row — on iOS
-            // that re-render-right-after-first-paint intermittently left a wrapped
-            // line clipped with the row still reserving its full height (the gap
-            // between verses). Unhighlighted verses now lay out once and stay put.
-            onTextLayout={
-              highlightColor
-                ? (e) =>
-                    setLineLayout(
-                      e.nativeEvent.lines.map(l => ({ x: l.x, y: l.y, width: l.width, height: l.height })),
-                    )
-                : undefined
-            }
+            style={[
+              styles.verseNumber,
+              { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
+            ]}
           >
+            {verse.verse}
+          </Text>
+          {words.map((word, i) => (
             <Text
+              key={i}
               style={[
-                styles.verseNumber,
-                { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
+                { color: colors.text },
+                typography,
+                highlightColor ? { backgroundColor: highlightColor + '72' } : null,
+                isSelected ? { textDecorationLine: 'underline', textDecorationColor: colors.accent } : null,
               ]}
             >
-              {verse.verse}{'  '}
+              {i === words.length - 1 ? word : `${word} `}
             </Text>
-            {isSelected
-              ? <Text style={{ textDecorationLine: 'underline', textDecorationColor: colors.accent }}>{cleanText}</Text>
-              : cleanText
-            }
-          </Text>
+          ))}
         </View>
         {/* Note marker — a small dot in the right margin (mirrors the left reading
             inset, nudged just clear of the text so it never covers a glyph). The
@@ -493,7 +472,7 @@ export default function BibleScreen() {
   const headerCollapsed = useSharedValue(0);
   const headerCollapsedRef = useRef(false);
 
-  const scrollRef = useRef<FlatList<BibleVerse>>(null);
+  const scrollRef = useRef<ScrollView>(null);
   const lastScrollY = useRef(0);
   const tabBarShown = useRef(true);
 
@@ -640,7 +619,7 @@ export default function BibleScreen() {
     setFocusRange(target ? { start: target.verse, end: target.verseEnd ?? target.verse } : null);
     setPopupOpen(false);
     popupAnim.value = 0;
-    scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
 
     // Restore persisted highlights for this chapter (read ref to avoid re-running on every highlight change)
     const chapterHighlights = libraryHighlightsRef.current.filter(
@@ -1231,20 +1210,18 @@ export default function BibleScreen() {
           </Pressable>
         </View>
       ) : (
-        <FlatList
+        <ScrollView
           ref={scrollRef}
-          data={verses}
-          keyExtractor={(v) => String(v.verse)}
-          // Virtualized: only the visible verses mount (and run onTextLayout),
-          // so opening a long chapter like Psalm 119 (176 verses) no longer
-          // mounts every row + fires a layout state write for each one at once.
-          // extraData is a fresh tuple so the few visible rows re-render when the
-          // selection or highlight map changes (VirtualizedList caches cells).
-          extraData={[selectedVerses, highlights, notesByVerse, colors, readerTypography]}
-          initialNumToRender={12}
-          windowSize={11}
-          renderItem={({ item: v }) => (
+          contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + 100 }]}
+          showsVerticalScrollIndicator={false}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+        >
+          {/* Chapters are small enough to keep mounted, and ScrollView avoids
+              VirtualizedList's iOS text-cell clipping path for wrapped verses. */}
+          {verses.map(v => (
             <VerseRow
+              key={v.verse}
               verse={v}
               cleanText={cleanVerseText(v.text)}
               isSelected={selectedVerses.includes(v.verse)}
@@ -1255,50 +1232,45 @@ export default function BibleScreen() {
               onPress={() => handleVersePress(v.verse)}
               onOpenNote={() => openNoteForVerse(v.verse)}
             />
-          )}
-          contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + 100 }]}
-          showsVerticalScrollIndicator={false}
-          onScroll={handleScroll}
-          scrollEventThrottle={16}
-          ListFooterComponent={
-            /* Prev / Next */
-            <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
-              <Pressable
-                onPress={() => goChapter(-1)}
-                disabled={chapter <= 1}
-                style={({ pressed }) => [styles.navBtn, { opacity: chapter <= 1 ? 0.28 : pressed ? 0.6 : 1 }]}
-              >
-                <Ionicons name="chevron-back" size={19} color={colors.accent} />
-                <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Prev</Text>
-              </Pressable>
+          ))}
 
-              <View style={styles.navCenter}>
-                <Pressable
-                  onPress={startReflection}
-                  style={({ pressed }) => [
-                    styles.navReflectBtn,
-                    {
-                      borderColor: colors.accent + '80',
-                      backgroundColor: 'transparent',
-                      opacity: pressed ? 0.62 : 1,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.navReflectText, { color: colors.accent }]}>Reflect</Text>
-                </Pressable>
-              </View>
+          {/* Prev / Next */}
+          <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
+            <Pressable
+              onPress={() => goChapter(-1)}
+              disabled={chapter <= 1}
+              style={({ pressed }) => [styles.navBtn, { opacity: chapter <= 1 ? 0.28 : pressed ? 0.6 : 1 }]}
+            >
+              <Ionicons name="chevron-back" size={19} color={colors.accent} />
+              <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Prev</Text>
+            </Pressable>
 
+            <View style={styles.navCenter}>
               <Pressable
-                onPress={() => goChapter(1)}
-                disabled={chapter >= totalChapters}
-                style={({ pressed }) => [styles.navBtn, { opacity: chapter >= totalChapters ? 0.28 : pressed ? 0.6 : 1 }]}
+                onPress={startReflection}
+                style={({ pressed }) => [
+                  styles.navReflectBtn,
+                  {
+                    borderColor: colors.accent + '80',
+                    backgroundColor: 'transparent',
+                    opacity: pressed ? 0.62 : 1,
+                  },
+                ]}
               >
-                <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Next</Text>
-                <Ionicons name="chevron-forward" size={19} color={colors.accent} />
+                <Text style={[styles.navReflectText, { color: colors.accent }]}>Reflect</Text>
               </Pressable>
             </View>
-          }
-        />
+
+            <Pressable
+              onPress={() => goChapter(1)}
+              disabled={chapter >= totalChapters}
+              style={({ pressed }) => [styles.navBtn, { opacity: chapter >= totalChapters ? 0.28 : pressed ? 0.6 : 1 }]}
+            >
+              <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Next</Text>
+              <Ionicons name="chevron-forward" size={19} color={colors.accent} />
+            </Pressable>
+          </View>
+        </ScrollView>
       )}
       </ReAnimated.View>
       </GestureDetector>
@@ -2524,6 +2496,7 @@ const styles = StyleSheet.create({
     // can live in the right margin. The reading inset is on `verseContent`.
   },
   verseContent: {
+    position: 'relative',
     marginHorizontal: 22,
   },
   noteHit: {
@@ -2542,16 +2515,15 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: 3.5,
   },
-  verseBlock: {
-    fontSize: 20,
-    lineHeight: 32,
-    fontFamily: 'Newsreader_400Regular',
+  verseWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
     marginBottom: 10,
   },
   verseNumber: {
-    fontSize: 11,
     fontFamily: 'Newsreader_600SemiBold',
-    lineHeight: 32,
+    marginRight: 5,
   },
   // ── Centered states ──
   centered: {
