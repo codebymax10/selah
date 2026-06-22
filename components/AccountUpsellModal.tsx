@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/lib/AuthContext';
 import { subscribeAccountUpsell } from '@/lib/accountUpsell';
 
@@ -18,7 +20,7 @@ import { subscribeAccountUpsell } from '@/lib/accountUpsell';
 export function AccountUpsellModal() {
   const { isGuest, createAccount } = useAuth();
   const [visible, setVisible] = useState(false);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<'apple' | 'google' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(
@@ -40,17 +42,17 @@ export function AccountUpsellModal() {
     setVisible(false);
   }
 
-  async function onCreate() {
+  async function onCreate(provider: 'apple' | 'google') {
     if (pending) return;
     setError(null);
-    setPending(true);
+    setPending(provider);
     try {
-      const ok = await createAccount('google');
+      const ok = await createAccount(provider);
       if (ok) setVisible(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
-      setPending(false);
+      setPending(null);
     }
   }
 
@@ -71,24 +73,50 @@ export function AccountUpsellModal() {
             being here early.
           </Text>
 
-          <Pressable
-            onPress={onCreate}
-            disabled={pending}
-            style={({ pressed }) => [styles.cta, { opacity: pending ? 0.6 : pressed ? 0.6 : 1 }]}
-          >
-            {pending ? (
-              <ActivityIndicator size="small" color="#B5622E" />
-            ) : (
-              <>
-                <Text style={styles.ctaText}>Create a free account</Text>
-                <Text style={styles.ctaArrow}>→</Text>
-              </>
+          <View style={styles.actions}>
+            {/* Native Apple sheet can't link to a guest — upgrade goes through the
+                web OAuth link flow (createAccount), so Apple shows on iOS only. */}
+            {Platform.OS === 'ios' && (
+              <Pressable
+                onPress={() => onCreate('apple')}
+                disabled={pending !== null}
+                style={({ pressed }) => [
+                  styles.cta,
+                  { opacity: pending && pending !== 'apple' ? 0.45 : pressed ? 0.6 : 1 },
+                ]}
+              >
+                {pending === 'apple' ? (
+                  <ActivityIndicator size="small" color="#B5622E" />
+                ) : (
+                  <>
+                    <Ionicons name="logo-apple" size={18} color="#B5622E" />
+                    <Text style={styles.ctaText}>Continue with Apple</Text>
+                  </>
+                )}
+              </Pressable>
             )}
-          </Pressable>
+            <Pressable
+              onPress={() => onCreate('google')}
+              disabled={pending !== null}
+              style={({ pressed }) => [
+                styles.ctaSecondary,
+                { opacity: pending && pending !== 'google' ? 0.45 : pressed ? 0.6 : 1 },
+              ]}
+            >
+              {pending === 'google' ? (
+                <ActivityIndicator size="small" color="#5A4B3B" />
+              ) : (
+                <>
+                  <Ionicons name="logo-google" size={18} color="#5A4B3B" />
+                  <Text style={styles.ctaSecondaryText}>Continue with Google</Text>
+                </>
+              )}
+            </Pressable>
+          </View>
 
           {error && <Text style={styles.error}>{error}</Text>}
 
-          <Pressable onPress={dismiss} disabled={pending} hitSlop={8} style={styles.later}>
+          <Pressable onPress={dismiss} disabled={pending !== null} hitSlop={8} style={styles.later}>
             <Text style={styles.laterText}>Maybe later</Text>
           </Pressable>
         </Pressable>
@@ -137,8 +165,8 @@ const styles = StyleSheet.create({
     color: '#5A4B3B',
     marginTop: 14,
   },
-  // Home-screen button language: soft terracotta-tint fill, terracotta hairline,
-  // terracotta text + arrow (matches the home "Reflect on this →" CTA).
+  actions: { marginTop: 24, gap: 10 },
+  // Apple = featured terracotta-tint fill; Google = quieter neutral fill below it.
   cta: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -149,7 +177,17 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(181, 98, 46, 0.10)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(181, 98, 46, 0.30)',
-    marginTop: 24,
+  },
+  ctaSecondary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: 'rgba(120, 92, 60, 0.05)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(74, 52, 32, 0.12)',
   },
   ctaText: {
     fontFamily: 'Newsreader_500Medium',
@@ -158,10 +196,11 @@ const styles = StyleSheet.create({
     color: '#B5622E',
     includeFontPadding: false,
   },
-  ctaArrow: {
-    fontFamily: 'Newsreader_400Regular',
+  ctaSecondaryText: {
+    fontFamily: 'Newsreader_500Medium',
     fontSize: 16,
-    color: '#B5622E',
+    letterSpacing: 0.2,
+    color: '#5A4B3B',
     includeFontPadding: false,
   },
   error: {

@@ -138,19 +138,19 @@ export default function AccountScreen() {
   const sync = describeSync(syncState, isSignedIn);
 
   // Guest → real account, linked in place so their library & journey carry over.
-  const [creatingAccount, setCreatingAccount] = useState(false);
+  const [pendingAuth, setPendingAuth] = useState<'apple' | 'google' | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  async function handleCreateAccount() {
-    if (creatingAccount) return;
+  async function handleCreateAccount(provider: 'apple' | 'google') {
+    if (pendingAuth) return;
     setAuthError(null);
-    setCreatingAccount(true);
+    setPendingAuth(provider);
     try {
-      await createAccount('google');
+      await createAccount(provider);
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
-      setCreatingAccount(false);
+      setPendingAuth(null);
     }
   }
 
@@ -369,26 +369,49 @@ export default function AccountScreen() {
           {/* Guests get a quiet "create account" pill; signed-in users need none.
               Links the guest session in place, so their library & journey carry over. */}
           {!isSignedIn && (
-            <>
+            <View style={styles.authActions}>
+              {/* Native Apple sheet can't link to a guest — upgrade goes through the
+                  web OAuth link flow (createAccount), so Apple shows on iOS only. */}
+              {Platform.OS === 'ios' && (
+                <Pressable
+                  onPress={() => handleCreateAccount('apple')}
+                  disabled={pendingAuth !== null}
+                  style={({ pressed }) => [
+                    styles.authBtn,
+                    { backgroundColor: p.ctaFill, borderColor: p.accentBorder },
+                    { opacity: pendingAuth && pendingAuth !== 'apple' ? 0.45 : pressed ? 0.6 : 1 },
+                  ]}
+                >
+                  {pendingAuth === 'apple' ? (
+                    <ActivityIndicator size="small" color={p.accent} />
+                  ) : (
+                    <>
+                      <Ionicons name="logo-apple" size={18} color={p.accent} />
+                      <Text style={[styles.authBtnText, { color: p.accent }]}>Continue with Apple</Text>
+                    </>
+                  )}
+                </Pressable>
+              )}
               <Pressable
-                onPress={handleCreateAccount}
-                disabled={creatingAccount}
+                onPress={() => handleCreateAccount('google')}
+                disabled={pendingAuth !== null}
                 style={({ pressed }) => [
-                  styles.authCta,
-                  { backgroundColor: p.ctaFill, borderColor: p.accentBorder, opacity: creatingAccount ? 0.6 : pressed ? 0.6 : 1 },
+                  styles.authBtn,
+                  { backgroundColor: p.field, borderColor: p.cardBorder },
+                  { opacity: pendingAuth && pendingAuth !== 'google' ? 0.45 : pressed ? 0.6 : 1 },
                 ]}
               >
-                {creatingAccount ? (
+                {pendingAuth === 'google' ? (
                   <ActivityIndicator size="small" color={p.accent} />
                 ) : (
                   <>
-                    <Text style={[styles.authCtaText, { color: p.accent }]}>Create a free account</Text>
-                    <Text style={[styles.authCtaArrow, { color: p.accent }]}>→</Text>
+                    <Ionicons name="logo-google" size={18} color={p.ink2} />
+                    <Text style={[styles.authBtnText, { color: p.ink2 }]}>Continue with Google</Text>
                   </>
                 )}
               </Pressable>
               {authError && <Text style={[styles.authError, { color: p.accent }]}>{authError}</Text>}
-            </>
+            </View>
           )}
         </Animated.View>
 
@@ -893,7 +916,8 @@ const styles = StyleSheet.create({
   },
   syncDot: { width: 7, height: 7, borderRadius: 3.5 },
   syncText: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, letterSpacing: 0.1 },
-  authCta: {
+  authActions: { marginTop: 22, gap: 10 },
+  authBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -901,10 +925,8 @@ const styles = StyleSheet.create({
     height: 54,
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
-    marginTop: 22,
   },
-  authCtaText: { fontFamily: 'Newsreader_400Regular', fontSize: 17, letterSpacing: 0.1 },
-  authCtaArrow: { fontFamily: 'Newsreader_400Regular', fontSize: 16 },
+  authBtnText: { fontFamily: 'Newsreader_500Medium', fontSize: 17, letterSpacing: 0.1 },
   authError: {
     fontFamily: 'Newsreader_400Regular_Italic',
     fontSize: 14,
