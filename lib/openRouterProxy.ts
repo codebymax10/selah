@@ -58,6 +58,39 @@ export function ensureGuestHasQuota(feature?: AiFeature): void {
   }
 }
 
+// A network-level failure from supabase.functions.invoke — the request never got
+// an HTTP response back. The most common cause on mobile is the in-flight request
+// being cut off because the app was backgrounded mid-ask (iOS suspends JS and
+// drops the socket), or a brief connectivity blip. It carries no Response to
+// parse, so it surfaces as the raw SDK string "Failed to send a request to the
+// Edge Function" — which we never want to show the reader.
+function isTransientFetchError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  if ((error as { name?: unknown }).name === 'FunctionsFetchError') return true;
+  const message = (error as { message?: unknown }).message;
+  return typeof message === 'string' && /failed to send a request|network request failed/i.test(message);
+}
+
+// A 401 from openrouter-chat means the access token it was handed is missing or
+// no longer valid. Right after the app wakes from the background, the auto-refresh
+// timer may not have caught up, so the stored token can be briefly stale. The
+// function returns 403 for the guest limit and 429 for rate limiting, so a 401 is
+// unambiguously an auth problem — safe to respond to by refreshing and retrying.
+function isAuthError(error: unknown): boolean {
+  const context = (error as { context?: unknown })?.context;
+  const status = (context as { status?: unknown })?.status;
+  return status === 401;
+}
+
+// True when the stored session's access token is expired or within a minute of
+// it, so it's worth refreshing before spending a round-trip to have it rejected.
+// `expires_at` is a UNIX timestamp in seconds.
+function isSessionExpiring(session: { expires_at?: number | null } | null | undefined): boolean {
+  const expiresAt = session?.expires_at;
+  if (!expiresAt) return false;
+  return expiresAt * 1000 - Date.now() < 60_000;
+}
+
 export async function callOpenRouterProxy(
   body: ChatCompletionBody,
   errorLabel: string,
@@ -67,18 +100,49 @@ export async function callOpenRouterProxy(
   ensureGuestHasQuota(feature);
 
   const { data: sessionData } = await supabase.auth.getSession();
-  const session = sessionData.session;
+  let session = sessionData.session;
+  // Refresh a stale token before spending a round-trip on it: right after the app
+  // returns to foreground the auto-refresh timer may not have run yet, leaving an
+  // expired JWT in storage that the edge function rejects ("Invalid or expired
+  // session"). A no-op when the token is still fresh.
+  if (isSessionExpiring(session)) {
+    const { data: refreshed } = await supabase.auth.refreshSession();
+    if (refreshed.session) session = refreshed.session;
+  }
   const accessToken = session?.access_token;
   if (!accessToken) {
     throw new Error(`${errorLabel}: Sign in to continue.`);
   }
   const isGuest = session?.user?.is_anonymous === true;
 
-  const { data, error } = await supabase.functions.invoke('openrouter-chat', {
+  const buildArgs = (token: string) => ({
     body: feature ? { ...body, feature } : body,
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers: { Authorization: `Bearer ${token}` },
   });
+  // Retry once on a transient network failure: by the time a backgrounded
+  // request's promise rejects, the app is usually foregrounded again, so the
+  // second attempt goes through. A short pause lets the connection re-establish.
+  let result = await supabase.functions.invoke('openrouter-chat', buildArgs(accessToken));
+  if (result.error && isTransientFetchError(result.error)) {
+    await new Promise(resolve => setTimeout(resolve, 400));
+    result = await supabase.functions.invoke('openrouter-chat', buildArgs(accessToken));
+  }
+  // Reactive backstop for an expired/invalid token the proactive refresh missed
+  // (clock skew, or a token revoked mid-session): refresh and retry once with the
+  // new token. This is exactly what the user's manual "Try again" did.
+  if (result.error && isAuthError(result.error)) {
+    const { data: refreshed } = await supabase.auth.refreshSession();
+    const freshToken = refreshed.session?.access_token;
+    if (freshToken) {
+      result = await supabase.functions.invoke('openrouter-chat', buildArgs(freshToken));
+    }
+  }
+  const { data, error } = result;
   if (error) {
+    // Connectivity failure — give a calm prompt to try again, not the SDK string.
+    if (isTransientFetchError(error)) {
+      throw new Error("Couldn't reach the server. Check your connection and try again.");
+    }
     const info = await parseFunctionError(error);
     if (info.code === 'GUEST_LIMIT') {
       const limited = info.feature ?? feature ?? null;

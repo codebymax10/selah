@@ -189,8 +189,19 @@ function VerseRow({
             : null}
           <Text
             style={[styles.verseBlock, { color: colors.text }, typography]}
-            onTextLayout={(e) =>
-              setLineLayout(e.nativeEvent.lines.map(l => ({ x: l.x, y: l.y, width: l.width, height: l.height })))
+            // The per-line geometry feeds ONLY the highlight overlay above, so
+            // measure it just for highlighted verses. Running onTextLayout on every
+            // verse fired a post-layout setState + re-render on each row — on iOS
+            // that re-render-right-after-first-paint intermittently left a wrapped
+            // line clipped with the row still reserving its full height (the gap
+            // between verses). Unhighlighted verses now lay out once and stay put.
+            onTextLayout={
+              highlightColor
+                ? (e) =>
+                    setLineLayout(
+                      e.nativeEvent.lines.map(l => ({ x: l.x, y: l.y, width: l.width, height: l.height })),
+                    )
+                : undefined
             }
           >
             <Text

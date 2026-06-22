@@ -8,6 +8,7 @@ import {
   Modal,
   TextInput,
   Alert,
+  Platform,
   StyleSheet,
   useColorScheme,
   type LayoutChangeEvent,
@@ -22,6 +23,7 @@ import { useLibrary } from '@/lib/useLibrary';
 import type { SavedHighlight, SavedInsight, SavedNote, SavedReflection } from '@/lib/useLibrary';
 import { useLastRead } from '@/lib/useLastRead';
 import { setVerseTarget } from '@/lib/verseTarget';
+import { NativeTabBar } from '@/modules/liquid-glass';
 
 type TypeFilter = 'all' | 'highlight' | 'note' | 'reflection' | 'insight';
 type SortOrder = 'newest' | 'oldest' | 'canonical';
@@ -106,7 +108,12 @@ export default function LibraryScreen() {
     refresh,
   } = useLibrary();
 
-  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
+  // A top-level tab always shows the tab bar when focused, so a full-screen route
+  // that hid it (journeys, sign-in) can never leave it stuck hidden on Library.
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS === 'ios') NativeTabBar.setVisible(true, true);
+    refresh();
+  }, [refresh]));
 
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');

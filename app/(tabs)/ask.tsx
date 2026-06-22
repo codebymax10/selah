@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,6 +17,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
+import { NativeTabBar } from '@/modules/liquid-glass';
 import { useTranslation } from '@/lib/useTranslation';
 import { useLibrary } from '@/lib/useLibrary';
 import { useLastRead } from '@/lib/useLastRead';
@@ -142,7 +144,12 @@ export default function AskScreen() {
     }
   }, [translation, setTranslation]);
 
+  // A top-level tab always shows the tab bar when focused. Full-screen routes
+  // (journeys, sign-in) hide the native bar and rely on the screen you return to
+  // to restore it — without this, returning to Ask could leave the bar stuck
+  // hidden. This tab never hides it itself, so showing on focus is always safe.
   useFocusEffect(useCallback(() => {
+    if (Platform.OS === 'ios') NativeTabBar.setVisible(true, true);
     refreshHistory();
     refreshLibrary();
   }, [refreshHistory, refreshLibrary]));
@@ -185,6 +192,7 @@ export default function AskScreen() {
     const question = text.trim();
     if (!question || loading) return;
 
+    Keyboard.dismiss();
     setQuery(question);
     setError(null);
     setLoading(true);
@@ -215,6 +223,7 @@ export default function AskScreen() {
     const activeAnswer = answerEntries.find(entry => entry.id === selectedAnswerId) ?? answerEntries[answerEntries.length - 1];
     if (!activeAnswer) return;
 
+    Keyboard.dismiss();
     setFollowUpLoading(true);
     setFollowUpError(null);
 

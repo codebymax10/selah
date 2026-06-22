@@ -38,6 +38,7 @@ import type { SyncStatus } from '@/lib/userDataSync';
 import { sendSupportMessage, SUPPORT_EMAIL, type SupportKind } from '@/lib/supportEmail';
 import { useTranslation } from '@/lib/useTranslation';
 import { useNotificationPreference, type NotificationPreference } from '@/lib/useNotificationPreference';
+import { NativeTabBar } from '@/modules/liquid-glass';
 import {
   EXPERIENCE_LABELS,
   useOnboardingProfile,
@@ -120,7 +121,13 @@ export default function AccountScreen() {
   const quota = useGuestAiUsage();
   const refreshQuota = quota.refresh;
 
-  useFocusEffect(useCallback(() => { refresh(); refreshQuota(); }, [refresh, refreshQuota]));
+  // A top-level tab always shows the tab bar when focused, so a full-screen route
+  // that hid it (sign-in, journeys) can never leave it stuck hidden on Account.
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS === 'ios') NativeTabBar.setVisible(true, true);
+    refresh();
+    refreshQuota();
+  }, [refresh, refreshQuota]));
 
   const name = profile?.name ?? displayName ?? 'Friend';
   const email = user?.email ?? null;
