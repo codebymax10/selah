@@ -57,3 +57,20 @@ export async function fetchChapter(
   cache.set(key, data);
   return data;
 }
+
+// Fetch a chapter and return just the focused passage's verses in the given
+// translation. Falls back to the whole chapter when the slice is empty (e.g. a
+// whole-chapter reading, where verseStart is 1 and verseEnd is absent).
+export async function fetchPassageVerses(
+  bookId: string,
+  chapter: number,
+  verseStart: number,
+  verseEnd: number | undefined,
+  translation: Translation,
+): Promise<BibleVerse[]> {
+  const data = await fetchChapter(bookId, chapter, translation);
+  const sliced = data.verses.filter(
+    v => v.verse >= verseStart && (verseEnd == null || v.verse <= verseEnd),
+  );
+  return sliced.length ? sliced : data.verses;
+}

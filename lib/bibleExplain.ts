@@ -23,6 +23,9 @@ type ExplainOptions = {
   passageText: string;
   translation: Translation;
   style?: ExplainStyle;
+  // The reader's first name, woven in so the reading speaks to them — never
+  // forced (the prompt is told it may use it at most once).
+  readerName?: string | null;
 };
 
 type ReflectOptions = {
@@ -46,6 +49,13 @@ function truncatePassage(text: string) {
   return `${text.slice(0, MAX_PASSAGE_CHARS)}\n\n[Passage shortened because it is very long.]`;
 }
 
+// A short, optional line that lets the model address the reader by name. Returns
+// '' when there is no usable name, so prompts stay clean for anonymous readers.
+export function readerLine(name?: string | null): string {
+  const trimmed = name?.trim();
+  return trimmed ? `\n\nReader's first name: ${trimmed}` : '';
+}
+
 function parseReflectionQuestions(content: string): string[] {
   const clean = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
   const parsed = JSON.parse(clean) as { questions?: unknown };
@@ -67,22 +77,27 @@ export async function explainBiblePassage({
   passageText,
   translation,
   style = 'sections',
+  readerName,
 }: ExplainOptions): Promise<string> {
   const label = kind === 'chapter' ? 'chapter' : 'verse selection';
-  const systemPrompt =
-    style === 'devotional' ? BIBLE_DEVOTIONAL_EXPLANATION_SYSTEM_PROMPT : BIBLE_EXPLANATION_SYSTEM_PROMPT;
+  const isDevotional = style === 'devotional';
+  const systemPrompt = isDevotional
+    ? BIBLE_DEVOTIONAL_EXPLANATION_SYSTEM_PROMPT
+    : BIBLE_EXPLANATION_SYSTEM_PROMPT;
   return callOpenRouterProxy({
     model: 'google/gemini-3.1-flash-lite',
-    max_tokens: 360,
-    temperature: 0.4,
+    // The sections style returns two parts (warm reading + study breakdown), so
+    // it needs more room than the single-block devotional.
+    max_tokens: isDevotional ? 360 : 560,
+    temperature: isDevotional ? 0.4 : 0.5,
     messages: [
       { role: 'system', content: systemPrompt },
       {
         role: 'user',
-        content: `Explain this ${label} from the ${translation.toUpperCase()} translation.\n\nReference: ${reference}\n\nPassage:\n${truncatePassage(passageText)}`,
+        content: `Explain this ${label} from the ${translation.toUpperCase()} translation.\n\nReference: ${reference}\n\nPassage:\n${truncatePassage(passageText)}${readerLine(readerName)}`,
       },
     ],
-  }, 'Explanation request failed', style === 'devotional' ? 'journey_day' : 'explanation');
+  }, 'Explanation request failed', isDevotional ? 'journey_day' : 'explanation');
 }
 
 export async function generateBibleReflectionQuestions({
@@ -116,11 +131,13 @@ export async function chatAboutBiblePassage({
   passageText,
   translation,
   messages,
+  readerName,
 }: {
   reference: string;
   passageText: string;
   translation: Translation;
   messages: BibleChatMessage[];
+  readerName?: string | null;
 }): Promise<string> {
   // Screen the reader's most recent message before sending it on.
   const lastUser = [...messages].reverse().find(m => m.role === 'user');
@@ -134,7 +151,7 @@ export async function chatAboutBiblePassage({
       { role: 'system', content: BIBLE_PASSAGE_CHAT_SYSTEM_PROMPT },
       {
         role: 'user',
-        content: `Use this Bible passage as context when helpful.\n\nReference: ${reference}\nTranslation: ${translation.toUpperCase()}\n\nPassage:\n${truncatePassage(passageText)}`,
+        content: `Use this Bible passage as context when helpful.\n\nReference: ${reference}\nTranslation: ${translation.toUpperCase()}\n\nPassage:\n${truncatePassage(passageText)}${readerLine(readerName)}`,
       },
       {
         role: 'assistant',

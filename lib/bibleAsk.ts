@@ -2,6 +2,7 @@ import type { Translation } from '@/constants/BibleBooks';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { BIBLE_ASK_FOLLOWUP_SYSTEM_PROMPT, BIBLE_ASK_SYSTEM_PROMPT, askLevelGuidance } from '@/lib/aiPrompts/bibleAskPrompt';
 import { searchVerses, type SearchResult } from '@/lib/bibleSearch';
+import { readerLine } from '@/lib/bibleExplain';
 import { callOpenRouterProxy, ensureGuestHasQuota } from '@/lib/openRouterProxy';
 import type { ExperienceLevel } from '@/lib/useOnboardingProfile';
 
@@ -38,6 +39,7 @@ export async function askBibleQuestion(
   question: string,
   translation: Translation,
   experience?: ExperienceLevel | null,
+  readerName?: string | null,
 ): Promise<AskAnswerResult> {
   const trimmed = question.trim();
   if (!trimmed) throw new Error('Ask a Bible question first');
@@ -59,7 +61,7 @@ export async function askBibleQuestion(
       { role: 'system', content: withLevel(BIBLE_ASK_SYSTEM_PROMPT, experience) },
       {
         role: 'user',
-        content: `Question: ${trimmed}\nTranslation: ${translation.toUpperCase()}\n\nBible passages:\n${formatPassages(passages)}`,
+        content: `Question: ${trimmed}\nTranslation: ${translation.toUpperCase()}\n\nBible passages:\n${formatPassages(passages)}${readerLine(readerName)}`,
       },
     ],
   }, 'Ask request failed', 'ask');
@@ -74,6 +76,7 @@ export async function askBibleFollowUp({
   followUpQuestion,
   translation,
   experience,
+  readerName,
 }: {
   originalQuestion: string;
   previousAnswer: string;
@@ -81,6 +84,7 @@ export async function askBibleFollowUp({
   followUpQuestion: string;
   translation: Translation;
   experience?: ExperienceLevel | null;
+  readerName?: string | null;
 }): Promise<string> {
   const trimmed = followUpQuestion.trim();
   if (!trimmed) throw new Error('Ask a follow-up first');
@@ -100,7 +104,7 @@ export async function askBibleFollowUp({
           `Follow-up question: ${trimmed}`,
           `Translation: ${translation.toUpperCase()}`,
           '',
-          `Bible passages:\n${formatPassages(passages)}`,
+          `Bible passages:\n${formatPassages(passages)}${readerLine(readerName)}`,
         ].join('\n'),
       },
     ],

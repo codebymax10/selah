@@ -538,10 +538,19 @@ export default function LibraryScreen() {
       >
         <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
-            <View style={styles.modalSideBtn} />
-            <Text style={[styles.modalTitle, { color: colors.text }]}>Filter by Book</Text>
-            <Pressable onPress={() => setBookPickerVisible(false)} hitSlop={12} style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}>
-              <Text style={[styles.modalDone, { color: colors.accent }]}>Done</Text>
+            <View style={styles.pickerIconBtn} />
+            <Text
+              style={[styles.modalTitle, { color: colors.text, fontFamily: 'SourceSerif4_600SemiBold', fontSize: 18 }]}
+              numberOfLines={1}
+            >
+              Choose Book
+            </Text>
+            <Pressable
+              onPress={() => setBookPickerVisible(false)}
+              hitSlop={10}
+              style={({ pressed }) => [styles.pickerIconBtn, { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Ionicons name="checkmark" size={24} color={colors.accent} />
             </Pressable>
           </View>
           {bookFilter && (
@@ -583,12 +592,14 @@ export default function LibraryScreen() {
                   <Text style={[styles.bookRowName, { color: isActive ? colors.accent : colors.text }]}>
                     {item.name}
                   </Text>
-                  {isActive && <Ionicons name="checkmark" size={17} color={colors.accent} />}
+                  {isActive
+                    ? <Ionicons name="checkmark" size={16} color={colors.accent} />
+                    : <Ionicons name="chevron-forward" size={15} color={colors.textSecondary} />}
                 </Pressable>
               );
             }}
             ItemSeparatorComponent={() => (
-              <View style={[styles.separator, { backgroundColor: colors.background }]} />
+              <View style={[styles.bookSeparator, { backgroundColor: colors.background }]} />
             )}
           />
         </View>
@@ -1066,6 +1077,14 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
   },
+  // Book picker header buttons (circular, icon-only) — matches the Bible picker
+  pickerIconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   clearFilterRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1098,7 +1117,8 @@ const styles = StyleSheet.create({
   },
   bookRowFirst: { borderTopLeftRadius: 14, borderTopRightRadius: 14 },
   bookRowLast: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
-  bookRowName: { fontSize: 16, fontWeight: '400' },
+  bookRowName: { fontSize: 16.5, fontFamily: 'SourceSerif4_400Regular' },
+  bookSeparator: { height: 1 },
 
   overlay: {
     flex: 1,

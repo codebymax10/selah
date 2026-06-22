@@ -32,6 +32,8 @@ import JourneyCard from '@/components/JourneyCard';
 import FeelingCard from '@/components/FeelingCard';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { generateDevotional } from '@/lib/quickDevotional';
+import { useTranslation } from '@/lib/useTranslation';
+import { usePassageText } from '@/lib/usePassageText';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
@@ -205,6 +207,7 @@ export default function HomeScreen() {
   const [, setLastRead] = useLastRead();
   const { highlights, notes, reflections, insights } = useLibrary();
   const { active: journey, history: journeyHistory, loading: journeyLoading } = useJourney();
+  const [translation] = useTranslation();
   const [devotional, setDevotional] = useState<string | null>(null);
   const [devotionalLoading, setDevotionalLoading] = useState(false);
   const [devotionalError, setDevotionalError] = useState<string | null>(null);
@@ -235,12 +238,20 @@ export default function HomeScreen() {
   // The card is showing the curated opener, not something the reader saved.
   const isStarter = returnVerse != null && highlights.length === 0;
 
+  // The curated opener follows the app's translation; a saved highlight keeps
+  // the exact wording the reader highlighted, so only the starter is re-fetched.
+  const effectiveVerseText = usePassageText(
+    isStarter ? returnVerse : null,
+    returnVerse?.verseText ?? '',
+    translation,
+  );
+
   // Pre-truncate so a very long verse doesn't dominate the card.
   const returnQuote = useMemo(() => {
-    if (!returnVerse) return '';
-    const t = returnVerse.verseText.trim().replace(/\s+/g, ' ');
+    const t = effectiveVerseText.trim().replace(/\s+/g, ' ');
+    if (!t) return '';
     return t.length > 150 ? `${t.slice(0, 150).trimEnd()}…` : t;
-  }, [returnVerse]);
+  }, [effectiveVerseText]);
 
   // ── Entrance choreography — one pass, no loops ─────────────────────────────
   const initial = entrancePlayed ? 1 : 0;
@@ -303,7 +314,7 @@ export default function HomeScreen() {
     setDevotionalLoading(true);
     try {
       const ref = `${returnVerse.bookName} ${returnVerse.chapter}:${returnVerse.verse}`;
-      const result = await generateDevotional(returnVerse.verseText, ref);
+      const result = await generateDevotional(effectiveVerseText, ref);
       setDevotional(result);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {

@@ -58,6 +58,8 @@ import { searchVerses } from '@/lib/bibleSearch';
 import type { SearchResult } from '@/lib/bibleSearch';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { chatAboutBiblePassage, explainBiblePassage, generateBibleReflectionQuestions } from '@/lib/bibleExplain';
+import { EXPLANATION_STUDY_MARKER } from '@/lib/aiPrompts/bibleExplanationPrompt';
+import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
 import type { BibleChatMessage } from '@/lib/bibleExplain';
@@ -111,6 +113,18 @@ type AiExplainRequest = {
   passageText: string;
   preview: string;
 };
+
+// The explanation comes back as a warm reading, then the study marker, then the
+// labeled Meaning/Context/For today breakdown. Split the two so the reader sees
+// the warm reading by default and can toggle to study. If the marker is missing
+// (older response or a model slip), show everything as the reading, no toggle.
+function parseExplanation(text: string): { reading: string; study: string | null } {
+  const idx = text.indexOf(EXPLANATION_STUDY_MARKER);
+  if (idx === -1) return { reading: text.trim(), study: null };
+  const reading = text.slice(0, idx).trim();
+  const study = text.slice(idx + EXPLANATION_STUDY_MARKER.length).trim();
+  return { reading: reading || text.trim(), study: study || null };
+}
 
 function getReaderFontFamily(font: BibleReaderFont): string | undefined {
   if (font === 'sourceSerif') return 'SourceSerif4_400Regular';
@@ -414,6 +428,9 @@ export default function BibleScreen() {
   const colors = Colors[scheme];
   const insets = useSafeAreaInsets();
   const [translation, setTranslation] = useTranslation();
+  const { profile } = useOnboardingProfile();
+  // First name woven into AI explanations/chat so they speak to the reader.
+  const readerName = profile?.name?.trim().split(' ')[0] || null;
   const [{ bookId, chapter }, setLastRead] = useLastRead();
   const {
     items: readingHistory,
@@ -547,6 +564,8 @@ export default function BibleScreen() {
   const [aiChatInput, setAiChatInput] = useState('');
   const [aiChatLoading, setAiChatLoading] = useState(false);
   const [aiChatError, setAiChatError] = useState<string | null>(null);
+  // false → warm reading (default); true → Meaning/Context/For today breakdown.
+  const [aiStudyView, setAiStudyView] = useState(false);
 
   const [reflectVisible, setReflectVisible] = useState(false);
   const [reflectQuestions, setReflectQuestions] = useState<string[]>([]);
@@ -765,6 +784,7 @@ export default function BibleScreen() {
     setAiText('');
     setAiError(null);
     setAiLoading(true);
+    setAiStudyView(false);
     setAiChatOpen(false);
     setAiChatMessages([]);
     setAiChatInput('');
@@ -777,6 +797,7 @@ export default function BibleScreen() {
         reference: request.reference,
         passageText: request.passageText,
         translation,
+        readerName,
       });
       if (aiRequestId.current === requestId) setAiText(result);
     } catch (e: unknown) {
@@ -925,6 +946,7 @@ export default function BibleScreen() {
         passageText: aiRequest.passageText,
         translation,
         messages: nextMessages,
+        readerName,
       });
       if (aiRequestId.current === requestId) {
         setAiChatMessages([...nextMessages, { role: 'assistant', content: answer }]);
@@ -1542,23 +1564,63 @@ export default function BibleScreen() {
               </View>
             ) : aiText ? (
               <View style={styles.aiSections}>
-                {aiText.split(/\n{2,}/).filter(Boolean).map((section, index) => {
-                  const lines = section.split('\n').filter(Boolean);
-                  const title = lines[0] ?? '';
-                  const body = lines.slice(1).join('\n');
-                  const hasBody = body.trim().length > 0;
+                {(() => {
+                  const { reading, study } = parseExplanation(aiText);
+                  const showStudy = aiStudyView && !!study;
                   return (
-                    <View
-                      key={`${title}-${index}`}
-                      style={[styles.aiSectionCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}
-                    >
-                      {hasBody && <Text style={[styles.aiSectionTitle, { color: colors.accent }]}>{title}</Text>}
-                      <Text style={[styles.aiSectionText, { color: colors.text }]}>
-                        {hasBody ? body : section}
-                      </Text>
-                    </View>
+                    <>
+                      {showStudy ? (
+                        study!.split(/\n{2,}/).filter(Boolean).map((section, index) => {
+                          const lines = section.split('\n').filter(Boolean);
+                          const title = lines[0] ?? '';
+                          const body = lines.slice(1).join('\n');
+                          const hasBody = body.trim().length > 0;
+                          return (
+                            <View
+                              key={`${title}-${index}`}
+                              style={[styles.aiSectionCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}
+                            >
+                              {hasBody && <Text style={[styles.aiSectionTitle, { color: colors.accent }]}>{title}</Text>}
+                              <Text style={[styles.aiSectionText, { color: colors.text }]}>
+                                {hasBody ? body : section}
+                              </Text>
+                            </View>
+                          );
+                        })
+                      ) : (
+                        <View style={[styles.aiSectionCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+                          {reading.split(/\n{2,}/).filter(Boolean).map((para, index) => (
+                            <Text
+                              key={index}
+                              style={[styles.aiSectionText, { color: colors.text }, index > 0 && styles.aiReadingSpacer]}
+                            >
+                              {para.trim()}
+                            </Text>
+                          ))}
+                        </View>
+                      )}
+
+                      {study ? (
+                        <Pressable
+                          onPress={() => setAiStudyView(v => !v)}
+                          style={({ pressed }) => [
+                            styles.aiViewToggle,
+                            { borderColor: colors.tabBarBorder, opacity: pressed ? 0.6 : 1 },
+                          ]}
+                        >
+                          <Ionicons
+                            name={showStudy ? 'reader-outline' : 'list-outline'}
+                            size={15}
+                            color={colors.accent}
+                          />
+                          <Text style={[styles.aiViewToggleText, { color: colors.accent }]}>
+                            {showStudy ? 'Reading view' : 'Study view'}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </>
                   );
-                })}
+                })()}
 
                 {!aiChatOpen ? (
                   <Pressable
@@ -2686,6 +2748,26 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 27,
     fontFamily: 'SourceSerif4_400Regular',
+  },
+  // Space between paragraphs of the warm reading inside its single card.
+  aiReadingSpacer: {
+    marginTop: 12,
+  },
+  // The Reading ⇄ Study view toggle — a quiet outlined pill under the explanation.
+  aiViewToggle: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginTop: 2,
+  },
+  aiViewToggleText: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   aiAskButton: {
     marginTop: 6,

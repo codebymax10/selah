@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
+import { useFocusEffect } from 'expo-router';
 import type { Translation } from '@/constants/BibleBooks';
 import {
   readTranslationData,
@@ -42,6 +43,18 @@ export function useTranslation(): [Translation, (t: Translation) => void] {
       unsubscribe();
     };
   }, []);
+
+  // Persistent tab screens (e.g. Home) mount once and are frozen while another
+  // tab is active, so an in-memory change made elsewhere may not reach them. Re-
+  // reading on focus guarantees a screen always reflects the current translation
+  // when the reader returns to it.
+  useFocusEffect(
+    useCallback(() => {
+      readTranslationData().then(next => {
+        listeners.forEach(listener => listener(next));
+      }).catch(() => {});
+    }, []),
+  );
 
   return [translation, setTranslation];
 }

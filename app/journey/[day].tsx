@@ -27,10 +27,11 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { fetchChapter } from '@/lib/bibleApi';
+import { fetchPassageVerses } from '@/lib/bibleApi';
 import { explainBiblePassage, generateBibleReflectionQuestions } from '@/lib/bibleExplain';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { useJourney } from '@/lib/useJourney';
+import { useTranslation } from '@/lib/useTranslation';
 import { useLibrary } from '@/lib/useLibrary';
 import { dayReference, type JourneyDay } from '@/lib/journey/types';
 import { setVerseTarget } from '@/lib/verseTarget';
@@ -164,6 +165,9 @@ export default function JourneyDayScreen() {
   const { active, loading: journeyLoading, markDayComplete, setDayExplanation, saveDayReflection } = useJourney();
   const { saveReflection } = useLibrary();
   const [, setLastRead] = useLastRead();
+  // Translation is app-wide: the passage, explanation, and reflection all read
+  // in the reader's current translation, not a snapshot from journey creation.
+  const [translation] = useTranslation();
 
   const journey = active;
   const day: JourneyDay | undefined = journey?.days[dayIndex];
@@ -245,18 +249,15 @@ export default function JourneyDayScreen() {
     setExplainError(null);
     (async () => {
       try {
-        const chapter = await fetchChapter(day.bookId, day.chapter, journey.translation);
+        const sliced = await fetchPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation);
         if (cancelled) return;
-        const sliced = chapter.verses.filter(
-          v => v.verse >= day.verseStart && (day.verseEnd == null || v.verse <= day.verseEnd),
-        );
-        setVerses(sliced.length ? sliced : chapter.verses);
+        setVerses(sliced);
       } catch {
         if (!cancelled) setPassageError('Couldn’t load this passage. Check your connection and try again.');
       }
     })();
     return () => { cancelled = true; };
-  }, [day, journey]);
+  }, [day, journey, translation]);
 
   const runExplain = useCallback(async () => {
     if (!day || !journey || !passageText || explaining) return;
@@ -267,7 +268,7 @@ export default function JourneyDayScreen() {
         kind: day.verseEnd == null && day.verseStart <= 1 ? 'chapter' : 'verse',
         reference,
         passageText,
-        translation: journey.translation,
+        translation,
         style: 'devotional',
       });
       setDayExplanation(dayIndex, text);
@@ -276,7 +277,7 @@ export default function JourneyDayScreen() {
     } finally {
       setExplaining(false);
     }
-  }, [day, journey, passageText, explaining, reference, setDayExplanation, dayIndex]);
+  }, [day, journey, passageText, explaining, reference, setDayExplanation, dayIndex, translation]);
 
   // Generate the explanation automatically the first time the passage is ready.
   useEffect(() => {
@@ -499,7 +500,7 @@ export default function JourneyDayScreen() {
               p={p}
               reference={reference}
               passageText={passageText}
-              translation={journey.translation}
+              translation={translation}
               prompts={day.reflectionPrompts}
               existing={day.reflection}
               onSave={(questions, answers) => {
@@ -511,7 +512,7 @@ export default function JourneyDayScreen() {
                   chapterText: passageText,
                   questions,
                   answers,
-                  translation: journey.translation,
+                  translation,
                 });
               }}
             />

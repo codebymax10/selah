@@ -122,6 +122,8 @@ export default function AskScreen() {
   const { insights, saveInsight, deleteInsight, refresh: refreshLibrary } = useLibrary();
   const { items, saveResult, addFollowUp, deleteItem, refresh: refreshHistory } = useAskHistory();
   const { profile } = useOnboardingProfile();
+  // First name woven into answers so Ask speaks to the reader, not at them.
+  const readerName = profile?.name?.trim().split(' ')[0] || null;
 
   const [query, setQuery] = useState('');
   const [current, setCurrent] = useState<AskHistoryItem | null>(null);
@@ -192,7 +194,7 @@ export default function AskScreen() {
 
     try {
       setLoadingLabel('Reviewing the references...');
-      const result = await askBibleQuestion(question, translation, profile?.experience);
+      const result = await askBibleQuestion(question, translation, profile?.experience, readerName);
       const item = saveResult(result);
       setCurrent(item);
       setSelectedAnswerId(null);
@@ -224,6 +226,7 @@ export default function AskScreen() {
         followUpQuestion: question,
         translation: current.translation,
         experience: profile?.experience,
+        readerName,
       });
       const followUp = addFollowUp(current.id, question, answer);
       setCurrent({ ...current, followUps: [...current.followUps, followUp] });

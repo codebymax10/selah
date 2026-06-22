@@ -9,6 +9,8 @@ import {
   type FeelingPassage,
 } from '@/lib/feelingVerses';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
+import { useTranslation } from '@/lib/useTranslation';
+import { usePassageText } from '@/lib/usePassageText';
 
 // The subset of the Home palette this card paints with. The Home palette is a
 // superset, so it can be passed straight through as `colors`.
@@ -57,6 +59,11 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
   const [prayerLoading, setPrayerLoading] = useState(false);
   const [prayerError, setPrayerError] = useState<string | null>(null);
 
+  // The curated verses are KJV; show them in the app's current translation.
+  const [translation] = useTranslation();
+  const currentPassage = selected ? selected.passages[passageIdx] : null;
+  const verseText = usePassageText(currentPassage, currentPassage?.verseText ?? '', translation);
+
   function resetPrayer() {
     setPrayer(null);
     setPrayerError(null);
@@ -89,7 +96,7 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
     setPrayerError(null);
     setPrayerLoading(true);
     try {
-      const heart = `I'm feeling ${selected.label.toLowerCase()}. I'm sitting with ${refOf(passage)} — "${passage.verseText}"`;
+      const heart = `I'm feeling ${selected.label.toLowerCase()}. I'm sitting with ${refOf(passage)} — "${verseText}"`;
       const result = await generateQuickPrayer(heart);
       setPrayer(result);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -153,7 +160,7 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
       </View>
 
       <Animated.View key={`${selected.id}-${passageIdx}`} entering={FadeIn.duration(220)}>
-        <Text style={[styles.verse, { color: c.ink }]}>&ldquo;{passage.verseText}&rdquo;</Text>
+        <Text style={[styles.verse, { color: c.ink }]}>&ldquo;{verseText}&rdquo;</Text>
         <Text style={[styles.ref, { color: c.ink4 }]}>{refOf(passage).toUpperCase()}</Text>
 
         <View style={[styles.rule, { backgroundColor: c.divider }]} />
