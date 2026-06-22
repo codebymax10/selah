@@ -12,10 +12,19 @@
       "distribution": "internal",
       "ios": {
         "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://swzmhefuyoenphwpipmz.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_YA4kLp5TVxX8PVFesOKDpQ_nyxKPVIr"
       }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://swzmhefuyoenphwpipmz.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_YA4kLp5TVxX8PVFesOKDpQ_nyxKPVIr"
+      }
     }
   },
   "submit": {
