@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import { Platform } from 'react-native';
 import { useEffect, useRef } from 'react';
+import * as Haptics from 'expo-haptics';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import LiquidGlassTabBar from '@/components/ui/LiquidGlassTabBar';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
@@ -19,6 +20,7 @@ const TABS = [
 // without needing to be re-registered on every render.
 let _navigate: ((name: string) => void) | null = null;
 let _routes: string[] = [];
+let _currentIndex = 0;
 
 // Rendered as the tabBar prop so it receives the tab navigator's navigation
 // directly — same object LiquidGlassTabBar uses to switch tabs (proven to work).
@@ -28,6 +30,7 @@ function IOSNativeTabBar({ navigation, state }: BottomTabBarProps) {
   // Keep module-level refs current every render (synchronous, always fresh).
   _navigate = (name: string) => navigation.navigate(name as never);
   _routes   = state.routes.map(r => r.name);
+  _currentIndex = state.index;
 
   useEffect(() => {
     if (installed.current) return;
@@ -45,7 +48,12 @@ function IOSNativeTabBar({ navigation, state }: BottomTabBarProps) {
   useEffect(() => {
     const sub = NativeTabBar.addTabPressListener((index) => {
       const name = _routes[index];
-      if (name) _navigate?.(name);
+      if (name) {
+        // Selection tick on an actual tab change — matches the Android tab bar
+        // and gives the native UITabBar the premium feel it otherwise lacks.
+        if (index !== _currentIndex) Haptics.selectionAsync();
+        _navigate?.(name);
+      }
     });
     return () => sub?.remove();
   }, []);

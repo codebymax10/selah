@@ -13,6 +13,21 @@ function passageKey(p: PassageRef | null): string {
   return p ? `${p.bookId}:${p.chapter}:${p.verse}:${p.verseEnd ?? ''}` : '';
 }
 
+// Whether the live text needs to be fetched, or the bundled fallback suffices.
+// KJV is the bundled wording, so a passage that already has its KJV fallback text
+// needs no fetch — EXCEPT when the fallback is blank (e.g. a saved highlight whose
+// text was never captured), where we must fetch even under KJV or the surface
+// renders an empty quote.
+export function shouldFetchPassage(
+  hasPassage: boolean,
+  fallback: string,
+  translation: Translation,
+): boolean {
+  if (!hasPassage) return false;
+  if (translation === 'kjv') return fallback.trim() === '';
+  return true;
+}
+
 // Returns a curated passage's text in the app's current translation, as a clean
 // quote (no verse numbers). `fallback` is the KJV text bundled with the passage:
 // it shows instantly, and is kept verbatim when the translation IS KJV or when
@@ -32,11 +47,13 @@ export function usePassageText(
   useEffect(() => {
     const passageChanged = prevKey.current !== key;
     prevKey.current = key;
-    // Reset to the bundled KJV text only when the verse itself changes or the
-    // translation is KJV. On a translation-only switch we keep the current text
-    // until the new one loads, so the card doesn't flash KJV mid-swap.
-    if (passageChanged || translation === 'kjv') setText(fallback);
-    if (!passage || translation === 'kjv') return;
+    const willFetch = shouldFetchPassage(!!passage, fallback, translation);
+    // Reset to the bundled fallback when the verse itself changes, or when KJV is
+    // the source of truth and no fetch will replace it. On a translation-only
+    // switch we keep the current text until the new one loads, so the card
+    // doesn't flash KJV mid-swap.
+    if (passageChanged || (translation === 'kjv' && !willFetch)) setText(fallback);
+    if (!willFetch || !passage) return;
     let cancelled = false;
     fetchPassageVerses(passage.bookId, passage.chapter, passage.verse, passage.verseEnd, translation)
       .then(verses => {

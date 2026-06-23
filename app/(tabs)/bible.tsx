@@ -29,6 +29,7 @@ import ReAnimated, {
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
+import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
 import {
@@ -348,7 +349,7 @@ function ReaderSegmentedControl<T extends string>({
           return (
             <Pressable
               key={option.value}
-              onPress={() => onSelect(option.value)}
+              onPress={() => { if (!active) Haptics.selectionAsync(); onSelect(option.value); }}
               style={({ pressed }) => [
                 styles.segmentedItem,
                 { backgroundColor: active ? colors.surface : 'transparent', opacity: pressed ? 0.65 : 1 },
@@ -387,7 +388,7 @@ function ReaderStepper({
       <Text style={[styles.readerControlLabel, { color: colors.textSecondary }]}>{label}</Text>
       <View style={styles.readerStepperRight}>
         <Pressable
-          onPress={onDecrease}
+          onPress={() => { Haptics.selectionAsync(); onDecrease(); }}
           disabled={!canDecrease}
           style={({ pressed }) => [
             styles.readerStepButton,
@@ -398,7 +399,7 @@ function ReaderStepper({
         </Pressable>
         <Text style={[styles.readerStepperValue, { color: colors.text }]}>{value}</Text>
         <Pressable
-          onPress={onIncrease}
+          onPress={() => { Haptics.selectionAsync(); onIncrease(); }}
           disabled={!canIncrease}
           style={({ pressed }) => [
             styles.readerStepButton,
@@ -677,6 +678,7 @@ export default function BibleScreen() {
 
   async function executeSearch(query: string) {
     if (!query.trim()) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setSearchLoading(true);
     setSearchError(null);
     setSearchResults([]);
@@ -704,6 +706,7 @@ export default function BibleScreen() {
   }
 
   function navigateToSearchResult(result: SearchResult) {
+    Haptics.selectionAsync();
     setVerseTarget(result.verse);
     setLastRead({ bookId: result.bookId, chapter: result.chapter });
     closeSearch();
@@ -760,6 +763,8 @@ export default function BibleScreen() {
       showAccountUpsell('explanation');
       return;
     }
+    // Opening the AI panel is a focal moment — a soft impact marks the commitment.
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const requestId = aiRequestId.current + 1;
     aiRequestId.current = requestId;
     aiTabBarWasShown.current = restoreTabBar;
@@ -831,6 +836,7 @@ export default function BibleScreen() {
       return;
     }
 
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const requestId = reflectRequestId.current + 1;
     reflectRequestId.current = requestId;
     reflectTabBarWasShown.current = tabBarShown.current;
@@ -890,6 +896,7 @@ export default function BibleScreen() {
     const trimmedAnswers = reflectAnswers.map(answer => answer.trim());
     if (!trimmedAnswers.some(Boolean) || reflectQuestions.length === 0) return;
 
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     saveReflection({
       bookId,
       bookName,
@@ -919,6 +926,7 @@ export default function BibleScreen() {
     const question = aiChatInput.trim();
     if (!question || !aiRequest || aiChatLoading) return;
 
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const requestId = aiRequestId.current;
     const nextMessages: BibleChatMessage[] = [
       ...aiChatMessages,
@@ -974,10 +982,12 @@ export default function BibleScreen() {
   function goChapter(delta: number) {
     const next = chapter + delta;
     if (next < 1 || next > totalChapters) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setLastRead({ bookId, chapter: next });
   }
 
   function pickChapter(book: BibleBook, ch: number) {
+    Haptics.selectionAsync();
     setLastRead({ bookId: book.id, chapter: ch });
     setBookPickerVisible(false);
     setPickerBook(null);
@@ -1033,6 +1043,7 @@ export default function BibleScreen() {
   }
 
   function handleVersePress(verseNum: number) {
+    Haptics.selectionAsync();
     if (selectedVersesRef.current.has(verseNum)) {
       // Deselect this verse
       selectedVersesRef.current.delete(verseNum);
@@ -1050,6 +1061,7 @@ export default function BibleScreen() {
   async function copySelectedVerse() {
     const selected = [...selectedVersesRef.current].sort((a, b) => a - b);
     if (selected.length === 0) return;
+    Haptics.selectionAsync();
     const text = selected
       .map(num => {
         const v = verses.find(verse => verse.verse === num);
@@ -1585,7 +1597,7 @@ export default function BibleScreen() {
 
                       {study ? (
                         <Pressable
-                          onPress={() => setAiStudyView(v => !v)}
+                          onPress={() => { Haptics.selectionAsync(); setAiStudyView(v => !v); }}
                           style={({ pressed }) => [
                             styles.aiViewToggle,
                             { borderColor: colors.tabBarBorder, opacity: pressed ? 0.6 : 1 },
@@ -1972,6 +1984,7 @@ export default function BibleScreen() {
             </Text>
             <Pressable
               onPress={() => {
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 if (noteDraftText.trim()) {
                   const verseText = verses.find(v => v.verse === noteVerseNum)?.text.trim() ?? '';
                   saveNote({

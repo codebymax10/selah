@@ -238,10 +238,13 @@ export default function HomeScreen() {
   // The card is showing the curated opener, not something the reader saved.
   const isStarter = returnVerse != null && highlights.length === 0;
 
-  // The curated opener follows the app's translation; a saved highlight keeps
-  // the exact wording the reader highlighted, so only the starter is re-fetched.
+  // The curated opener follows the app's translation; a saved highlight keeps the
+  // exact wording the reader highlighted, so normally only the starter is
+  // re-fetched. The exception: a saved highlight whose text is missing (an empty
+  // or legacy save) — fetch that one too, or the card renders a blank quote.
+  const needsFetch = returnVerse != null && (isStarter || returnVerse.verseText.trim() === '');
   const effectiveVerseText = usePassageText(
-    isStarter ? returnVerse : null,
+    needsFetch ? returnVerse : null,
     returnVerse?.verseText ?? '',
     translation,
   );

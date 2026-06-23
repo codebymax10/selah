@@ -9,6 +9,7 @@ import {
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
@@ -56,6 +57,7 @@ export default function SignInScreen() {
 
   async function handle(provider: 'apple' | 'google') {
     if (pending) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setError(null);
     setPending(provider);
     try {
@@ -72,6 +74,7 @@ export default function SignInScreen() {
   // later account can link in place), which means it can fail offline — handle it.
   async function handleGuest() {
     if (pending) return;
+    Haptics.selectionAsync();
     setError(null);
     setPending('guest');
     try {

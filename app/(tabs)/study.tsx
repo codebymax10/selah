@@ -16,6 +16,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import { Colors } from '@/constants/Colors';
 import { OLD_TESTAMENT, NEW_TESTAMENT } from '@/constants/BibleBooks';
@@ -235,6 +236,7 @@ export default function LibraryScreen() {
   function saveEditNote() {
     if (!editNote) return;
     if (editDraft.trim()) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       saveNote({
         bookId: editNote.bookId,
         bookName: editNote.bookName,
@@ -255,6 +257,7 @@ export default function LibraryScreen() {
 
   function saveEditReflection() {
     if (!editReflection) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     updateReflection(editReflection.id, editReflectionAnswers.map(answer => answer.trim()));
     setEditReflection(null);
   }
@@ -268,6 +271,8 @@ export default function LibraryScreen() {
   }
 
   function deleteItem(item: LibraryItem) {
+    // Reached by long-pressing a card — a firmer impact confirms the gesture landed.
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const labels: Record<LibraryItem['kind'], string> = {
       highlight: 'highlight',
       note: 'note',
@@ -585,7 +590,7 @@ export default function LibraryScreen() {
               const isActive = item.id === bookFilter;
               return (
                 <Pressable
-                  onPress={() => { setBookFilter(item.id); setBookPickerVisible(false); }}
+                  onPress={() => { Haptics.selectionAsync(); setBookFilter(item.id); setBookPickerVisible(false); }}
                   style={({ pressed }) => [
                     styles.bookRow,
                     {
@@ -647,7 +652,7 @@ export default function LibraryScreen() {
             {(['newest', 'oldest', 'canonical'] as SortOrder[]).map(s => (
               <Pressable
                 key={s}
-                onPress={() => { setSortOrder(s); setSortPickerVisible(false); }}
+                onPress={() => { if (sortOrder !== s) Haptics.selectionAsync(); setSortOrder(s); setSortPickerVisible(false); }}
                 style={({ pressed }) => [styles.sortRow, { opacity: pressed ? 0.7 : 1 }]}
               >
                 <Text style={[styles.sortRowLabel, { color: sortOrder === s ? colors.accent : colors.text }]}>

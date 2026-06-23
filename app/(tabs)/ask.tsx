@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
 import { NativeTabBar } from '@/modules/liquid-glass';
@@ -174,10 +175,12 @@ export default function AskScreen() {
   function toggleInsight(question: string, answer: string, passages: AskPassage[]) {
     const existing = savedInsightByKey.get(insightKey(question, answer));
     if (existing) {
+      Haptics.selectionAsync();
       deleteInsight(existing.id);
       return;
     }
 
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     saveInsight({
       question,
       answer,
@@ -192,6 +195,7 @@ export default function AskScreen() {
     const question = text.trim();
     if (!question || loading) return;
 
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     Keyboard.dismiss();
     setQuery(question);
     setError(null);
@@ -223,6 +227,7 @@ export default function AskScreen() {
     const activeAnswer = answerEntries.find(entry => entry.id === selectedAnswerId) ?? answerEntries[answerEntries.length - 1];
     if (!activeAnswer) return;
 
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     Keyboard.dismiss();
     setFollowUpLoading(true);
     setFollowUpError(null);
@@ -261,6 +266,8 @@ export default function AskScreen() {
   }
 
   function confirmDeleteRecent(item: AskHistoryItem) {
+    // Long-press summons this — a firmer impact confirms the deliberate gesture landed.
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     Alert.alert(
       'Delete question?',
       'This will remove it from recent questions.',

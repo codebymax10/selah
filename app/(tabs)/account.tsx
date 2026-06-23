@@ -21,6 +21,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -150,6 +151,7 @@ export default function AccountScreen() {
 
   async function handleCreateAccount(provider: 'apple' | 'google') {
     if (pendingAuth) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setAuthError(null);
     setPendingAuth(provider);
     try {
@@ -188,6 +190,7 @@ export default function AccountScreen() {
     const next = nameDraft.trim();
     setEditingName(false);
     if (!next || next === (profile?.name ?? '')) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     // Local onboarding profile is what Home reads; mirror to the account too.
     await updateProfile({ name: next });
     try { await updateDisplayName(next); } catch { /* offline / no-op */ }
@@ -749,8 +752,10 @@ function OptionSheet({
         if (max && selected.length >= max) return; // cap reached
         next = [...selected, value];
       }
+      Haptics.selectionAsync();
       onSelectMulti?.(next);
     } else {
+      Haptics.selectionAsync();
       onSelect?.(value);
     }
   }
@@ -815,7 +820,7 @@ function TranslationSheet({
             return (
               <Pressable
                 key={value}
-                onPress={() => onSelect(value)}
+                onPress={() => { if (!active) Haptics.selectionAsync(); onSelect(value); }}
                 style={({ pressed }) => [styles.translationRow, { opacity: pressed ? 0.7 : 1 }]}
               >
                 <View style={styles.translationRowText}>

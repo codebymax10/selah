@@ -8,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/lib/AuthContext';
 import { subscribeAccountUpsell } from '@/lib/accountUpsell';
@@ -26,6 +27,8 @@ export function AccountUpsellModal() {
   useEffect(
     () =>
       subscribeAccountUpsell(() => {
+        // A soft tap-on-the-shoulder as the gate rises — marks the moment without alarm.
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         setError(null);
         setVisible(true);
       }),
@@ -44,6 +47,7 @@ export function AccountUpsellModal() {
 
   async function onCreate(provider: 'apple' | 'google') {
     if (pending) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setError(null);
     setPending(provider);
     try {
