@@ -478,14 +478,6 @@ export default function AccountScreen() {
             <View style={[styles.syncDot, { backgroundColor: p[sync.tone] }]} />
             <Text style={[styles.syncText, { color: p.ink3 }]} numberOfLines={1}>{sync.label}</Text>
           </View>
-          {isGuest && (
-            <Text style={[styles.guestPrivacyNote, { color: p.ink4 }]}>
-              Your profile, library, reading progress, and journeys stay on this device.
-              Selah keeps an anonymous ID and AI usage totals online to enforce free limits.
-              AI text is sent for processing only when you use an AI feature.
-            </Text>
-          )}
-
           {/* Guests get a quiet "create account" pill; signed-in users need none.
               New identities link in place; returning accounts merge explicitly. */}
           {!isSignedIn && (
@@ -531,6 +523,17 @@ export default function AccountScreen() {
                 )}
               </Pressable>
               {authError && <Text style={[styles.authError, { color: p.accent }]}>{authError}</Text>}
+              <Text style={[styles.legal, { color: p.ink4 }]}>
+                By continuing you agree to our{' '}
+                <Text style={[styles.legalLink, { color: p.ink3 }]} onPress={() => router.push('/legal/terms')}>
+                  Terms
+                </Text>
+                {' '}and{' '}
+                <Text style={[styles.legalLink, { color: p.ink3 }]} onPress={() => router.push('/legal/privacy')}>
+                  Privacy Policy
+                </Text>
+                .
+              </Text>
             </View>
           )}
         </Animated.View>
@@ -1144,15 +1147,6 @@ const styles = StyleSheet.create({
   },
   syncDot: { width: 7, height: 7, borderRadius: 3.5 },
   syncText: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, letterSpacing: 0.1 },
-  guestPrivacyNote: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 13.5,
-    lineHeight: 19,
-    letterSpacing: 0.05,
-    marginTop: 10,
-    paddingHorizontal: 4,
-    maxWidth: 520,
-  },
   authActions: { marginTop: 22, gap: 10 },
   authBtn: {
     flexDirection: 'row',
@@ -1171,6 +1165,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 12,
     paddingHorizontal: 4,
+  },
+  legal: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 12.5,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: 12,
+    paddingHorizontal: 8,
+  },
+  legalLink: {
+    fontFamily: 'Newsreader_500Medium_Italic',
+    textDecorationLine: 'underline',
   },
 
   // ── Sections

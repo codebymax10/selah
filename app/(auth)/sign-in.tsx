@@ -19,6 +19,7 @@ import Animated, {
   withDelay,
   Easing,
 } from 'react-native-reanimated';
+import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { NativeTabBar } from '@/modules/liquid-glass';
@@ -30,6 +31,7 @@ export default function SignInScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { signInWithApple, signInWithGoogle } = useAuth();
   const { continueAsGuest } = useGate();
 
@@ -153,14 +155,18 @@ export default function SignInScreen() {
               {pending === 'guest' ? 'One moment…' : 'Continue as guest'}
             </Text>
           </Pressable>
-          <Text style={[styles.guestPrivacy, { color: p.ink4 }]}>
-            Guest saves stay on this device. An anonymous ID and AI usage totals are
-            stored online for free limits; AI text is sent for processing when used.
-          </Text>
         </Animated.View>
 
         <Animated.Text style={[styles.legal, { color: p.ink4 }, s2]}>
-          By continuing you agree to our Terms and Privacy Policy.
+          By continuing you agree to our{' '}
+          <Text style={[styles.legalLink, { color: p.ink2 }]} onPress={() => router.push('/legal/terms')}>
+            Terms
+          </Text>
+          {' '}and{' '}
+          <Text style={[styles.legalLink, { color: p.ink2 }]} onPress={() => router.push('/legal/privacy')}>
+            Privacy Policy
+          </Text>
+          .
         </Animated.Text>
       </View>
     </View>
@@ -261,13 +267,6 @@ const styles = StyleSheet.create({
   btnText: { fontFamily: 'Newsreader_400Regular', fontSize: 17, letterSpacing: 0.2 },
   guest: { alignSelf: 'center', paddingVertical: 6, marginTop: 6 },
   guestText: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, letterSpacing: 0.2 },
-  guestPrivacy: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 12.5,
-    lineHeight: 17,
-    textAlign: 'center',
-    paddingHorizontal: 12,
-  },
   error: {
     fontFamily: 'Newsreader_400Regular_Italic',
     fontSize: 14,
@@ -282,5 +281,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 24,
     paddingHorizontal: 12,
+  },
+  legalLink: {
+    fontFamily: 'Newsreader_500Medium_Italic',
+    textDecorationLine: 'underline',
   },
 });

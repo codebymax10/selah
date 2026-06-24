@@ -7,9 +7,11 @@
 // latency, no list to wade through. The only model call in the whole flow is the
 // optional "Pray with this", which reuses the existing quick-prayer engine.
 //
-// Each feeling leads with one passage; any extras power "Show another" so a
-// reader can get a different verse without ever seeing a feed. The `context`
-// line is the quiet why beneath the verse — plain, no jargon, no sermon.
+// Each feeling carries a selection of passages, not just one. The first visit
+// leads with passages[0] (the strongest opener); after that the lead rotates so
+// a reader who returns to the same feeling gets a different verse rather than the
+// same one every time. "Show another" walks the rest of the selection. The
+// `context` line is the quiet why beneath the verse — plain, no jargon, no sermon.
 //
 // bookId values match constants/BibleBooks.ts (e.g. '1+corinthians'); verseText
 // is KJV to match the app's default translation.
@@ -46,6 +48,16 @@ export const CORE_FEELINGS: Feeling[] = [
         verseText: 'Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God. And the peace of God, which passeth all understanding, shall keep your hearts and minds through Christ Jesus.',
         context: 'Anxiety gets somewhere to go here — handed over in prayer, traded for a peace that doesn’t have to make sense first.',
       },
+      {
+        bookId: '1+peter', bookName: '1 Peter', chapter: 5, verse: 7,
+        verseText: 'Casting all your care upon him; for he careth for you.',
+        context: 'The worry isn’t carried alone — you hand the whole weight over to someone who actually cares that you’re holding it.',
+      },
+      {
+        bookId: 'matthew', bookName: 'Matthew', chapter: 6, verse: 34,
+        verseText: 'Take therefore no thought for the morrow: for the morrow shall take thought for the things of itself. Sufficient unto the day is the evil thereof.',
+        context: 'Tomorrow’s borrowed weight set down — you’re only ever asked to meet today.',
+      },
     ],
   },
   {
@@ -61,6 +73,16 @@ export const CORE_FEELINGS: Feeling[] = [
         bookId: 'psalms', bookName: 'Psalms', chapter: 56, verse: 3,
         verseText: 'What time I am afraid, I will trust in thee.',
         context: 'Short and honest: fear and trust can share the same breath.',
+      },
+      {
+        bookId: '2+timothy', bookName: '2 Timothy', chapter: 1, verse: 7,
+        verseText: 'For God hath not given us the spirit of fear; but of power, and of love, and of a sound mind.',
+        context: 'Names what fear is not — not from God, and not the final word over you.',
+      },
+      {
+        bookId: 'psalms', bookName: 'Psalms', chapter: 27, verse: 1,
+        verseText: 'The LORD is my light and my salvation; whom shall I fear? the LORD is the strength of my life; of whom shall I be afraid?',
+        context: 'Fear shrinks when you name who’s with you — your light, your rescue, your strength.',
       },
     ],
   },
@@ -78,6 +100,16 @@ export const CORE_FEELINGS: Feeling[] = [
         verseText: 'But they that wait upon the LORD shall renew their strength; they shall mount up with wings as eagles; they shall run, and not be weary; and they shall walk, and not faint.',
         context: 'For when you’re running on empty — strength that gets renewed, not just spent.',
       },
+      {
+        bookId: 'psalms', bookName: 'Psalms', chapter: 73, verse: 26,
+        verseText: 'My flesh and my heart faileth: but God is the strength of my heart, and my portion for ever.',
+        context: 'When your own strength runs out, his doesn’t — he becomes the strength underneath you.',
+      },
+      {
+        bookId: 'galatians', bookName: 'Galatians', chapter: 6, verse: 9,
+        verseText: 'And let us not be weary in well doing: for in due season we shall reap, if we faint not.',
+        context: 'For the tired who keep going — a harvest is coming, so don’t quit just before it.',
+      },
     ],
   },
   {
@@ -93,6 +125,16 @@ export const CORE_FEELINGS: Feeling[] = [
         bookId: 'joshua', bookName: 'Joshua', chapter: 1, verse: 9,
         verseText: 'Have not I commanded thee? Be strong and of a good courage; be not afraid, neither be thou dismayed: for the LORD thy God is with thee whithersoever thou goest.',
         context: 'A word for the discouraged: courage, grounded in a God who goes wherever you go.',
+      },
+      {
+        bookId: 'psalms', bookName: 'Psalms', chapter: 42, verse: 11,
+        verseText: 'Why art thou cast down, O my soul? and why art thou disquieted within me? hope thou in God: for I shall yet praise him, who is the health of my countenance, and my God.',
+        context: 'A soul talking itself back toward hope — naming how low it is, then turning it to God.',
+      },
+      {
+        bookId: 'isaiah', bookName: 'Isaiah', chapter: 40, verse: 29,
+        verseText: 'He giveth power to the faint; and to them that have no might he increaseth strength.',
+        context: 'Made for the empty-handed — power given exactly where there’s none left.',
       },
     ],
   },
@@ -110,6 +152,16 @@ export const CORE_FEELINGS: Feeling[] = [
         verseText: 'If I take the wings of the morning, and dwell in the uttermost parts of the sea; Even there shall thy hand lead me, and thy right hand shall hold me.',
         context: 'There’s nowhere you can go that God isn’t already — even there, a hand that holds you.',
       },
+      {
+        bookId: 'john', bookName: 'John', chapter: 14, verse: 18,
+        verseText: 'I will not leave you comfortless: I will come to you.',
+        context: 'Jesus to his friends before leaving — not abandoned, but come back for.',
+      },
+      {
+        bookId: 'psalms', bookName: 'Psalms', chapter: 25, verse: 16,
+        verseText: 'Turn thee unto me, and have mercy upon me; for I am desolate and afflicted.',
+        context: 'Loneliness prayed plainly — desolate, and still turning toward the One who hears.',
+      },
     ],
   },
   {
@@ -125,6 +177,16 @@ export const CORE_FEELINGS: Feeling[] = [
         bookId: 'hebrews', bookName: 'Hebrews', chapter: 4, verse: 15, verseEnd: 16,
         verseText: 'For we have not an high priest which cannot be touched with the feeling of our infirmities; but was in all points tempted like as we are, yet without sin. Let us therefore come boldly unto the throne of grace, that we may obtain mercy, and find grace to help in time of need.',
         context: 'Jesus knows the pull himself — so you can come for help without shame.',
+      },
+      {
+        bookId: 'james', bookName: 'James', chapter: 4, verse: 7,
+        verseText: 'Submit yourselves therefore to God. Resist the devil, and he will flee from you.',
+        context: 'A way out in two moves — yield to God, stand against the pull, and watch it lose its grip.',
+      },
+      {
+        bookId: 'matthew', bookName: 'Matthew', chapter: 26, verse: 41,
+        verseText: 'Watch and pray, that ye enter not into temptation: the spirit indeed is willing, but the flesh is weak.',
+        context: 'Jesus names the gap between wanting good and doing it — and points you to watching and prayer.',
       },
     ],
   },
@@ -142,6 +204,16 @@ export const CORE_FEELINGS: Feeling[] = [
         verseText: 'Every good gift and every perfect gift is from above, and cometh down from the Father of lights, with whom is no variableness, neither shadow of turning.',
         context: 'Names the source behind the good you’re thankful for — a Father who doesn’t change.',
       },
+      {
+        bookId: '1+thessalonians', bookName: '1 Thessalonians', chapter: 5, verse: 18,
+        verseText: 'In every thing give thanks: for this is the will of God in Christ Jesus concerning you.',
+        context: 'Thanks not only for the easy days — a way of seeing that holds in everything.',
+      },
+      {
+        bookId: 'psalms', bookName: 'Psalms', chapter: 100, verse: 4,
+        verseText: 'Enter into his gates with thanksgiving, and into his courts with praise: be thankful unto him, and bless his name.',
+        context: 'Gratitude as the way in — thanks is how you come close.',
+      },
     ],
   },
   {
@@ -158,6 +230,16 @@ export const CORE_FEELINGS: Feeling[] = [
         verseText: 'Stand in awe, and sin not: commune with your own heart upon your bed, and be still.',
         context: 'A way through anger: get quiet, sit with your own heart, let it settle before God.',
       },
+      {
+        bookId: 'james', bookName: 'James', chapter: 1, verse: 19, verseEnd: 20,
+        verseText: 'Wherefore, my beloved brethren, let every man be swift to hear, slow to speak, slow to wrath: For the wrath of man worketh not the righteousness of God.',
+        context: 'A slower way through heat — quick to listen, slow to flare, because anger rarely builds what it promises.',
+      },
+      {
+        bookId: 'proverbs', bookName: 'Proverbs', chapter: 15, verse: 1,
+        verseText: 'A soft answer turneth away wrath: but grievous words stir up anger.',
+        context: 'Names how anger cools or climbs — often it turns on the very next word you choose.',
+      },
     ],
   },
 ];
@@ -172,6 +254,16 @@ export const MORE_FEELINGS: Feeling[] = [
         bookId: 'psalms', bookName: 'Psalms', chapter: 61, verse: 2,
         verseText: 'From the end of the earth will I cry unto thee, when my heart is overwhelmed: lead me to the rock that is higher than I.',
         context: 'When it’s all too much — a cry for higher ground, from someone who felt it too.',
+      },
+      {
+        bookId: '2+corinthians', bookName: '2 Corinthians', chapter: 4, verse: 8, verseEnd: 9,
+        verseText: 'We are troubled on every side, yet not distressed; we are perplexed, but not in despair; Persecuted, but not forsaken; cast down, but not destroyed.',
+        context: 'Pressed from every side, but the sentence never ends in defeat — not crushed, not abandoned, not done.',
+      },
+      {
+        bookId: 'psalms', bookName: 'Psalms', chapter: 18, verse: 6,
+        verseText: 'In my distress I called upon the LORD, and cried unto my God: he heard my voice out of his temple, and my cry came before him, even into his ears.',
+        context: 'When it’s too much, the cry still lands — heard, all the way in.',
       },
     ],
   },
@@ -189,6 +281,16 @@ export const MORE_FEELINGS: Feeling[] = [
         verseText: 'As far as the east is from the west, so far hath he removed our transgressions from us.',
         context: 'How far the guilt is carried off — as far as the east runs from the west.',
       },
+      {
+        bookId: 'romans', bookName: 'Romans', chapter: 8, verse: 1,
+        verseText: 'There is therefore now no condemnation to them which are in Christ Jesus, who walk not after the flesh, but after the Spirit.',
+        context: 'The verdict over you, said plainly — no condemnation, full stop.',
+      },
+      {
+        bookId: 'isaiah', bookName: 'Isaiah', chapter: 1, verse: 18,
+        verseText: 'Come now, and let us reason together, saith the LORD: though your sins be as scarlet, they shall be as white as snow; though they be red like crimson, they shall be as wool.',
+        context: 'An offer, not a sentence — the deepest stain made white as snow.',
+      },
     ],
   },
   {
@@ -199,6 +301,16 @@ export const MORE_FEELINGS: Feeling[] = [
         bookId: 'mark', bookName: 'Mark', chapter: 9, verse: 24,
         verseText: 'Lord, I believe; help thou mine unbelief.',
         context: 'An honest prayer for the doubting — faith and doubt in one sentence, and Jesus answered it.',
+      },
+      {
+        bookId: 'james', bookName: 'James', chapter: 1, verse: 5,
+        verseText: 'If any of you lack wisdom, let him ask of God, that giveth to all men liberally, and upbraideth not; and it shall be given him.',
+        context: 'Doubt can just ask — God gives freely, and never holds the question against you.',
+      },
+      {
+        bookId: 'proverbs', bookName: 'Proverbs', chapter: 3, verse: 5,
+        verseText: 'Trust in the LORD with all thine heart; and lean not unto thine own understanding.',
+        context: 'When it doesn’t add up, trust isn’t pretending to understand — it’s leaning on the One who does.',
       },
     ],
   },
@@ -216,6 +328,16 @@ export const MORE_FEELINGS: Feeling[] = [
         verseText: 'And God shall wipe away all tears from their eyes; and there shall be no more death, neither sorrow, nor crying, neither shall there be any more pain: for the former things are passed away.',
         context: 'A glimpse of where the tears go — wiped away, sorrow ended, for good.',
       },
+      {
+        bookId: 'psalms', bookName: 'Psalms', chapter: 147, verse: 3,
+        verseText: 'He healeth the broken in heart, and bindeth up their wounds.',
+        context: 'Grief isn’t left raw — a God who tends the break himself.',
+      },
+      {
+        bookId: 'john', bookName: 'John', chapter: 11, verse: 35,
+        verseText: 'Jesus wept.',
+        context: 'The shortest verse, and one of the kindest — God in tears at a grave, grief he doesn’t rush.',
+      },
     ],
   },
   {
@@ -226,6 +348,16 @@ export const MORE_FEELINGS: Feeling[] = [
         bookId: 'psalms', bookName: 'Psalms', chapter: 46, verse: 10,
         verseText: 'Be still, and know that I am God: I will be exalted among the heathen, I will be exalted in the earth.',
         context: 'For a racing mind — permission to stop striving and simply know.',
+      },
+      {
+        bookId: 'psalms', bookName: 'Psalms', chapter: 62, verse: 1,
+        verseText: 'Truly my soul waiteth upon God: from him cometh my salvation.',
+        context: 'For the soul that can’t settle — rest found in waiting, not in solving.',
+      },
+      {
+        bookId: 'psalms', bookName: 'Psalms', chapter: 131, verse: 2,
+        verseText: 'Surely I have behaved and quieted myself, as a child that is weaned of his mother: my soul is even as a weaned child.',
+        context: 'A picture of a quieted soul — not striving, just resting like a child held.',
       },
     ],
   },
@@ -242,6 +374,16 @@ export const MORE_FEELINGS: Feeling[] = [
         bookId: 'lamentations', bookName: 'Lamentations', chapter: 3, verse: 22, verseEnd: 23,
         verseText: 'It is of the LORD’s mercies that we are not consumed, because his compassions fail not. They are new every morning: great is thy faithfulness.',
         context: 'Hope you can wake up to — mercies that reset with the morning.',
+      },
+      {
+        bookId: 'romans', bookName: 'Romans', chapter: 15, verse: 13,
+        verseText: 'Now the God of hope fill you with all joy and peace in believing, that ye may abound in hope through the power of the Holy Ghost.',
+        context: 'Hope isn’t worked up — it’s filled in, by the God it belongs to.',
+      },
+      {
+        bookId: 'romans', bookName: 'Romans', chapter: 8, verse: 28,
+        verseText: 'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.',
+        context: 'When the road looks wasted — nothing here is finally lost; it’s being worked toward good.',
       },
     ],
   },

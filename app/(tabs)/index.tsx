@@ -27,10 +27,11 @@ import { useLastRead } from '@/lib/useLastRead';
 import { useLibrary } from '@/lib/useLibrary';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { pickReturnVerse, type ReturnVerse } from '@/lib/notifications/dailyContent';
-import { useStreak } from '@/lib/useStreak';
+import { useStreakDetails } from '@/lib/useStreak';
 import { useJourney } from '@/lib/useJourney';
 import JourneyCard from '@/components/JourneyCard';
 import FeelingCard from '@/components/FeelingCard';
+import StreakModal from '@/components/StreakModal';
 import NotificationPrePrime from '@/components/NotificationPrePrime';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { generateDevotional } from '@/lib/quickDevotional';
@@ -166,7 +167,9 @@ export default function HomeScreen() {
     () => [...highlights, ...notes, ...reflections, ...insights].map(item => item.savedAt),
     [highlights, notes, reflections, insights],
   );
-  const streak = useStreak(activityTimestamps);
+  const streakDetails = useStreakDetails(activityTimestamps);
+  const streak = streakDetails.current;
+  const [streakOpen, setStreakOpen] = useState(false);
 
   // Worth returning to: a saved highlight resurfaced to revisit, rotated by day
   // so a different one comes back each day; a brand-new reader gets the curated
@@ -247,7 +250,7 @@ export default function HomeScreen() {
 
   function openStats() {
     Haptics.selectionAsync();
-    router.navigate('/(tabs)/account');
+    setStreakOpen(true);
   }
 
   function openAccount() {
@@ -428,6 +431,13 @@ export default function HomeScreen() {
           <FeelingCard colors={p} onReadInFull={(passage) => openPlace(passage)} />
         </Animated.View>
       </ScrollView>
+
+      {/* The streak detail sheet — the kept-rhythm record behind the home pill. */}
+      <StreakModal
+        visible={streakOpen}
+        onClose={() => setStreakOpen(false)}
+        details={streakDetails}
+      />
 
       {/* Warm, once-only invitation to enable the daily verse — appears after the
           reader has saved something or finished a journey day. */}

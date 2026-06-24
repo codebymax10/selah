@@ -30,6 +30,7 @@ import {
   type ExperienceLevel,
   type JoinReason,
 } from '@/lib/useOnboardingProfile';
+import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { NativeTabBar } from '@/modules/liquid-glass';
@@ -151,6 +152,7 @@ export default function OnboardingScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { signInWithApple, signInWithGoogle } = useAuth();
   const { completeOnboarding, continueAsGuest } = useGate();
 
@@ -320,8 +322,12 @@ export default function OnboardingScreen() {
     setSaving(true);
     setPendingAuth('guest');
     try {
-      await savePath();
+      // Establish the anonymous session BEFORE saving the profile. Saving flips
+      // the gate's `onboarded` flag (via notifyLocalData → GateContext), and if
+      // no session exists yet the router momentarily bounces to /(auth)/sign-in
+      // (same auth UI) before the guest session lands and lets us into /(tabs).
       await continueAsGuest();
+      await savePath();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       completeOnboarding();
     } catch (e) {
@@ -602,10 +608,6 @@ export default function OnboardingScreen() {
                     <Text style={[styles.guestText, { color: p.ink4 }]}>Continue as guest</Text>
                   )}
                 </Pressable>
-                <Text style={[styles.guestPrivacy, { color: p.ink4 }]}>
-                  Guest saves stay on this device. An anonymous ID and AI usage totals
-                  are stored online for free limits; AI text is sent for processing when used.
-                </Text>
               </View>
             </View>
           )}
@@ -660,6 +662,23 @@ export default function OnboardingScreen() {
               <View style={[styles.ctaRule, { backgroundColor: p.accent }]} />
             </Pressable>
           )}
+        </View>
+      )}
+
+      {/* Login step has no CTA footer — pin the sign-in-wrap notice to the bottom. */}
+      {step === 6 && (
+        <View style={[styles.legalFooter, { paddingBottom: insets.bottom + 20 }]}>
+          <Text style={[styles.legal, { color: p.ink4 }]}>
+            By continuing you agree to our{' '}
+            <Text style={[styles.legalLink, { color: p.ink3 }]} onPress={() => router.push('/legal/terms')}>
+              Terms
+            </Text>
+            {' '}and{' '}
+            <Text style={[styles.legalLink, { color: p.ink3 }]} onPress={() => router.push('/legal/privacy')}>
+              Privacy Policy
+            </Text>
+            .
+          </Text>
         </View>
       )}
     </KeyboardAvoidingView>
@@ -1083,20 +1102,28 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     letterSpacing: 0.1,
   },
-  guestPrivacy: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 12.5,
-    lineHeight: 17,
-    textAlign: 'center',
-    paddingHorizontal: 8,
-    maxWidth: 340,
-  },
   authError: {
     fontFamily: 'Newsreader_400Regular_Italic',
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
     marginTop: 2,
+  },
+  legalFooter: {
+    paddingHorizontal: 28,
+    paddingTop: 12,
+    alignItems: 'center',
+  },
+  legal: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 12.5,
+    lineHeight: 18,
+    textAlign: 'center',
+    maxWidth: 360,
+  },
+  legalLink: {
+    fontFamily: 'Newsreader_500Medium_Italic',
+    textDecorationLine: 'underline',
   },
 
   // Footer CTA (quiet text link)

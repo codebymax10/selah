@@ -97,17 +97,25 @@ const HIGHLIGHT_COLORS = [
 // is drawn as a band behind each cell; to make the band corners round only at a
 // line's start/end (not at every word seam) neighbouring cells overlap. Overlap
 // only stays invisible if the fill is fully OPAQUE, so we pre-blend the saved
-// hue onto the reader background (#FAF8F5) at marker strength rather than using
-// a translucent backgroundColor.
-const READER_BG_RGB = [250, 248, 245];
-function highlightFill(hex: string): string {
+// hue onto the reader background at marker strength rather than using a
+// translucent backgroundColor. The blend target is the ACTIVE reader page
+// (`colors.background` — cream in light, near-black in dark) so the band reads
+// as a soft pastel on the light page and a deep, muted tint on the dark page
+// instead of a washed-out light block.
+function parseHex(hex: string): [number, number, number] {
+  return [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16),
+  ];
+}
+function highlightFill(hex: string, bgHex: string): string {
   if (!hex || hex[0] !== '#' || hex.length < 7) return hex;
   const a = 0.5;
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  const mix = (c: number, bg: number) => Math.round(c * a + bg * (1 - a));
-  return `rgb(${mix(r, READER_BG_RGB[0])}, ${mix(g, READER_BG_RGB[1])}, ${mix(b, READER_BG_RGB[2])})`;
+  const [r, g, b] = parseHex(hex);
+  const [br, bg, bb] = parseHex(bgHex);
+  const mix = (c: number, bgc: number) => Math.round(c * a + bgc * (1 - a));
+  return `rgb(${mix(r, br)}, ${mix(g, bg)}, ${mix(b, bb)})`;
 }
 
 const READER_THEMES: { label: string; value: BibleReaderTheme }[] = [
@@ -202,7 +210,7 @@ function VerseRow({
   const bandGap = 6;
   const bandHeight = lineHeight - bandGap;
   const bandTop = bandGap / 2;
-  const bandFill = highlightColor ? highlightFill(highlightColor) : null;
+  const bandFill = highlightColor ? highlightFill(highlightColor, colors.background) : null;
   const underlineTop = leadingHalf + fontSize * 0.96;
   // The number cell and the word cells share one lineHeight and the row is
   // flex-start aligned, so all cells are the same height with their tops level.

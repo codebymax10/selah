@@ -42,6 +42,11 @@ function refOf(p: FeelingPassage): string {
   return `${p.bookName} ${p.chapter}:${p.verse}${span}`;
 }
 
+// Remembers the last passage shown per feeling (for the app's lifetime) so that
+// reopening a feeling alternates to a different verse instead of always leading
+// with the same one. Starts undefined → the first visit shows passages[0].
+const lastShownIdx: Record<string, number> = {};
+
 function Eyebrow({ tint, ink, text }: { tint: string; ink: string; text: string }) {
   return (
     <View style={styles.eyebrowRow}>
@@ -72,15 +77,20 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
 
   function pickFeeling(f: Feeling) {
     Haptics.selectionAsync();
+    // First visit leads with passages[0]; later visits rotate to the next verse.
+    const next = f.id in lastShownIdx ? (lastShownIdx[f.id] + 1) % f.passages.length : 0;
+    lastShownIdx[f.id] = next;
     setSelected(f);
-    setPassageIdx(0);
+    setPassageIdx(next);
     resetPrayer();
   }
 
   function showAnother() {
     if (!selected) return;
     Haptics.selectionAsync();
-    setPassageIdx(i => (i + 1) % selected.passages.length);
+    const next = (passageIdx + 1) % selected.passages.length;
+    lastShownIdx[selected.id] = next;
+    setPassageIdx(next);
     resetPrayer();
   }
 
