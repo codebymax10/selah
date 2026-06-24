@@ -602,6 +602,10 @@ export default function OnboardingScreen() {
                     <Text style={[styles.guestText, { color: p.ink4 }]}>Continue as guest</Text>
                   )}
                 </Pressable>
+                <Text style={[styles.guestPrivacy, { color: p.ink4 }]}>
+                  Guest saves stay on this device. An anonymous ID and AI usage totals
+                  are stored online for free limits; AI text is sent for processing when used.
+                </Text>
               </View>
             </View>
           )}
@@ -1078,6 +1082,14 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
     letterSpacing: 0.1,
+  },
+  guestPrivacy: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 12.5,
+    lineHeight: 17,
+    textAlign: 'center',
+    paddingHorizontal: 8,
+    maxWidth: 340,
   },
   authError: {
     fontFamily: 'Newsreader_400Regular_Italic',

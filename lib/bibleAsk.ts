@@ -1,8 +1,6 @@
 import type { Translation } from '@/constants/BibleBooks';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
-import { BIBLE_ASK_FOLLOWUP_SYSTEM_PROMPT, BIBLE_ASK_SYSTEM_PROMPT, askLevelGuidance } from '@/lib/aiPrompts/bibleAskPrompt';
 import { searchVerses, type SearchResult } from '@/lib/bibleSearch';
-import { readerLine } from '@/lib/bibleExplain';
 import { callOpenRouterProxy, ensureGuestHasQuota } from '@/lib/openRouterProxy';
 import type { ExperienceLevel } from '@/lib/useOnboardingProfile';
 
@@ -14,26 +12,25 @@ const OFF_TOPIC_MESSAGE =
 
 export type AskPassage = SearchResult;
 
+// The proxy's bible_ask operation accepts a strict passage shape and rejects any
+// extra key. Our AskPassage (SearchResult) also carries bookId, which the server
+// schema does not allow — so map down to exactly the fields it expects.
+function toProxyPassages(passages: AskPassage[]) {
+  return passages.map(p => ({
+    bookName: p.bookName,
+    chapter: p.chapter,
+    verse: p.verse,
+    text: p.text,
+    relevanceNote: p.relevanceNote,
+  }));
+}
+
 export type AskAnswerResult = {
   question: string;
   answer: string;
   passages: AskPassage[];
   translation: Translation;
 };
-
-function withLevel(basePrompt: string, experience?: ExperienceLevel | null): string {
-  const guidance = askLevelGuidance(experience);
-  return guidance ? `${basePrompt}\n\n${guidance}` : basePrompt;
-}
-
-function formatPassages(passages: AskPassage[]) {
-  return passages
-    .map((p, index) => {
-      const ref = `${p.bookName} ${p.chapter}:${p.verse}`;
-      return `${index + 1}. ${ref}\nText: ${p.text}\nWhy relevant: ${p.relevanceNote}`;
-    })
-    .join('\n\n');
-}
 
 export async function askBibleQuestion(
   question: string,
@@ -53,18 +50,13 @@ export async function askBibleQuestion(
   // (thrown, so it isn't saved) instead of spending an answer call on it.
   if (passages.length === 0) throw new Error(OFF_TOPIC_MESSAGE);
 
-  const answer = await callOpenRouterProxy({
-    model: 'google/gemini-3.1-flash-lite',
-    max_tokens: 300,
-    temperature: 0.35,
-    messages: [
-      { role: 'system', content: withLevel(BIBLE_ASK_SYSTEM_PROMPT, experience) },
-      {
-        role: 'user',
-        content: `Question: ${trimmed}\nTranslation: ${translation.toUpperCase()}\n\nBible passages:\n${formatPassages(passages)}${readerLine(readerName)}`,
-      },
-    ],
-  }, 'Ask request failed', 'ask');
+  const answer = await callOpenRouterProxy('bible_ask', {
+    question: trimmed,
+    translation,
+    passages: toProxyPassages(passages),
+    experience,
+    readerName,
+  }, 'Ask request failed');
 
   return { question: trimmed, answer, passages, translation };
 }
@@ -90,23 +82,13 @@ export async function askBibleFollowUp({
   if (!trimmed) throw new Error('Ask a follow-up first');
   assertAiInputAllowed(trimmed);
 
-  return callOpenRouterProxy({
-    model: 'google/gemini-3.1-flash-lite',
-    max_tokens: 240,
-    temperature: 0.35,
-    messages: [
-      { role: 'system', content: withLevel(BIBLE_ASK_FOLLOWUP_SYSTEM_PROMPT, experience) },
-      {
-        role: 'user',
-        content: [
-          `Original question: ${originalQuestion}`,
-          `Previous answer: ${previousAnswer}`,
-          `Follow-up question: ${trimmed}`,
-          `Translation: ${translation.toUpperCase()}`,
-          '',
-          `Bible passages:\n${formatPassages(passages)}${readerLine(readerName)}`,
-        ].join('\n'),
-      },
-    ],
-  }, 'Follow-up request failed', 'ask');
+  return callOpenRouterProxy('bible_ask_followup', {
+    originalQuestion,
+    previousAnswer,
+    followUpQuestion: trimmed,
+    translation,
+    passages: toProxyPassages(passages),
+    experience,
+    readerName,
+  }, 'Follow-up request failed');
 }

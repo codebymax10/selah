@@ -2,22 +2,10 @@ import { supabase } from '@/lib/supabase';
 import { showAccountUpsell } from '@/lib/accountUpsell';
 import { bumpGuestUsage, guestFeatureExhausted, markGuestExhausted } from '@/lib/guestQuotaCache';
 
-type ChatMessage = {
-  role: 'system' | 'user' | 'assistant';
-  content: string;
-};
-
-type ChatCompletionBody = {
-  model: string;
-  max_tokens: number;
-  temperature?: number;
-  messages: ChatMessage[];
-};
-
 // The AI features a guest (anonymous session) may sample before being asked to
-// create a free account. The label is forwarded to the edge function, which is
-// the single source of truth for the per-feature limits — the client never
-// enforces a count itself, it just reacts to a GUEST_LIMIT response.
+// create a free account. The client derives this only for instant UX; the edge
+// function independently derives and enforces the real feature and limit from
+// its server-owned operation contract.
 export type AiFeature =
   | 'ask'
   | 'explanation'
@@ -25,6 +13,125 @@ export type AiFeature =
   | 'journey_day'
   | 'extra'
   | 'search';
+
+export type AiOperation =
+  | 'bible_search'
+  | 'bible_ask'
+  | 'bible_ask_followup'
+  | 'bible_explain'
+  | 'bible_devotional_explain'
+  | 'bible_reflection'
+  | 'bible_passage_chat'
+  | 'journey_generate'
+  | 'journey_revise'
+  | 'quick_prayer'
+  | 'quick_devotional';
+
+type ReaderProfilePayload = {
+  name: string;
+  reason: string;
+  experience: string;
+  needs: string[];
+  customReason?: string;
+  customNeed?: string;
+};
+
+type PassagePayload = {
+  bookName: string;
+  chapter: number;
+  verse: number;
+  text: string;
+  relevanceNote: string;
+};
+
+export type AiOperationPayloads = {
+  bible_search: { query: string };
+  bible_ask: {
+    question: string;
+    translation: string;
+    passages: PassagePayload[];
+    experience?: string | null;
+    readerName?: string | null;
+  };
+  bible_ask_followup: {
+    originalQuestion: string;
+    previousAnswer: string;
+    followUpQuestion: string;
+    translation: string;
+    passages: PassagePayload[];
+    experience?: string | null;
+    readerName?: string | null;
+  };
+  bible_explain: {
+    kind: 'chapter' | 'verse';
+    reference: string;
+    passageText: string;
+    translation: string;
+    readerName?: string | null;
+  };
+  bible_devotional_explain: AiOperationPayloads['bible_explain'];
+  bible_reflection: {
+    reference: string;
+    passageText: string;
+    translation: string;
+    context: 'reader' | 'journey';
+  };
+  bible_passage_chat: {
+    reference: string;
+    passageText: string;
+    translation: string;
+    messages: { role: 'user' | 'assistant'; content: string }[];
+    readerName?: string | null;
+  };
+  journey_generate: {
+    profile: ReaderProfilePayload;
+    focus?: string;
+    previousTitle?: string;
+  };
+  journey_revise: {
+    profile: ReaderProfilePayload;
+    focus?: string;
+    instruction: string;
+    currentPlan: {
+      title: string;
+      subtitle: string;
+      days: {
+        theme: string;
+        book: string;
+        chapter: number;
+        verseStart: number;
+        verseEnd: number;
+      }[];
+    };
+  };
+  quick_prayer: { heart: string };
+  quick_devotional: { verseText: string; reference: string };
+};
+
+const OPERATION_FEATURE: Record<AiOperation, AiFeature> = {
+  bible_search: 'search',
+  bible_ask: 'ask',
+  bible_ask_followup: 'ask',
+  bible_explain: 'explanation',
+  bible_devotional_explain: 'journey_day',
+  bible_reflection: 'explanation',
+  bible_passage_chat: 'ask',
+  journey_generate: 'journey',
+  journey_revise: 'journey',
+  quick_prayer: 'extra',
+  quick_devotional: 'extra',
+};
+
+function featureForOperation<Operation extends AiOperation>(
+  operation: Operation,
+  payload: AiOperationPayloads[Operation],
+): AiFeature {
+  if (operation === 'bible_reflection') {
+    const reflection = payload as AiOperationPayloads['bible_reflection'];
+    return reflection.context === 'journey' ? 'journey_day' : 'explanation';
+  }
+  return OPERATION_FEATURE[operation];
+}
 
 // Thrown when a guest has used up the free taste of an AI feature. The global
 // account-upsell prompt has already been shown by the time this is thrown, so
@@ -91,11 +198,12 @@ function isSessionExpiring(session: { expires_at?: number | null } | null | unde
   return expiresAt * 1000 - Date.now() < 60_000;
 }
 
-export async function callOpenRouterProxy(
-  body: ChatCompletionBody,
+export async function callOpenRouterProxy<Operation extends AiOperation>(
+  operation: Operation,
+  payload: AiOperationPayloads[Operation],
   errorLabel: string,
-  feature?: AiFeature,
 ): Promise<string> {
+  const feature = featureForOperation(operation, payload);
   // Fast path: out of quota → no round-trip, instant pop-up.
   ensureGuestHasQuota(feature);
 
@@ -116,7 +224,7 @@ export async function callOpenRouterProxy(
   const isGuest = session?.user?.is_anonymous === true;
 
   const buildArgs = (token: string) => ({
-    body: feature ? { ...body, feature } : body,
+    body: { operation, payload },
     headers: { Authorization: `Bearer ${token}` },
   });
   // Retry once on a transient network failure: by the time a backgrounded

@@ -65,7 +65,7 @@ export interface SavedInsight {
 }
 
 export function useLibrary() {
-  const { user } = useAuth();
+  const { user, isSignedIn } = useAuth();
   const dataRef = useRef<LibraryData>({ highlights: [], notes: [], reflections: [], insights: [] });
   const [highlights, setHighlights] = useState<SavedHighlight[]>([]);
   const [notes, setNotes] = useState<SavedNote[]>([]);
@@ -84,9 +84,9 @@ export function useLibrary() {
     const next = { ...dataRef.current, ...patch };
     applyData(next);
     writeLibraryData(next, false).catch(() => {});
-    if (sync && user) scheduleUserDataSync(user.id);
+    if (sync && user && isSignedIn) scheduleUserDataSync(user.id);
     return next;
-  }, [applyData, user]);
+  }, [applyData, user, isSignedIn]);
 
   const saveHighlight = useCallback((h: Omit<SavedHighlight, 'id' | 'savedAt'>) => {
     const filtered = dataRef.current.highlights.filter(
@@ -100,8 +100,8 @@ export function useLibrary() {
       x => !(x.bookId === bookId && x.chapter === chapter && x.verse === verse && x.translation === translation)
     );
     persist({ highlights: next }, false);
-    if (user) deleteRemoteHighlight(user.id, bookId, chapter, verse, translation);
-  }, [persist, user]);
+    if (user && isSignedIn) deleteRemoteHighlight(user.id, bookId, chapter, verse, translation);
+  }, [persist, user, isSignedIn]);
 
   const saveNote = useCallback((n: Omit<SavedNote, 'id' | 'savedAt'>) => {
     const existing = dataRef.current.notes.find(
@@ -117,8 +117,8 @@ export function useLibrary() {
 
   const deleteNote = useCallback((id: string) => {
     persist({ notes: dataRef.current.notes.filter(x => x.id !== id) }, false);
-    if (user) deleteRemoteNote(user.id, id);
-  }, [persist, user]);
+    if (user && isSignedIn) deleteRemoteNote(user.id, id);
+  }, [persist, user, isSignedIn]);
 
   const updateNote = useCallback((id: string, text: string) => {
     persist({
@@ -139,8 +139,8 @@ export function useLibrary() {
 
   const deleteReflection = useCallback((id: string) => {
     persist({ reflections: dataRef.current.reflections.filter(x => x.id !== id) }, false);
-    if (user) deleteRemoteByClientId(user.id, 'reflections', id);
-  }, [persist, user]);
+    if (user && isSignedIn) deleteRemoteByClientId(user.id, 'reflections', id);
+  }, [persist, user, isSignedIn]);
 
   const saveInsight = useCallback((i: Omit<SavedInsight, 'id' | 'savedAt'>) => {
     const id = `insight-${Date.now()}`;
@@ -149,8 +149,8 @@ export function useLibrary() {
 
   const deleteInsight = useCallback((id: string) => {
     persist({ insights: dataRef.current.insights.filter(x => x.id !== id) }, false);
-    if (user) deleteRemoteByClientId(user.id, 'saved_insights', id);
-  }, [persist, user]);
+    if (user && isSignedIn) deleteRemoteByClientId(user.id, 'saved_insights', id);
+  }, [persist, user, isSignedIn]);
 
   const refresh = useCallback(async () => {
     applyData(await readLibraryData());
@@ -160,8 +160,8 @@ export function useLibrary() {
     const empty = { highlights: [], notes: [], reflections: [], insights: [] };
     applyData(empty);
     clearLibraryData().catch(() => {});
-    if (user) clearRemoteLibrary(user.id);
-  }, [applyData, user]);
+    if (user && isSignedIn) clearRemoteLibrary(user.id);
+  }, [applyData, user, isSignedIn]);
 
   useEffect(() => {
     refresh();

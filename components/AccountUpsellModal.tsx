@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   Platform,
   Pressable,
@@ -16,10 +17,10 @@ import { subscribeAccountUpsell } from '@/lib/accountUpsell';
 // The single, app-wide "create a free account" prompt. It listens on the
 // accountUpsell channel, so anything (including the AI proxy in lib/) can raise
 // it without wiring a callback through every screen. Shown when a guest reaches
-// the free taste limit of an AI feature; creating the account links the guest's
-// anonymous session in place, so their journey and library carry over.
+// the free taste limit of an AI feature. New identities link in place; returning
+// accounts use the explicit conflict-safe migration flow.
 export function AccountUpsellModal() {
-  const { isGuest, createAccount } = useAuth();
+  const { isGuest, createAccount, mergeGuestIntoExistingAccount } = useAuth();
   const [visible, setVisible] = useState(false);
   const [pending, setPending] = useState<'apple' | 'google' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,14 +46,52 @@ export function AccountUpsellModal() {
     setVisible(false);
   }
 
+  async function runExistingAccountMerge(
+    provider: 'apple' | 'google',
+    activeJourneyChoice: 'guest' | 'existing',
+  ) {
+    if (pending) return;
+    setError(null);
+    setPending(provider);
+    try {
+      const ok = await mergeGuestIntoExistingAccount(provider, activeJourneyChoice);
+      if (ok) setVisible(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not merge your guest progress.');
+    } finally {
+      setPending(null);
+    }
+  }
+
+  function confirmExistingAccountMerge(provider: 'apple' | 'google') {
+    Alert.alert(
+      'Existing Selah account found',
+      'Sign in and merge this guest progress into that account? Saved items and completed journey history will be merged. If both have a current journey, choose which one should remain active.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        {
+          text: 'Keep guest journey',
+          onPress: () => { runExistingAccountMerge(provider, 'guest'); },
+        },
+        {
+          text: 'Keep account journey',
+          onPress: () => { runExistingAccountMerge(provider, 'existing'); },
+        },
+      ],
+    );
+  }
+
   async function onCreate(provider: 'apple' | 'google') {
     if (pending) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setError(null);
     setPending(provider);
     try {
-      const ok = await createAccount(provider);
-      if (ok) setVisible(false);
+      const result = await createAccount(provider);
+      if (result.status === 'success') setVisible(false);
+      if (result.status === 'existing-account') {
+        confirmExistingAccountMerge(result.provider);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {

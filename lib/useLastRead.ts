@@ -12,14 +12,14 @@ const DEFAULT: LastRead = { bookId: 'genesis', chapter: 1 };
 const listeners = new Set<(lastRead: LastRead) => void>();
 
 export function useLastRead(): [LastRead, (lr: LastRead) => void] {
-  const { user } = useAuth();
+  const { user, isSignedIn } = useAuth();
   const [lastRead, setLastReadState] = useState<LastRead>(DEFAULT);
 
   const setLastRead = useCallback((lr: LastRead) => {
     writeLastReadData(lr, false).catch(() => {});
     listeners.forEach(listener => listener(lr));
-    if (user) syncLocalProgress(user.id);
-  }, [user]);
+    if (user && isSignedIn) syncLocalProgress(user.id);
+  }, [user, isSignedIn]);
 
   useEffect(() => {
     listeners.add(setLastReadState);

@@ -7,7 +7,9 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test": "node --test tests/*.test.mjs",
+    "verify:ai-security": "node scripts/verify-ai-security.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/newsreader": "^0.4.1",

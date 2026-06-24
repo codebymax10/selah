@@ -1,5 +1,4 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Settings } from 'react-native';
 import { isTranslation, type Translation } from '@/constants/BibleBooks';
 import type { AskHistoryItem } from '@/lib/useAskHistory';
 import type { ReadingHistoryItem } from '@/lib/useReadingHistory';
@@ -13,6 +12,7 @@ import type { BibleReaderSettings } from '@/lib/useBibleReaderSettings';
 import type { NotificationPreference } from '@/lib/useNotificationPreference';
 import type { NotificationRhythm } from '@/lib/useNotificationRhythm';
 import { EMPTY_JOURNEY_STATE, type Journey, type JourneyState } from '@/lib/journey/types';
+import { scopedStorageKey } from '@/lib/localDataScope';
 
 export type LastRead = { bookId: string; chapter: number };
 
@@ -45,13 +45,10 @@ const ASK_HISTORY_KEY = 'bible_ask_recent_v1';
 const READING_HISTORY_KEY = 'bible_reading_history_v1';
 const TRANSLATION_KEY = 'bible_translation';
 const LAST_READ_KEY = 'bible_last_read_v1';
-const LEGACY_LAST_BOOK_KEY = 'bible_last_book';
-const LEGACY_LAST_CHAPTER_KEY = 'bible_last_chapter';
 const READER_SETTINGS_KEY = 'bible_reader_settings_v1';
 const NOTIFICATION_KEY = 'selah_notification_preference';
 const NOTIFICATION_RHYTHM_KEY = 'selah_notification_rhythm';
 const JOURNEY_KEY = 'selah_journey_v1';
-const LEGACY_NOTIFICATION_ENABLED_KEY = 'selah_notifications_enabled';
 
 const DEFAULT_TRANSLATION: Translation = 'kjv';
 const DEFAULT_LAST_READ: LastRead = { bookId: 'genesis', chapter: 1 };
@@ -79,14 +76,6 @@ export function notifyLocalData(area: LocalDataArea) {
   listeners.get(area)?.forEach(listener => listener());
 }
 
-function readLegacy(key: string): unknown {
-  try {
-    return Settings.get(key);
-  } catch {
-    return null;
-  }
-}
-
 function parseStored(value: string): unknown {
   try {
     return JSON.parse(value);
@@ -96,16 +85,10 @@ function parseStored(value: string): unknown {
 }
 
 async function readJson<T>(key: string): Promise<T | null> {
+  const storageKey = scopedStorageKey(key);
   try {
-    const raw = await AsyncStorage.getItem(key);
+    const raw = await AsyncStorage.getItem(storageKey);
     if (raw) return parseStored(raw) as T;
-
-    const legacy = readLegacy(key);
-    if (legacy !== null && legacy !== undefined) {
-      const parsed = typeof legacy === 'string' ? parseStored(legacy) : legacy;
-      await writeJson(key, parsed);
-      return parsed as T;
-    }
   } catch {
     return null;
   }
@@ -113,7 +96,8 @@ async function readJson<T>(key: string): Promise<T | null> {
 }
 
 async function writeJson(key: string, value: unknown) {
-  await AsyncStorage.setItem(key, JSON.stringify(value));
+  const storageKey = scopedStorageKey(key);
+  await AsyncStorage.setItem(storageKey, JSON.stringify(value));
 }
 
 function asArray<T>(value: unknown): T[] {
@@ -202,14 +186,6 @@ export async function readLastReadData(): Promise<LastRead> {
     return { bookId: stored.bookId, chapter: stored.chapter };
   }
 
-  const legacyBook = readLegacy(LEGACY_LAST_BOOK_KEY);
-  const legacyChapter = readLegacy(LEGACY_LAST_CHAPTER_KEY);
-  if (typeof legacyBook === 'string' && typeof legacyChapter === 'number' && legacyChapter > 0) {
-    const legacy = { bookId: legacyBook, chapter: legacyChapter };
-    await writeJson(LAST_READ_KEY, legacy);
-    return legacy;
-  }
-
   return DEFAULT_LAST_READ;
 }
 
@@ -241,7 +217,7 @@ export async function readNotificationPreferenceData(): Promise<NotificationPref
   const stored = await readJson<unknown>(NOTIFICATION_KEY);
   if (stored === 'off' || stored === 'daily') return stored;
   if (stored === 'weekly') return 'daily'; // legacy: weekly cadence removed → keep them notified
-  return readLegacy(LEGACY_NOTIFICATION_ENABLED_KEY) === true ? 'daily' : DEFAULT_NOTIFICATION;
+  return DEFAULT_NOTIFICATION;
 }
 
 export async function writeNotificationPreferenceData(

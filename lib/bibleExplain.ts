@@ -1,15 +1,7 @@
 import type { Translation } from '@/constants/BibleBooks';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
-import {
-  BIBLE_DEVOTIONAL_EXPLANATION_SYSTEM_PROMPT,
-  BIBLE_EXPLANATION_SYSTEM_PROMPT,
-} from '@/lib/aiPrompts/bibleExplanationPrompt';
-import { BIBLE_PASSAGE_CHAT_SYSTEM_PROMPT } from '@/lib/aiPrompts/biblePassageChatPrompt';
-import {
-  BIBLE_REFLECTION_QUESTION_COUNT,
-  BIBLE_REFLECTION_SYSTEM_PROMPT,
-} from '@/lib/aiPrompts/bibleReflectionPrompt';
-import { callOpenRouterProxy, type AiFeature } from '@/lib/openRouterProxy';
+import { BIBLE_REFLECTION_QUESTION_COUNT } from '@/lib/aiPrompts/bibleReflectionPrompt';
+import { callOpenRouterProxy } from '@/lib/openRouterProxy';
 
 type ExplainKind = 'chapter' | 'verse';
 
@@ -34,7 +26,7 @@ type ReflectOptions = {
   translation: Translation;
   // Reader reflections count against the 'explanation' taste; journey-day
   // reflections count against the journey's own allowance.
-  feature?: AiFeature;
+  feature?: 'explanation' | 'journey_day';
 };
 
 export type BibleChatMessage = {
@@ -79,25 +71,18 @@ export async function explainBiblePassage({
   style = 'sections',
   readerName,
 }: ExplainOptions): Promise<string> {
-  const label = kind === 'chapter' ? 'chapter' : 'verse selection';
   const isDevotional = style === 'devotional';
-  const systemPrompt = isDevotional
-    ? BIBLE_DEVOTIONAL_EXPLANATION_SYSTEM_PROMPT
-    : BIBLE_EXPLANATION_SYSTEM_PROMPT;
-  return callOpenRouterProxy({
-    model: 'google/gemini-3.1-flash-lite',
-    // The sections style returns two parts (warm reading + study breakdown), so
-    // it needs more room than the single-block devotional.
-    max_tokens: isDevotional ? 360 : 560,
-    temperature: isDevotional ? 0.4 : 0.5,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      {
-        role: 'user',
-        content: `Explain this ${label} from the ${translation.toUpperCase()} translation.\n\nReference: ${reference}\n\nPassage:\n${truncatePassage(passageText)}${readerLine(readerName)}`,
-      },
-    ],
-  }, 'Explanation request failed', isDevotional ? 'journey_day' : 'explanation');
+  return callOpenRouterProxy(
+    isDevotional ? 'bible_devotional_explain' : 'bible_explain',
+    {
+      kind: kind === 'chapter' ? 'chapter' : 'verse',
+      reference,
+      passageText: truncatePassage(passageText),
+      translation,
+      readerName,
+    },
+    'Explanation request failed',
+  );
 }
 
 export async function generateBibleReflectionQuestions({
@@ -106,18 +91,12 @@ export async function generateBibleReflectionQuestions({
   translation,
   feature = 'explanation',
 }: ReflectOptions): Promise<string[]> {
-  const content = await callOpenRouterProxy({
-    model: 'google/gemini-3.1-flash-lite',
-    max_tokens: 280,
-    temperature: 0.72,
-    messages: [
-      { role: 'system', content: BIBLE_REFLECTION_SYSTEM_PROMPT },
-      {
-        role: 'user',
-        content: `Create reflection questions for this Bible chapter from the ${translation.toUpperCase()} translation.\n\nReference: ${reference}\n\nPassage:\n${truncatePassage(passageText)}`,
-      },
-    ],
-  }, 'Reflection request failed', feature);
+  const content = await callOpenRouterProxy('bible_reflection', {
+    reference,
+    passageText: truncatePassage(passageText),
+    translation,
+    context: feature === 'journey_day' ? 'journey' : 'reader',
+  }, 'Reflection request failed');
 
   try {
     return parseReflectionQuestions(content);
@@ -143,24 +122,11 @@ export async function chatAboutBiblePassage({
   const lastUser = [...messages].reverse().find(m => m.role === 'user');
   if (lastUser) assertAiInputAllowed(lastUser.content);
 
-  return callOpenRouterProxy({
-    model: 'google/gemini-3.1-flash-lite',
-    max_tokens: 450,
-    temperature: 0.55,
-    messages: [
-      { role: 'system', content: BIBLE_PASSAGE_CHAT_SYSTEM_PROMPT },
-      {
-        role: 'user',
-        content: `Use this Bible passage as context when helpful.\n\nReference: ${reference}\nTranslation: ${translation.toUpperCase()}\n\nPassage:\n${truncatePassage(passageText)}${readerLine(readerName)}`,
-      },
-      {
-        role: 'assistant',
-        content: 'Got it. What would you like to ask about it?',
-      },
-      ...messages.map(message => ({
-        role: message.role,
-        content: message.content,
-      })),
-    ],
-  }, 'Chat request failed', 'ask');
+  return callOpenRouterProxy('bible_passage_chat', {
+    reference,
+    passageText: truncatePassage(passageText),
+    translation,
+    messages: messages.slice(-12),
+    readerName,
+  }, 'Chat request failed');
 }

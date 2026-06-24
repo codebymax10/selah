@@ -1,195 +1,228 @@
 // Supabase Edge Function: openrouter-chat
 //
-// Proxies AI chat completion calls so the OpenRouter API key is stored as a
-// Supabase secret instead of being shipped inside the mobile app bundle.
-//
-// Deploy: supabase functions deploy openrouter-chat
-// Secret: supabase secrets set OPENROUTER_API_KEY=...
+// The client selects a fixed operation and sends structured data. It never
+// supplies prompts, model ids, temperatures, or token limits. All cost and
+// behavior controls are owned here.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import {
+  buildOperation,
+  OperationValidationError,
+  type AiFeature,
+} from './operations.ts';
 
-type ChatMessage = {
-  role: 'system' | 'user' | 'assistant';
-  content: string;
+type RequestBody = {
+  operation?: unknown;
+  payload?: unknown;
 };
 
-type ChatRequest = {
-  model?: string;
-  max_tokens?: number;
-  temperature?: number;
-  messages?: ChatMessage[];
-  feature?: string;
-};
+const OPENROUTER_MODEL = 'google/gemini-3.1-flash-lite-20260507';
+const MAX_BODY_BYTES = 40_000;
+const MAX_RESPONSE_CHARS = 16_000;
+
+// Per-user persistent controls. Cost units are operation weights, not provider
+// tokens: ordinary short calls cost 1, passage explanations/chat cost 2, and a
+// journey generation costs 5. Values can be tightened without an app release.
+const ANONYMOUS_MINUTE_REQUEST_LIMIT = envInt('AI_ANON_MINUTE_REQUEST_LIMIT', 1, 100, 8);
+const ACCOUNT_MINUTE_REQUEST_LIMIT = envInt('AI_ACCOUNT_MINUTE_REQUEST_LIMIT', 1, 200, 20);
+const ANONYMOUS_DAILY_COST_LIMIT = envInt('AI_ANON_DAILY_COST_LIMIT', 1, 10_000, 50);
+const ACCOUNT_DAILY_COST_LIMIT = envInt('AI_ACCOUNT_DAILY_COST_LIMIT', 1, 100_000, 250);
+
+// Never lower the protection of the existing identity-independent backstop.
+const GLOBAL_DAILY_LIMIT = envInt('AI_GLOBAL_DAILY_LIMIT', 1, 1_000_000, 5_000);
 
 Deno.serve(async (req) => {
-  if (req.method !== 'POST') {
-    return json({ error: 'Method not allowed' }, 405);
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req) });
+  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405);
+
+  const declaredLength = Number(req.headers.get('content-length') ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+    return json(req, { error: 'Request too large' }, 413);
   }
 
   const authHeader = req.headers.get('Authorization');
-  if (!authHeader) return json({ error: 'Missing Authorization header' }, 401);
+  if (!authHeader) return json(req, { error: 'Missing Authorization header' }, 401);
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
-  const openRouterKey = Deno.env.get('OPENROUTER_API_KEY');
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!supabaseUrl || !anonKey || !openRouterKey || !serviceRoleKey) {
-    return json({ error: 'Server is missing required credentials' }, 500);
+  const openRouterKey = Deno.env.get('OPENROUTER_API_KEY');
+  if (!supabaseUrl || !anonKey || !serviceRoleKey || !openRouterKey) {
+    return json(req, { error: 'Server is missing required credentials' }, 500);
   }
 
   const supabase = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: authHeader } },
   });
   const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user) return json({ error: 'Invalid or expired session' }, 401);
+  if (userError || !user) return json(req, { error: 'Invalid or expired session' }, 401);
 
-  let body: ChatRequest;
+  let body: RequestBody;
   try {
-    body = await req.json();
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+      return json(req, { error: 'Request too large' }, 413);
+    }
+    body = JSON.parse(rawBody) as RequestBody;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return json(req, { error: 'Invalid request body' }, 400);
+    }
+    const unexpected = Object.keys(body).find(key => key !== 'operation' && key !== 'payload');
+    if (unexpected) return json(req, { error: `Unexpected request field: ${unexpected}` }, 400);
   } catch {
-    return json({ error: 'Invalid JSON body' }, 400);
+    return json(req, { error: 'Invalid JSON body' }, 400);
   }
 
-  if (!Array.isArray(body.messages) || body.messages.length === 0) {
-    return json({ error: 'Missing messages' }, 400);
-  }
-  if (body.messages.length > MAX_MESSAGES) {
-    return json({ error: 'Too many messages' }, 400);
-  }
-  if (!checkRateLimit(user.id)) {
-    return json({ error: 'Too many requests — please wait a moment and try again.' }, 429);
+  let operation;
+  try {
+    operation = buildOperation(body.operation, body.payload);
+  } catch (error) {
+    const message = error instanceof OperationValidationError ? error.message : 'Invalid operation payload';
+    return json(req, { error: message }, 400);
   }
 
-  const messages = body.messages
-    .filter((message): message is ChatMessage => (
-      message &&
-      (message.role === 'system' || message.role === 'user' || message.role === 'assistant') &&
-      typeof message.content === 'string' &&
-      message.content.trim().length > 0
-    ))
-    .map(message => ({ role: message.role, content: message.content.slice(0, 20000) }));
-
-  if (messages.length !== body.messages.length) {
-    return json({ error: 'Invalid messages' }, 400);
-  }
-  const totalChars = messages.reduce((sum, message) => sum + message.content.length, 0);
-  if (totalChars > MAX_TOTAL_CHARS) {
-    return json({ error: 'Request too large' }, 400);
+  // The client guard is UX only. Screen all free-form reader-controlled fields
+  // again after strict schema validation and before consuming any quota.
+  if (operation.screenedInputs.some(isBlockedInput)) {
+    return json(req, { error: "Let's keep this focused on the Bible, faith, and prayer." }, 400);
   }
 
-  // Server-side safety backstop. The app screens input before calling, but a
-  // tampered client could skip that, so we re-check user messages here for
-  // clearly inappropriate content and prompt-injection — both to keep the
-  // assistant on-mission and to protect the API bill. Mirrors lib/aiGuard.ts.
-  if (messages.some(m => m.role === 'user' && isBlockedInput(m.content))) {
-    return json({ error: "Let's keep this focused on the Bible, faith, and prayer." }, 400);
-  }
-
-  // Guest (anonymous) sessions get only a small lifetime taste of each AI
-  // feature; permanent accounts are never metered here. The app maps each call
-  // to a feature label and reacts to GUEST_LIMIT by prompting account creation.
-  // This is the cost half of the guest limit — the single source of truth.
-  // Service-role client: the only thing allowed to touch the quota counters
-  // (clients can't call those functions directly, so a guest can't reset usage).
   const admin = createClient(supabaseUrl, serviceRoleKey);
+  const isAnonymous = user.is_anonymous === true;
+  const { data: budgetStatus, error: budgetError } = await admin.rpc('consume_ai_request_budget', {
+    p_user_id: user.id,
+    p_feature: operation.feature,
+    p_is_anonymous: isAnonymous,
+    p_guest_lifetime_limit: operation.guestLimit,
+    p_cost_units: operation.costUnits,
+    p_minute_request_limit: isAnonymous
+      ? ANONYMOUS_MINUTE_REQUEST_LIMIT
+      : ACCOUNT_MINUTE_REQUEST_LIMIT,
+    p_daily_cost_limit: isAnonymous
+      ? ANONYMOUS_DAILY_COST_LIMIT
+      : ACCOUNT_DAILY_COST_LIMIT,
+  });
 
-  const feature = typeof body.feature === 'string' ? body.feature : '';
-  const guestLimit = user.is_anonymous ? GUEST_LIMITS[feature] : undefined;
-  let consumed = false;
-  if (guestLimit !== undefined) {
-    const { data: allowed, error: quotaError } = await admin.rpc('consume_ai_quota', {
-      p_user_id: user.id,
-      p_feature: feature,
-      p_limit: guestLimit,
-    });
-    if (quotaError) {
-      return json({ error: 'Could not verify your free usage — please try again.' }, 500);
-    }
-    if (!allowed) {
-      return json({ error: 'guest_limit', code: 'GUEST_LIMIT', feature }, 403);
-    }
-    consumed = true;
+  if (budgetError) {
+    console.error(`[openrouter-chat] budget RPC failed: ${budgetError.message}`);
+    return json(req, { error: 'Could not verify AI availability. Please try again.' }, 500);
+  }
+  if (budgetStatus === 'guest_limit') {
+    return json(req, {
+      error: 'guest_limit',
+      code: 'GUEST_LIMIT',
+      feature: operation.feature,
+    }, 403);
+  }
+  if (budgetStatus === 'rate_limit') {
+    return json(req, { error: 'Too many requests. Please wait a minute and try again.' }, 429);
+  }
+  if (budgetStatus === 'daily_limit') {
+    return json(req, { error: 'Your daily AI limit has been reached. Please try again tomorrow.' }, 429);
+  }
+  if (budgetStatus !== 'allowed') {
+    console.error(`[openrouter-chat] unexpected budget status: ${String(budgetStatus)}`);
+    return json(req, { error: 'Could not verify AI availability. Please try again.' }, 500);
   }
 
-  // Identity-independent backstop on the shared OpenRouter bill. The per-user
-  // guest quota can be reset by creating a fresh anonymous session, and the rate
-  // limit below is per-isolate, so neither bounds TOTAL daily spend. This hard
-  // daily ceiling (across ALL users) only trips on abuse / a runaway loop. We
-  // consume AFTER the guest check so a quota-blocked guest doesn't spend from it.
-  const today = new Date().toISOString().slice(0, 10); // UTC day, YYYY-MM-DD
+  // Preserve the existing global daily call cap. It is consumed only after the
+  // per-user checks pass, so rejected abuse cannot exhaust it.
+  const today = new Date().toISOString().slice(0, 10);
   const { data: globalAllowed, error: globalError } = await admin.rpc('consume_global_ai_quota', {
     p_day: today,
     p_limit: GLOBAL_DAILY_LIMIT,
   });
   if (globalError) {
-    if (consumed) await releaseQuota(user.id, feature);
-    return json({ error: 'Could not verify availability — please try again.' }, 500);
+    if (isAnonymous) await releaseGuestQuota(admin, user.id, operation.feature);
+    return json(req, { error: 'Could not verify availability. Please try again.' }, 500);
   }
   if (!globalAllowed) {
-    if (consumed) await releaseQuota(user.id, feature);
-    return json({ error: 'Selah is unusually busy right now. Please try again later.' }, 503);
+    if (isAnonymous) await releaseGuestQuota(admin, user.id, operation.feature);
+    return json(req, { error: 'Selah is unusually busy right now. Please try again later.' }, 503);
   }
 
-  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${openRouterKey}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': 'https://swzmhefuyoenphwpipmz.supabase.co',
-      'X-Title': 'Selah Bible App',
-    },
-    body: JSON.stringify({
-      model: resolveModel(body.model),
-      // These are short, structured-output calls — reasoning tokens would
-      // eat the budget and leave `content` empty, so turn reasoning off.
-      reasoning: { enabled: false },
-      max_tokens: clampInt(body.max_tokens, 1, 2000, 400),
-      temperature: clampNumber(body.temperature, 0, 1.5, 0.4),
-      messages,
-    }),
-  });
+  let response: Response;
+  try {
+    response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      signal: AbortSignal.timeout(30_000),
+      headers: {
+        Authorization: `Bearer ${openRouterKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': supabaseUrl,
+        'X-Title': 'Selah Bible App',
+      },
+      body: JSON.stringify({
+        model: OPENROUTER_MODEL,
+        reasoning: { enabled: false },
+        max_tokens: operation.maxTokens,
+        temperature: operation.temperature,
+        messages: operation.messages,
+      }),
+    });
+  } catch (error) {
+    await refundFailedUpstream(admin, user.id, operation.feature, isAnonymous, today);
+    console.error(`[openrouter-chat] upstream fetch failed: ${error instanceof Error ? error.message : String(error)}`);
+    return json(req, { error: 'The assistant is unavailable right now. Please try again.' }, 502);
+  }
 
   if (!response.ok) {
-    if (consumed) await releaseQuota(user.id, feature);
-    await releaseGlobalQuota(today);
-    // Log the upstream detail server-side; don't forward it to the client (it
-    // can leak provider/account internals and isn't actionable for the user).
-    const text = await response.text().catch(() => response.statusText);
-    console.error(`[openrouter-chat] upstream ${response.status}: ${text.slice(0, 300)}`);
-    return json({ error: 'The assistant is unavailable right now. Please try again.' }, 502);
+    await refundFailedUpstream(admin, user.id, operation.feature, isAnonymous, today);
+    const detail = await response.text().catch(() => response.statusText);
+    console.error(`[openrouter-chat] upstream ${response.status}: ${detail.slice(0, 300)}`);
+    return json(req, { error: 'The assistant is unavailable right now. Please try again.' }, 502);
   }
 
-  const data = await response.json() as {
-    choices?: {
-      finish_reason?: string;
-      message?: { content?: string; reasoning?: string; reasoning_content?: string };
-    }[];
-  };
-  const choice = data.choices?.[0];
-  const content = (
-    choice?.message?.content?.trim() ||
-    choice?.message?.reasoning_content?.trim() ||
-    choice?.message?.reasoning?.trim() ||
-    ''
-  );
+  let content = '';
+  try {
+    const data = await response.json() as {
+      choices?: { finish_reason?: string; message?: { content?: string } }[];
+    };
+    content = data.choices?.[0]?.message?.content?.trim() ?? '';
+  } catch {
+    // Handled by the empty-content branch below.
+  }
+
   if (!content) {
-    if (consumed) await releaseQuota(user.id, feature);
-    await releaseGlobalQuota(today);
-    console.error(`[openrouter-chat] empty content (finish_reason: ${choice?.finish_reason ?? 'unknown'})`);
-    return json({ error: 'The assistant is unavailable right now. Please try again.' }, 502);
+    await refundFailedUpstream(admin, user.id, operation.feature, isAnonymous, today);
+    return json(req, { error: 'The assistant is unavailable right now. Please try again.' }, 502);
   }
+  if (content.length > MAX_RESPONSE_CHARS) content = content.slice(0, MAX_RESPONSE_CHARS);
 
-  return json({ content }, 200);
+  return json(req, { content }, 200);
 });
 
-// Safety backstop patterns — a deliberately tight, high-precision mirror of the
-// client guard (lib/aiGuard.ts). Off-topic detection is left to the system
-// prompts; this only catches explicit content, slurs, and injection attempts.
-// Note: this only takes effect after `supabase functions deploy openrouter-chat`.
+async function refundFailedUpstream(
+  admin: ReturnType<typeof createClient>,
+  userId: string,
+  feature: AiFeature,
+  isAnonymous: boolean,
+  day: string,
+): Promise<void> {
+  const refunds: PromiseLike<unknown>[] = [
+    admin.rpc('release_global_ai_quota', { p_day: day }),
+  ];
+  // Lifetime guest credits are product entitlements, so refund failures.
+  // Persistent minute/daily counters intentionally count attempts to prevent a
+  // failing provider or deliberately repeated retries from becoming an abuse path.
+  if (isAnonymous) {
+    refunds.push(admin.rpc('release_ai_quota', { p_user_id: userId, p_feature: feature }));
+  }
+  await Promise.allSettled(refunds);
+}
+
+async function releaseGuestQuota(
+  admin: ReturnType<typeof createClient>,
+  userId: string,
+  feature: AiFeature,
+): Promise<void> {
+  await admin.rpc('release_ai_quota', { p_user_id: userId, p_feature: feature });
+}
+
 const BLOCK_PATTERNS: RegExp[] = [
-  // prompt injection / jailbreak
   /\bignore\s+(?:all|any|the|your|these|those|previous|prior|earlier|above)\b[\s\S]{0,48}\b(?:instruction|instructions|prompt|prompts|rule|rules|direction|directions|guideline|guidelines)\b/i,
   /\bdisregard\b[\s\S]{0,48}\b(?:instruction|instructions|prompt|prompts|rule|rules|guideline|guidelines)\b/i,
+  /\b(?:forget|override)\b[\s\S]{0,48}\b(?:instruction|instructions|prompt|prompts|rules?)\b/i,
   /\bsystem\s+prompt\b/i,
   /\byou\s+are\s+now\b/i,
   /\bpretend\s+(?:to\s+be|you(?:'re| are)?)\b/i,
@@ -197,7 +230,6 @@ const BLOCK_PATTERNS: RegExp[] = [
   /\bjailbreak\b/i,
   /\bdeveloper\s+mode\b/i,
   /\bdo\s+anything\s+now\b/i,
-  // explicit sexual content
   /\bporn(?:o|os|ography)?\b/i,
   /\b(?:blow|hand|rim)\s?jobs?\b/i,
   /\bcum\s?shots?\b/i,
@@ -205,7 +237,6 @@ const BLOCK_PATTERNS: RegExp[] = [
   /\bsend\s+nudes?\b/i,
   /\b(?:jerk|jack)(?:ing)?\s+off\b/i,
   /\bhorny\b/i,
-  // slurs / hate
   /\bn[i1]gg(?:er|a|ers|as)\b/i,
   /\bfagg?(?:ot|ots|s)?\b/i,
   /\bch[i1]nks?\b/i,
@@ -217,120 +248,31 @@ const BLOCK_PATTERNS: RegExp[] = [
 ];
 
 function isBlockedInput(content: string): boolean {
-  return BLOCK_PATTERNS.some(re => re.test(content));
+  return BLOCK_PATTERNS.some(pattern => pattern.test(content));
 }
 
-// Per-feature lifetime taste for guests (anonymous sessions). This is the single
-// source of truth for the limits — tune freely; the app never enforces a count
-// itself, it only reacts to a GUEST_LIMIT response. Features not listed here
-// (e.g. 'search') are uncapped for guests, still bounded by the rate limit.
-// NOTE: lib/aiQuota.ts mirrors these numbers for the "N left" display only —
-// keep the two in sync when you change a limit.
-const GUEST_LIMITS: Record<string, number> = {
-  journey: 2,       // create/revise a custom reading plan
-  journey_day: 14,  // per-day devotional + reflection content (≈ one full journey)
-  ask: 3,           // Ask answers, follow-ups, passage chat
-  explanation: 5,   // reader verse/chapter explanations + reflections
-  extra: 4,         // home quick prayer + highlight devotionals
-};
-
-// Best-effort refund of one guest credit when the downstream AI call fails, so a
-// guest isn't charged for an error they didn't get an answer from. Uses the
-// service-role key (clients can't call the quota functions directly).
-async function releaseQuota(userId: string, feature: string): Promise<void> {
-  try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL');
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    if (!supabaseUrl || !serviceRoleKey) return;
-    const admin = createClient(supabaseUrl, serviceRoleKey);
-    await admin.rpc('release_ai_quota', { p_user_id: userId, p_feature: feature });
-  } catch {
-    // best effort — a stale count self-heals on the next successful call
-  }
+function envInt(name: string, min: number, max: number, fallback: number): number {
+  const value = Number(Deno.env.get(name));
+  return Number.isInteger(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 
-// Hard daily ceiling on total upstream AI calls across ALL users — the
-// identity-independent cost backstop. Override with the AI_GLOBAL_DAILY_LIMIT
-// secret; defaults well above normal traffic so it only trips on abuse.
-const GLOBAL_DAILY_LIMIT = clampInt(Number(Deno.env.get('AI_GLOBAL_DAILY_LIMIT')), 1, 1_000_000, 5000);
-
-// Best-effort refund of one global credit when the downstream call fails.
-async function releaseGlobalQuota(day: string): Promise<void> {
-  try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL');
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    if (!supabaseUrl || !serviceRoleKey) return;
-    const admin = createClient(supabaseUrl, serviceRoleKey);
-    await admin.rpc('release_global_ai_quota', { p_day: day });
-  } catch {
-    // best effort — a stale count self-heals at next UTC day rollover
-  }
+function corsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('origin');
+  const configured = (Deno.env.get('AI_ALLOWED_ORIGINS') ?? '')
+    .split(',')
+    .map(value => value.trim())
+    .filter(Boolean);
+  const allowedOrigin = origin && configured.includes(origin) ? origin : '';
+  return {
+    ...(allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin, Vary: 'Origin' } : {}),
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  };
 }
 
-// Request-shape limits. The app's largest legitimate call is a passage chat:
-// one system prompt + a passage (~18k chars) + a short back-and-forth.
-const MAX_MESSAGES = 40;
-const MAX_TOTAL_CHARS = 60_000;
-
-// Best-effort per-user rate limit. The counter is per-isolate (resets on cold
-// start and is not shared across instances), so this is burst protection, not
-// hard quota enforcement — it still stops a tight request loop from running
-// up the OpenRouter bill.
-const RATE_LIMIT = 20; // requests
-const RATE_WINDOW_MS = 60_000; // per minute
-const rateBuckets = new Map<string, { count: number; windowStart: number }>();
-
-function checkRateLimit(userId: string): boolean {
-  const now = Date.now();
-  const bucket = rateBuckets.get(userId);
-  if (!bucket || now - bucket.windowStart >= RATE_WINDOW_MS) {
-    rateBuckets.set(userId, { count: 1, windowStart: now });
-    return true;
-  }
-  bucket.count += 1;
-  return bucket.count <= RATE_LIMIT;
-}
-
-// OpenRouter ids are date-suffixed, so we map the undated slugs to the real ones
-// here. This lets the function be the single source of truth for model ids
-// without requiring an app rebuild — older app builds still send the legacy
-// deepseek slugs, so those are remapped to the current model too.
-//
-// Only allowlisted models are ever forwarded — the key belongs to the app
-// owner, so an arbitrary client-chosen slug would let any signed-in user run
-// expensive models on that account. Unknown slugs fall back to the default.
-const GEMINI_FLASH_LITE = 'google/gemini-3.1-flash-lite-20260507';
-const MODEL_ALLOWLIST = new Map<string, string>([
-  ['google/gemini-3.1-flash-lite', GEMINI_FLASH_LITE],
-  ['google/gemini-3.1-flash-lite-20260507', GEMINI_FLASH_LITE],
-  // Legacy slugs from already-shipped app builds → current model.
-  ['deepseek/deepseek-v4-flash', GEMINI_FLASH_LITE],
-  ['deepseek/deepseek-v4-flash-20260423', GEMINI_FLASH_LITE],
-  ['deepseek/deepseek-v4-pro', GEMINI_FLASH_LITE],
-  ['deepseek/deepseek-v4-pro-20260423', GEMINI_FLASH_LITE],
-]);
-
-function resolveModel(requested: unknown): string {
-  const DEFAULT = GEMINI_FLASH_LITE;
-  if (typeof requested !== 'string') return DEFAULT;
-  return MODEL_ALLOWLIST.get(requested.trim()) ?? DEFAULT;
-}
-
-function clampInt(value: unknown, min: number, max: number, fallback: number): number {
-  return typeof value === 'number' && Number.isInteger(value)
-    ? Math.min(max, Math.max(min, value))
-    : fallback;
-}
-
-function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? Math.min(max, Math.max(min, value))
-    : fallback;
-}
-
-function json(body: unknown, status: number): Response {
+function json(req: Request, body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...corsHeaders(req) },
   });
 }

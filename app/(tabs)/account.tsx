@@ -111,8 +111,18 @@ export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const { user, isSignedIn, displayName, createAccount, signOut, updateDisplayName, deleteAccount } = useAuth();
-  const { restartOnboarding } = useGate();
+  const {
+    user,
+    isGuest,
+    isSignedIn,
+    displayName,
+    createAccount,
+    mergeGuestIntoExistingAccount,
+    signOut,
+    updateDisplayName,
+    deleteAccount,
+  } = useAuth();
+  const { restartOnboarding, deleteGuestData } = useGate();
   const { highlights, notes, reflections, insights, refresh, clearAll } = useLibrary();
   const { items: askItems, clearAll: clearAskHistory } = useAskHistory();
   const syncState = useSyncStatus();
@@ -134,6 +144,10 @@ export default function AccountScreen() {
   const name = profile?.name ?? displayName ?? 'Friend';
   const email = user?.email ?? null;
   const provider = user?.app_metadata?.provider;
+  const hasAppleIdentity =
+    user?.identities?.some(identity => identity.provider === 'apple') ||
+    provider === 'apple' ||
+    (Array.isArray(user?.app_metadata?.providers) && user.app_metadata.providers.includes('apple'));
   const version = Constants.expoConfig?.version ?? '1.0.0';
   const translationMeta = APP_TRANSLATIONS.find(t => t.value === translation) ?? APP_TRANSLATIONS[0];
 
@@ -146,9 +160,44 @@ export default function AccountScreen() {
   const savedTotal = highlights.length + notes.length + reflections.length + insights.length;
   const sync = describeSync(syncState, isSignedIn);
 
-  // Guest → real account, linked in place so their library & journey carry over.
+  // Guest → real account. New identities link in place; returning accounts
+  // require an explicit merge choice before the active user changes.
   const [pendingAuth, setPendingAuth] = useState<'apple' | 'google' | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  async function runExistingAccountMerge(
+    provider: 'apple' | 'google',
+    activeJourneyChoice: 'guest' | 'existing',
+  ) {
+    if (pendingAuth) return;
+    setAuthError(null);
+    setPendingAuth(provider);
+    try {
+      await mergeGuestIntoExistingAccount(provider, activeJourneyChoice);
+    } catch (e) {
+      setAuthError(e instanceof Error ? e.message : 'Could not merge your guest progress.');
+    } finally {
+      setPendingAuth(null);
+    }
+  }
+
+  function confirmExistingAccountMerge(provider: 'apple' | 'google') {
+    Alert.alert(
+      'Existing Selah account found',
+      'Sign in and merge this guest progress into that account? Saved items and completed journey history will be merged. If both have a current journey, choose which one should remain active.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        {
+          text: 'Keep guest journey',
+          onPress: () => { runExistingAccountMerge(provider, 'guest'); },
+        },
+        {
+          text: 'Keep account journey',
+          onPress: () => { runExistingAccountMerge(provider, 'existing'); },
+        },
+      ],
+    );
+  }
 
   async function handleCreateAccount(provider: 'apple' | 'google') {
     if (pendingAuth) return;
@@ -156,7 +205,10 @@ export default function AccountScreen() {
     setAuthError(null);
     setPendingAuth(provider);
     try {
-      await createAccount(provider);
+      const result = await createAccount(provider);
+      if (result.status === 'existing-account') {
+        confirmExistingAccountMerge(result.provider);
+      }
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
@@ -171,6 +223,8 @@ export default function AccountScreen() {
   const [translationSheet, setTranslationSheet] = useState(false);
   const [showMoreTranslations, setShowMoreTranslations] = useState(false);
   const [notificationSheet, setNotificationSheet] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deletingGuestData, setDeletingGuestData] = useState(false);
 
   // support compose
   const [supportKind, setSupportKind] = useState<SupportKind | null>(null);
@@ -192,9 +246,12 @@ export default function AccountScreen() {
     setEditingName(false);
     if (!next || next === (profile?.name ?? '')) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    // Local onboarding profile is what Home reads; mirror to the account too.
+    // Local onboarding profile is what Home reads. Only permanent accounts
+    // mirror the display name to Supabase.
     await updateProfile({ name: next });
-    try { await updateDisplayName(next); } catch { /* offline / no-op */ }
+    if (isSignedIn) {
+      try { await updateDisplayName(next); } catch { /* offline / no-op */ }
+    }
   }
 
   // DEV ONLY — remove before production.
@@ -239,18 +296,25 @@ export default function AccountScreen() {
   }
 
   async function runDeleteAccount() {
+    if (deletingAccount) return;
+    setDeletingAccount(true);
     try {
       await deleteAccount();
     } catch (e) {
       Alert.alert('Could not delete account', e instanceof Error ? e.message : 'Please try again.');
+    } finally {
+      setDeletingAccount(false);
     }
   }
 
   function confirmDeleteAccount() {
+    if (deletingAccount) return;
     // Two-step confirm — this is permanent and server-side.
     Alert.alert(
       'Delete account?',
-      'This permanently deletes your account and signs you out. This cannot be undone.',
+      hasAppleIdentity
+        ? 'This permanently deletes your account and signs you out. You’ll confirm with Apple first so Selah can revoke its access.'
+        : 'This permanently deletes your account and signs you out. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -261,6 +325,44 @@ export default function AccountScreen() {
               { text: 'Cancel', style: 'cancel' },
               { text: 'Delete account', style: 'destructive', onPress: runDeleteAccount },
             ]),
+        },
+      ],
+    );
+  }
+
+  async function runDeleteGuestData() {
+    if (deletingGuestData) return;
+    setDeletingGuestData(true);
+    try {
+      await deleteGuestData();
+    } catch (e) {
+      setDeletingGuestData(false);
+      Alert.alert(
+        'Could not delete guest data',
+        e instanceof Error ? e.message : 'Please try again.',
+      );
+    }
+  }
+
+  function confirmDeleteGuestData() {
+    if (deletingGuestData) return;
+    Alert.alert(
+      'Delete guest data?',
+      'This permanently removes your local profile, library, reading progress, journeys, anonymous identity, and AI usage history. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () =>
+            Alert.alert(
+              'Are you sure?',
+              'All guest data on this device will be permanently removed.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Delete guest data', style: 'destructive', onPress: runDeleteGuestData },
+              ],
+            ),
         },
       ],
     );
@@ -376,9 +478,16 @@ export default function AccountScreen() {
             <View style={[styles.syncDot, { backgroundColor: p[sync.tone] }]} />
             <Text style={[styles.syncText, { color: p.ink3 }]} numberOfLines={1}>{sync.label}</Text>
           </View>
+          {isGuest && (
+            <Text style={[styles.guestPrivacyNote, { color: p.ink4 }]}>
+              Your profile, library, reading progress, and journeys stay on this device.
+              Selah keeps an anonymous ID and AI usage totals online to enforce free limits.
+              AI text is sent for processing only when you use an AI feature.
+            </Text>
+          )}
 
           {/* Guests get a quiet "create account" pill; signed-in users need none.
-              Links the guest session in place, so their library & journey carry over. */}
+              New identities link in place; returning accounts merge explicitly. */}
           {!isSignedIn && (
             <View style={styles.authActions}>
               {/* Native Apple sheet can't link to a guest — upgrade goes through the
@@ -471,15 +580,36 @@ export default function AccountScreen() {
             />
           </Section>
 
-          {(savedTotal > 0 || askItems.length > 0) && (
+          {(isGuest || savedTotal > 0 || askItems.length > 0) && (
             <>
               <SectionHeader label="Data & privacy" p={p} />
               <Section p={p}>
                 {savedTotal > 0 && (
-                  <Row label="Clear saved library" onPress={confirmClearLibrary} danger p={p} last={askItems.length === 0} />
+                  <Row
+                    label="Clear saved library"
+                    onPress={confirmClearLibrary}
+                    danger
+                    p={p}
+                    last={askItems.length === 0 && !isGuest}
+                  />
                 )}
                 {askItems.length > 0 && (
-                  <Row label="Clear ask history" onPress={confirmClearAskHistory} danger p={p} last />
+                  <Row
+                    label="Clear ask history"
+                    onPress={confirmClearAskHistory}
+                    danger
+                    p={p}
+                    last={!isGuest}
+                  />
+                )}
+                {isGuest && (
+                  <Row
+                    label={deletingGuestData ? 'Deleting guest data…' : 'Delete guest data'}
+                    onPress={confirmDeleteGuestData}
+                    danger
+                    p={p}
+                    last
+                  />
                 )}
               </Section>
             </>
@@ -497,7 +627,13 @@ export default function AccountScreen() {
               <SectionHeader label="Account" p={p} />
               <Section p={p}>
                 <Row label="Sign out" onPress={confirmSignOut} accent p={p} />
-                <Row label="Delete account" onPress={confirmDeleteAccount} danger p={p} last />
+                <Row
+                  label={deletingAccount ? 'Deleting account…' : 'Delete account'}
+                  onPress={confirmDeleteAccount}
+                  danger
+                  p={p}
+                  last
+                />
               </Section>
             </>
           )}
@@ -1008,6 +1144,15 @@ const styles = StyleSheet.create({
   },
   syncDot: { width: 7, height: 7, borderRadius: 3.5 },
   syncText: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, letterSpacing: 0.1 },
+  guestPrivacyNote: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 13.5,
+    lineHeight: 19,
+    letterSpacing: 0.05,
+    marginTop: 10,
+    paddingHorizontal: 4,
+    maxWidth: 520,
+  },
   authActions: { marginTop: 22, gap: 10 },
   authBtn: {
     flexDirection: 'row',

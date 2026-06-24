@@ -1,8 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { readOnboardingProfile, clearOnboardingProfile } from '@/lib/useOnboardingProfile';
+import { clearOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { useAuth } from '@/lib/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { subscribeLocalData } from '@/lib/localDataStore';
+import { readOnboardingCompleted } from '@/lib/localDataScope';
 
 interface GateContextValue {
   // null while the initial onboarding-profile read is in flight.
@@ -17,15 +18,15 @@ interface GateContextValue {
   continueAsGuest: () => Promise<void>;
   /** Abandon the guest session — routes back to sign-in. */
   exitGuest: () => Promise<void>;
+  /** Permanently remove the anonymous identity and all local guest data. */
+  deleteGuestData: () => Promise<void>;
 }
 
 const GateContext = createContext<GateContextValue | undefined>(undefined);
 
 export function GateProvider({ children }: { children: React.ReactNode }) {
-  // Guest mode is now a real Supabase *anonymous* session, derived from auth —
-  // not a separate local flag. That keeps the AI proxy and per-user sync working
-  // unchanged for guests, and lets "create a free account" link in place (so the
-  // guest's journey and library carry over).
+  // Guest mode uses a Supabase anonymous session only for authentication and
+  // server-side AI quotas. Personal app data stays local until account upgrade.
   const { isGuest } = useAuth();
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
 
@@ -33,8 +34,8 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
     const refresh = () =>
-      readOnboardingProfile().then(profile => {
-        if (mounted) setOnboarded(!!profile?.completed);
+      readOnboardingCompleted().then(completed => {
+        if (mounted) setOnboarded(completed);
       });
     refresh();
     const unsubscribe = subscribeLocalData('onboardingProfile', refresh);
@@ -65,6 +66,22 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
     await supabase.auth.signOut();
   }, []);
 
+  const deleteGuestData = useCallback(async () => {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || userData.user?.is_anonymous !== true) {
+      throw new Error('No active guest session was found.');
+    }
+
+    const { error } = await supabase.functions.invoke('delete-account');
+    if (error) throw error;
+
+    // Clear sensitive device-local data before the auth event moves the routing
+    // gate away from Account.
+    const { clearLocalUserDataForAccountDeletion } = await import('@/lib/userDataSync');
+    await clearLocalUserDataForAccountDeletion(userData.user.id);
+    await supabase.auth.signOut({ scope: 'local' });
+  }, []);
+
   const value = useMemo<GateContextValue>(
     () => ({
       onboarded,
@@ -74,8 +91,17 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
       restartOnboarding,
       continueAsGuest,
       exitGuest,
+      deleteGuestData,
     }),
-    [onboarded, isGuest, completeOnboarding, restartOnboarding, continueAsGuest, exitGuest],
+    [
+      onboarded,
+      isGuest,
+      completeOnboarding,
+      restartOnboarding,
+      continueAsGuest,
+      exitGuest,
+      deleteGuestData,
+    ],
   );
 
   return <GateContext.Provider value={value}>{children}</GateContext.Provider>;

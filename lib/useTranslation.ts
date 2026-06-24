@@ -13,7 +13,7 @@ const DEFAULT: Translation = 'kjv';
 const listeners = new Set<(translation: Translation) => void>();
 
 export function useTranslation(): [Translation, (t: Translation) => void] {
-  const { user } = useAuth();
+  const { user, isSignedIn } = useAuth();
   const [translation, setTranslationState] = useState<Translation>(DEFAULT);
 
   useEffect(() => {
@@ -26,8 +26,8 @@ export function useTranslation(): [Translation, (t: Translation) => void] {
   const setTranslation = useCallback((t: Translation) => {
     writeTranslationData(t, false).catch(() => {});
     listeners.forEach(listener => listener(t));
-    if (user) syncLocalPreferences(user.id);
-  }, [user]);
+    if (user && isSignedIn) syncLocalPreferences(user.id);
+  }, [user, isSignedIn]);
 
   useEffect(() => {
     let mounted = true;

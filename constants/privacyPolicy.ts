@@ -10,7 +10,7 @@ export type LegalBlock =
   | { k: 'p'; t: string } // body paragraph
   | { k: 'li'; t: string }; // bullet item
 
-export const PRIVACY_LAST_UPDATED = 'June 19, 2026';
+export const PRIVACY_LAST_UPDATED = 'June 24, 2026';
 
 export const PRIVACY_POLICY: LegalBlock[] = [
   {
@@ -20,7 +20,7 @@ export const PRIVACY_POLICY: LegalBlock[] = [
   { k: 'li', t: 'Download and use our mobile application (Selah), or any other application of ours that links to this Privacy Notice.' },
   {
     k: 'li',
-    t: 'Use Selah. Selah is a mobile application that helps people read and engage with the Bible. It provides Scripture reading across multiple translations, guided reading plans, verse highlights and personal notes, AI-assisted explanations and reflections, Scripture questions and answers, and short prayers and devotionals. You can use Selah as a guest, or create an account to save your highlights, notes, reading progress, and insights and sync them across your devices.',
+    t: 'Use Selah. Selah is a mobile application that helps people read and engage with the Bible. It provides Scripture reading across multiple translations, guided reading plans, verse highlights and personal notes, AI-assisted explanations and reflections, Scripture questions and answers, and short prayers and devotionals. You can use Selah as a guest with profile, library, reading-progress, and journey data stored on your device, or create an account to sync that data across your devices.',
   },
   { k: 'li', t: 'Engage with us in other related ways, including any marketing or events.' },
   {
@@ -81,6 +81,15 @@ export const PRIVACY_POLICY: LegalBlock[] = [
   { k: 'li', t: 'free-text input for AI features (prayers, questions, reflections)' },
   { k: 'li', t: 'onboarding preferences (reasons for use, spiritual needs, goals)' },
   { k: 'li', t: 'religious or spiritual information voluntarily provided' },
+  { k: 'h2', t: 'Guest mode' },
+  {
+    k: 'p',
+    t: 'When you continue as a guest, your onboarding profile, Bible preferences, reading progress, highlights, notes, saved reflections and insights, question history, and journeys are stored on your device and are not synchronized to our cloud database. We create a pseudonymous Supabase authentication identifier and store per-feature AI usage totals linked to that identifier so we can authenticate requests, enforce free-use limits, and prevent abuse. These counters do not contain your profile, library, or journey content.',
+  },
+  {
+    k: 'p',
+    t: 'If you choose to use an AI feature as a guest, the text and context needed to answer that request are transmitted to our AI Service Providers as described in section 5. Creating an account enables cloud synchronization of the device-local app data. You can permanently remove your local guest data, anonymous identifier, and AI usage history from the Data & Privacy section in the app.',
+  },
   {
     k: 'p',
     t: 'Sensitive Information. When necessary, with your consent or as otherwise permitted by applicable law, we process the following categories of sensitive information:',

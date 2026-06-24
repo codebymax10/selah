@@ -2,6 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 import { notifyLocalData, subscribeLocalData } from '@/lib/localDataStore';
 import { useAuth } from '@/lib/AuthContext';
+import {
+  scopedStorageKey,
+  setOnboardingCompleted,
+} from '@/lib/localDataScope';
 
 export type JoinReason = 'understand' | 'closer' | 'habit' | 'guidance' | 'deeper' | 'other';
 export type ExperienceLevel = 'new' | 'some' | 'regularly';
@@ -115,7 +119,7 @@ function normalizeProfile(value: unknown): OnboardingProfile | null {
 
 export async function readOnboardingProfile(): Promise<OnboardingProfile | null> {
   try {
-    const raw = await AsyncStorage.getItem(ONBOARDING_PROFILE_KEY);
+    const raw = await AsyncStorage.getItem(scopedStorageKey(ONBOARDING_PROFILE_KEY));
     if (!raw) return null;
     return normalizeProfile(JSON.parse(raw));
   } catch {
@@ -137,13 +141,19 @@ export async function saveOnboardingProfile(
     completedAt: Date.now(),
   };
 
-  await AsyncStorage.setItem(ONBOARDING_PROFILE_KEY, JSON.stringify(next));
+  await Promise.all([
+    AsyncStorage.setItem(scopedStorageKey(ONBOARDING_PROFILE_KEY), JSON.stringify(next)),
+    setOnboardingCompleted(true),
+  ]);
   notifyLocalData('onboardingProfile');
   return next;
 }
 
 export async function clearOnboardingProfile() {
-  await AsyncStorage.removeItem(ONBOARDING_PROFILE_KEY);
+  await Promise.all([
+    AsyncStorage.removeItem(scopedStorageKey(ONBOARDING_PROFILE_KEY)),
+    setOnboardingCompleted(false),
+  ]);
   notifyLocalData('onboardingProfile');
 }
 
@@ -158,7 +168,7 @@ export async function updateOnboardingProfile(
 }
 
 export function useOnboardingProfile() {
-  const { user } = useAuth();
+  const { user, isSignedIn } = useAuth();
   const [profile, setProfile] = useState<OnboardingProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -174,14 +184,14 @@ export function useOnboardingProfile() {
     async (patch: Partial<Omit<OnboardingProfile, 'version' | 'completed' | 'completedAt'>>) => {
       const next = await updateOnboardingProfile(patch);
       if (next) setProfile(next);
-      if (next && user) {
+      if (next && user && isSignedIn) {
         import('@/lib/userDataSync').then(({ syncLocalProfile }) => {
           syncLocalProfile(user.id);
         }).catch(() => {});
       }
       return next;
     },
-    [user],
+    [user, isSignedIn],
   );
 
   useEffect(() => {

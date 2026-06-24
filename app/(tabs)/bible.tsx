@@ -535,6 +535,12 @@ export default function BibleScreen() {
   const aiRequestId = useRef(0);
   const reflectTabBarWasShown = useRef(false);
   const reflectRequestId = useRef(0);
+  // Monotonic id for the chapter loader. Bumped before every fetch and re-read
+  // after it resolves so a response for a book/chapter/translation the reader
+  // has since navigated away from is discarded (never written into verses /
+  // loading / error). Rapid navigation otherwise paints an old chapter's text
+  // under the current header.
+  const loadRequestId = useRef(0);
   const popupAnim = useSharedValue(0);
   const headerCollapsed = useSharedValue(0);
   const headerCollapsedRef = useRef(false);
@@ -668,15 +674,22 @@ export default function BibleScreen() {
   }, [bookId, chapter, bookMeta, recordReadingHistory]);
 
   const load = useCallback(async (bId: string, ch: number, tr: Translation) => {
+    // Discard a stale response if the reader changed book, chapter, or
+    // translation while this fetch was in flight (matches the requestId idiom
+    // used by the AI/reflection paths). Guards verses, loading, AND error so a
+    // late request can't paint an old chapter or flip the flags for one the
+    // reader already left.
+    const requestId = loadRequestId.current + 1;
+    loadRequestId.current = requestId;
     if (!hasCachedChapter(bId, ch, tr)) setLoading(true);
     setError(false);
     try {
       const data = await fetchChapter(bId, ch, tr);
-      setVerses(data.verses);
+      if (loadRequestId.current === requestId) setVerses(data.verses);
     } catch {
-      setError(true);
+      if (loadRequestId.current === requestId) setError(true);
     } finally {
-      setLoading(false);
+      if (loadRequestId.current === requestId) setLoading(false);
     }
   }, []);
 

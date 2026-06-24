@@ -1,6 +1,5 @@
 import { BIBLE_BOOKS } from '@/constants/BibleBooks';
 import type { BibleBook, Translation } from '@/constants/BibleBooks';
-import { BIBLE_SEARCH_SYSTEM_PROMPT } from '@/lib/aiPrompts/bibleSearchPrompt';
 import { fetchChapter } from '@/lib/bibleApi';
 import { callOpenRouterProxy } from '@/lib/openRouterProxy';
 
@@ -66,16 +65,9 @@ export async function searchVerses(
   translation: Translation,
 ): Promise<SearchResult[]> {
   const rawText = await callOpenRouterProxy(
-    {
-      model: 'google/gemini-3.1-flash-lite',
-      max_tokens: 600,
-      messages: [
-        { role: 'system', content: BIBLE_SEARCH_SYSTEM_PROMPT },
-        { role: 'user', content: query },
-      ],
-    },
+    'bible_search',
+    { query },
     'Search request failed',
-    'search',
   );
 
   let refs: ClaudeRef[];

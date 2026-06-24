@@ -30,23 +30,23 @@ export function useBibleReaderSettings(): [
   (updates: Partial<BibleReaderSettings>) => void,
   () => void,
 ] {
-  const { user } = useAuth();
+  const { user, isSignedIn } = useAuth();
   const [settings, setSettingsState] = useState<BibleReaderSettings>(DEFAULT_BIBLE_READER_SETTINGS);
 
   const updateSettings = useCallback((updates: Partial<BibleReaderSettings>) => {
     setSettingsState(current => {
       const next = normalizeReaderSettings({ ...current, ...updates });
       writeReaderSettingsData(next, false).catch(() => {});
-      if (user) syncLocalPreferences(user.id);
+      if (user && isSignedIn) syncLocalPreferences(user.id);
       return next;
     });
-  }, [user]);
+  }, [user, isSignedIn]);
 
   const resetSettings = useCallback(() => {
     writeReaderSettingsData(DEFAULT_BIBLE_READER_SETTINGS, false).catch(() => {});
     setSettingsState(DEFAULT_BIBLE_READER_SETTINGS);
-    if (user) syncLocalPreferences(user.id);
-  }, [user]);
+    if (user && isSignedIn) syncLocalPreferences(user.id);
+  }, [user, isSignedIn]);
 
   useEffect(() => {
     let mounted = true;

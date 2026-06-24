@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
+import { scopedStorageKey } from '@/lib/localDataScope';
 
 const KEY = 'selah_active_days_v1';
 const CAP = 400;
@@ -7,7 +8,7 @@ const CAP = 400;
 // Wipe the activity log (used when permanently deleting an account, so no
 // engagement history lingers on the device).
 export async function clearStreakData() {
-  await AsyncStorage.removeItem(KEY).catch(() => {});
+  await AsyncStorage.removeItem(scopedStorageKey(KEY)).catch(() => {});
 }
 
 function dayKey(d: Date): string {
@@ -35,20 +36,25 @@ export function useStreak(activityTimestamps: number[]): number {
   const [logged, setLogged] = useState<string[]>([]);
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
+      const storageKey = scopedStorageKey(KEY);
       let log: string[] = [];
       try {
-        const raw = await AsyncStorage.getItem(KEY);
+        const raw = await AsyncStorage.getItem(storageKey);
         if (raw) log = JSON.parse(raw);
       } catch {}
       if (!Array.isArray(log)) log = [];
       const today = dayKey(new Date());
       if (!log.includes(today)) {
         log = [...log, today].slice(-CAP);
-        AsyncStorage.setItem(KEY, JSON.stringify(log)).catch(() => {});
+        AsyncStorage.setItem(storageKey, JSON.stringify(log)).catch(() => {});
       }
-      setLogged(log);
+      if (!cancelled) setLogged(log);
     })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return useMemo(() => {

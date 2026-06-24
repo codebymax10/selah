@@ -70,8 +70,8 @@ export default function SignInScreen() {
     }
   }
 
-  // Guest mode now starts a Supabase anonymous session (so AI + sync work and a
-  // later account can link in place), which means it can fail offline — handle it.
+  // Guest mode starts a Supabase anonymous session for server-side AI quotas and
+  // later account linking. Personal app data remains device-local.
   async function handleGuest() {
     if (pending) return;
     Haptics.selectionAsync();
@@ -153,6 +153,10 @@ export default function SignInScreen() {
               {pending === 'guest' ? 'One moment…' : 'Continue as guest'}
             </Text>
           </Pressable>
+          <Text style={[styles.guestPrivacy, { color: p.ink4 }]}>
+            Guest saves stay on this device. An anonymous ID and AI usage totals are
+            stored online for free limits; AI text is sent for processing when used.
+          </Text>
         </Animated.View>
 
         <Animated.Text style={[styles.legal, { color: p.ink4 }, s2]}>
@@ -257,6 +261,13 @@ const styles = StyleSheet.create({
   btnText: { fontFamily: 'Newsreader_400Regular', fontSize: 17, letterSpacing: 0.2 },
   guest: { alignSelf: 'center', paddingVertical: 6, marginTop: 6 },
   guestText: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, letterSpacing: 0.2 },
+  guestPrivacy: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 12.5,
+    lineHeight: 17,
+    textAlign: 'center',
+    paddingHorizontal: 12,
+  },
   error: {
     fontFamily: 'Newsreader_400Regular_Italic',
     fontSize: 14,

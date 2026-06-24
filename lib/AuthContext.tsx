@@ -4,19 +4,34 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
+import { Platform } from 'react-native';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { clearGuestUsageCache, prefetchGuestUsage } from '@/lib/guestQuotaCache';
+import {
+  captureAccountUpgradeSnapshot,
+  finalizeExistingAccountLocalMerge,
+  type AccountUpgradeSnapshot,
+  type ActiveJourneyChoice,
+} from '@/lib/accountUpgradeData';
+import { writeJourneyData } from '@/lib/localDataStore';
+import type { JourneyState } from '@/lib/journey/types';
 
 WebBrowser.maybeCompleteAuthSession();
 
 type OAuthProvider = 'apple' | 'google';
+
+export type AccountUpgradeResult =
+  | { status: 'success' }
+  | { status: 'cancelled' }
+  | { status: 'existing-account'; provider: OAuthProvider };
 
 interface AuthContextValue {
   session: Session | null;
@@ -31,10 +46,15 @@ interface AuthContextValue {
   signInWithGoogle: () => Promise<boolean>;
   // Turn the current guest session into a real account (preserving their data),
   // or sign in normally if there's no guest session to upgrade.
-  createAccount: (provider: OAuthProvider) => Promise<boolean>;
+  createAccount: (provider: OAuthProvider) => Promise<AccountUpgradeResult>;
+  mergeGuestIntoExistingAccount: (
+    provider: OAuthProvider,
+    activeJourneyChoice: ActiveJourneyChoice,
+  ) => Promise<boolean>;
   signOut: () => Promise<void>;
   updateDisplayName: (name: string) => Promise<void>;
-  deleteAccount: () => Promise<void>;
+  // Returns false only when the user cancels Apple confirmation.
+  deleteAccount: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -66,15 +86,76 @@ async function clearLocalUserDataForAuthExit() {
 
 // Deletion wipes more than sign-out: it also clears the onboarding profile,
 // streak, and sync marker so no personal data survives a "delete account".
-async function clearLocalUserDataForDeletion() {
+async function clearLocalUserDataForDeletion(userId: string) {
   await import('@/lib/userDataSync')
-    .then(({ clearLocalUserDataForAccountDeletion }) => clearLocalUserDataForAccountDeletion())
+    .then(({ clearLocalUserDataForAccountDeletion }) =>
+      clearLocalUserDataForAccountDeletion(userId))
     .catch(() => {});
+}
+
+interface DeleteAccountResponse {
+  success?: boolean;
+  error?: string;
+  code?: string;
+}
+
+function hasAppleIdentity(user: User): boolean {
+  if (user.identities?.some(identity => identity.provider === 'apple')) return true;
+  const provider = user.app_metadata?.provider;
+  const providers = user.app_metadata?.providers;
+  return provider === 'apple' || (Array.isArray(providers) && providers.includes('apple'));
+}
+
+interface MergeAccountResponse {
+  success?: boolean;
+  error?: string;
+  targetUserId?: string;
+  journey?: JourneyState;
+}
+
+function queryParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function authErrorCode(error: unknown): string | null {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : null;
+}
+
+function isExistingIdentityError(error: unknown): boolean {
+  return authErrorCode(error) === 'identity_already_exists';
+}
+
+function oauthCallbackError(queryParams: Linking.QueryParams | null | undefined) {
+  const code = queryParam(queryParams?.error_code);
+  const description = queryParam(queryParams?.error_description);
+  const error = queryParam(queryParams?.error);
+  return {
+    code,
+    message: description ?? error ?? 'Sign-in failed. Please try again.',
+  };
+}
+
+async function readFunctionError(error: unknown): Promise<DeleteAccountResponse | null> {
+  const context = (error as { context?: unknown } | null)?.context;
+  if (!context || typeof context !== 'object') return null;
+
+  const json = (context as { json?: () => Promise<unknown> }).json;
+  if (typeof json !== 'function') return null;
+
+  try {
+    const body = await json.call(context);
+    return body && typeof body === 'object' ? body as DeleteAccountResponse : null;
+  } catch {
+    return null;
+  }
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const holdPermanentSessionRef = useRef(false);
+  const heldPermanentSessionRef = useRef<Session | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -87,6 +168,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+      // Existing-account guest migration temporarily changes Supabase's global
+      // session before the server-side merge is complete. Keep React on the
+      // guest identity so sync gates cannot hydrate or overwrite either account
+      // until the migration has committed.
+      if (holdPermanentSessionRef.current && next && !next.user.is_anonymous) {
+        heldPermanentSessionRef.current = next;
+        return;
+      }
       setSession(next);
       syncGuestQuotaCache(next);
     });
@@ -177,40 +266,231 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = useCallback(() => signInWithProvider('google'), [signInWithProvider]);
 
-  // Upgrade an anonymous (guest) session into a real account WITHOUT losing the
-  // guest's data: linkIdentity keeps the same user id, so their journey, library,
-  // and AI usage carry straight over. Falls back to a normal sign-in when there's
-  // no guest session to upgrade, or when that identity already belongs to another
-  // account (a returning user signing in on a fresh install).
-  const createAccount = useCallback(async (provider: OAuthProvider) => {
+  const mergeSnapshotIntoCurrentAccount = useCallback(async (
+    mode: 'linked' | 'existing' | 'recovery',
+    snapshot: AccountUpgradeSnapshot,
+    options?: {
+      guestAccessToken?: string;
+      activeJourneyChoice?: ActiveJourneyChoice;
+    },
+  ): Promise<MergeAccountResponse> => {
+    const { data, error } = await supabase.functions.invoke<MergeAccountResponse>(
+      'merge-guest-account',
+      {
+        body: {
+          mode,
+          snapshot,
+          ...(options ?? {}),
+        },
+      },
+    );
+    if (error) {
+      const detail = await readFunctionError(error);
+      throw new Error(detail?.error ?? 'Could not merge your guest progress. Please try again.');
+    }
+    if (!data?.success) {
+      throw new Error(data?.error ?? 'Could not merge your guest progress. Please try again.');
+    }
+    return data;
+  }, []);
+
+  // First attempt the safe, in-place path. A new provider identity remains on
+  // the anonymous user's UUID, preserving quota ownership and all app rows. An
+  // identity conflict is returned to the UI for explicit consent; no second
+  // sign-in starts automatically.
+  const createAccount = useCallback(async (
+    provider: OAuthProvider,
+  ): Promise<AccountUpgradeResult> => {
     const { data: sessionData } = await supabase.auth.getSession();
-    const isAnon = sessionData.session?.user?.is_anonymous === true;
-    if (!isAnon) return signInWithProvider(provider);
+    const guestSession = sessionData.session;
+    if (!guestSession?.user?.is_anonymous) {
+      return {
+        status: await signInWithProvider(provider) ? 'success' : 'cancelled',
+      } as AccountUpgradeResult;
+    }
+
+    const snapshot = await captureAccountUpgradeSnapshot();
 
     const redirectTo = Linking.createURL('/auth/callback');
     const { data, error } = await supabase.auth.linkIdentity({
       provider,
       options: { redirectTo, skipBrowserRedirect: true },
     });
-    // Manual linking unavailable (e.g. disabled in the project) → sign in fresh.
-    if (error || !data?.url) return signInWithProvider(provider);
+    if (error) {
+      if (isExistingIdentityError(error)) {
+        return { status: 'existing-account', provider };
+      }
+      if (authErrorCode(error) === 'manual_linking_disabled') {
+        throw new Error('Account linking is unavailable. Please contact Selah support.');
+      }
+      throw error;
+    }
+    if (!data?.url) throw new Error('Could not start account creation.');
 
     const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
     if (result.type !== 'success') {
-      if (result.type === 'cancel' || result.type === 'dismiss') return false;
+      if (result.type === 'cancel' || result.type === 'dismiss') return { status: 'cancelled' };
       throw new Error('Account creation was interrupted.');
     }
 
     const { queryParams } = Linking.parse(result.url);
-    const code = queryParams?.code;
-    // That identity already belongs to another account (or another error) →
-    // fall back to signing into the existing account.
-    if (queryParams?.error || typeof code !== 'string') return signInWithProvider(provider);
+    const callbackError = oauthCallbackError(queryParams);
+    if (callbackError.code === 'identity_already_exists') {
+      return { status: 'existing-account', provider };
+    }
+    const code = queryParam(queryParams?.code);
+    if (queryParams?.error || callbackError.code || !code) {
+      throw new Error(callbackError.message);
+    }
 
-    const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-    if (exchangeError) throw exchangeError;
-    return true;
-  }, [signInWithProvider]);
+    const { data: exchangeData, error: exchangeError } =
+      await supabase.auth.exchangeCodeForSession(code);
+    if (exchangeError) {
+      if (isExistingIdentityError(exchangeError)) {
+        return { status: 'existing-account', provider };
+      }
+      throw exchangeError;
+    }
+
+    const linkedSession = exchangeData.session;
+    if (
+      !linkedSession ||
+      linkedSession.user.id !== guestSession.user.id ||
+      linkedSession.user.is_anonymous
+    ) {
+      await supabase.auth.setSession({
+        access_token: guestSession.access_token,
+        refresh_token: guestSession.refresh_token,
+      });
+      throw new Error('Account linking changed unexpectedly. Your guest progress was kept.');
+    }
+
+    // The UUID is unchanged, so a backend failure cannot strand data under a
+    // different account. Prefer the full merge endpoint, but fall back to the
+    // normal sync engine plus a direct journey upsert if it is temporarily
+    // unavailable after the identity has already linked.
+    try {
+      const merged = await mergeSnapshotIntoCurrentAccount('linked', snapshot);
+      if (merged.journey) await writeJourneyData(merged.journey);
+    } catch (error) {
+      console.warn('[auth] linked-account merge deferred', error);
+      import('@/lib/userDataSync')
+        .then(({ syncUserData }) => syncUserData(linkedSession.user.id, false))
+        .catch(() => {});
+      const { error: journeyError } = await supabase
+        .from('journeys')
+        .upsert(
+          { user_id: linkedSession.user.id, state: snapshot.journey },
+          { onConflict: 'user_id' },
+        );
+      if (journeyError) {
+        console.warn('[auth] linked-account journey backup deferred', journeyError);
+      }
+    }
+    return { status: 'success' };
+  }, [mergeSnapshotIntoCurrentAccount, signInWithProvider]);
+
+  // Explicit returning-user path. The UI asks which active journey should win
+  // before this starts. All other saved content and completed journey history
+  // are merged idempotently on the server.
+  const mergeGuestIntoExistingAccount = useCallback(async (
+    provider: OAuthProvider,
+    activeJourneyChoice: ActiveJourneyChoice,
+  ) => {
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) throw sessionError;
+    const guestSession = sessionData.session;
+    if (!guestSession?.user?.is_anonymous) {
+      throw new Error('The guest session is no longer active. Please try again.');
+    }
+
+    const snapshot = await captureAccountUpgradeSnapshot();
+    holdPermanentSessionRef.current = true;
+    heldPermanentSessionRef.current = null;
+    let migrationTargetSession: Session | null = null;
+
+    try {
+      const signedIn = await signInWithProvider(provider);
+      if (!signedIn) {
+        holdPermanentSessionRef.current = false;
+        return false;
+      }
+
+      const { data: targetSessionData, error: targetSessionError } =
+        await supabase.auth.getSession();
+      if (targetSessionError) throw targetSessionError;
+      const targetSession =
+        heldPermanentSessionRef.current ?? targetSessionData.session;
+      if (!targetSession || targetSession.user.is_anonymous) {
+        throw new Error('A permanent account was not selected.');
+      }
+      migrationTargetSession = targetSession;
+
+      const merged = await mergeSnapshotIntoCurrentAccount('existing', snapshot, {
+        guestAccessToken: guestSession.access_token,
+        activeJourneyChoice,
+      });
+      await finalizeExistingAccountLocalMerge({
+        guestUserId: guestSession.user.id,
+        targetUserId: targetSession.user.id,
+        snapshot,
+        mergedJourney: merged.journey,
+      });
+
+      holdPermanentSessionRef.current = false;
+      heldPermanentSessionRef.current = null;
+      // Publishing the identity atomically unmounts the guest namespace. The
+      // local-data gate then activates and hydrates only this target account.
+      setSession(targetSession);
+      syncGuestQuotaCache(targetSession);
+      return true;
+    } catch (error) {
+      holdPermanentSessionRef.current = false;
+      heldPermanentSessionRef.current = null;
+
+      // If the backend did not delete the guest, restore it and leave the user
+      // exactly where they started. A failed restore means deletion probably
+      // committed but its response was lost; merge the snapshot into the still
+      // active permanent account once more (idempotently) before publishing it.
+      const { data: restored, error: restoreError } = await supabase.auth.setSession({
+        access_token: guestSession.access_token,
+        refresh_token: guestSession.refresh_token,
+      });
+      if (!restoreError && restored.session?.user.is_anonymous) {
+        setSession(restored.session);
+        syncGuestQuotaCache(restored.session);
+        throw error;
+      }
+
+      let targetSession = migrationTargetSession;
+      if (targetSession) {
+        const { data: targetRestore, error: targetRestoreError } =
+          await supabase.auth.setSession({
+            access_token: targetSession.access_token,
+            refresh_token: targetSession.refresh_token,
+          });
+        if (!targetRestoreError && targetRestore.session) {
+          targetSession = targetRestore.session;
+        }
+      }
+      if (targetSession && !targetSession.user.is_anonymous) {
+        const recovered = await mergeSnapshotIntoCurrentAccount('recovery', snapshot, {
+          activeJourneyChoice,
+        });
+        await finalizeExistingAccountLocalMerge({
+          guestUserId: guestSession.user.id,
+          targetUserId: targetSession.user.id,
+          snapshot,
+          mergedJourney: recovered.journey,
+        });
+        setSession(targetSession);
+        syncGuestQuotaCache(targetSession);
+        return true;
+      }
+
+      throw error;
+    }
+  }, [mergeSnapshotIntoCurrentAccount, signInWithProvider]);
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
@@ -223,13 +503,74 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (data.user) setSession((prev) => (prev ? { ...prev, user: data.user } : prev));
   }, []);
 
-  // Permanently deletes the auth user via the `delete-account` edge function
-  // (the client/anon key can't delete users), then clears the local session.
+  // Apple-linked accounts first obtain a fresh one-time native authorization
+  // code. Only the Edge Function receives that code; the Apple signing key and
+  // client secret remain server-side. The server revokes Apple before deleting
+  // the Supabase user, and never returns success for a partial deletion.
   const deleteAccount = useCallback(async () => {
-    const { error } = await supabase.functions.invoke('delete-account');
-    if (error) throw error;
-    await supabase.auth.signOut();
-    await clearLocalUserDataForDeletion();
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) throw sessionError;
+
+    const currentUser = sessionData.session?.user;
+    if (!currentUser) throw new Error('Your session has expired. Please sign in again.');
+
+    let body: Record<string, string> | undefined;
+    if (hasAppleIdentity(currentUser)) {
+      if (Platform.OS !== 'ios' || !(await AppleAuthentication.isAvailableAsync())) {
+        throw new Error(
+          'Delete this Apple-linked account from Selah on an iPhone or iPad so Apple access can be revoked.',
+        );
+      }
+
+      const rawNonce = Crypto.randomUUID();
+      const hashedNonce = await Crypto.digestStringAsync(
+        Crypto.CryptoDigestAlgorithm.SHA256,
+        rawNonce,
+      );
+      const state = Crypto.randomUUID();
+
+      let credential: AppleAuthentication.AppleAuthenticationCredential;
+      try {
+        credential = await AppleAuthentication.signInAsync({
+          requestedScopes: [],
+          nonce: hashedNonce,
+          state,
+        });
+      } catch (error) {
+        if ((error as { code?: string })?.code === 'ERR_REQUEST_CANCELED') return false;
+        throw error;
+      }
+
+      if (credential.state !== state) {
+        throw new Error('Apple confirmation could not be verified. Please try again.');
+      }
+      if (!credential.authorizationCode) {
+        throw new Error('Apple did not return an authorization code. Please try again.');
+      }
+
+      body = {
+        appleAuthorizationCode: credential.authorizationCode,
+        appleNonce: rawNonce,
+      };
+    }
+
+    const { data, error } = await supabase.functions.invoke<DeleteAccountResponse>(
+      'delete-account',
+      body ? { body } : undefined,
+    );
+    if (error) {
+      const detail = await readFunctionError(error);
+      throw new Error(detail?.error ?? 'Could not delete account. Please try again.');
+    }
+    if (!data?.success) {
+      throw new Error(data?.error ?? 'Could not delete account. Please try again.');
+    }
+
+    // The auth user no longer exists. Wipe its exact namespace before the auth
+    // event can switch storage to the signed-out namespace.
+    await clearLocalUserDataForDeletion(currentUser.id);
+    await supabase.auth.signOut({ scope: 'local' });
+    return true;
   }, []);
 
   const value = useMemo<AuthContextValue>(() => {
@@ -245,11 +586,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInWithApple,
       signInWithGoogle,
       createAccount,
+      mergeGuestIntoExistingAccount,
       signOut,
       updateDisplayName,
       deleteAccount,
     };
-  }, [session, loading, signInWithApple, signInWithGoogle, createAccount, signOut, updateDisplayName, deleteAccount]);
+  }, [
+    session,
+    loading,
+    signInWithApple,
+    signInWithGoogle,
+    createAccount,
+    mergeGuestIntoExistingAccount,
+    signOut,
+    updateDisplayName,
+    deleteAccount,
+  ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

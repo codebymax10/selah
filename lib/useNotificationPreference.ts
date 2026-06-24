@@ -16,7 +16,7 @@ export function useNotificationPreference(): [
   NotificationPreference,
   (preference: NotificationPreference) => void,
 ] {
-  const { user } = useAuth();
+  const { user, isSignedIn } = useAuth();
   const [preference, setPreferenceState] = useState<NotificationPreference>(DEFAULT);
 
   useEffect(() => {
@@ -29,8 +29,8 @@ export function useNotificationPreference(): [
   const setPreference = useCallback((next: NotificationPreference) => {
     writeNotificationPreferenceData(next, false).catch(() => {});
     listeners.forEach(listener => listener(next));
-    if (user) syncLocalPreferences(user.id);
-  }, [user]);
+    if (user && isSignedIn) syncLocalPreferences(user.id);
+  }, [user, isSignedIn]);
 
   useEffect(() => {
     let mounted = true;

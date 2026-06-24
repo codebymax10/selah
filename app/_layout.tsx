@@ -7,7 +7,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { GateProvider, useGate } from '@/lib/GateContext';
-import { syncUserData } from '@/lib/userDataSync';
+import { LocalDataScopeGate } from '@/lib/LocalDataScopeGate';
+import { purgeRemoteGuestAppData } from '@/lib/guestDataPrivacy';
 import { subscribeLocalData } from '@/lib/localDataStore';
 import {
   configureNotificationHandler,
@@ -120,12 +121,16 @@ function RootNavigator() {
   return <Stack screenOptions={{ headerShown: false }} />;
 }
 
-function UserDataSyncGate() {
+function GuestDataPrivacyGate() {
   const { user } = useAuth();
 
   useEffect(() => {
-    if (!user) return;
-    syncUserData(user.id);
+    if (!user?.is_anonymous) return;
+    // Keep the anonymous session for AI quota enforcement, but never sync
+    // profile/library/progress/journey data for a guest.
+    purgeRemoteGuestAppData(user).catch(error => {
+      console.warn('[guest privacy] remote app-data cleanup failed', error);
+    });
   }, [user]);
 
   return null;
@@ -281,12 +286,14 @@ function RootLayout() {
       <SafeAreaProvider>
         <StatusBar style="auto" />
         <AuthProvider>
-          <GateProvider>
-            <UserDataSyncGate />
-            <NotificationGate />
-            <RootNavigator />
-            <AccountUpsellModal />
-          </GateProvider>
+          <LocalDataScopeGate>
+            <GateProvider>
+              <GuestDataPrivacyGate />
+              <NotificationGate />
+              <RootNavigator />
+              <AccountUpsellModal />
+            </GateProvider>
+          </LocalDataScopeGate>
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

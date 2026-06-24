@@ -9,6 +9,7 @@ export const GUEST_AI_LIMITS: Record<string, number> = {
   ask: 3,
   explanation: 5,
   extra: 4,
+  search: 12,
 };
 
 // In-memory snapshot of the current guest's per-feature usage, so an exhausted
@@ -31,7 +32,7 @@ export function primeGuestUsage(usage: Record<string, number>): void {
 }
 
 export function bumpGuestUsage(feature: string): void {
-  if (GUEST_AI_LIMITS[feature] == null) return; // uncapped → not tracked
+  if (GUEST_AI_LIMITS[feature] == null) return;
   if (!cachedUsage) cachedUsage = {};
   cachedUsage[feature] = (cachedUsage[feature] ?? 0) + 1;
 }

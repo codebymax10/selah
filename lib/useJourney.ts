@@ -15,7 +15,7 @@ import { isJourneyComplete, type Journey, type JourneyState } from '@/lib/journe
 import { useAuth } from '@/lib/AuthContext';
 
 export function useJourney() {
-  const { user } = useAuth();
+  const { user, isSignedIn } = useAuth();
   const stateRef = useRef<JourneyState>({ version: 1, active: null, history: [], updatedAt: 0 });
   const [active, setActive] = useState<Journey | null>(null);
   const [history, setHistory] = useState<Journey[]>([]);
@@ -41,9 +41,9 @@ export function useJourney() {
     // screen mutates) re-reads and stays in sync. Subscribers only read, so
     // there's no write loop.
     writeJourneyData(next, true).catch(() => {});
-    if (sync && user) scheduleJourneySync(user.id, next);
+    if (sync && user && isSignedIn) scheduleJourneySync(user.id, next);
     return next;
-  }, [apply, user]);
+  }, [apply, user, isSignedIn]);
 
   const refresh = useCallback(async () => {
     apply(await readJourneyData());
@@ -58,7 +58,7 @@ export function useJourney() {
       if (cancelled) return;
       apply(local);
       setLoading(false);
-      if (user) {
+      if (user && isSignedIn) {
         const remote = await pullRemoteJourney(user.id);
         if (!cancelled && remote && remote.updatedAt > local.updatedAt) {
           apply(remote);
@@ -67,7 +67,7 @@ export function useJourney() {
       }
     })();
     return () => { cancelled = true; };
-  }, [apply, user]);
+  }, [apply, user, isSignedIn]);
 
   useEffect(() => subscribeLocalData('journey', refresh), [refresh]);
 
@@ -172,8 +172,8 @@ export function useJourney() {
   const clearAll = useCallback(() => {
     apply({ version: 1, active: null, history: [], updatedAt: Date.now() });
     clearJourneyData().catch(() => {});
-    if (user) clearRemoteJourney(user.id);
-  }, [apply, user]);
+    if (user && isSignedIn) clearRemoteJourney(user.id);
+  }, [apply, user, isSignedIn]);
 
   return {
     active,

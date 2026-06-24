@@ -25,7 +25,7 @@ export type AskHistoryItem = {
 const MAX_RECENT_ASK_ITEMS = 20;
 
 export function useAskHistory() {
-  const { user } = useAuth();
+  const { user, isSignedIn } = useAuth();
   const itemsRef = useRef<AskHistoryItem[]>([]);
   const [items, setItems] = useState<AskHistoryItem[]>([]);
 
@@ -33,8 +33,8 @@ export function useAskHistory() {
     itemsRef.current = next;
     setItems(next);
     writeAskHistoryData(next, false).catch(() => {});
-    if (sync && user) scheduleUserDataSync(user.id);
-  }, [user]);
+    if (sync && user && isSignedIn) scheduleUserDataSync(user.id);
+  }, [user, isSignedIn]);
 
   const saveResult = useCallback((result: Omit<AskHistoryItem, 'id' | 'createdAt' | 'followUps'>) => {
     const item: AskHistoryItem = {
@@ -68,15 +68,15 @@ export function useAskHistory() {
 
   const deleteItem = useCallback((itemId: string) => {
     persist(itemsRef.current.filter(item => item.id !== itemId), false);
-    if (user) deleteRemoteByClientId(user.id, 'ask_history', itemId);
-  }, [persist, user]);
+    if (user && isSignedIn) deleteRemoteByClientId(user.id, 'ask_history', itemId);
+  }, [persist, user, isSignedIn]);
 
   const clearAll = useCallback(() => {
     itemsRef.current = [];
     setItems([]);
     clearAskHistoryData().catch(() => {});
-    if (user) clearRemoteAskHistory(user.id).catch(() => {});
-  }, [user]);
+    if (user && isSignedIn) clearRemoteAskHistory(user.id).catch(() => {});
+  }, [user, isSignedIn]);
 
   const refresh = useCallback(async () => {
     const next = await readAskHistoryData();

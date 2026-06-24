@@ -10,8 +10,6 @@ import {
   readReaderSettingsData,
   readTranslationData,
   writeAskHistoryData,
-  clearReadingHistoryData,
-  writeJourneyData,
   writeLastReadData,
   writeLibraryData,
   writeNotificationPreferenceData,
@@ -19,14 +17,11 @@ import {
   writeTranslationData,
   type LibraryData,
 } from '@/lib/localDataStore';
-import { EMPTY_JOURNEY_STATE } from '@/lib/journey/types';
 import {
-  clearOnboardingProfile,
   readOnboardingProfile,
   saveOnboardingProfile,
   type OnboardingProfile,
 } from '@/lib/useOnboardingProfile';
-import { clearStreakData } from '@/lib/useStreak';
 import type { AskFollowUp, AskHistoryItem } from '@/lib/useAskHistory';
 import type {
   SavedHighlight,
@@ -34,6 +29,26 @@ import type {
   SavedNote,
   SavedReflection,
 } from '@/lib/useLibrary';
+import {
+  applyPendingDeletes,
+  clearMatchingDirtyVersions,
+  hasDirtyVersions,
+  requireSupabaseData,
+  retryDelayMs,
+  toSyncErrorInfo,
+  type DirtyArea,
+  type DirtyVersions,
+  type PendingRemoteDelete,
+  type SyncErrorInfo,
+  type SupabaseResult,
+} from '@/lib/userDataSyncHelpers';
+import {
+  clearLocalDataScope,
+  getActiveLocalDataUserId,
+  isActiveLocalDataUser,
+  scopedUserStorageKey,
+  setOnboardingCompleted,
+} from '@/lib/localDataScope';
 
 type RemoteProfile = {
   id: string;
@@ -130,25 +145,28 @@ type RemoteAskFollowUp = {
   created_at: string | null;
 };
 
-const LAST_SYNCED_USER_KEY = 'selah_last_synced_user_id';
+const LEGACY_LAST_SYNCED_USER_KEY = 'selah_last_synced_user_id';
 const LAST_SYNCED_AT_KEY = 'selah_last_synced_at';
+const DIRTY_AREAS_KEY_PREFIX = 'selah_sync_dirty_v1:';
+const PENDING_DELETES_KEY_PREFIX = 'selah_sync_deletes_v1:';
 const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const retryAttempts = new Map<string, number>();
 const runningSyncs = new Map<string, Promise<void>>();
+const pendingHydrationUsers = new Set<string>();
+const storageMutationQueues = new Map<string, Promise<void>>();
+let dirtyRevision = Date.now();
 
 // ── Observable sync status (for the Account screen) ─────────────────────────
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
-export type SyncState = { status: SyncStatus; lastSyncedAt: number | null };
+export type SyncState = {
+  status: SyncStatus;
+  lastSyncedAt: number | null;
+  lastError: SyncErrorInfo | null;
+};
 
-let syncState: SyncState = { status: 'idle', lastSyncedAt: null };
+let syncState: SyncState = { status: 'idle', lastSyncedAt: null, lastError: null };
 const syncListeners = new Set<(s: SyncState) => void>();
-
-// Hydrate the last-synced time once at startup so the UI can show it immediately.
-AsyncStorage.getItem(LAST_SYNCED_AT_KEY)
-  .then(value => {
-    const ts = value ? Number(value) : NaN;
-    if (Number.isFinite(ts)) setSyncState({ lastSyncedAt: ts });
-  })
-  .catch(() => {});
 
 export function getSyncState(): SyncState {
   return syncState;
@@ -163,15 +181,183 @@ function setSyncState(patch: Partial<SyncState>) {
   syncState = { ...syncState, ...patch };
   syncListeners.forEach(listener => listener(syncState));
 }
-const EMPTY_LIBRARY: LibraryData = { highlights: [], notes: [], reflections: [], insights: [] };
-const DEFAULT_LAST_READ = { bookId: 'genesis', chapter: 1 };
-const DEFAULT_READER_SETTINGS = {
-  theme: 'light' as const,
-  font: 'newsreader' as const,
-  fontSize: 20,
-  lineSpacing: 12,
-};
 
+function lastSyncedAtKey(userId: string) {
+  return scopedUserStorageKey(LAST_SYNCED_AT_KEY, userId);
+}
+
+/**
+ * Stops work tied to the previous storage namespace and hydrates only the next
+ * account's observable sync status. The app shell awaits this before changing
+ * the active local-data scope.
+ */
+export async function prepareUserDataSyncForScope(userId: string | null) {
+  for (const timer of pendingTimers.values()) clearTimeout(timer);
+  for (const timer of retryTimers.values()) clearTimeout(timer);
+  pendingTimers.clear();
+  retryTimers.clear();
+  retryAttempts.clear();
+
+  await Promise.allSettled([...runningSyncs.values()]);
+
+  // A completing request can schedule a retry in its failure/finally path.
+  for (const timer of pendingTimers.values()) clearTimeout(timer);
+  for (const timer of retryTimers.values()) clearTimeout(timer);
+  pendingTimers.clear();
+  retryTimers.clear();
+  retryAttempts.clear();
+
+  const raw = userId
+    ? await AsyncStorage.getItem(lastSyncedAtKey(userId)).catch(() => null)
+    : null;
+  const lastSyncedAt = raw ? Number(raw) : NaN;
+  setSyncState({
+    status: 'idle',
+    lastSyncedAt: Number.isFinite(lastSyncedAt) ? lastSyncedAt : null,
+    lastError: null,
+  });
+}
+
+function dirtyAreasKey(userId: string) {
+  return `${DIRTY_AREAS_KEY_PREFIX}${userId}`;
+}
+
+function pendingDeletesKey(userId: string) {
+  return `${PENDING_DELETES_KEY_PREFIX}${userId}`;
+}
+
+function readStoredJson<T>(key: string, fallback: T): Promise<T> {
+  const previous = storageMutationQueues.get(key) ?? Promise.resolve();
+  let result = fallback;
+  const next = previous
+    .catch(() => {})
+    .then(async () => {
+      const raw = await AsyncStorage.getItem(key);
+      if (!raw) return;
+      try {
+        result = JSON.parse(raw) as T;
+      } catch {
+        throw new Error(`Stored sync metadata is invalid: ${key}`);
+      }
+    });
+  storageMutationQueues.set(key, next);
+  return next
+    .finally(() => {
+      if (storageMutationQueues.get(key) === next) storageMutationQueues.delete(key);
+    })
+    .then(() => result);
+}
+
+function mutateStoredJson<T>(
+  key: string,
+  fallback: T,
+  mutate: (current: T) => T,
+): Promise<T> {
+  const previous = storageMutationQueues.get(key) ?? Promise.resolve();
+  let result = fallback;
+  const next = previous
+    .catch(() => {})
+    .then(async () => {
+      const raw = await AsyncStorage.getItem(key);
+      let current = fallback;
+      if (raw) {
+        try {
+          current = JSON.parse(raw) as T;
+        } catch {
+          throw new Error(`Stored sync metadata is invalid: ${key}`);
+        }
+      }
+      result = mutate(current);
+      if (Array.isArray(result) ? result.length === 0 : Object.keys(result as object).length === 0) {
+        await AsyncStorage.removeItem(key);
+      } else {
+        await AsyncStorage.setItem(key, JSON.stringify(result));
+      }
+    });
+  storageMutationQueues.set(key, next);
+  return next
+    .finally(() => {
+      if (storageMutationQueues.get(key) === next) storageMutationQueues.delete(key);
+    })
+    .then(() => result);
+}
+
+function nextDirtyRevision(): number {
+  dirtyRevision = Math.max(Date.now(), dirtyRevision + 1);
+  return dirtyRevision;
+}
+
+function readDirtyVersions(userId: string): Promise<DirtyVersions> {
+  return readStoredJson(dirtyAreasKey(userId), {});
+}
+
+function markDirtyAreas(userId: string, areas: DirtyArea[]): Promise<DirtyVersions> {
+  return mutateStoredJson<DirtyVersions>(dirtyAreasKey(userId), {}, current => {
+    const next = { ...current };
+    for (const area of areas) next[area] = nextDirtyRevision();
+    return next;
+  });
+}
+
+function clearCompletedDirtyAreas(
+  userId: string,
+  completedSnapshot: DirtyVersions,
+): Promise<DirtyVersions> {
+  return mutateStoredJson<DirtyVersions>(
+    dirtyAreasKey(userId),
+    {},
+    current => clearMatchingDirtyVersions(current, completedSnapshot),
+  );
+}
+
+function readPendingDeletes(userId: string): Promise<PendingRemoteDelete[]> {
+  return readStoredJson(pendingDeletesKey(userId), []);
+}
+
+function enqueuePendingDelete(
+  userId: string,
+  deletion: PendingRemoteDelete,
+): Promise<PendingRemoteDelete[]> {
+  return mutateStoredJson<PendingRemoteDelete[]>(pendingDeletesKey(userId), [], current => {
+    const existingIndex = current.findIndex(item => item.id === deletion.id);
+    if (existingIndex < 0) return [...current, deletion];
+    return current.map((item, index) => index === existingIndex ? deletion : item);
+  });
+}
+
+function clearCompletedDeletes(
+  userId: string,
+  completedIds: Set<string>,
+): Promise<PendingRemoteDelete[]> {
+  return mutateStoredJson<PendingRemoteDelete[]>(
+    pendingDeletesKey(userId),
+    [],
+    current => current.filter(item => !completedIds.has(item.id)),
+  );
+}
+
+async function hasPendingSyncWork(userId: string): Promise<boolean> {
+  const [dirty, deletions] = await Promise.all([
+    readDirtyVersions(userId),
+    readPendingDeletes(userId),
+  ]);
+  return hasDirtyVersions(dirty) || deletions.length > 0;
+}
+
+async function checkedQuery<T>(
+  operation: string,
+  query: PromiseLike<SupabaseResult<T>>,
+): Promise<T> {
+  return requireSupabaseData(operation, await query);
+}
+
+function recordSyncFailure(userId: string, error: unknown) {
+  const info = toSyncErrorInfo(error);
+  console.warn('[sync] user data sync failed', info);
+  if (!isActiveLocalDataUser(userId)) return;
+  setSyncState({ status: 'error', lastError: info });
+  scheduleRetry(userId);
+}
 function toIso(ms: number | undefined): string {
   return new Date(ms && Number.isFinite(ms) ? ms : Date.now()).toISOString();
 }
@@ -288,30 +474,40 @@ async function fetchRemoteData(userId: string) {
     askHistory,
     askFollowups,
   ] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
-    supabase.from('user_preferences').select('*').eq('user_id', userId).maybeSingle(),
-    supabase.from('reading_progress').select('*').eq('user_id', userId).maybeSingle(),
-    supabase.from('highlights').select('*').eq('user_id', userId),
-    supabase.from('notes').select('*').eq('user_id', userId),
-    supabase.from('reflections').select('*').eq('user_id', userId),
-    supabase.from('saved_insights').select('*').eq('user_id', userId),
-    supabase.from('ask_history').select('*').eq('user_id', userId),
-    supabase.from('ask_followups').select('*').eq('user_id', userId),
+    checkedQuery(
+      'fetch profile',
+      supabase.from('profiles').select('*').eq('id', userId).maybeSingle(),
+    ),
+    checkedQuery(
+      'fetch preferences',
+      supabase.from('user_preferences').select('*').eq('user_id', userId).maybeSingle(),
+    ),
+    checkedQuery(
+      'fetch reading progress',
+      supabase.from('reading_progress').select('*').eq('user_id', userId).maybeSingle(),
+    ),
+    checkedQuery('fetch highlights', supabase.from('highlights').select('*').eq('user_id', userId)),
+    checkedQuery('fetch notes', supabase.from('notes').select('*').eq('user_id', userId)),
+    checkedQuery(
+      'fetch reflections',
+      supabase.from('reflections').select('*').eq('user_id', userId),
+    ),
+    checkedQuery(
+      'fetch saved insights',
+      supabase.from('saved_insights').select('*').eq('user_id', userId),
+    ),
+    checkedQuery(
+      'fetch ask history',
+      supabase.from('ask_history').select('*').eq('user_id', userId),
+    ),
+    checkedQuery(
+      'fetch ask follow-ups',
+      supabase.from('ask_followups').select('*').eq('user_id', userId),
+    ),
   ]);
 
-  const error = profile.error
-    ?? preferences.error
-    ?? progress.error
-    ?? highlights.error
-    ?? notes.error
-    ?? reflections.error
-    ?? insights.error
-    ?? askHistory.error
-    ?? askFollowups.error;
-  if (error) throw error;
-
   const remoteLibrary: LibraryData = {
-    highlights: ((highlights.data ?? []) as RemoteHighlight[]).map(row => ({
+    highlights: ((highlights ?? []) as RemoteHighlight[]).map(row => ({
       id: row.client_id,
       bookId: row.book_id,
       bookName: row.book_name,
@@ -323,7 +519,7 @@ async function fetchRemoteData(userId: string) {
       translation: row.translation,
       savedAt: toMs(row.saved_at),
     })),
-    notes: ((notes.data ?? []) as RemoteNote[]).map(row => ({
+    notes: ((notes ?? []) as RemoteNote[]).map(row => ({
       id: row.client_id,
       bookId: row.book_id,
       bookName: row.book_name,
@@ -334,7 +530,7 @@ async function fetchRemoteData(userId: string) {
       translation: row.translation,
       savedAt: toMs(row.saved_at),
     })),
-    reflections: ((reflections.data ?? []) as RemoteReflection[]).map(row => ({
+    reflections: ((reflections ?? []) as RemoteReflection[]).map(row => ({
       id: row.client_id,
       bookId: row.book_id,
       bookName: row.book_name,
@@ -345,7 +541,7 @@ async function fetchRemoteData(userId: string) {
       translation: row.translation,
       savedAt: toMs(row.saved_at),
     })),
-    insights: ((insights.data ?? []) as RemoteInsight[]).map(row => ({
+    insights: ((insights ?? []) as RemoteInsight[]).map(row => ({
       id: row.client_id,
       question: row.question,
       answer: row.answer,
@@ -355,8 +551,8 @@ async function fetchRemoteData(userId: string) {
     })),
   };
 
-  const histories = (askHistory.data ?? []) as RemoteAskHistory[];
-  const followups = (askFollowups.data ?? []) as RemoteAskFollowUp[];
+  const histories = (askHistory ?? []) as RemoteAskHistory[];
+  const followups = (askFollowups ?? []) as RemoteAskFollowUp[];
   const followupsByHistoryId = new Map<string, AskFollowUp[]>();
   for (const row of followups) {
     const list = followupsByHistoryId.get(row.history_id) ?? [];
@@ -370,10 +566,10 @@ async function fetchRemoteData(userId: string) {
   }
 
   return {
-    profile: remoteProfileToLocal(profile.data as RemoteProfile | null),
-    profileUpdatedAt: toMs((profile.data as RemoteProfile | null)?.updated_at),
-    preferences: preferences.data as RemotePreferences | null,
-    progress: progress.data as RemoteProgress | null,
+    profile: remoteProfileToLocal(profile as RemoteProfile | null),
+    profileUpdatedAt: toMs((profile as RemoteProfile | null)?.updated_at),
+    preferences: preferences as RemotePreferences | null,
+    progress: progress as RemoteProgress | null,
     library: remoteLibrary,
     askHistory: histories.map(row => ({
       id: row.client_id,
@@ -389,16 +585,19 @@ async function fetchRemoteData(userId: string) {
 
 async function pushProfile(userId: string, profile: OnboardingProfile | null) {
   if (!profile) return;
-  await supabase.from('profiles').upsert({
-    id: userId,
-    display_name: profile.name,
-    onboarding_reason: profile.reason,
-    onboarding_experience: profile.experience,
-    onboarding_needs: profile.needs,
-    custom_reason: profile.customReason ?? null,
-    custom_need: profile.customNeed ?? null,
-    completed_at: toIso(profile.completedAt),
-  });
+  await checkedQuery(
+    'upsert profile',
+    supabase.from('profiles').upsert({
+      id: userId,
+      display_name: profile.name,
+      onboarding_reason: profile.reason,
+      onboarding_experience: profile.experience,
+      onboarding_needs: profile.needs,
+      custom_reason: profile.customReason ?? null,
+      custom_need: profile.customNeed ?? null,
+      completed_at: toIso(profile.completedAt),
+    }),
+  );
 }
 
 async function pushPreferences(userId: string) {
@@ -407,92 +606,110 @@ async function pushPreferences(userId: string) {
     readNotificationPreferenceData(),
     readReaderSettingsData(),
   ]);
-  await supabase.from('user_preferences').upsert({
-    user_id: userId,
-    bible_translation: translation,
-    notification_preference: notification,
-    reader_theme: readerSettings.theme,
-    reader_font: readerSettings.font,
-    reader_font_size: readerSettings.fontSize,
-    reader_line_spacing: readerSettings.lineSpacing,
-  });
+  await checkedQuery(
+    'upsert preferences',
+    supabase.from('user_preferences').upsert({
+      user_id: userId,
+      bible_translation: translation,
+      notification_preference: notification,
+      reader_theme: readerSettings.theme,
+      reader_font: readerSettings.font,
+      reader_font_size: readerSettings.fontSize,
+      reader_line_spacing: readerSettings.lineSpacing,
+    }),
+  );
 }
 
 async function pushProgress(userId: string) {
   const lastRead = await readLastReadData();
-  await supabase.from('reading_progress').upsert({
-    user_id: userId,
-    book_id: lastRead.bookId,
-    chapter: lastRead.chapter,
-  });
+  await checkedQuery(
+    'upsert reading progress',
+    supabase.from('reading_progress').upsert({
+      user_id: userId,
+      book_id: lastRead.bookId,
+      chapter: lastRead.chapter,
+    }),
+  );
 }
 
 async function pushLibrary(userId: string, data: LibraryData) {
   await Promise.all([
     data.highlights.length
-      ? supabase.from('highlights').upsert(
-          data.highlights.map(item => ({
-            client_id: item.id,
-            user_id: userId,
-            book_id: item.bookId,
-            book_name: item.bookName,
-            chapter: item.chapter,
-            verse: item.verse,
-            verse_end: item.verseEnd ?? null,
-            verse_text: item.verseText,
-            color: item.color,
-            translation: item.translation,
-            saved_at: toIso(item.savedAt),
-          })),
-          { onConflict: 'user_id,book_id,chapter,verse,translation' },
+      ? checkedQuery(
+          'upsert highlights',
+          supabase.from('highlights').upsert(
+            data.highlights.map(item => ({
+              client_id: item.id,
+              user_id: userId,
+              book_id: item.bookId,
+              book_name: item.bookName,
+              chapter: item.chapter,
+              verse: item.verse,
+              verse_end: item.verseEnd ?? null,
+              verse_text: item.verseText,
+              color: item.color,
+              translation: item.translation,
+              saved_at: toIso(item.savedAt),
+            })),
+            { onConflict: 'user_id,book_id,chapter,verse,translation' },
+          ),
         )
       : Promise.resolve(),
     data.notes.length
-      ? supabase.from('notes').upsert(
-          data.notes.map(item => ({
-            client_id: item.id,
-            user_id: userId,
-            book_id: item.bookId,
-            book_name: item.bookName,
-            chapter: item.chapter,
-            verse: item.verse,
-            verse_text: item.verseText,
-            note_text: item.noteText,
-            translation: item.translation,
-            saved_at: toIso(item.savedAt),
-          })),
-          { onConflict: 'user_id,book_id,chapter,verse,translation' },
+      ? checkedQuery(
+          'upsert notes',
+          supabase.from('notes').upsert(
+            data.notes.map(item => ({
+              client_id: item.id,
+              user_id: userId,
+              book_id: item.bookId,
+              book_name: item.bookName,
+              chapter: item.chapter,
+              verse: item.verse,
+              verse_text: item.verseText,
+              note_text: item.noteText,
+              translation: item.translation,
+              saved_at: toIso(item.savedAt),
+            })),
+            { onConflict: 'user_id,book_id,chapter,verse,translation' },
+          ),
         )
       : Promise.resolve(),
     data.reflections.length
-      ? supabase.from('reflections').upsert(
-          data.reflections.map(item => ({
-            client_id: item.id,
-            user_id: userId,
-            book_id: item.bookId,
-            book_name: item.bookName,
-            chapter: item.chapter,
-            chapter_text: item.chapterText,
-            questions: item.questions,
-            answers: item.answers,
-            translation: item.translation,
-            saved_at: toIso(item.savedAt),
-          })),
-          { onConflict: 'user_id,client_id' },
+      ? checkedQuery(
+          'upsert reflections',
+          supabase.from('reflections').upsert(
+            data.reflections.map(item => ({
+              client_id: item.id,
+              user_id: userId,
+              book_id: item.bookId,
+              book_name: item.bookName,
+              chapter: item.chapter,
+              chapter_text: item.chapterText,
+              questions: item.questions,
+              answers: item.answers,
+              translation: item.translation,
+              saved_at: toIso(item.savedAt),
+            })),
+            { onConflict: 'user_id,client_id' },
+          ),
         )
       : Promise.resolve(),
     data.insights.length
-      ? supabase.from('saved_insights').upsert(
-          data.insights.map(item => ({
-            client_id: item.id,
-            user_id: userId,
-            question: item.question,
-            answer: item.answer,
-            passages: item.passages,
-            translation: item.translation,
-            saved_at: toIso(item.savedAt),
-          })),
-          { onConflict: 'user_id,client_id' },
+      ? checkedQuery(
+          'upsert saved insights',
+          supabase.from('saved_insights').upsert(
+            data.insights.map(item => ({
+              client_id: item.id,
+              user_id: userId,
+              question: item.question,
+              answer: item.answer,
+              passages: item.passages,
+              translation: item.translation,
+              saved_at: toIso(item.savedAt),
+            })),
+            { onConflict: 'user_id,client_id' },
+          ),
         )
       : Promise.resolve(),
   ]);
@@ -511,11 +728,13 @@ async function pushAskHistory(userId: string, items: AskHistoryItem[]) {
     created_at: toIso(item.createdAt),
   }));
 
-  const { data, error } = await supabase
-    .from('ask_history')
-    .upsert(historyRows, { onConflict: 'user_id,client_id' })
-    .select('id, client_id');
-  if (error) throw error;
+  const data = await checkedQuery(
+    'upsert ask history',
+    supabase
+      .from('ask_history')
+      .upsert(historyRows, { onConflict: 'user_id,client_id' })
+      .select('id, client_id'),
+  );
 
   const serverIdByClientId = new Map((data ?? []).map(row => [row.client_id, row.id]));
   const followupRows = items.flatMap(item => {
@@ -532,40 +751,109 @@ async function pushAskHistory(userId: string, items: AskHistoryItem[]) {
   });
 
   if (followupRows.length) {
-    const { error: followupError } = await supabase
-      .from('ask_followups')
-      .upsert(followupRows, { onConflict: 'user_id,client_id' });
-    if (followupError) throw followupError;
+    await checkedQuery(
+      'upsert ask follow-ups',
+      supabase
+        .from('ask_followups')
+        .upsert(followupRows, { onConflict: 'user_id,client_id' }),
+    );
+  }
+}
+
+async function executePendingDelete(userId: string, deletion: PendingRemoteDelete) {
+  switch (deletion.kind) {
+    case 'clientId':
+      await checkedQuery(
+        `delete ${deletion.table} item`,
+        supabase
+          .from(deletion.table)
+          .delete()
+          .eq('user_id', userId)
+          .eq('client_id', deletion.clientId),
+      );
+      break;
+    case 'highlight':
+      await checkedQuery(
+        'delete highlight',
+        supabase
+          .from('highlights')
+          .delete()
+          .eq('user_id', userId)
+          .eq('book_id', deletion.bookId)
+          .eq('chapter', deletion.chapter)
+          .eq('verse', deletion.verse)
+          .eq('translation', deletion.translation),
+      );
+      break;
+    case 'note':
+      await checkedQuery(
+        'delete note',
+        supabase
+          .from('notes')
+          .delete()
+          .eq('user_id', userId)
+          .eq('client_id', deletion.clientId),
+      );
+      break;
+    case 'clearAskHistory':
+      await checkedQuery(
+        'clear ask history',
+        supabase.from('ask_history').delete().eq('user_id', userId),
+      );
+      break;
+    case 'clearLibrary':
+      await Promise.all((['highlights', 'notes', 'reflections', 'saved_insights'] as const).map(
+        table => checkedQuery(
+          `clear ${table}`,
+          supabase.from(table).delete().eq('user_id', userId),
+        ),
+      ));
+      break;
   }
 }
 
 async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
-  const [storedProfile, storedLibrary, storedAskHistory, remote, lastSyncedUserId] = await Promise.all([
+  const [
+    storedProfile,
+    storedLibrary,
+    storedAskHistory,
+    remote,
+    dirtySnapshot,
+    pendingDeleteSnapshot,
+  ] = await Promise.all([
     readOnboardingProfile(),
     readLibraryData(),
     readAskHistoryData(),
     fetchRemoteData(userId),
-    AsyncStorage.getItem(LAST_SYNCED_USER_KEY),
+    readDirtyVersions(userId),
+    readPendingDeletes(userId),
   ]);
-  const hasSyncedThisUser = lastSyncedUserId === userId;
-  const switchingUsers = !!lastSyncedUserId && lastSyncedUserId !== userId;
-  const shouldHydrateRemoteState = hydrateAccountState && (hasSyncedThisUser || switchingUsers);
-  const localProfile = switchingUsers ? null : storedProfile;
-  const localLibrary = switchingUsers ? EMPTY_LIBRARY : storedLibrary;
-  const localAskHistory = switchingUsers ? [] : storedAskHistory;
+  const shouldHydrateRemoteState = hydrateAccountState;
+  const localProfile = storedProfile;
+  const localLibrary = storedLibrary;
+  const localAskHistory = storedAskHistory;
+  const filteredLocal = applyPendingDeletes(
+    localLibrary,
+    localAskHistory,
+    pendingDeleteSnapshot,
+  );
+  const filteredRemote = applyPendingDeletes(
+    remote.library,
+    remote.askHistory,
+    pendingDeleteSnapshot,
+  );
 
   const shouldUseNewerRemoteProfile =
     shouldHydrateRemoteState &&
+    !dirtySnapshot.profile &&
     localProfile &&
     remote.profile &&
     remote.profile.completedAt > localProfile.completedAt;
-  const mergedProfile = switchingUsers
+  const mergedProfile = shouldUseNewerRemoteProfile
     ? remote.profile
-    : shouldUseNewerRemoteProfile
-      ? remote.profile
-      : localProfile ?? remote.profile;
-  const mergedLibrary = mergeLibrary(localLibrary, remote.library);
-  const mergedAskHistory = mergeAskHistory(localAskHistory, remote.askHistory);
+    : localProfile ?? remote.profile;
+  const mergedLibrary = mergeLibrary(filteredLocal.library, filteredRemote.library);
+  const mergedAskHistory = mergeAskHistory(filteredLocal.askHistory, filteredRemote.askHistory);
 
   if (mergedProfile && (!localProfile || localProfile !== mergedProfile)) {
     await saveOnboardingProfile({
@@ -577,17 +865,19 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
       customNeed: mergedProfile.customNeed,
     });
     notifyLocalData('onboardingProfile');
-  } else if (switchingUsers && !mergedProfile) {
-    await clearOnboardingProfile();
   }
 
   await Promise.all([
     writeLibraryData(mergedLibrary),
     writeAskHistoryData(mergedAskHistory),
-    shouldHydrateRemoteState && isTranslation(remote.preferences?.bible_translation)
+    shouldHydrateRemoteState &&
+    !dirtySnapshot.preferences &&
+    isTranslation(remote.preferences?.bible_translation)
       ? writeTranslationData(remote.preferences.bible_translation)
       : Promise.resolve(),
-    shouldHydrateRemoteState && (remote.preferences?.notification_preference === 'off' ||
+    shouldHydrateRemoteState &&
+    !dirtySnapshot.preferences &&
+    (remote.preferences?.notification_preference === 'off' ||
     remote.preferences?.notification_preference === 'daily' ||
     remote.preferences?.notification_preference === 'weekly')
       ? writeNotificationPreferenceData(
@@ -595,7 +885,7 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
           remote.preferences.notification_preference === 'off' ? 'off' : 'daily',
         )
       : Promise.resolve(),
-    shouldHydrateRemoteState && remote.preferences
+    shouldHydrateRemoteState && !dirtySnapshot.preferences && remote.preferences
       ? writeReaderSettingsData({
           theme: remote.preferences.reader_theme === 'dark' ? 'dark' : 'light',
           font:
@@ -607,10 +897,16 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
           lineSpacing: remote.preferences.reader_line_spacing ?? 12,
         })
       : Promise.resolve(),
-    shouldHydrateRemoteState && remote.progress
+    shouldHydrateRemoteState && !dirtySnapshot.progress && remote.progress
       ? writeLastReadData({ bookId: remote.progress.book_id, chapter: remote.progress.chapter })
       : Promise.resolve(),
   ]);
+
+  // Deletes are applied before upserts. This ordering matters for "clear all":
+  // running them concurrently could delete rows that this same sync just wrote.
+  await Promise.all(
+    pendingDeleteSnapshot.map(deletion => executePendingDelete(userId, deletion)),
+  );
 
   await Promise.all([
     pushProfile(userId, mergedProfile),
@@ -620,95 +916,179 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
     pushAskHistory(userId, mergedAskHistory),
   ]);
 
-  await AsyncStorage.setItem(LAST_SYNCED_USER_KEY, userId);
+  await Promise.all([
+    clearCompletedDirtyAreas(userId, dirtySnapshot),
+    clearCompletedDeletes(
+      userId,
+      new Set(pendingDeleteSnapshot.map(deletion => deletion.id)),
+    ),
+  ]);
+
+  return !await hasPendingSyncWork(userId);
 }
 
 export function syncUserData(userId: string, hydrateAccountState = true): Promise<void> {
-  const syncKey = `${userId}:${hydrateAccountState ? 'hydrate' : 'push'}`;
-  const running = runningSyncs.get(syncKey);
-  if (running) return running;
+  if (!isActiveLocalDataUser(userId)) return Promise.resolve();
 
-  setSyncState({ status: 'syncing' });
+  const syncKey = userId;
+  const running = runningSyncs.get(syncKey);
+  if (running) {
+    if (hydrateAccountState) pendingHydrationUsers.add(userId);
+    return running;
+  }
+
+  setSyncState({ status: 'syncing', lastError: null });
 
   const next = syncUserDataInner(userId, hydrateAccountState)
-    .then(() => {
+    .then(async fullyClean => {
+      if (!fullyClean) {
+        scheduleUserSync(userId, 0);
+        return;
+      }
       const now = Date.now();
-      setSyncState({ status: 'synced', lastSyncedAt: now });
-      AsyncStorage.setItem(LAST_SYNCED_AT_KEY, String(now)).catch(() => {});
+      await AsyncStorage.setItem(lastSyncedAtKey(userId), String(now));
+      retryAttempts.delete(userId);
+      const retryTimer = retryTimers.get(userId);
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimers.delete(userId);
+      setSyncState({ status: 'synced', lastSyncedAt: now, lastError: null });
     })
     .catch(error => {
-      console.warn('[sync] user data sync failed', error);
-      setSyncState({ status: 'error' });
+      recordSyncFailure(userId, error);
     })
     .finally(() => {
       runningSyncs.delete(syncKey);
+      if (pendingHydrationUsers.delete(userId)) {
+        setTimeout(() => syncUserData(userId, true), 0);
+      }
     });
 
   runningSyncs.set(syncKey, next);
   return next;
 }
 
-export function scheduleUserDataSync(userId: string) {
+function scheduleUserSync(userId: string, delayMs: number) {
+  if (!isActiveLocalDataUser(userId)) return;
   const existing = pendingTimers.get(userId);
   if (existing) clearTimeout(existing);
   pendingTimers.set(userId, setTimeout(() => {
     pendingTimers.delete(userId);
     syncUserData(userId, false);
-  }, 600));
+  }, delayMs));
+}
+
+function scheduleRetry(userId: string) {
+  if (!isActiveLocalDataUser(userId)) return;
+  if (retryTimers.has(userId)) return;
+  const attempt = retryAttempts.get(userId) ?? 0;
+  retryAttempts.set(userId, attempt + 1);
+  retryTimers.set(userId, setTimeout(() => {
+    retryTimers.delete(userId);
+    syncUserData(userId, false);
+  }, retryDelayMs(attempt)));
+}
+
+export function scheduleUserDataSync(userId: string) {
+  if (!isActiveLocalDataUser(userId)) return;
+  markDirtyAreas(userId, ['library', 'askHistory'])
+    .then(() => scheduleUserSync(userId, 600))
+    .catch(error => recordSyncFailure(userId, error));
 }
 
 export async function clearLocalUserDataForSignOut() {
-  for (const timer of pendingTimers.values()) clearTimeout(timer);
-  pendingTimers.clear();
-  setSyncState({ status: 'idle', lastSyncedAt: null });
-  AsyncStorage.removeItem(LAST_SYNCED_AT_KEY).catch(() => {});
+  pendingHydrationUsers.clear();
+  await prepareUserDataSyncForScope(null);
+}
+
+// Full local wipe for permanent deletion. The explicit id prevents an auth
+// event from redirecting cleanup into the next active namespace.
+export async function clearLocalUserDataForAccountDeletion(userId?: string) {
+  const deletedUserId = userId ?? getActiveLocalDataUserId();
+  pendingHydrationUsers.clear();
+  await prepareUserDataSyncForScope(null);
+  if (!deletedUserId) {
+    await setOnboardingCompleted(false);
+    return;
+  }
+
   await Promise.all([
-    writeLibraryData(EMPTY_LIBRARY),
-    writeAskHistoryData([]),
-    clearReadingHistoryData(),
-    writeJourneyData({ ...EMPTY_JOURNEY_STATE }),
-    writeLastReadData(DEFAULT_LAST_READ),
-    writeTranslationData('kjv'),
-    writeReaderSettingsData(DEFAULT_READER_SETTINGS),
-    writeNotificationPreferenceData('off'),
+    clearLocalDataScope(deletedUserId),
+    AsyncStorage.removeItem(lastSyncedAtKey(deletedUserId)).catch(() => {}),
+    AsyncStorage.removeItem(dirtyAreasKey(deletedUserId)).catch(() => {}),
+    AsyncStorage.removeItem(pendingDeletesKey(deletedUserId)).catch(() => {}),
+    AsyncStorage.removeItem(LEGACY_LAST_SYNCED_USER_KEY).catch(() => {}),
+    setOnboardingCompleted(false),
   ]);
 }
 
-// Full local wipe for permanent account deletion. Unlike sign-out (which keeps
-// the onboarding profile so a returning user skips onboarding), deletion must
-// leave nothing behind — including the sensitive onboarding profile (name +
-// spiritual reasons/needs), the engagement streak, and the last-synced-user
-// marker, so the next account on this device starts genuinely fresh.
-export async function clearLocalUserDataForAccountDeletion() {
-  await clearLocalUserDataForSignOut();
-  await Promise.all([
-    clearOnboardingProfile(),
-    clearStreakData(),
-    AsyncStorage.removeItem(LAST_SYNCED_USER_KEY).catch(() => {}),
-  ]);
+async function syncDirtyArea(
+  userId: string,
+  area: DirtyArea,
+  push: () => Promise<void>,
+) {
+  if (!isActiveLocalDataUser(userId)) return;
+  try {
+    const dirty = await markDirtyAreas(userId, [area]);
+    const snapshot: DirtyVersions = { [area]: dirty[area] };
+
+    // A full reconciliation already in flight will read the dirty marker and
+    // preserve the local value. Queue a follow-up so a change made after that
+    // reconciliation's snapshot is not stranded.
+    if (runningSyncs.has(userId)) {
+      scheduleUserSync(userId, 600);
+      return;
+    }
+
+    setSyncState({ status: 'syncing', lastError: null });
+    await push();
+    await clearCompletedDirtyAreas(userId, snapshot);
+
+    if (await hasPendingSyncWork(userId)) {
+      scheduleUserSync(userId, 600);
+      return;
+    }
+
+    const now = Date.now();
+    await AsyncStorage.setItem(lastSyncedAtKey(userId), String(now));
+    retryAttempts.delete(userId);
+    if (!isActiveLocalDataUser(userId)) return;
+    setSyncState({ status: 'synced', lastSyncedAt: now, lastError: null });
+  } catch (error) {
+    recordSyncFailure(userId, error);
+  }
 }
 
 export async function syncLocalProfile(userId: string) {
-  try {
-    await pushProfile(userId, await readOnboardingProfile());
-  } catch (error) {
-    console.warn('[sync] profile push failed', error);
-  }
+  await syncDirtyArea(
+    userId,
+    'profile',
+    async () => pushProfile(userId, await readOnboardingProfile()),
+  );
 }
 
 export async function syncLocalPreferences(userId: string) {
-  try {
-    await pushPreferences(userId);
-  } catch (error) {
-    console.warn('[sync] preferences push failed', error);
-  }
+  await syncDirtyArea(userId, 'preferences', () => pushPreferences(userId));
 }
 
 export async function syncLocalProgress(userId: string) {
+  await syncDirtyArea(userId, 'progress', () => pushProgress(userId));
+}
+
+async function queueRemoteDelete(
+  userId: string,
+  area: 'library' | 'askHistory',
+  deletion: PendingRemoteDelete,
+) {
   try {
-    await pushProgress(userId);
+    await Promise.all([
+      enqueuePendingDelete(userId, deletion),
+      markDirtyAreas(userId, [area]),
+    ]);
+    // Local persistence in the calling hook is also asynchronous. Debouncing
+    // prevents the retry from reading the pre-delete local snapshot.
+    scheduleUserSync(userId, 600);
   } catch (error) {
-    console.warn('[sync] progress push failed', error);
+    recordSyncFailure(userId, error);
   }
 }
 
@@ -717,8 +1097,16 @@ export async function deleteRemoteByClientId(
   table: 'reflections' | 'saved_insights' | 'ask_history',
   clientId: string,
 ) {
-  const { error } = await supabase.from(table).delete().eq('user_id', userId).eq('client_id', clientId);
-  if (error) console.warn('[sync] remote delete failed', error);
+  await queueRemoteDelete(
+    userId,
+    table === 'ask_history' ? 'askHistory' : 'library',
+    {
+      id: `clientId:${table}:${clientId}`,
+      kind: 'clientId',
+      table,
+      clientId,
+    },
+  );
 }
 
 export async function deleteRemoteHighlight(
@@ -728,31 +1116,40 @@ export async function deleteRemoteHighlight(
   verse: number,
   translation: string,
 ) {
-  const { error } = await supabase
-    .from('highlights')
-    .delete()
-    .eq('user_id', userId)
-    .eq('book_id', bookId)
-    .eq('chapter', chapter)
-    .eq('verse', verse)
-    .eq('translation', translation);
-  if (error) console.warn('[sync] remote highlight delete failed', error);
+  const before = Date.now();
+  await queueRemoteDelete(userId, 'library', {
+    id: `highlight:${bookId}:${chapter}:${verse}:${translation}`,
+    kind: 'highlight',
+    bookId,
+    chapter,
+    verse,
+    translation,
+    before,
+  });
 }
 
 export async function deleteRemoteNote(userId: string, clientId: string) {
-  const { error } = await supabase.from('notes').delete().eq('user_id', userId).eq('client_id', clientId);
-  if (error) console.warn('[sync] remote note delete failed', error);
+  const before = Date.now();
+  await queueRemoteDelete(userId, 'library', {
+    id: `note:${clientId}`,
+    kind: 'note',
+    clientId,
+    before,
+  });
 }
 
 export async function clearRemoteAskHistory(userId: string) {
-  const { error } = await supabase.from('ask_history').delete().eq('user_id', userId);
-  if (error) console.warn('[sync] clear ask_history failed', error);
+  await queueRemoteDelete(userId, 'askHistory', {
+    id: 'clearAskHistory',
+    kind: 'clearAskHistory',
+    before: Date.now(),
+  });
 }
 
 export async function clearRemoteLibrary(userId: string) {
-  const tables = ['highlights', 'notes', 'reflections', 'saved_insights'] as const;
-  await Promise.all(tables.map(async table => {
-    const { error } = await supabase.from(table).delete().eq('user_id', userId);
-    if (error) console.warn(`[sync] clear ${table} failed`, error);
-  }));
+  await queueRemoteDelete(userId, 'library', {
+    id: 'clearLibrary',
+    kind: 'clearLibrary',
+    before: Date.now(),
+  });
 }

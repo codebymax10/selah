@@ -1,6 +1,5 @@
 import { BIBLE_BOOKS, type BibleBook, type Translation } from '@/constants/BibleBooks';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
-import { JOURNEY_SYSTEM_PROMPT, buildJourneyUserPrompt } from '@/lib/aiPrompts/journeyPrompt';
 import { callOpenRouterProxy } from '@/lib/openRouterProxy';
 import {
   EXPERIENCE_LABELS,
@@ -125,6 +124,17 @@ function validateDay(raw: RawDay): Omit<JourneyDay, 'index' | 'completed'> | nul
 
 export class JourneyGenerationError extends Error {}
 
+export function profileForAi(profile: OnboardingProfile) {
+  return {
+    name: profile.name,
+    reason: profile.reason,
+    experience: profile.experience,
+    needs: profile.needs,
+    customReason: profile.customReason,
+    customNeed: profile.customNeed,
+  };
+}
+
 /**
  * Generate a validated journey for a reader. The plan skeleton comes from the
  * model; every reference is checked against BibleBooks and invalid days are
@@ -143,26 +153,11 @@ export async function generateJourney(args: {
   // screen and is neutralized by the prompt's scope guard, so a plan still forms.
   if (focus) assertAiInputAllowed(focus);
 
-  const content = await callOpenRouterProxy(
-    {
-      model: 'google/gemini-3.1-flash-lite',
-      max_tokens: 1800,
-      temperature: 0.7,
-      messages: [
-        { role: 'system', content: JOURNEY_SYSTEM_PROMPT },
-        {
-          role: 'user',
-          content: buildJourneyUserPrompt({
-            allowedBooks: BIBLE_BOOKS.map(b => b.name),
-            description: describeReader(profile, previousTitle),
-            focus,
-          }),
-        },
-      ],
-    },
-    'Journey request failed',
-    'journey',
-  );
+  const content = await callOpenRouterProxy('journey_generate', {
+    profile: profileForAi(profile),
+    focus,
+    previousTitle,
+  }, 'Journey request failed');
 
   return finalizeJourney(content, translation, profile);
 }

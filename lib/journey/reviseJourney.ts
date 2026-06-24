@@ -1,15 +1,14 @@
-import { BIBLE_BOOKS, type Translation } from '@/constants/BibleBooks';
+import type { Translation } from '@/constants/BibleBooks';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
-import { JOURNEY_SYSTEM_PROMPT, buildJourneyRevisionPrompt } from '@/lib/aiPrompts/journeyPrompt';
 import { callOpenRouterProxy } from '@/lib/openRouterProxy';
-import { describeReader, finalizeJourney } from '@/lib/journey/generateJourney';
+import { finalizeJourney, profileForAi } from '@/lib/journey/generateJourney';
 import type { OnboardingProfile } from '@/lib/useOnboardingProfile';
 import type { Journey } from '@/lib/journey/types';
 
 // Serialize a journey back into the model's plan shape, so the revision prompt
 // shows the model exactly what it produced and can edit it in place.
-function serializeForPrompt(journey: Journey): string {
-  return JSON.stringify({
+function serializeForPrompt(journey: Journey) {
+  return {
     title: journey.title,
     subtitle: journey.subtitle,
     days: journey.days.map(d => ({
@@ -19,7 +18,7 @@ function serializeForPrompt(journey: Journey): string {
       verseStart: d.verseStart,
       verseEnd: d.verseEnd ?? d.verseStart,
     })),
-  });
+  };
 }
 
 /**
@@ -42,28 +41,12 @@ export async function reviseJourney(args: {
   assertAiInputAllowed(instruction);
   if (focus) assertAiInputAllowed(focus);
 
-  const content = await callOpenRouterProxy(
-    {
-      model: 'google/gemini-3.1-flash-lite',
-      max_tokens: 1800,
-      temperature: 0.6,
-      messages: [
-        { role: 'system', content: JOURNEY_SYSTEM_PROMPT },
-        {
-          role: 'user',
-          content: buildJourneyRevisionPrompt({
-            allowedBooks: BIBLE_BOOKS.map(b => b.name),
-            description: describeReader(profile),
-            currentPlan: serializeForPrompt(journey),
-            instruction,
-            focus,
-          }),
-        },
-      ],
-    },
-    'Journey revision failed',
-    'journey',
-  );
+  const content = await callOpenRouterProxy('journey_revise', {
+    profile: profileForAi(profile),
+    focus,
+    instruction,
+    currentPlan: serializeForPrompt(journey),
+  }, 'Journey revision failed');
 
   return finalizeJourney(content, translation, profile);
 }
