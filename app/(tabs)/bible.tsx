@@ -204,10 +204,12 @@ function VerseRow({
   const bandTop = bandGap / 2;
   const bandFill = highlightColor ? highlightFill(highlightColor) : null;
   const underlineTop = leadingHalf + fontSize * 0.96;
-  // The verse number is a smaller font baseline-aligned in the same row, so its
-  // cell sits a hair lower than the word cells. Nudge its band up so the band's
-  // top edge lines up cleanly with the words' bands (no step at the number).
-  const numberBandTop = bandTop - 2.5;
+  // The number cell and the word cells share one lineHeight and the row is
+  // flex-start aligned, so all cells are the same height with their tops level.
+  // The number's band therefore uses the SAME top as the word bands — any nudge
+  // would step it off the line. (A -2.5 nudge used to compensate for the old
+  // baseline alignment, which shifted the number cell down; flex-start doesn't.)
+  const numberBandTop = bandTop;
 
   return (
     <Pressable onPress={onPress}>
@@ -2607,7 +2609,15 @@ const styles = StyleSheet.create({
   verseWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    alignItems: 'baseline',
+    // NOT 'baseline'. Every word cell shares one lineHeight, so a wrapped line's
+    // height is exactly that lineHeight — UNLESS baseline alignment mixes the
+    // smaller verse-number cell (fontSize ~0.55x, same lineHeight) onto line 1:
+    // baseline-aligning a small box against the big word boxes makes it hang
+    // past the shared baseline and inflates only the first line, so the gap
+    // above line 2 reads larger than every gap below it. flex-start keeps all
+    // boxes the same height (uniform gaps) and matches the highlight band's
+    // "tops aligned" assumption.
+    alignItems: 'flex-start',
     marginBottom: 10,
   },
   verseNumber: {
