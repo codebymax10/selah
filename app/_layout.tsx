@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Appearance, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import * as Notifications from 'expo-notifications';
@@ -140,6 +140,7 @@ function UserDataSyncGate() {
 function NotificationGate() {
   const router = useRouter();
   const lastResponse = Notifications.useLastNotificationResponse();
+  const handledResponseId = useRef<string | null>(null);
 
   useEffect(() => {
     rescheduleNotifications();
@@ -163,12 +164,22 @@ function NotificationGate() {
   }, []);
 
   useEffect(() => {
-    const route = lastResponse?.notification.request.content.data?.route;
+    if (!lastResponse) return;
+    // `useLastNotificationResponse` retains the last tap and replays it on remount
+    // AND on the next cold launch — which would deep-link into a journey when the
+    // reader actually just opened the app normally. Handle each response once (by
+    // id), then clear the native cache so a stale tap can't re-navigate later.
+    const id = lastResponse.notification.request.identifier;
+    if (handledResponseId.current === id) return;
+    handledResponseId.current = id;
+
+    const route = lastResponse.notification.request.content.data?.route;
     // Only deep-link genuine targets (journey days). Verse pings carry the Home
     // route — tapping them just opens the app, no forced tab switch.
     if (typeof route === 'string' && route.startsWith('/journey/')) {
       router.push(route as never);
     }
+    Notifications.clearLastNotificationResponseAsync().catch(() => {});
   }, [lastResponse, router]);
 
   return null;

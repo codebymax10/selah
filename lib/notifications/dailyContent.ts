@@ -72,38 +72,68 @@ export const STARTER_VERSES: Record<CurrentNeed, ReturnVerse> = {
   },
 };
 
-// A stable order over the curated openers so the cold-start fallback can rotate
+// A stable order over the curated openers so any curated rotation walks forward
 // instead of repeating one verse. Day 0 always lands on the reader's own need
-// (index `base`); later days walk forward through the rest.
+// (index `base`); later slots walk forward through the rest.
 const STARTER_NEED_ORDER: CurrentNeed[] = [
   'explanations', 'verses', 'reading_path', 'reflection', 'prayer', 'answers', 'other',
 ];
 
-// Cold-start fallback for a reader who hasn't saved anything yet. Offset 0 (the
-// Home card) always opens with the verse keyed to why they came; later slots in
-// the notification window rotate through the other curated openers, so a
-// journey-first reader with nothing saved doesn't get the same verse every day.
-function pickStarterVerse(firstNeed: CurrentNeed | undefined, dayOffset: number): ReturnVerse {
+// The curated openers as a rotation that LEADS with the verse keyed to why the
+// reader came (their first onboarding need), then walks forward through the rest.
+// Used both for the cold-start path and the sparse-saves blend below.
+function curatedRotation(firstNeed: CurrentNeed | undefined): ReturnVerse[] {
   const base = Math.max(0, STARTER_NEED_ORDER.indexOf(firstNeed ?? 'other'));
-  const i = (base + dayOffset) % STARTER_NEED_ORDER.length;
-  return STARTER_VERSES[STARTER_NEED_ORDER[i]];
+  return STARTER_NEED_ORDER.map(
+    (_, k) => STARTER_VERSES[STARTER_NEED_ORDER[(base + k) % STARTER_NEED_ORDER.length]],
+  );
 }
 
-// Tier 2 → 3 of the ladder: a saved highlight resurfaced (rotated by day), or —
-// for a reader with nothing saved yet — a curated opener (rotated by day too).
-// `today` is injected so the scheduler can reason about future days deterministically.
+// Below this many usable saves a reader doesn't have enough of their own verses to
+// rotate without showing the same one for days, so we blend in curated openers.
+const MIN_SAVES_FOR_SOLO = 5;
+
+// Tier 2 → 3 of the ladder: a saved highlight resurfaced (rotated by day), curated
+// openers blended in while saves are sparse, or — with nothing saved — a curated
+// opener. `today` is injected so the scheduler can reason about future days
+// deterministically.
 export function pickReturnVerse(
   highlights: SavedHighlight[],
   firstNeed: CurrentNeed | undefined,
   dayOffset: number,
   today: Date,
 ): ReturnVerse | null {
-  if (highlights.length > 0) {
-    const sorted = [...highlights].sort((a, b) => a.savedAt - b.savedAt);
-    const index = (dayOfYear(today) + dayOffset) % sorted.length;
-    return sorted[index];
+  // Only resurface saves that actually carry their text. A legacy/empty save
+  // (verseText === '') would render a blank quote on the Home card and a literal
+  // `"" — ref` notification body — and the notification scheduler is offline-pure,
+  // so it can never fetch the missing text back.
+  const usable = highlights
+    .filter(h => h.verseText.trim() !== '')
+    .sort((a, b) => a.savedAt - b.savedAt);
+
+  // Enough of their own to stay fresh unaided — rotate strictly through them, a
+  // different one each day.
+  if (usable.length >= MIN_SAVES_FOR_SOLO) {
+    return usable[(dayOfYear(today) + dayOffset) % usable.length];
   }
-  return pickStarterVerse(firstNeed, dayOffset);
+
+  const curated = curatedRotation(firstNeed);
+
+  // Nothing saved yet → the curated opener (rotated for the notification look-ahead).
+  if (usable.length === 0) {
+    return curated[dayOffset % curated.length];
+  }
+
+  // Sparse (1–4 saves): interleave their verse(s) with curated openers so the surface
+  // alternates their-save → curated → their-save → curated… instead of repeating the
+  // same verse every morning while the reading habit is still forming. Their own saves
+  // lead each pair; the curated slots walk forward so they vary too.
+  const blend: ReturnVerse[] = [];
+  for (let i = 0; i < curated.length; i++) {
+    blend.push(usable[i % usable.length]);
+    blend.push(curated[i]);
+  }
+  return blend[(dayOfYear(today) + dayOffset) % blend.length];
 }
 
 export type NotificationKind = 'journey' | 'verse';

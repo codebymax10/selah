@@ -25,7 +25,6 @@ import {
 } from '@/lib/notifications/dailyContent';
 
 const DAILY_WINDOW_DAYS = 14;
-const WEEKLY_WINDOW_WEEKS = 8;
 const ANDROID_CHANNEL_ID = 'daily-verse';
 
 // A journey day only advances in-app, so every queued ping would advertise the
@@ -57,20 +56,6 @@ export function computeFireDate(
 ): Date {
   const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   d.setDate(d.getDate() + dayOffset);
-  d.setHours(rhythmBaseHour(rhythm), 0, 0, 0);
-  d.setMinutes(d.getMinutes() + jitterMinutes(dayOfYear(d)));
-  return d;
-}
-
-/** Fire time for the Nth upcoming Sunday at the reader's rhythm, plus jitter. */
-export function computeWeeklyFireDate(
-  today: Date,
-  weekOffset: number,
-  rhythm: NotificationRhythm,
-): Date {
-  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const daysUntilSunday = (7 - d.getDay()) % 7; // 0 when today is already Sunday
-  d.setDate(d.getDate() + daysUntilSunday + weekOffset * 7);
   d.setHours(rhythmBaseHour(rhythm), 0, 0, 0);
   d.setMinutes(d.getMinutes() + jitterMinutes(dayOfYear(d)));
   return d;
@@ -196,16 +181,10 @@ async function runReschedule(): Promise<void> {
 
     await Notifications.cancelAllScheduledNotificationsAsync();
 
-    const slots =
-      preference === 'weekly'
-        ? Array.from({ length: WEEKLY_WINDOW_WEEKS }, (_, w) => ({
-            fireDate: computeWeeklyFireDate(now, w, rhythm),
-            dayOffset: w * 7,
-          }))
-        : Array.from({ length: DAILY_WINDOW_DAYS }, (_, i) => ({
-            fireDate: computeFireDate(now, i, rhythm),
-            dayOffset: i,
-          }));
+    const slots = Array.from({ length: DAILY_WINDOW_DAYS }, (_, i) => ({
+      fireDate: computeFireDate(now, i, rhythm),
+      dayOffset: i,
+    }));
 
     // Count journey pings actually placed (not slot index): the nearest slots are
     // often already in the past when the reader enables mid-day, so the journey

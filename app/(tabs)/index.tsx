@@ -177,14 +177,28 @@ export default function HomeScreen() {
     return pickReturnVerse(highlights, profile?.needs?.[0], 0, new Date());
   }, [highlights, profile, profileLoading]);
 
-  // The card is showing the curated opener, not something the reader saved.
-  const isStarter = returnVerse != null && highlights.length === 0;
+  // Whether today's verse is one the reader actually saved or a curated opener.
+  // With sparse saves the two are interleaved day-by-day (see pickReturnVerse), so
+  // this is a per-verse check, not just "has the reader saved anything yet".
+  const isOwnSave = returnVerse != null && highlights.some(
+    h => h.bookId === returnVerse.bookId && h.chapter === returnVerse.chapter && h.verse === returnVerse.verse,
+  );
+  const isCurated = returnVerse != null && !isOwnSave;
 
-  // The curated opener follows the app's translation; a saved highlight keeps the
-  // exact wording the reader highlighted, so normally only the starter is
+  // The card eyebrow: their own verse resurfaced, the brand-new reader's first
+  // verse, or — on a blended curated day for a reader who's saved a little — a
+  // neutral "for today".
+  const eyebrow = isOwnSave
+    ? 'WORTH RETURNING TO'
+    : highlights.length === 0
+      ? 'A VERSE TO BEGIN WITH'
+      : 'A VERSE FOR TODAY';
+
+  // A curated opener follows the app's translation; a saved highlight keeps the
+  // exact wording the reader highlighted, so normally only curated verses are
   // re-fetched. The exception: a saved highlight whose text is missing (an empty
   // or legacy save) — fetch that one too, or the card renders a blank quote.
-  const needsFetch = returnVerse != null && (isStarter || returnVerse.verseText.trim() === '');
+  const needsFetch = returnVerse != null && (isCurated || returnVerse.verseText.trim() === '');
   const effectiveVerseText = usePassageText(
     needsFetch ? returnVerse : null,
     returnVerse?.verseText ?? '',
@@ -362,7 +376,7 @@ export default function HomeScreen() {
               <View style={styles.cardEyebrowRow}>
                 <View style={[styles.cardTick, { backgroundColor: p.accent }]} />
                 <Text style={[styles.cardEyebrow, { color: p.ink3 }]}>
-                  {isStarter ? 'A VERSE TO BEGIN WITH' : 'WORTH RETURNING TO'}
+                  {eyebrow}
                 </Text>
               </View>
               {returnQuote !== '' && (

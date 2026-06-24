@@ -7,7 +7,7 @@ import {
 import { syncLocalPreferences } from '@/lib/userDataSync';
 import { useAuth } from '@/lib/AuthContext';
 
-export type NotificationPreference = 'off' | 'daily' | 'weekly';
+export type NotificationPreference = 'off' | 'daily';
 
 const DEFAULT: NotificationPreference = 'off';
 const listeners = new Set<(preference: NotificationPreference) => void>();

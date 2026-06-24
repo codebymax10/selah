@@ -239,7 +239,8 @@ export async function writeReaderSettingsData(settings: BibleReaderSettings, not
 
 export async function readNotificationPreferenceData(): Promise<NotificationPreference> {
   const stored = await readJson<unknown>(NOTIFICATION_KEY);
-  if (stored === 'off' || stored === 'daily' || stored === 'weekly') return stored;
+  if (stored === 'off' || stored === 'daily') return stored;
+  if (stored === 'weekly') return 'daily'; // legacy: weekly cadence removed → keep them notified
   return readLegacy(LEGACY_NOTIFICATION_ENABLED_KEY) === true ? 'daily' : DEFAULT_NOTIFICATION;
 }
 

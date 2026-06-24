@@ -218,18 +218,16 @@ function VerseRow({
       <View>
         <View style={[styles.verseContent, styles.verseWrap]}>
           <View style={styles.wordCell}>
-            {bandFill || isSelected ? (
+            {/* The number shares the highlight band but is NOT underlined when
+                the verse is selected — only the words carry the underline. */}
+            {bandFill ? (
               <View
                 pointerEvents="none"
                 style={[
                   styles.wordDecor,
-                  { top: numberBandTop, height: bandHeight, backgroundColor: bandFill || 'transparent' },
+                  { top: numberBandTop, height: bandHeight, backgroundColor: bandFill },
                 ]}
-              >
-                {isSelected ? (
-                  <View style={[styles.wordUnderline, { top: underlineTop - numberBandTop, backgroundColor: colors.accent }]} />
-                ) : null}
-              </View>
+              />
             ) : null}
             <Text
               style={[
@@ -542,6 +540,11 @@ export default function BibleScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const lastScrollY = useRef(0);
   const tabBarShown = useRef(true);
+  // True only while this screen is the focused tab. The ScrollView keeps firing
+  // momentum onScroll events after you flick-scroll and switch tabs (the screen
+  // stays mounted), and those late events must NOT touch the shared native tab
+  // bar — otherwise a stray dy>10 hides it on whatever tab is now focused.
+  const isFocusedRef = useRef(false);
 
   // Swipe-to-navigate
   const swipeX = useSharedValue(0);
@@ -577,6 +580,7 @@ export default function BibleScreen() {
 
   // Restore tab bar and header buttons whenever this screen comes into focus
   useFocusEffect(useCallback(() => {
+    isFocusedRef.current = true;
     if (Platform.OS === 'ios') {
       NativeTabBar.setVisible(true, false);
       tabBarShown.current = true;
@@ -590,6 +594,9 @@ export default function BibleScreen() {
     refreshLibrary();
 
     return () => {
+      // Mark unfocused FIRST so any in-flight momentum scroll events bail out of
+      // the tab-bar logic below instead of re-hiding the bar on the next tab.
+      isFocusedRef.current = false;
       if (Platform.OS === 'ios') {
         NativeTabBar.setVisible(true, false);
         tabBarShown.current = true;
@@ -1155,7 +1162,10 @@ export default function BibleScreen() {
       headerCollapsed.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.quad) });
     }
 
-    if (Platform.OS === 'ios') {
+    // Only the focused tab may drive the shared native bar. A blurred Bible
+    // screen still emits momentum onScroll events after a fast flick + tab
+    // switch; without this guard a late event hides the bar on the new tab.
+    if (Platform.OS === 'ios' && isFocusedRef.current) {
       if (dy > 10 && tabBarShown.current) {
         tabBarShown.current = false;
         NativeTabBar.setVisible(false, true);

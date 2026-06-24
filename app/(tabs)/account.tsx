@@ -59,16 +59,6 @@ const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
 const SHARE_URL = 'https://apps.apple.com/app/selah';
 
 const EXPERIENCE_OPTIONS = Object.keys(EXPERIENCE_LABELS) as ExperienceLevel[];
-const NOTIFICATION_OPTIONS: { value: NotificationPreference; label: string }[] = [
-  { value: 'off', label: 'Off' },
-  { value: 'daily', label: 'Daily' },
-  { value: 'weekly', label: 'Weekly' },
-];
-const NOTIFICATION_LABELS: Record<NotificationPreference, string> = {
-  off: 'Off',
-  daily: 'Daily',
-  weekly: 'Weekly',
-};
 const NOTIFICATION_RHYTHM_OPTIONS: { value: NotificationRhythm; label: string }[] = [
   { value: 'morning', label: 'Mornings' },
   { value: 'evening', label: 'Evenings' },
@@ -181,7 +171,6 @@ export default function AccountScreen() {
   const [translationSheet, setTranslationSheet] = useState(false);
   const [showMoreTranslations, setShowMoreTranslations] = useState(false);
   const [notificationSheet, setNotificationSheet] = useState(false);
-  const [rhythmSheet, setRhythmSheet] = useState(false);
 
   // support compose
   const [supportKind, setSupportKind] = useState<SupportKind | null>(null);
@@ -475,20 +464,11 @@ export default function AccountScreen() {
             <Row label="Bible version" value={translationMeta.label} onPress={() => setTranslationSheet(true)} p={p} />
             <Row
               label="Notifications"
-              value={NOTIFICATION_LABELS[notificationPreference]}
+              value={notificationPreference === 'off' ? 'Off' : NOTIFICATION_RHYTHM_LABELS[notificationRhythm]}
               onPress={() => setNotificationSheet(true)}
               p={p}
-              last={notificationPreference === 'off'}
+              last
             />
-            {notificationPreference !== 'off' && (
-              <Row
-                label="When"
-                value={NOTIFICATION_RHYTHM_LABELS[notificationRhythm]}
-                onPress={() => setRhythmSheet(true)}
-                p={p}
-                last
-              />
-            )}
           </Section>
 
           {(savedTotal > 0 || askItems.length > 0) && (
@@ -646,37 +626,22 @@ export default function AccountScreen() {
         p={p}
       />
 
-      <OptionSheet
+      <NotificationSheet
         visible={notificationSheet}
-        title="Notifications"
-        options={NOTIFICATION_OPTIONS}
-        current={notificationPreference}
-        onSelect={(value) => {
-          const next = value as NotificationPreference;
-          setNotificationSheet(false);
-          // Turning notifications on needs OS permission; ask, then save either
-          // way (if denied, the schedule simply stays empty until they allow it
-          // in Settings). The save triggers a reschedule via NotificationGate.
-          if (next === 'off') {
-            setNotificationPreference(next);
+        preference={notificationPreference}
+        rhythm={notificationRhythm}
+        onSetPreference={(next) => {
+          // Turning on needs OS permission; ask, then save either way (if denied,
+          // the schedule stays empty until they allow it in Settings). The save
+          // triggers a reschedule via NotificationGate.
+          if (next === 'daily') {
+            requestNotificationPermission().finally(() => setNotificationPreference('daily'));
           } else {
-            requestNotificationPermission().finally(() => setNotificationPreference(next));
+            setNotificationPreference('off');
           }
         }}
+        onSetRhythm={setNotificationRhythm}
         onClose={() => setNotificationSheet(false)}
-        p={p}
-      />
-
-      <OptionSheet
-        visible={rhythmSheet}
-        title="When"
-        options={NOTIFICATION_RHYTHM_OPTIONS}
-        current={notificationRhythm}
-        onSelect={(value) => {
-          setNotificationRhythm(value as NotificationRhythm);
-          setRhythmSheet(false);
-        }}
-        onClose={() => setRhythmSheet(false)}
         p={p}
       />
     </View>
@@ -825,6 +790,79 @@ function OptionSheet({
               <Text style={[styles.sheetDoneText, { color: p.accent }]}>Done</Text>
             </Pressable>
           )}
+        </View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+// Notifications config in one menu: a yes/no (On / Off) and — once On — the
+// Morning/Evening choice revealed in the same sheet. Replaces the switch + a
+// separate "When" row. Stays open while configuring; "Done" dismisses.
+function NotificationSheet({
+  visible,
+  preference,
+  rhythm,
+  onSetPreference,
+  onSetRhythm,
+  onClose,
+  p,
+}: {
+  visible: boolean;
+  preference: NotificationPreference;
+  rhythm: NotificationRhythm;
+  onSetPreference: (next: NotificationPreference) => void;
+  onSetRhythm: (next: NotificationRhythm) => void;
+  onClose: () => void;
+  p: Pal;
+}) {
+  const on = preference !== 'off';
+  const ON_OFF: { value: NotificationPreference; label: string }[] = [
+    { value: 'daily', label: 'On' },
+    { value: 'off', label: 'Off' },
+  ];
+  return (
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+      <Pressable style={styles.overlay} onPress={onClose}>
+        <View style={[styles.optionSheet, { backgroundColor: p.sheet, shadowColor: p.shadow }]}>
+          <Text style={[styles.sheetKicker, styles.sheetKickerPad, { color: p.ink3 }]}>Notifications</Text>
+          {ON_OFF.map(opt => {
+            const active = preference === opt.value;
+            return (
+              <Pressable
+                key={opt.value}
+                onPress={() => { Haptics.selectionAsync(); onSetPreference(opt.value); }}
+                style={({ pressed }) => [styles.optionRow, { opacity: pressed ? 0.6 : 1 }]}
+              >
+                <Text style={[styles.optionLabel, { color: active ? p.accent : p.ink }]}>{opt.label}</Text>
+                {active && <View style={[styles.optionDot, { backgroundColor: p.accent }]} />}
+              </Pressable>
+            );
+          })}
+
+          {on && (
+            <>
+              <View style={[styles.rowDivider, { backgroundColor: p.rule, marginVertical: 6 }]} />
+              <Text style={[styles.sheetKicker, styles.sheetKickerPad, { color: p.ink3 }]}>When</Text>
+              {NOTIFICATION_RHYTHM_OPTIONS.map(opt => {
+                const active = rhythm === opt.value;
+                return (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => { Haptics.selectionAsync(); onSetRhythm(opt.value); }}
+                    style={({ pressed }) => [styles.optionRow, { opacity: pressed ? 0.6 : 1 }]}
+                  >
+                    <Text style={[styles.optionLabel, { color: active ? p.accent : p.ink }]}>{opt.label}</Text>
+                    {active && <View style={[styles.optionDot, { backgroundColor: p.accent }]} />}
+                  </Pressable>
+                );
+              })}
+            </>
+          )}
+
+          <Pressable onPress={onClose} hitSlop={8} style={({ pressed }) => [styles.sheetDone, { opacity: pressed ? 0.6 : 1 }]}>
+            <Text style={[styles.sheetDoneText, { color: p.accent }]}>Done</Text>
+          </Pressable>
         </View>
       </Pressable>
     </Modal>

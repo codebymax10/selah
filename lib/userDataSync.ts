@@ -590,7 +590,10 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
     shouldHydrateRemoteState && (remote.preferences?.notification_preference === 'off' ||
     remote.preferences?.notification_preference === 'daily' ||
     remote.preferences?.notification_preference === 'weekly')
-      ? writeNotificationPreferenceData(remote.preferences.notification_preference)
+      ? writeNotificationPreferenceData(
+          // 'weekly' is a removed legacy value — normalize it to 'daily'.
+          remote.preferences.notification_preference === 'off' ? 'off' : 'daily',
+        )
       : Promise.resolve(),
     shouldHydrateRemoteState && remote.preferences
       ? writeReaderSettingsData({
