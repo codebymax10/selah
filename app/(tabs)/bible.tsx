@@ -93,6 +93,23 @@ const HIGHLIGHT_COLORS = [
   '#A89EC2', // soft lavender — muted
 ];
 
+// Highlight marker fill. Each verse renders one cell per word, so a highlight
+// is drawn as a band behind each cell; to make the band corners round only at a
+// line's start/end (not at every word seam) neighbouring cells overlap. Overlap
+// only stays invisible if the fill is fully OPAQUE, so we pre-blend the saved
+// hue onto the reader background (#FAF8F5) at marker strength rather than using
+// a translucent backgroundColor.
+const READER_BG_RGB = [250, 248, 245];
+function highlightFill(hex: string): string {
+  if (!hex || hex[0] !== '#' || hex.length < 7) return hex;
+  const a = 0.5;
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const mix = (c: number, bg: number) => Math.round(c * a + bg * (1 - a));
+  return `rgb(${mix(r, READER_BG_RGB[0])}, ${mix(g, READER_BG_RGB[1])}, ${mix(b, READER_BG_RGB[2])})`;
+}
+
 const READER_THEMES: { label: string; value: BibleReaderTheme }[] = [
   { label: 'Light', value: 'light' },
   { label: 'Dark', value: 'dark' },
@@ -168,6 +185,30 @@ function VerseRow({
   // path; flexbox does the wrapping, so every word always renders.
   const words = cleanText.split(' ');
 
+  // Highlight + selection decorations are drawn as absolutely-positioned layers
+  // behind each word cell rather than as per-<Text> backgroundColor /
+  // textDecorationLine. Each cell spans its word + trailing space, so adjacent
+  // cells on a line butt edge-to-edge: the band and the underline read as ONE
+  // continuous stroke per visual line (not a per-word blob / dashed underline).
+  // The band is inset vertically so wrapped lines stay separate marker strokes
+  // instead of merging into a single block; metrics are derived from the live
+  // font size / line height so they track the reader's text-size setting.
+  const fontSize = typography.fontSize;
+  const lineHeight = typography.lineHeight;
+  const leadingHalf = (lineHeight - fontSize) / 2;
+  // Band fills most of the line box (so the highlight has breathing room around
+  // the glyphs rather than shrink-wrapping them) while leaving a gap so wrapped
+  // lines read as separate marker strokes instead of one block.
+  const bandGap = 6;
+  const bandHeight = lineHeight - bandGap;
+  const bandTop = bandGap / 2;
+  const bandFill = highlightColor ? highlightFill(highlightColor) : null;
+  const underlineTop = leadingHalf + fontSize * 0.96;
+  // The verse number is a smaller font baseline-aligned in the same row, so its
+  // cell sits a hair lower than the word cells. Nudge its band up so the band's
+  // top edge lines up cleanly with the words' bands (no step at the number).
+  const numberBandTop = bandTop - 2.5;
+
   return (
     <Pressable onPress={onPress}>
       {/* Full-bleed row. The reading inset lives on `verseContent`, not the list
@@ -176,26 +217,51 @@ function VerseRow({
           (a child outside its item's box does not get taps). */}
       <View>
         <View style={[styles.verseContent, styles.verseWrap]}>
-          <Text
-            style={[
-              styles.verseNumber,
-              { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
-            ]}
-          >
-            {verse.verse}
-          </Text>
-          {words.map((word, i) => (
+          <View style={styles.wordCell}>
+            {bandFill || isSelected ? (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.wordDecor,
+                  { top: numberBandTop, height: bandHeight, backgroundColor: bandFill || 'transparent' },
+                ]}
+              >
+                {isSelected ? (
+                  <View style={[styles.wordUnderline, { top: underlineTop - numberBandTop, backgroundColor: colors.accent }]} />
+                ) : null}
+              </View>
+            ) : null}
             <Text
-              key={i}
               style={[
-                { color: colors.text },
-                typography,
-                highlightColor ? { backgroundColor: highlightColor + '72' } : null,
-                isSelected ? { textDecorationLine: 'underline', textDecorationColor: colors.accent } : null,
+                styles.verseNumber,
+                { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
               ]}
             >
-              {i === words.length - 1 ? word : `${word} `}
+              {verse.verse}
             </Text>
+          </View>
+          {words.map((word, i) => (
+            <View key={i} style={styles.wordCell}>
+              {bandFill || isSelected ? (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.wordDecor,
+                    { top: bandTop, height: bandHeight, backgroundColor: bandFill || 'transparent' },
+                  ]}
+                >
+                  {/* Underline lives inside the band so the overlap that hides
+                      the band's rounded seams also keeps the underline unbroken
+                      (each covering band carries its own segment across). */}
+                  {isSelected ? (
+                    <View style={[styles.wordUnderline, { top: underlineTop - bandTop, backgroundColor: colors.accent }]} />
+                  ) : null}
+                </View>
+              ) : null}
+              <Text style={[{ color: colors.text }, typography]}>
+                {i === words.length - 1 ? word : `${word} `}
+              </Text>
+            </View>
           ))}
         </View>
         {/* Note marker — a small dot in the right margin (mirrors the left reading
@@ -2537,6 +2603,28 @@ const styles = StyleSheet.create({
   verseNumber: {
     fontFamily: 'Newsreader_600SemiBold',
     marginRight: 5,
+  },
+  // One cell per word; the trailing space lives inside the cell so neighbouring
+  // cells touch and their decoration layers form one continuous stroke per line.
+  wordCell: {
+    position: 'relative',
+  },
+  wordDecor: {
+    position: 'absolute',
+    // Extend each cell's band past its edges by the corner radius so adjacent
+    // (opaque) bands overlap and cover each other's rounded corners — only the
+    // genuine first/last word on a line keeps a rounded, padded end. overflow
+    // hidden keeps the child underline clipped to the rounded shape.
+    left: -5,
+    right: -5,
+    borderRadius: 5,
+    overflow: 'hidden',
+  },
+  wordUnderline: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 1.5,
   },
   // ── Centered states ──
   centered: {

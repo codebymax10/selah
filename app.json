@@ -53,6 +53,12 @@
         }
       ],
       "expo-apple-authentication",
+      [
+        "expo-notifications",
+        {
+          "color": "#C4834A"
+        }
+      ],
       "./plugins/withSigning"
     ],
     "experiments": {

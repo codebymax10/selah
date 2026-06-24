@@ -1,12 +1,18 @@
 import { useEffect } from 'react';
-import { Appearance, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Appearance, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { GateProvider, useGate } from '@/lib/GateContext';
 import { syncUserData } from '@/lib/userDataSync';
+import { subscribeLocalData } from '@/lib/localDataStore';
+import {
+  configureNotificationHandler,
+  rescheduleNotifications,
+} from '@/lib/notifications/scheduler';
 import { AccountUpsellModal } from '@/components/AccountUpsellModal';
 import { useFonts, SourceSerif4_400Regular, SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4';
 import {
@@ -70,6 +76,9 @@ Sentry.init({
 // Keep the app shell light. Bible reading has its own page-specific theme.
 Appearance.setColorScheme('light');
 
+// How daily-verse notifications present while the app is open (quiet, no badge).
+configureNotificationHandler();
+
 // Single routing state machine for the whole app:
 //   not onboarded            → /onboarding (personalization comes first)
 //   onboarded, no session/guest → /(auth)/sign-in
@@ -118,6 +127,49 @@ function UserDataSyncGate() {
     if (!user) return;
     syncUserData(user.id);
   }, [user]);
+
+  return null;
+}
+
+// Drives the local daily-verse engine. Renders nothing.
+//  • Re-queues the rolling notification window on launch, on every foreground
+//    (so the verses stay fresh against new highlights/journey progress), and
+//    whenever the reader changes their notification preference or rhythm.
+//  • Routes taps: a journey ping deep-links to that day; a verse ping just opens
+//    the app (its "Worth returning to" card is already on Home).
+function NotificationGate() {
+  const router = useRouter();
+  const lastResponse = Notifications.useLastNotificationResponse();
+
+  useEffect(() => {
+    rescheduleNotifications();
+    const appStateSub = AppState.addEventListener('change', state => {
+      if (state === 'active') rescheduleNotifications();
+    });
+    const unsubPref = subscribeLocalData('notificationPreference', rescheduleNotifications);
+    const unsubRhythm = subscribeLocalData('notificationRhythm', rescheduleNotifications);
+    // Completing a journey day (or saving a verse) changes what the next ping
+    // should say. Rebuild immediately so a queued ping never advertises a day
+    // you've already finished — instead of waiting for the next foreground.
+    const unsubJourney = subscribeLocalData('journey', rescheduleNotifications);
+    const unsubLibrary = subscribeLocalData('library', rescheduleNotifications);
+    return () => {
+      appStateSub.remove();
+      unsubPref();
+      unsubRhythm();
+      unsubJourney();
+      unsubLibrary();
+    };
+  }, []);
+
+  useEffect(() => {
+    const route = lastResponse?.notification.request.content.data?.route;
+    // Only deep-link genuine targets (journey days). Verse pings carry the Home
+    // route — tapping them just opens the app, no forced tab switch.
+    if (typeof route === 'string' && route.startsWith('/journey/')) {
+      router.push(route as never);
+    }
+  }, [lastResponse, router]);
 
   return null;
 }
@@ -220,6 +272,7 @@ function RootLayout() {
         <AuthProvider>
           <GateProvider>
             <UserDataSyncGate />
+            <NotificationGate />
             <RootNavigator />
             <AccountUpsellModal />
           </GateProvider>

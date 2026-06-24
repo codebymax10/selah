@@ -66,7 +66,7 @@ export default function JourneyCard({
     ? (active.title?.trim() ? active.title.trim().toUpperCase() : 'YOUR JOURNEY')
     : hasHistory
       ? 'WHAT’S NEXT'
-      : 'BEGIN YOUR JOURNEY';
+      : 'START HERE';
 
   function openCreate() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -84,13 +84,13 @@ export default function JourneyCard({
           <ActiveBody journey={active} onContinue={onContinue} />
         ) : (
           <InviteBody
-            title={hasHistory ? 'Ready for what’s next' : 'A path made for you'}
+            title={hasHistory ? 'Ready for what’s next' : 'Your daily reading'}
             body={
               hasHistory
                 ? 'Pick a path or shape your own — a little each day.'
-                : 'Choose a starting point or tell Selah what you’re walking through.'
+                : 'A short, guided Bible reading each day, with space to reflect — shaped around whatever you’re walking through.'
             }
-            cta={hasHistory ? 'Begin the next journey' : 'Begin your journey'}
+            cta={hasHistory ? 'Begin the next journey' : 'Choose your reading'}
             onPress={openCreate}
           />
         )}

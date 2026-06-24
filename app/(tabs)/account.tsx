@@ -39,6 +39,8 @@ import type { SyncStatus } from '@/lib/userDataSync';
 import { sendSupportMessage, SUPPORT_EMAIL, type SupportKind } from '@/lib/supportEmail';
 import { useTranslation } from '@/lib/useTranslation';
 import { useNotificationPreference, type NotificationPreference } from '@/lib/useNotificationPreference';
+import { useNotificationRhythm, type NotificationRhythm } from '@/lib/useNotificationRhythm';
+import { requestNotificationPermission } from '@/lib/notifications/scheduler';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import {
   EXPERIENCE_LABELS,
@@ -66,6 +68,14 @@ const NOTIFICATION_LABELS: Record<NotificationPreference, string> = {
   off: 'Off',
   daily: 'Daily',
   weekly: 'Weekly',
+};
+const NOTIFICATION_RHYTHM_OPTIONS: { value: NotificationRhythm; label: string }[] = [
+  { value: 'morning', label: 'Mornings' },
+  { value: 'evening', label: 'Evenings' },
+];
+const NOTIFICATION_RHYTHM_LABELS: Record<NotificationRhythm, string> = {
+  morning: 'Mornings',
+  evening: 'Evenings',
 };
 
 function titleCase(s: string): string {
@@ -119,6 +129,7 @@ export default function AccountScreen() {
   const { profile, update: updateProfile } = useOnboardingProfile();
   const [translation, setTranslation] = useTranslation();
   const [notificationPreference, setNotificationPreference] = useNotificationPreference();
+  const [notificationRhythm, setNotificationRhythm] = useNotificationRhythm();
   const quota = useGuestAiUsage();
   const refreshQuota = quota.refresh;
 
@@ -170,6 +181,7 @@ export default function AccountScreen() {
   const [translationSheet, setTranslationSheet] = useState(false);
   const [showMoreTranslations, setShowMoreTranslations] = useState(false);
   const [notificationSheet, setNotificationSheet] = useState(false);
+  const [rhythmSheet, setRhythmSheet] = useState(false);
 
   // support compose
   const [supportKind, setSupportKind] = useState<SupportKind | null>(null);
@@ -466,8 +478,17 @@ export default function AccountScreen() {
               value={NOTIFICATION_LABELS[notificationPreference]}
               onPress={() => setNotificationSheet(true)}
               p={p}
-              last
+              last={notificationPreference === 'off'}
             />
+            {notificationPreference !== 'off' && (
+              <Row
+                label="When"
+                value={NOTIFICATION_RHYTHM_LABELS[notificationRhythm]}
+                onPress={() => setRhythmSheet(true)}
+                p={p}
+                last
+              />
+            )}
           </Section>
 
           {(savedTotal > 0 || askItems.length > 0) && (
@@ -631,10 +652,31 @@ export default function AccountScreen() {
         options={NOTIFICATION_OPTIONS}
         current={notificationPreference}
         onSelect={(value) => {
-          setNotificationPreference(value as NotificationPreference);
+          const next = value as NotificationPreference;
           setNotificationSheet(false);
+          // Turning notifications on needs OS permission; ask, then save either
+          // way (if denied, the schedule simply stays empty until they allow it
+          // in Settings). The save triggers a reschedule via NotificationGate.
+          if (next === 'off') {
+            setNotificationPreference(next);
+          } else {
+            requestNotificationPermission().finally(() => setNotificationPreference(next));
+          }
         }}
         onClose={() => setNotificationSheet(false)}
+        p={p}
+      />
+
+      <OptionSheet
+        visible={rhythmSheet}
+        title="When"
+        options={NOTIFICATION_RHYTHM_OPTIONS}
+        current={notificationRhythm}
+        onSelect={(value) => {
+          setNotificationRhythm(value as NotificationRhythm);
+          setRhythmSheet(false);
+        }}
+        onClose={() => setRhythmSheet(false)}
         p={p}
       />
     </View>

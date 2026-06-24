@@ -1,0 +1,241 @@
+// Local notification engine. No server, no push tokens: the app schedules a
+// rolling window of dated local notifications on-device, recomputing it every
+// time the app foregrounds. The verse a reader taps each morning is the same one
+// the Home card shows that day (both come from lib/notifications/dailyContent).
+//
+// Why a rolling window instead of one repeating trigger: a repeating trigger
+// can't vary its content, so it would show the same verse forever. We queue ~14
+// distinct dated notifications (well under iOS's 64-pending cap) and top them up
+// on each foreground, which keeps every day's ping personal.
+
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
+import {
+  readJourneyData,
+  readLibraryData,
+  readNotificationPreferenceData,
+  readNotificationRhythmData,
+} from '@/lib/localDataStore';
+import { readOnboardingProfile } from '@/lib/useOnboardingProfile';
+import type { NotificationRhythm } from '@/lib/useNotificationRhythm';
+import {
+  buildNotificationContent,
+  dayOfYear,
+  type NotificationContent,
+} from '@/lib/notifications/dailyContent';
+
+const DAILY_WINDOW_DAYS = 14;
+const WEEKLY_WINDOW_WEEKS = 8;
+const ANDROID_CHANNEL_ID = 'daily-verse';
+
+// A journey day only advances in-app, so every queued ping would advertise the
+// same day. Only the nearest ping carries the journey; the rest of the window
+// rotates verses. The window is rebuilt on each foreground, so a fresh journey
+// ping reappears every time the reader actually opens the app.
+const JOURNEY_PING_SLOTS = 1;
+
+// ── Timing (pure, unit-testable) ─────────────────────────────────────────────
+
+function rhythmBaseHour(rhythm: NotificationRhythm): number {
+  return rhythm === 'evening' ? 21 : 8;
+}
+
+// Deterministic ±15-minute jitter seeded by the calendar day. A given date keeps
+// a stable fire time across the many re-queues that happen as the app foregrounds
+// ("around 8", never a robotic 08:00:00 — but not jumping around each launch).
+export function jitterMinutes(seed: number): number {
+  const x = Math.sin(seed * 12.9898) * 43758.5453;
+  const frac = x - Math.floor(x); // [0, 1)
+  return Math.round((frac * 2 - 1) * 15); // [-15, 15]
+}
+
+/** Fire time for `today + dayOffset` at the reader's rhythm, plus organic jitter. */
+export function computeFireDate(
+  today: Date,
+  dayOffset: number,
+  rhythm: NotificationRhythm,
+): Date {
+  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  d.setDate(d.getDate() + dayOffset);
+  d.setHours(rhythmBaseHour(rhythm), 0, 0, 0);
+  d.setMinutes(d.getMinutes() + jitterMinutes(dayOfYear(d)));
+  return d;
+}
+
+/** Fire time for the Nth upcoming Sunday at the reader's rhythm, plus jitter. */
+export function computeWeeklyFireDate(
+  today: Date,
+  weekOffset: number,
+  rhythm: NotificationRhythm,
+): Date {
+  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const daysUntilSunday = (7 - d.getDay()) % 7; // 0 when today is already Sunday
+  d.setDate(d.getDate() + daysUntilSunday + weekOffset * 7);
+  d.setHours(rhythmBaseHour(rhythm), 0, 0, 0);
+  d.setMinutes(d.getMinutes() + jitterMinutes(dayOfYear(d)));
+  return d;
+}
+
+// ── Native setup ─────────────────────────────────────────────────────────────
+
+// How a notification behaves while the app is foregrounded. Quiet by design —
+// shown, but no badge, so it never feels like the app is nagging.
+export function configureNotificationHandler(): void {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+    }),
+  });
+}
+
+async function ensureAndroidChannel(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
+    name: 'Daily verse',
+    importance: Notifications.AndroidImportance.DEFAULT,
+    sound: 'default',
+  });
+}
+
+/**
+ * Ask for OS notification permission. Only call this from a warm in-app moment
+ * (the pre-prime), never cold — once denied, iOS won't show the dialog again.
+ */
+export async function requestNotificationPermission(): Promise<boolean> {
+  const existing = await Notifications.getPermissionsAsync();
+  if (existing.granted) return true;
+  if (existing.status === 'denied' && !existing.canAskAgain) return false;
+  const requested = await Notifications.requestPermissionsAsync({
+    ios: { allowAlert: true, allowBadge: false, allowSound: true },
+  });
+  return requested.granted;
+}
+
+export async function hasNotificationPermission(): Promise<boolean> {
+  const existing = await Notifications.getPermissionsAsync();
+  return existing.granted;
+}
+
+// ── Scheduling ───────────────────────────────────────────────────────────────
+
+async function scheduleOne(content: NotificationContent, fireDate: Date): Promise<void> {
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: content.title,
+      body: content.body,
+      data: { route: content.route, kind: content.kind },
+      sound: 'default',
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: fireDate,
+      channelId: ANDROID_CHANNEL_ID,
+    },
+  });
+}
+
+/**
+ * Rebuild the entire scheduled window from current data + preferences. Safe to
+ * call often (it's the foreground hook): it cancels everything and re-queues.
+ * Best-effort — a reminder must never crash the app, so all errors are swallowed.
+ *
+ * Coalescing guard: triggers can arrive in a burst (a foreground landing together
+ * with a journey/library write), and two rebuilds interleaving could double-queue
+ * the window (each cancels, then both schedule). So run at most one at a time; if
+ * another request arrives mid-run, do exactly one more pass afterward so the final
+ * queue still reflects the latest data.
+ */
+let rescheduleRunning = false;
+let reschedulePending = false;
+
+export async function rescheduleNotifications(): Promise<void> {
+  if (rescheduleRunning) {
+    reschedulePending = true;
+    return;
+  }
+  rescheduleRunning = true;
+  try {
+    do {
+      reschedulePending = false;
+      await runReschedule();
+    } while (reschedulePending);
+  } finally {
+    rescheduleRunning = false;
+  }
+}
+
+async function runReschedule(): Promise<void> {
+  try {
+    const preference = await readNotificationPreferenceData();
+
+    if (preference === 'off') {
+      await Notifications.cancelAllScheduledNotificationsAsync();
+      return;
+    }
+
+    // Only schedule if the OS has actually granted permission; we never prompt
+    // from here (that's the pre-prime's job).
+    if (!(await hasNotificationPermission())) {
+      await Notifications.cancelAllScheduledNotificationsAsync();
+      return;
+    }
+
+    await ensureAndroidChannel();
+
+    const [rhythm, journeyState, library, profile] = await Promise.all([
+      readNotificationRhythmData(),
+      readJourneyData(),
+      readLibraryData(),
+      readOnboardingProfile(),
+    ]);
+    const firstNeed = profile?.needs?.[0];
+    const now = new Date();
+
+    await Notifications.cancelAllScheduledNotificationsAsync();
+
+    const slots =
+      preference === 'weekly'
+        ? Array.from({ length: WEEKLY_WINDOW_WEEKS }, (_, w) => ({
+            fireDate: computeWeeklyFireDate(now, w, rhythm),
+            dayOffset: w * 7,
+          }))
+        : Array.from({ length: DAILY_WINDOW_DAYS }, (_, i) => ({
+            fireDate: computeFireDate(now, i, rhythm),
+            dayOffset: i,
+          }));
+
+    // Count journey pings actually placed (not slot index): the nearest slots are
+    // often already in the past when the reader enables mid-day, so the journey
+    // ping should land on the first *future* slot, not be silently skipped.
+    let journeyPingsPlaced = 0;
+    for (const { fireDate, dayOffset } of slots) {
+      if (fireDate.getTime() <= now.getTime()) continue; // can't schedule the past
+      const content = buildNotificationContent({
+        journey: journeyState.active,
+        highlights: library.highlights,
+        firstNeed,
+        dayOffset,
+        today: now,
+        allowJourney: journeyPingsPlaced < JOURNEY_PING_SLOTS,
+      });
+      if (content) {
+        await scheduleOne(content, fireDate);
+        if (content.kind === 'journey') journeyPingsPlaced += 1;
+      }
+    }
+  } catch {
+    // Swallow — scheduling is best-effort and must not surface to the reader.
+  }
+}
+
+/** Turn notifications fully off and clear the queue (used when the toggle goes Off). */
+export async function cancelAllNotifications(): Promise<void> {
+  try {
+    await Notifications.cancelAllScheduledNotificationsAsync();
+  } catch {
+    // best-effort
+  }
+}

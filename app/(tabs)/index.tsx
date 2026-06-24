@@ -25,11 +25,13 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useLastRead } from '@/lib/useLastRead';
 import { useLibrary } from '@/lib/useLibrary';
-import { useOnboardingProfile, type CurrentNeed } from '@/lib/useOnboardingProfile';
+import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
+import { pickReturnVerse, type ReturnVerse } from '@/lib/notifications/dailyContent';
 import { useStreak } from '@/lib/useStreak';
 import { useJourney } from '@/lib/useJourney';
 import JourneyCard from '@/components/JourneyCard';
 import FeelingCard from '@/components/FeelingCard';
+import NotificationPrePrime from '@/components/NotificationPrePrime';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { generateDevotional } from '@/lib/quickDevotional';
 import { useTranslation } from '@/lib/useTranslation';
@@ -39,64 +41,10 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = Easing.out(Easing.cubic);
 
-// The day index drives which saved highlight resurfaces in "Worth returning
-// to", rotated so a different one comes back each day.
-function dayOfYear(d: Date): number {
-  const start = new Date(d.getFullYear(), 0, 0);
-  return Math.floor((d.getTime() - start.getTime()) / 86400000);
-}
-
 function getGreeting(): string {
   return 'Hello';
 }
 
-// The minimal shape the "return" card needs — a saved highlight is a superset,
-// so both a real save and a curated opener flow through the same render path.
-type ReturnVerse = {
-  bookId: string;
-  bookName: string;
-  chapter: number;
-  verse: number;
-  verseEnd?: number;
-  verseText: string;
-};
-
-// A brand-new reader has nothing saved yet, so the "worth returning to" card
-// would vanish and leave the page feeling unfinished. Instead we open with a
-// curated verse keyed to why they came (their first onboarding need), so there
-// is always something to sit with — and a natural first verse to highlight,
-// which then replaces it with the real thing. KJV to match the default
-// translation; the card truncates long ones the same way it does a highlight.
-const STARTER_VERSES: Record<CurrentNeed, ReturnVerse> = {
-  explanations: {
-    bookId: 'psalms', bookName: 'Psalms', chapter: 119, verse: 105,
-    verseText: 'Thy word is a lamp unto my feet, and a light unto my path.',
-  },
-  verses: {
-    bookId: 'isaiah', bookName: 'Isaiah', chapter: 41, verse: 10,
-    verseText: 'Fear thou not; for I am with thee: be not dismayed; for I am thy God: I will strengthen thee; yea, I will help thee; yea, I will uphold thee with the right hand of my righteousness.',
-  },
-  reading_path: {
-    bookId: 'lamentations', bookName: 'Lamentations', chapter: 3, verse: 22, verseEnd: 23,
-    verseText: "It is of the LORD's mercies that we are not consumed, because his compassions fail not. They are new every morning: great is thy faithfulness.",
-  },
-  reflection: {
-    bookId: 'psalms', bookName: 'Psalms', chapter: 46, verse: 10,
-    verseText: 'Be still, and know that I am God: I will be exalted among the heathen, I will be exalted in the earth.',
-  },
-  prayer: {
-    bookId: 'philippians', bookName: 'Philippians', chapter: 4, verse: 6, verseEnd: 7,
-    verseText: 'Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God. And the peace of God, which passeth all understanding, shall keep your hearts and minds through Christ Jesus.',
-  },
-  answers: {
-    bookId: 'proverbs', bookName: 'Proverbs', chapter: 3, verse: 5, verseEnd: 6,
-    verseText: 'Trust in the LORD with all thine heart; and lean not unto thine own understanding. In all thy ways acknowledge him, and he shall direct thy paths.',
-  },
-  other: {
-    bookId: 'psalms', bookName: 'Psalms', chapter: 23, verse: 1,
-    verseText: 'The LORD is my shepherd; I shall not want.',
-  },
-};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The material system. One rule governs every surface: only opaque surfaces
@@ -213,7 +161,6 @@ export default function HomeScreen() {
   const [devotionalError, setDevotionalError] = useState<string | null>(null);
 
   const firstName = profile?.name?.split(' ')[0] ?? 'friend';
-  const day = dayOfYear(new Date());
 
   const activityTimestamps = useMemo(
     () => [...highlights, ...notes, ...reflections, ...insights].map(item => item.savedAt),
@@ -222,18 +169,13 @@ export default function HomeScreen() {
   const streak = useStreak(activityTimestamps);
 
   // Worth returning to: a saved highlight resurfaced to revisit, rotated by day
-  // so a different one comes back each day. A brand-new reader has nothing saved
-  // yet — rather than let the card (and the page) fall away, we open with a
-  // curated verse keyed to their first onboarding need. It hands off to the real
-  // rotation the moment they highlight anything.
+  // so a different one comes back each day; a brand-new reader gets the curated
+  // opener for their first need. Shared with the daily notification (see
+  // lib/notifications/dailyContent) so the card and the morning ping match.
   const returnVerse = useMemo<ReturnVerse | null>(() => {
-    if (highlights.length > 0) {
-      const sorted = [...highlights].sort((a, b) => a.savedAt - b.savedAt);
-      return sorted[day % sorted.length];
-    }
     if (profileLoading) return null; // avoid a flash of the default before the need resolves
-    return STARTER_VERSES[profile?.needs?.[0] ?? 'other'];
-  }, [highlights, day, profile, profileLoading]);
+    return pickReturnVerse(highlights, profile?.needs?.[0], 0, new Date());
+  }, [highlights, profile, profileLoading]);
 
   // The card is showing the curated opener, not something the reader saved.
   const isStarter = returnVerse != null && highlights.length === 0;
@@ -423,7 +365,9 @@ export default function HomeScreen() {
                   {isStarter ? 'A VERSE TO BEGIN WITH' : 'WORTH RETURNING TO'}
                 </Text>
               </View>
-              <Text style={[styles.threadQuote, { color: p.ink2 }]}>&ldquo;{returnQuote}&rdquo;</Text>
+              {returnQuote !== '' && (
+                <Text style={[styles.threadQuote, { color: p.ink2 }]}>&ldquo;{returnQuote}&rdquo;</Text>
+              )}
               <Text style={[styles.threadAttr, { color: p.ink4 }]}>
                 {`${returnVerse.bookName} ${returnVerse.chapter}:${returnVerse.verse}${returnVerse.verseEnd && returnVerse.verseEnd > returnVerse.verse ? `-${returnVerse.verseEnd}` : ''}`.toUpperCase()}
               </Text>
@@ -470,6 +414,10 @@ export default function HomeScreen() {
           <FeelingCard colors={p} onReadInFull={(passage) => openPlace(passage)} />
         </Animated.View>
       </ScrollView>
+
+      {/* Warm, once-only invitation to enable the daily verse — appears after the
+          reader has saved something or finished a journey day. */}
+      <NotificationPrePrime />
     </KeyboardAvoidingView>
   );
 }

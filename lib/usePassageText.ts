@@ -48,11 +48,17 @@ export function usePassageText(
     const passageChanged = prevKey.current !== key;
     prevKey.current = key;
     const willFetch = shouldFetchPassage(!!passage, fallback, translation);
-    // Reset to the bundled fallback when the verse itself changes, or when KJV is
-    // the source of truth and no fetch will replace it. On a translation-only
-    // switch we keep the current text until the new one loads, so the card
-    // doesn't flash KJV mid-swap.
-    if (passageChanged || (translation === 'kjv' && !willFetch)) setText(fallback);
+    // Show the fallback whenever the verse changes, or whenever no fetch will
+    // replace it — including a null passage (the caller is just echoing its own
+    // saved text) or KJV (the bundled wording IS the source of truth). Without
+    // the `!willFetch` case, a fallback that arrives AFTER mount — e.g. the Home
+    // "worth returning to" card resolving its highlight a tick later, under any
+    // non-KJV translation — never reaches `text`, which stays the empty string
+    // captured by `useState` at mount, rendering a blank quote. The one case we
+    // must NOT reset is a translation-only switch with a real passage (willFetch
+    // true, same key): there we keep the current text until the new one loads so
+    // the card doesn't flash the old translation mid-swap.
+    if (passageChanged || !willFetch) setText(fallback);
     if (!willFetch || !passage) return;
     let cancelled = false;
     fetchPassageVerses(passage.bookId, passage.chapter, passage.verse, passage.verseEnd, translation)

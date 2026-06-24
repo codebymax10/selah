@@ -11,6 +11,7 @@ import type {
 } from '@/lib/useLibrary';
 import type { BibleReaderSettings } from '@/lib/useBibleReaderSettings';
 import type { NotificationPreference } from '@/lib/useNotificationPreference';
+import type { NotificationRhythm } from '@/lib/useNotificationRhythm';
 import { EMPTY_JOURNEY_STATE, type Journey, type JourneyState } from '@/lib/journey/types';
 
 export type LastRead = { bookId: string; chapter: number };
@@ -30,6 +31,7 @@ export type LocalDataArea =
   | 'lastRead'
   | 'readerSettings'
   | 'notificationPreference'
+  | 'notificationRhythm'
   | 'onboardingProfile'
   | 'journey';
 
@@ -47,6 +49,7 @@ const LEGACY_LAST_BOOK_KEY = 'bible_last_book';
 const LEGACY_LAST_CHAPTER_KEY = 'bible_last_chapter';
 const READER_SETTINGS_KEY = 'bible_reader_settings_v1';
 const NOTIFICATION_KEY = 'selah_notification_preference';
+const NOTIFICATION_RHYTHM_KEY = 'selah_notification_rhythm';
 const JOURNEY_KEY = 'selah_journey_v1';
 const LEGACY_NOTIFICATION_ENABLED_KEY = 'selah_notifications_enabled';
 
@@ -59,6 +62,7 @@ const DEFAULT_READER_SETTINGS: BibleReaderSettings = {
   lineSpacing: 12,
 };
 const DEFAULT_NOTIFICATION: NotificationPreference = 'off';
+const DEFAULT_RHYTHM: NotificationRhythm = 'morning';
 
 const listeners = new Map<LocalDataArea, Set<Listener>>();
 
@@ -245,6 +249,19 @@ export async function writeNotificationPreferenceData(
 ) {
   await writeJson(NOTIFICATION_KEY, preference);
   if (notify) notifyLocalData('notificationPreference');
+}
+
+export async function readNotificationRhythmData(): Promise<NotificationRhythm> {
+  const stored = await readJson<unknown>(NOTIFICATION_RHYTHM_KEY);
+  return stored === 'morning' || stored === 'evening' ? stored : DEFAULT_RHYTHM;
+}
+
+export async function writeNotificationRhythmData(
+  rhythm: NotificationRhythm,
+  notify = true,
+) {
+  await writeJson(NOTIFICATION_RHYTHM_KEY, rhythm);
+  if (notify) notifyLocalData('notificationRhythm');
 }
 
 function normalizeJourney(value: unknown): Journey | null {
