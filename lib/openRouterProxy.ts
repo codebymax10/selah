@@ -21,6 +21,7 @@ export type AiOperation =
   | 'bible_explain'
   | 'bible_devotional_explain'
   | 'bible_reflection'
+  | 'bible_reflection_chat'
   | 'bible_passage_chat'
   | 'journey_generate'
   | 'journey_revise'
@@ -76,6 +77,14 @@ export type AiOperationPayloads = {
     translation: string;
     context: 'reader' | 'journey';
   };
+  bible_reflection_chat: {
+    reference: string;
+    passageText: string;
+    translation: string;
+    readerName?: string | null;
+    stage: 'open' | 'continue' | 'close';
+    exchanges: { question: string; answer: string }[];
+  };
   bible_passage_chat: {
     reference: string;
     passageText: string;
@@ -115,6 +124,7 @@ const OPERATION_FEATURE: Record<AiOperation, AiFeature> = {
   bible_explain: 'explanation',
   bible_devotional_explain: 'journey_day',
   bible_reflection: 'explanation',
+  bible_reflection_chat: 'explanation',
   bible_passage_chat: 'ask',
   journey_generate: 'journey',
   journey_revise: 'journey',

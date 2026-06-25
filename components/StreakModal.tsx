@@ -2,21 +2,24 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { dayKey, type StreakDetails } from '@/lib/useStreak';
 
-// The app is light-locked, so the palette is fixed. These are the home plate's
-// own values — luminous ivory gradient, deep espresso ink, one terracotta glow —
-// so the sheet reads as the same elevated object, not a flat dialog.
+// The app is light-locked. Premium light here means CONTRAST, not pale-on-pale:
+// deep espresso numerals, bronze-gilt furniture (labels, rules, the today ring),
+// terracotta as the one live accent, and warmth carried by real material — the
+// kept days are little fired-clay beads, not hollow form rings.
 const c = {
-  backdrop: 'rgba(26, 22, 17, 0.52)',
-  cardBase: '#FBF6EE',
-  plate: ['#FFFDF9', '#FAF3E8', '#F2E8D6'] as [string, string, string],
-  giltFrame: 'rgba(181, 98, 46, 0.20)',
-  ink: '#33241A',
-  ink3: '#83715F',
-  ink4: '#A99888',
-  accent: '#B5622E',
-  dotIdleRing: 'rgba(74, 52, 32, 0.16)',
-  todayRing: 'rgba(181, 98, 46, 0.55)',
-  divider: 'rgba(74, 52, 32, 0.10)',
+  backdrop: 'rgba(32, 22, 12, 0.48)',
+  cardBase: '#FCF7EF',
+  plate: ['#FFFEFB', '#FBF4E9', '#F3E8D5'] as [string, string, string],
+  giltFrame: 'rgba(166, 120, 62, 0.32)',
+  espresso: '#2A1A0E', // high-contrast ink for the numerals
+  espresso2: '#6E5A43',
+  bronze: '#A6783E', // gilt furniture: kickers, labels, rules
+  terracotta: '#B5622E', // the live accent + actions
+  bead: ['#CE8049', '#A24E1D'] as [string, string], // a lit, fired-clay day
+  beadShadow: 'rgba(120, 58, 22, 0.45)',
+  dotOff: '#E7D8BF', // an unlit day — warm, deliberate, never grey
+  todayRing: 'rgba(166, 120, 62, 0.9)',
+  divider: 'rgba(166, 120, 62, 0.26)',
 } as const;
 
 // Sunday-first weekday initials, indexed by Date.getDay().
@@ -28,9 +31,9 @@ type Props = {
   details: StreakDetails;
 };
 
-// A quiet record of a kept rhythm — built as an elevated, luminous plate so it
-// belongs to the same family as the home screen. Minimal by design: one delicate
-// mark, the number as the hero, and disciplined negative space around it.
+// A quiet record of a kept rhythm, on the app's luminous plate. The streak is the
+// hero; the week below it is the evidence; the lifetime record sits under a gilt
+// rule. Restrained, but with real contrast and material so it reads as crafted.
 export default function StreakModal({ visible, onClose, details }: Props) {
   const { current, longest, total, activeDays } = details;
 
@@ -54,21 +57,15 @@ export default function StreakModal({ visible, onClose, details }: Props) {
         {/* Stop propagation so taps on the card don't dismiss it. */}
         <Pressable style={styles.card} onPress={() => {}}>
           {/* The luminous plate surface. */}
-          <LinearGradient
-            colors={c.plate}
-            locations={[0, 0.55, 1]}
-            style={StyleSheet.absoluteFill}
-          />
+          <LinearGradient colors={c.plate} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
 
-          {/* A modest, balanced statement — the count and its unit together,
-              under a quiet kicker. */}
+          {/* Focal: the number centered on its own line, the unit beneath it,
+              so the hero sits dead-center under the kicker. */}
           {current > 0 ? (
             <>
               <Text style={styles.kicker}>CURRENT STREAK</Text>
-              <View style={styles.amountRow}>
-                <Text style={styles.amount}>{current}</Text>
-                <Text style={styles.amountUnit}>{unit}</Text>
-              </View>
+              <Text style={styles.amount}>{current}</Text>
+              <Text style={styles.amountUnit}>{unit}</Text>
             </>
           ) : (
             <>
@@ -81,15 +78,20 @@ export default function StreakModal({ visible, onClose, details }: Props) {
             </>
           )}
 
-          {/* The week, as a row of days kept — lit rings, not flat dots. */}
+          {/* This week — fired-clay beads for the days kept. */}
           <View style={styles.week}>
             {week.map((d, i) => (
               <View key={i} style={styles.weekCol}>
-                <View style={[styles.dotWrap, d.isToday && styles.dotWrapToday]}>
+                <View style={[styles.beadWrap, d.isToday && styles.beadWrapToday]}>
                   {d.active ? (
-                    <View style={styles.dotActive} />
+                    <LinearGradient
+                      colors={c.bead}
+                      start={{ x: 0.3, y: 0 }}
+                      end={{ x: 0.7, y: 1 }}
+                      style={styles.bead}
+                    />
                   ) : (
-                    <View style={styles.dotIdle} />
+                    <View style={styles.beadOff} />
                   )}
                 </View>
                 <Text style={[styles.weekLabel, d.isToday && styles.weekLabelToday]}>{d.label}</Text>
@@ -131,47 +133,47 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
-    maxWidth: 344,
+    maxWidth: 340,
     backgroundColor: c.cardBase,
-    borderRadius: 32,
-    paddingTop: 30,
-    paddingBottom: 12,
+    borderRadius: 30,
+    paddingTop: 32,
+    paddingBottom: 10,
     paddingHorizontal: 26,
     alignItems: 'center',
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: c.giltFrame,
-    shadowColor: '#1A1208',
-    shadowOpacity: 0.26,
-    shadowRadius: 40,
-    shadowOffset: { width: 0, height: 22 },
-    elevation: 16,
+    shadowColor: '#1A1006',
+    shadowOpacity: 0.28,
+    shadowRadius: 44,
+    shadowOffset: { width: 0, height: 24 },
+    elevation: 18,
   },
 
-  // Focal — a modest, balanced statement, not a giant numeral.
+  // Focal — kicker, then the number centered alone, then the unit.
   kicker: {
     fontFamily: 'Newsreader_500Medium',
-    fontSize: 10.5,
-    letterSpacing: 2.6,
-    color: c.ink4,
-    marginBottom: 12,
-  },
-  amountRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 7,
+    fontSize: 11,
+    letterSpacing: 3,
+    color: c.bronze,
+    marginBottom: 6,
   },
   amount: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 50,
-    letterSpacing: -1,
-    color: c.ink,
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 66,
+    lineHeight: 74,
+    letterSpacing: -1.5,
+    color: c.espresso,
+    textAlign: 'center',
     includeFontPadding: false,
   },
   amountUnit: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 22,
-    color: c.ink3,
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 17,
+    letterSpacing: 0.3,
+    color: c.espresso2,
+    textAlign: 'center',
+    marginTop: 2,
     includeFontPadding: false,
   },
   headline: {
@@ -179,33 +181,33 @@ const styles = StyleSheet.create({
     fontSize: 27,
     lineHeight: 32,
     letterSpacing: -0.4,
-    color: c.ink,
+    color: c.espresso,
     textAlign: 'center',
-    marginTop: 18,
+    marginTop: 14,
   },
   sub: {
     fontFamily: 'Newsreader_400Regular',
     fontSize: 15.5,
     lineHeight: 23,
-    color: c.ink3,
+    color: c.espresso2,
     textAlign: 'center',
     marginTop: 8,
     paddingHorizontal: 6,
   },
 
-  // Week strip — lit rings
+  // This week — fired-clay beads
   week: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignSelf: 'stretch',
-    marginTop: 28,
+    marginTop: 34,
     paddingHorizontal: 2,
   },
   weekCol: {
     alignItems: 'center',
-    gap: 10,
+    gap: 11,
   },
-  dotWrap: {
+  beadWrap: {
     width: 30,
     height: 30,
     borderRadius: 15,
@@ -214,34 +216,32 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: 'transparent',
   },
-  dotWrapToday: {
+  beadWrapToday: {
     borderColor: c.todayRing,
   },
-  dotActive: {
-    width: 17,
-    height: 17,
-    borderRadius: 8.5,
-    backgroundColor: c.accent,
-    shadowColor: c.accent,
-    shadowOpacity: 0.5,
-    shadowRadius: 5,
-    shadowOffset: { width: 0, height: 1 },
+  bead: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    shadowColor: c.beadShadow,
+    shadowOpacity: 0.55,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
   },
-  dotIdle: {
-    width: 17,
-    height: 17,
-    borderRadius: 8.5,
-    borderWidth: 1.5,
-    borderColor: c.dotIdleRing,
+  beadOff: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: c.dotOff,
   },
   weekLabel: {
     fontFamily: 'Newsreader_500Medium',
     fontSize: 12,
-    color: c.ink4,
+    color: c.espresso2,
     includeFontPadding: false,
   },
   weekLabelToday: {
-    color: c.accent,
+    color: c.terracotta,
   },
 
   // Lifetime record
@@ -249,8 +249,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignSelf: 'stretch',
     alignItems: 'center',
-    marginTop: 26,
-    paddingTop: 22,
+    marginTop: 34,
+    paddingTop: 24,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: c.divider,
   },
@@ -260,23 +260,23 @@ const styles = StyleSheet.create({
   },
   statDivider: {
     width: StyleSheet.hairlineWidth,
-    height: 36,
+    height: 38,
     backgroundColor: c.divider,
   },
   statNum: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 32,
-    lineHeight: 38,
-    color: c.ink,
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 28,
+    lineHeight: 33,
+    color: c.espresso,
     includeFontPadding: false,
   },
   statLabel: {
     fontFamily: 'Newsreader_500Medium',
     fontSize: 10.5,
-    letterSpacing: 1.6,
+    letterSpacing: 1.8,
     textTransform: 'uppercase',
-    color: c.ink4,
-    marginTop: 5,
+    color: c.bronze,
+    marginTop: 6,
   },
 
   // Footer
@@ -284,12 +284,12 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     alignItems: 'center',
     paddingVertical: 18,
-    marginTop: 14,
+    marginTop: 16,
   },
   doneLabel: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 16,
-    letterSpacing: 0.3,
-    color: c.ink3,
+    fontFamily: 'Newsreader_600SemiBold',
+    fontSize: 15.5,
+    letterSpacing: 0.4,
+    color: c.terracotta,
   },
 });
