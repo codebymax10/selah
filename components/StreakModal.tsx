@@ -2,24 +2,29 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { dayKey, type StreakDetails } from '@/lib/useStreak';
 
-// The app is light-locked. Premium light here means CONTRAST, not pale-on-pale:
-// deep espresso numerals, bronze-gilt furniture (labels, rules, the today ring),
-// terracotta as the one live accent, and warmth carried by real material — the
-// kept days are little fired-clay beads, not hollow form rings.
+// The streak record, set as a fine edition — the same visual language as the
+// journey card and the account prompt: a warm ivory plate inside an inset gilt
+// bookplate frame, a dateline eyebrow (terracotta tick + gilt caps), a light-
+// serif hero, and terracotta as the one live accent. The kept week reads as a
+// ledger — terracotta discs for days kept, open gilt rings for the rest.
 const c = {
-  backdrop: 'rgba(32, 22, 12, 0.48)',
-  cardBase: '#FCF7EF',
-  plate: ['#FFFEFB', '#FBF4E9', '#F3E8D5'] as [string, string, string],
-  giltFrame: 'rgba(166, 120, 62, 0.32)',
-  espresso: '#2A1A0E', // high-contrast ink for the numerals
-  espresso2: '#6E5A43',
-  bronze: '#A6783E', // gilt furniture: kickers, labels, rules
-  terracotta: '#B5622E', // the live accent + actions
-  bead: ['#CE8049', '#A24E1D'] as [string, string], // a lit, fired-clay day
-  beadShadow: 'rgba(120, 58, 22, 0.45)',
-  dotOff: '#E7D8BF', // an unlit day — warm, deliberate, never grey
-  todayRing: 'rgba(166, 120, 62, 0.9)',
-  divider: 'rgba(166, 120, 62, 0.26)',
+  backdrop: 'rgba(20, 14, 8, 0.42)',
+  // warm ivory page, even top-to-bottom, matched to the journey card's vessel
+  vessel: ['#FFFDF8', '#FCF6EC', '#FAF3E5'] as [string, string, string],
+  topSheen: ['rgba(255, 255, 255, 0.6)', 'rgba(255, 255, 255, 0)'] as [string, string],
+  frame: 'rgba(168, 133, 74, 0.50)', // the inset gilt bookplate
+  edge: 'rgba(120, 80, 40, 0.17)', // the outer hairline
+  edgeLight: 'rgba(255, 255, 255, 0.7)', // light caught along the top edge
+  gilt: '#A37E40', // furniture: eyebrows, labels, rules, the today ring
+  giltSoft: 'rgba(168, 133, 74, 0.30)',
+  ink: '#33241A', // the hero numeral
+  ink2: '#5A4B3B',
+  ink3: '#83715F',
+  ink4: '#A0876A',
+  terracotta: '#B5622E', // the one live accent + the action
+  kept: ['#C9743E', '#A8521F'] as [string, string], // a day kept, lit in the brand
+  keptShadow: 'rgba(120, 58, 22, 0.45)',
+  shadow: '#7A4E22',
 } as const;
 
 // Sunday-first weekday initials, indexed by Date.getDay().
@@ -31,9 +36,6 @@ type Props = {
   details: StreakDetails;
 };
 
-// A quiet record of a kept rhythm, on the app's luminous plate. The streak is the
-// hero; the week below it is the evidence; the lifetime record sits under a gilt
-// rule. Restrained, but with real contrast and material so it reads as crafted.
 export default function StreakModal({ visible, onClose, details }: Props) {
   const { current, longest, total, activeDays } = details;
 
@@ -54,69 +56,84 @@ export default function StreakModal({ visible, onClose, details }: Props) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
-        {/* Stop propagation so taps on the card don't dismiss it. */}
-        <Pressable style={styles.card} onPress={() => {}}>
-          {/* The luminous plate surface. */}
-          <LinearGradient colors={c.plate} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
+        {/* The lifted plate. Shadow lives on the outer Pressable; the clip child
+            rounds and contains the gilt frame. (Same construction as the card.) */}
+        <Pressable style={styles.lift} onPress={() => {}}>
+          <View style={styles.clip}>
+            <LinearGradient colors={c.vessel} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={c.topSheen} locations={[0, 1]} style={styles.sheen} pointerEvents="none" />
+            <View style={styles.edgeLight} pointerEvents="none" />
+            <View style={styles.frame} pointerEvents="none" />
 
-          {/* Focal: the number centered on its own line, the unit beneath it,
-              so the hero sits dead-center under the kicker. */}
-          {current > 0 ? (
-            <>
-              <Text style={styles.kicker}>CURRENT STREAK</Text>
-              <Text style={styles.amount}>{current}</Text>
-              <Text style={styles.amountUnit}>{unit}</Text>
-            </>
-          ) : (
-            <>
-              <Text style={styles.headline}>{total > 0 ? 'Pick it back up' : 'Begin today'}</Text>
-              <Text style={styles.sub}>
-                {total > 0
-                  ? 'Open a verse or save a reflection to start a new rhythm.'
-                  : 'Open a verse or save a reflection, and your rhythm begins.'}
-              </Text>
-            </>
-          )}
-
-          {/* This week — fired-clay beads for the days kept. */}
-          <View style={styles.week}>
-            {week.map((d, i) => (
-              <View key={i} style={styles.weekCol}>
-                <View style={[styles.beadWrap, d.isToday && styles.beadWrapToday]}>
-                  {d.active ? (
-                    <LinearGradient
-                      colors={c.bead}
-                      start={{ x: 0.3, y: 0 }}
-                      end={{ x: 0.7, y: 1 }}
-                      style={styles.bead}
-                    />
-                  ) : (
-                    <View style={styles.beadOff} />
-                  )}
-                </View>
-                <Text style={[styles.weekLabel, d.isToday && styles.weekLabelToday]}>{d.label}</Text>
+            <View style={styles.body}>
+              {/* Dateline — the shared masthead device: terracotta tick + gilt caps. */}
+              <View style={styles.dateline}>
+                <View style={styles.datelineTick} />
+                <Text style={styles.datelineText}>
+                  {current > 0 ? 'CURRENT STREAK' : 'YOUR RHYTHM'}
+                </Text>
               </View>
-            ))}
+
+              {/* Hero — the kept count in light serif, or a warm invitation back. */}
+              {current > 0 ? (
+                <>
+                  <Text style={styles.amount}>{current}</Text>
+                  <Text style={styles.amountUnit}>{unit}</Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.headline}>{total > 0 ? 'Pick it back up' : 'Begin today'}</Text>
+                  <Text style={styles.sub}>
+                    {total > 0
+                      ? 'Open a verse or save a reflection to start a new rhythm.'
+                      : 'Open a verse or save a reflection, and your rhythm begins.'}
+                  </Text>
+                </>
+              )}
+
+              {/* This week — a ledger of kept days. */}
+              <View style={styles.week}>
+                {week.map((d, i) => (
+                  <View key={i} style={styles.weekCol}>
+                    <View style={[styles.markWrap, d.isToday && styles.markWrapToday]}>
+                      {d.active ? (
+                        <LinearGradient
+                          colors={c.kept}
+                          start={{ x: 0.3, y: 0 }}
+                          end={{ x: 0.7, y: 1 }}
+                          style={styles.markKept}
+                        />
+                      ) : (
+                        <View style={styles.markOpen} />
+                      )}
+                    </View>
+                    <Text style={[styles.weekLabel, d.isToday && styles.weekLabelToday]}>{d.label}</Text>
+                  </View>
+                ))}
+              </View>
+
+              {/* Lifetime record — once there's a history to speak of. */}
+              {total > 0 && (
+                <View style={styles.stats}>
+                  <View style={styles.stat}>
+                    <Text style={styles.statNum}>{longest}</Text>
+                    <Text style={styles.statLabel}>LONGEST</Text>
+                  </View>
+                  <View style={styles.statDivider} />
+                  <View style={styles.stat}>
+                    <Text style={styles.statNum}>{total}</Text>
+                    <Text style={styles.statLabel}>TOTAL DAYS</Text>
+                  </View>
+                </View>
+              )}
+
+              <Pressable style={styles.done} onPress={onClose} hitSlop={8}>
+                <Text style={styles.doneLabel}>Done</Text>
+              </Pressable>
+            </View>
           </View>
 
-          {/* Lifetime record — only once there's a history to speak of. */}
-          {total > 0 && (
-            <View style={styles.stats}>
-              <View style={styles.stat}>
-                <Text style={styles.statNum}>{longest}</Text>
-                <Text style={styles.statLabel}>Longest</Text>
-              </View>
-              <View style={styles.statDivider} />
-              <View style={styles.stat}>
-                <Text style={styles.statNum}>{total}</Text>
-                <Text style={styles.statLabel}>Total days</Text>
-              </View>
-            </View>
-          )}
-
-          <Pressable style={styles.done} onPress={onClose} hitSlop={8}>
-            <Text style={styles.doneLabel}>Done</Text>
-          </Pressable>
+          <View style={styles.cardBorder} pointerEvents="none" />
         </Pressable>
       </Pressable>
     </Modal>
@@ -131,39 +148,89 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 32,
   },
-  card: {
+
+  // The plate — built like the journey card: shadow on the lift, the clip child
+  // rounds and hides overflow so the inset frame stays crisp at the corners.
+  lift: {
     width: '100%',
-    maxWidth: 340,
-    backgroundColor: c.cardBase,
-    borderRadius: 30,
-    paddingTop: 32,
-    paddingBottom: 10,
-    paddingHorizontal: 26,
-    alignItems: 'center',
+    maxWidth: 348,
+    borderRadius: 26,
+    shadowColor: c.shadow,
+    shadowOpacity: 0.26,
+    shadowRadius: 40,
+    shadowOffset: { width: 0, height: 22 },
+    elevation: 16,
+  },
+  clip: {
+    borderRadius: 26,
     overflow: 'hidden',
+  },
+  sheen: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '38%',
+  },
+  edgeLight: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: c.edgeLight,
+  },
+  frame: {
+    position: 'absolute',
+    top: 14,
+    left: 14,
+    right: 14,
+    bottom: 14,
+    borderRadius: 9,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: c.giltFrame,
-    shadowColor: '#1A1006',
-    shadowOpacity: 0.28,
-    shadowRadius: 44,
-    shadowOffset: { width: 0, height: 24 },
-    elevation: 18,
+    borderColor: c.frame,
+  },
+  cardBorder: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 26,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: c.edge,
+  },
+  body: {
+    paddingHorizontal: 32,
+    paddingTop: 36,
+    paddingBottom: 14,
+    alignItems: 'center',
   },
 
-  // Focal — kicker, then the number centered alone, then the unit.
-  kicker: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 11,
-    letterSpacing: 3,
-    color: c.bronze,
-    marginBottom: 6,
+  // Dateline — the shared masthead device.
+  dateline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    marginBottom: 14,
   },
-  amount: {
+  datelineTick: {
+    width: 16,
+    height: 1.5,
+    borderRadius: 1,
+    backgroundColor: c.terracotta,
+  },
+  datelineText: {
     fontFamily: 'Newsreader_500Medium',
-    fontSize: 66,
-    lineHeight: 74,
+    fontSize: 10.5,
+    letterSpacing: 2.6,
+    color: c.gilt,
+    includeFontPadding: false,
+  },
+
+  // Hero — the kept count, set light like a fine title page.
+  amount: {
+    fontFamily: 'Newsreader_300Light',
+    fontSize: 72,
+    lineHeight: 78,
     letterSpacing: -1.5,
-    color: c.espresso,
+    color: c.ink,
     textAlign: 'center',
     includeFontPadding: false,
   },
@@ -171,88 +238,89 @@ const styles = StyleSheet.create({
     fontFamily: 'Newsreader_400Regular_Italic',
     fontSize: 17,
     letterSpacing: 0.3,
-    color: c.espresso2,
+    color: c.ink2,
     textAlign: 'center',
-    marginTop: 2,
+    marginTop: 4,
     includeFontPadding: false,
   },
   headline: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 27,
-    lineHeight: 32,
+    fontFamily: 'Newsreader_300Light',
+    fontSize: 30,
+    lineHeight: 36,
     letterSpacing: -0.4,
-    color: c.espresso,
+    color: c.ink,
     textAlign: 'center',
-    marginTop: 14,
+    marginTop: 4,
   },
   sub: {
     fontFamily: 'Newsreader_400Regular',
     fontSize: 15.5,
     lineHeight: 23,
-    color: c.espresso2,
+    color: c.ink2,
     textAlign: 'center',
-    marginTop: 8,
+    marginTop: 10,
     paddingHorizontal: 6,
   },
 
-  // This week — fired-clay beads
+  // This week — terracotta discs for days kept, open gilt rings for the rest.
   week: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignSelf: 'stretch',
-    marginTop: 34,
+    marginTop: 32,
     paddingHorizontal: 2,
   },
   weekCol: {
     alignItems: 'center',
     gap: 11,
   },
-  beadWrap: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+  markWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
     borderColor: 'transparent',
   },
-  beadWrapToday: {
-    borderColor: c.todayRing,
+  markWrapToday: {
+    borderColor: c.gilt,
   },
-  bead: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    shadowColor: c.beadShadow,
+  markKept: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    shadowColor: c.keptShadow,
     shadowOpacity: 0.55,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
-  beadOff: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: c.dotOff,
+  markOpen: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: c.giltSoft,
   },
   weekLabel: {
     fontFamily: 'Newsreader_500Medium',
-    fontSize: 12,
-    color: c.espresso2,
+    fontSize: 11.5,
+    color: c.ink3,
     includeFontPadding: false,
   },
   weekLabelToday: {
     color: c.terracotta,
   },
 
-  // Lifetime record
+  // Lifetime record — under a gilt hairline rule.
   stats: {
     flexDirection: 'row',
     alignSelf: 'stretch',
     alignItems: 'center',
-    marginTop: 34,
-    paddingTop: 24,
+    marginTop: 30,
+    paddingTop: 22,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: c.divider,
+    borderTopColor: c.giltSoft,
   },
   stat: {
     flex: 1,
@@ -260,35 +328,34 @@ const styles = StyleSheet.create({
   },
   statDivider: {
     width: StyleSheet.hairlineWidth,
-    height: 38,
-    backgroundColor: c.divider,
+    height: 36,
+    backgroundColor: c.giltSoft,
   },
   statNum: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 28,
-    lineHeight: 33,
-    color: c.espresso,
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 29,
+    lineHeight: 34,
+    color: c.ink,
     includeFontPadding: false,
   },
   statLabel: {
     fontFamily: 'Newsreader_500Medium',
-    fontSize: 10.5,
+    fontSize: 10,
     letterSpacing: 1.8,
-    textTransform: 'uppercase',
-    color: c.bronze,
+    color: c.gilt,
     marginTop: 6,
   },
 
-  // Footer
+  // Footer — a quiet terracotta close.
   done: {
     alignSelf: 'stretch',
     alignItems: 'center',
     paddingVertical: 18,
-    marginTop: 16,
+    marginTop: 14,
   },
   doneLabel: {
     fontFamily: 'Newsreader_600SemiBold',
-    fontSize: 15.5,
+    fontSize: 15,
     letterSpacing: 0.4,
     color: c.terracotta,
   },
