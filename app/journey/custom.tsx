@@ -156,7 +156,11 @@ export default function CustomJourneyScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     withReplaceGuard(() => {
       commit(journey);
-      router.replace('/journey/0');
+      // Collapse the journey flow (this composer, the chooser behind it, and any
+      // open day behind "Start a different journey") back to the root before
+      // opening Day 1, so the back chevron returns Home — not a stale plan page.
+      router.dismissAll();
+      router.push('/journey/0');
     });
   }
 

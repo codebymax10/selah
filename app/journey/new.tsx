@@ -91,12 +91,23 @@ export default function NewJourneyScreen() {
     );
   }
 
+  // Open Day 1 of a freshly-started journey with Home directly beneath it. Plain
+  // `replace` would only swap THIS chooser, leaving the screens we arrived
+  // through on the stack — the open day behind "Start a different journey," and
+  // this screen behind the custom composer — so the back chevron walks back
+  // through those stale plan pages instead of returning Home. Pop the whole
+  // journey flow back to the root (tabs) first, then push the day.
+  function openDayOne() {
+    router.dismissAll();
+    router.push('/journey/0');
+  }
+
   function onPickStarter(key: string) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     withReplaceGuard(async () => {
       try {
         await startStarter(key);
-        router.replace('/journey/0');
+        openDayOne();
       } catch {
         Alert.alert('Could not start that journey', 'Please try again.');
       }
@@ -116,7 +127,7 @@ export default function NewJourneyScreen() {
         days: finished.days.map(d => ({ ...d, completed: false, completedAt: undefined })),
       };
       commit(fresh);
-      router.replace('/journey/0');
+      openDayOne();
     });
   }
 
