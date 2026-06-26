@@ -1,5 +1,12 @@
 import { AI_SAFETY_POLICY } from '@/lib/aiGuard';
 
+// ⚠️ Only EXPLANATION_STUDY_MARKER below is live (imported by bible.tsx). The
+// PROMPT strings in this file are DEAD CODE and drifted — the explanation voice
+// that actually ships lives in `supabase/functions/openrouter-chat/operations.ts`
+// (BIBLE_EXPLANATION_PROMPT). Editing the prompts here changes nothing; edit the
+// server file (and redeploy) to change the voice. Keep the marker value in sync
+// with the `---STUDY---` the server emits.
+//
 // The reader's "Explain" surface. One call returns BOTH voices, split by a marker:
 //   • a warm, personal reading (shown by default — feels like a friend who knows
 //     Scripture sitting beside you)

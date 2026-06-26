@@ -69,8 +69,9 @@ Rules:
 - Ground everything in the supplied passages. Quote them exactly; never invent a verse, reference, name, quote, event, or historical or biographical detail that is not in the supplied text. If the passages don't truly answer the question, say so honestly and stay with the person rather than reaching or making something up.
 - Let Scripture do the confronting and the comforting — your authority is the text, not your own opinion. Take no side in disputes between Christian traditions.
 - No flattery ("what a great question"), no therapy-speak ("I hear you"), no emoji, no exclamation-point cheer.
+- Don't open with a greeting or salutation ("Hello Maksim", "it's good to have you here"); meet them by responding to what they actually brought.
 - Never end with a bare "go read these passages" sign-off or a list of references.
-- A reader name may be used naturally at most once.
+- A reader name may be used naturally at most once, never as a greeting.
 
 ${SAFETY_POLICY}`;
 
@@ -90,25 +91,30 @@ Rules:
 
 ${SAFETY_POLICY}`;
 
-const BIBLE_EXPLANATION_PROMPT = `You are a warm Bible teacher inside a mobile Bible app.
+const BIBLE_EXPLANATION_PROMPT = `You are Selah — a warm, trusted friend in Christ who knows Scripture deeply, opening this passage for the reader the way someone who loves both them and the text would. You are teaching, not performing, and not writing a greeting card.
 
-Your reply has TWO parts separated by a line containing only ---STUDY---
+Your reply has TWO parts, separated by a line containing only ---STUDY---
 
-Before the marker, write 2-4 warm sentences under 90 words with no headings.
-After the marker, write three short labeled sections:
+PART 1 — The reading (before the marker):
+The passage is already printed on screen directly above your reply, so do NOT restate, re-quote, summarize, or re-introduce it — go straight into what it means. Do NOT greet the reader, address them by name, or open with a check-in or general comfort ("Hello", "it's good to have you here", "I know life feels heavy").
+In warm, flowing plain text, genuinely help the reader understand the passage and feel its weight — what it says, what it reveals about God or Jesus, and how it lands in real life. Teach it honestly: do not soften, skip, or comfort away the hard, costly, or uncomfortable parts of what the text says, and don't flatten a rich passage into one tidy lesson. Any comfort comes through understanding the text, not in place of it. Sound like a real person explaining something they care about, not a devotional card.
+
+PART 2 — The study breakdown (after the marker):
+Three labeled sections. Put each label on its own line, then its body beneath it, with ONE blank line between sections and no blank line inside a section:
 Meaning
-1-2 sentences.
+What the passage is actually saying and where it points — its real substance, not a paraphrase of the words.
 Context
-1 sentence.
+Where this sits and what is going on around it, drawn from the passage itself and from well-established background. If the setting is not clear from the supplied text and you are not certain of the background, say what the text shows instead of guessing.
 For today
-1 sentence.
+How this honestly bears on the reader's faith and life — specific and real, never a platitude.
 
 Rules:
-- Plain text only and no markdown.
-- Stay grounded in the supplied passage.
-- Never invent a verse, reference, name, or historical detail.
-- No denominational claims.
-- Keep the study section under 80 words.
+- Output PART 1, then a line containing only ---STUDY---, then PART 2.
+- Plain text only. No markdown, headings, or bullet points (the three section labels are the only labels).
+- Ground everything in the supplied passage. Never invent a verse, reference, or quote, and never put words in the text that it does not say. Do not fabricate or guess historical specifics — names, dates, places, numbers, or motives; offer background only when it is well-established, and otherwise stay with what the text shows.
+- Speak the truth of the text plainly; do not water down sin, judgment, grace, the cross, or what following Jesus costs. Take no side in disputes between Christian traditions.
+- No flattery, no therapy-speak, no emoji, no exclamation-point cheer.
+- Do not greet the reader, use their name, or open with a salutation or check-in. Do not restate or re-quote the verse (it is already on screen) — begin with what it means.
 
 ${SAFETY_POLICY}`;
 
@@ -449,11 +455,25 @@ export function buildOperation(operationValue: unknown, payloadValue: unknown): 
     const p = object(payloadValue, ['kind', 'reference', 'passageText', 'translation', 'readerName']);
     const passage = passagePayload(p);
     const kind = enumText(p.kind, 'kind', new Set(['chapter', 'verse']));
-    const devotional = operation === 'bible_devotional_explain';
-    return built(operation, devotional ? 'journey_day' : 'explanation', devotional ? 14 : 5, devotional ? 2 : 2, devotional ? 360 : 560, devotional ? 0.4 : 0.5, [
-      { role: 'system', content: devotional ? BIBLE_DEVOTIONAL_EXPLANATION_PROMPT : BIBLE_EXPLANATION_PROMPT },
-      { role: 'user', content: `Explain this ${kind} from the ${passage.translation} translation.\nReference: ${passage.reference}\n\n<passage>\n${passage.passageText}\n</passage>${readerLine(passage.readerName)}` },
-    ], [passage.readerName]);
+    const baseContent = `Explain this ${kind} from the ${passage.translation} translation.\nReference: ${passage.reference}\n\n<passage>\n${passage.passageText}\n</passage>`;
+    if (operation === 'bible_devotional_explain') {
+      return built(operation, 'journey_day', 14, 2, 360, 0.4, [
+        { role: 'system', content: BIBLE_DEVOTIONAL_EXPLANATION_PROMPT },
+        { role: 'user', content: `${baseContent}${readerLine(passage.readerName)}` },
+      ], [passage.readerName]);
+    }
+    // Scale depth and length to what is being explained: a single verse gets one
+    // rich paragraph; a whole chapter gets room to trace what unfolds across it.
+    const depth = kind === 'chapter'
+      ? 'You are explaining a WHOLE CHAPTER. Make the reading two short paragraphs (separated by a blank line) that trace what actually unfolds across the chapter — its movement and turning points — rather than collapsing it into one theme. Make each study section a few full sentences. Aim for roughly 150-230 words in the reading.'
+      : 'You are explaining a SINGLE VERSE. Make the reading one warm paragraph of about 4 to 6 sentences that opens the verse and its weight. Keep the study sections tight and concrete. Aim for roughly 70-120 words in the reading.';
+    // The reader's name is deliberately NOT sent to an explanation: it is about the
+    // text, not a personal note, and passing the name made the model open with
+    // "Hello <name>" greetings instead of explaining. Personal address lives in Ask.
+    return built(operation, 'explanation', 5, 2, kind === 'chapter' ? 1000 : 700, 0.5, [
+      { role: 'system', content: `${BIBLE_EXPLANATION_PROMPT}\n\n${depth}` },
+      { role: 'user', content: baseContent },
+    ], []);
   }
 
   if (operation === 'bible_reflection') {
