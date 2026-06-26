@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { passageVerseRange } from '../lib/passageRange.ts';
+import { fetchChapter, getCachedPassageText } from '../lib/bibleApi.ts';
 
 // Regression guard for the Home "bring it to scripture" bug: tapping a feeling
 // whose lead passage is a SINGLE verse (e.g. "Anxious" → Deuteronomy 31:8, which
@@ -31,4 +32,47 @@ test('an explicit range is preserved', () => {
     start: 6,
     end: 7,
   });
+});
+
+// Regression guard for the "verse changes after it appears" bug: tapping a feeling
+// under a non-KJV translation painted the bundled KJV instantly, then swapped to the
+// live translation once the network returned. The fix warms the chapter and reads it
+// synchronously, so a prefetched passage resolves to the right translation on the
+// first frame — getCachedPassageText is that synchronous read.
+
+test('getCachedPassageText returns null before the chapter is cached', () => {
+  assert.equal(getCachedPassageText('psalms', 23, 1, 1, 'web'), null);
+});
+
+test('getCachedPassageText returns the joined translation text once cached', async () => {
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      translation_id: 'web',
+      verses: [
+        { book_name: 'Psalms', chapter: 23, verse: 1, text: 'Yahweh is my shepherd;\nI shall lack nothing.\n' },
+      ],
+    }),
+  });
+  await fetchChapter('psalms', 23, 'web');
+  assert.equal(
+    getCachedPassageText('psalms', 23, 1, 1, 'web'),
+    'Yahweh is my shepherd; I shall lack nothing.',
+  );
+});
+
+test('getCachedPassageText slices to just the requested verse', async () => {
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      translation_id: 'web',
+      verses: [
+        { book_name: 'John', chapter: 11, verse: 34, text: 'and said, “Where have you laid him?”\n' },
+        { book_name: 'John', chapter: 11, verse: 35, text: 'Jesus wept.\n' },
+        { book_name: 'John', chapter: 11, verse: 36, text: 'The Jews therefore said, “See how he loved him!”\n' },
+      ],
+    }),
+  });
+  await fetchChapter('john', 11, 'web');
+  assert.equal(getCachedPassageText('john', 11, 35, 35, 'web'), 'Jesus wept.');
 });

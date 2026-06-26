@@ -148,18 +148,13 @@ const palette: Record<'light' | 'dark', Pal> = {
 
 type Verse = { verse: number; text: string };
 
-// Build whitespace approximating `px` wide at the passage font size (20px), from
-// typographic spaces with DEFINED em-fraction widths: em (U+2003 = 1em = 20px),
-// en (U+2002 = ½em = 10px), four-per-em (U+2005 = ¼em = 5px). Used to reserve
-// first-line room for the overlaid drop cap — the regular space's width is a font
-// guess, and an inline View collapses the paragraph's lineHeight, so neither works.
-function reserveWidth(px: number): string {
-  let n = Math.max(0, Math.round(px));
-  const em = Math.floor(n / 20); n -= em * 20;
-  const en = Math.floor(n / 10); n -= en * 10;
-  const q = Math.round(n / 5);
-  return ' '.repeat(em) + ' '.repeat(en) + ' '.repeat(q);
-}
+// Advance of one plain U+0020 space in the passage font (Newsreader, fontSize 20):
+// ~0.25em ≈ 5px. The first line reserves room for the overlaid drop cap with a run
+// of these spaces — plain spaces render at a stable, correct width (typographic
+// em/en spaces have no Newsreader glyph on iOS and fall back narrow). The reserve
+// uses the SAME spaces at the SAME size, so it stays self-consistent with whatever
+// the font actually renders.
+const SPACE_W = 5;
 
 export default function JourneyDayScreen() {
   const scheme = useColorScheme() ?? 'light';
@@ -524,11 +519,14 @@ export default function JourneyDayScreen() {
                   {verses.map((v, i) => {
                     const body = v.text.trim().replace(/\s*\n\s*/g, ' ');
                     if (i === 0 && firstCap) {
-                      // Reserve line-1 room equal to the measured cap width (+ a
-                      // small gap) with defined-width typographic spaces, so every
-                      // initial clears the body by the same gap without breaking the
-                      // paragraph lineHeight (which an inline View does).
-                      const reserve = reserveWidth((capWidth ?? 34) + 6);
+                      // Reserve line-1 room for the cap with plain spaces (SPACE_W
+                      // each), without inflating the paragraph lineHeight (an inline
+                      // View would). ceil to the next whole space past the cap width
+                      // is the TIGHTEST reserve that still clears it — +1 only nudges
+                      // off the exact edge. A larger pad reads as "too far" because
+                      // the 5px quantization already adds up to a space of slack.
+                      const count = Math.ceil(((capWidth ?? 34) + 1) / SPACE_W);
+                      const reserve = ' '.repeat(count);
                       return (
                         <Text key={v.verse}>{reserve}{firstCap.rest}{'  '}</Text>
                       );

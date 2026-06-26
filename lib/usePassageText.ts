@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Translation } from '@/constants/BibleBooks';
-import { fetchPassageVerses } from '@/lib/bibleApi';
+import { fetchPassageVerses, getCachedPassageText } from '@/lib/bibleApi';
 import { passageVerseRange } from '@/lib/passageRange';
 
 export type PassageRef = {
@@ -29,6 +29,19 @@ export function shouldFetchPassage(
   return true;
 }
 
+// The best text available THIS render, with no awaiting: the live translation when
+// its chapter is already cached (e.g. prefetched), otherwise the bundled fallback.
+// Reading the cache synchronously is what lets a warmed passage paint in the right
+// translation on the very first frame instead of flashing the KJV fallback and then
+// swapping once a fetch returns.
+function resolveSync(passage: PassageRef | null, fallback: string, translation: Translation): string {
+  if (!shouldFetchPassage(!!passage, fallback, translation) || !passage) return fallback;
+  const { start, end } = passageVerseRange(passage);
+  return (
+    getCachedPassageText(passage.bookId, passage.chapter, start, end, translation) ?? fallback
+  );
+}
+
 // Returns a curated passage's text in the app's current translation, as a clean
 // quote (no verse numbers). `fallback` is the KJV text bundled with the passage:
 // it shows instantly, and is kept verbatim when the translation IS KJV or when
@@ -41,25 +54,29 @@ export function usePassageText(
   fallback: string,
   translation: Translation,
 ): string {
-  const [text, setText] = useState(fallback);
   const key = passageKey(passage);
-  const prevKey = useRef(key);
+  const willFetch = shouldFetchPassage(!!passage, fallback, translation);
+  const [state, setState] = useState(() => ({ key, text: resolveSync(passage, fallback, translation) }));
+
+  // Derive the displayed text DURING render (React's supported pattern for adjusting
+  // state when inputs change) so a new — or just-cached — passage is correct on its
+  // first painted frame, with no empty/wrong-translation flash an effect catches up
+  // a tick later. Three cases:
+  //  • the verse changed → adopt the cached translation if warm, else the fallback;
+  //  • same verse, nothing to fetch (KJV, or a highlight echoing its own saved text)
+  //    → adopt the fallback, which also picks up a fallback that only arrives a tick
+  //    after mount (the Home "worth returning to" card resolving its highlight late);
+  //  • same verse, a fetch IS pending (a translation-only switch) → keep the current
+  //    text until the new translation lands, so the card never flashes mid-swap.
+  let text = state.text;
+  if (state.key !== key) {
+    text = resolveSync(passage, fallback, translation);
+  } else if (!willFetch && fallback !== text) {
+    text = fallback;
+  }
+  if (text !== state.text || key !== state.key) setState({ key, text });
 
   useEffect(() => {
-    const passageChanged = prevKey.current !== key;
-    prevKey.current = key;
-    const willFetch = shouldFetchPassage(!!passage, fallback, translation);
-    // Show the fallback whenever the verse changes, or whenever no fetch will
-    // replace it — including a null passage (the caller is just echoing its own
-    // saved text) or KJV (the bundled wording IS the source of truth). Without
-    // the `!willFetch` case, a fallback that arrives AFTER mount — e.g. the Home
-    // "worth returning to" card resolving its highlight a tick later, under any
-    // non-KJV translation — never reaches `text`, which stays the empty string
-    // captured by `useState` at mount, rendering a blank quote. The one case we
-    // must NOT reset is a translation-only switch with a real passage (willFetch
-    // true, same key): there we keep the current text until the new one loads so
-    // the card doesn't flash the old translation mid-swap.
-    if (passageChanged || !willFetch) setText(fallback);
     if (!willFetch || !passage) return;
     let cancelled = false;
     const { start, end } = passageVerseRange(passage);
@@ -67,13 +84,13 @@ export function usePassageText(
       .then(verses => {
         if (cancelled || verses.length === 0) return;
         const joined = verses.map(v => v.text.trim()).join(' ').replace(/\s+/g, ' ').trim();
-        if (joined) setText(joined);
+        if (joined) setState(s => (s.key === key ? { ...s, text: joined } : s));
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [key, translation, fallback]);
+  }, [key, translation, fallback, willFetch, passage]);
 
   return text;
 }

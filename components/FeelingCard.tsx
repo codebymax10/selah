@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
@@ -8,6 +8,7 @@ import {
   type Feeling,
   type FeelingPassage,
 } from '@/lib/feelingVerses';
+import { prefetchChapters } from '@/lib/bibleApi';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { useTranslation } from '@/lib/useTranslation';
 import { usePassageText } from '@/lib/usePassageText';
@@ -69,6 +70,21 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
   const currentPassage = selected ? selected.passages[passageIdx] : null;
   const verseText = usePassageText(currentPassage, currentPassage?.verseText ?? '', translation);
 
+  // Under a non-KJV translation a feeling's verse must be fetched, so without this
+  // its bundled KJV would paint first and then visibly swap to the translation a
+  // network beat later. Warm the visible feelings' chapters up front (KJV needs no
+  // fetch, so it pays nothing) — by tap time the verse resolves from cache and shows
+  // in the right translation on the first frame. prefetchChapters dedupes and skips
+  // anything already cached, so re-running on expand/selection is cheap.
+  useEffect(() => {
+    if (translation === 'kjv') return;
+    const feelings = showMore ? [...CORE_FEELINGS, ...MORE_FEELINGS] : CORE_FEELINGS;
+    prefetchChapters(
+      feelings.map(f => ({ bookId: f.passages[0].bookId, chapter: f.passages[0].chapter })),
+      translation,
+    );
+  }, [translation, showMore]);
+
   function resetPrayer() {
     setPrayer(null);
     setPrayerError(null);
@@ -83,6 +99,14 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
     setSelected(f);
     setPassageIdx(next);
     resetPrayer();
+    // Warm this feeling's other passages too, so "Show another" lands in the right
+    // translation without a swap (the lead chapter was already warmed on mount).
+    if (translation !== 'kjv') {
+      prefetchChapters(
+        f.passages.map(p => ({ bookId: p.bookId, chapter: p.chapter })),
+        translation,
+      );
+    }
   }
 
   function showAnother() {

@@ -113,6 +113,23 @@ export function getCachedPassageVerses(
   return data ? sliceVerses(data.verses, verseStart, verseEnd) : null;
 }
 
+// The focused passage's text in the given translation, joined into a clean quote
+// (no verse numbers), IF its chapter is already cached — else null. The synchronous
+// counterpart to the fetch in usePassageText: a prefetched verse can paint in the
+// right translation on the first frame, with no bundled-KJV-then-swap flicker.
+export function getCachedPassageText(
+  bookId: string,
+  chapter: number,
+  verseStart: number,
+  verseEnd: number | undefined,
+  translation: Translation,
+): string | null {
+  const verses = getCachedPassageVerses(bookId, chapter, verseStart, verseEnd, translation);
+  if (!verses || verses.length === 0) return null;
+  const joined = verses.map(v => v.text.trim()).join(' ').replace(/\s+/g, ' ').trim();
+  return joined || null;
+}
+
 // Warm the chapter cache in the background so opening these passages is instant.
 // Sequential (one request at a time) to avoid a burst; dedupes by chapter and
 // skips anything already cached. Errors are swallowed — a failed prefetch just
