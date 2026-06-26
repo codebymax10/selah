@@ -27,7 +27,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { fetchPassageVerses } from '@/lib/bibleApi';
+import { fetchPassageVerses, getCachedPassageVerses, prefetchChapters } from '@/lib/bibleApi';
 import { explainBiblePassage, generateBibleReflectionQuestions } from '@/lib/bibleExplain';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { useJourney } from '@/lib/useJourney';
@@ -148,6 +148,19 @@ const palette: Record<'light' | 'dark', Pal> = {
 
 type Verse = { verse: number; text: string };
 
+// Build whitespace approximating `px` wide at the passage font size (20px), from
+// typographic spaces with DEFINED em-fraction widths: em (U+2003 = 1em = 20px),
+// en (U+2002 = ½em = 10px), four-per-em (U+2005 = ¼em = 5px). Used to reserve
+// first-line room for the overlaid drop cap — the regular space's width is a font
+// guess, and an inline View collapses the paragraph's lineHeight, so neither works.
+function reserveWidth(px: number): string {
+  let n = Math.max(0, Math.round(px));
+  const em = Math.floor(n / 20); n -= em * 20;
+  const en = Math.floor(n / 10); n -= en * 10;
+  const q = Math.round(n / 5);
+  return ' '.repeat(em) + ' '.repeat(en) + ' '.repeat(q);
+}
+
 export default function JourneyDayScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
@@ -172,7 +185,10 @@ export default function JourneyDayScreen() {
   const journey = active;
   const day: JourneyDay | undefined = journey?.days[dayIndex];
 
-  const [verses, setVerses] = useState<Verse[] | null>(null);
+  // Seed from the prefetch cache so a warmed day renders with no loading flash.
+  const [verses, setVerses] = useState<Verse[] | null>(() =>
+    day ? getCachedPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation) : null,
+  );
   const [passageError, setPassageError] = useState<string | null>(null);
 
   const [explaining, setExplaining] = useState(false);
@@ -183,6 +199,26 @@ export default function JourneyDayScreen() {
     () => (verses ? verses.map(v => `${v.verse}. ${v.text.trim()}`).join('\n') : ''),
     [verses],
   );
+
+  // The opening drop cap is lifted OUT of the paragraph (rendered absolutely)
+  // because an oversized inline glyph forces its line taller on iOS — clipping or
+  // a floated first line. Here we split verse 1 into its leading punctuation, the
+  // initial letter, and the remainder so the body can flow in uniform lines while
+  // the big initial overlays the top-left.
+  const firstCap = useMemo(() => {
+    const first = verses?.[0];
+    if (!first) return null;
+    const body = first.text.trim().replace(/\s*\n\s*/g, ' ');
+    const m = body.match(/[\p{L}\p{N}]/u);
+    const at = m ? body.indexOf(m[0]) : 0;
+    return { lead: body.slice(0, at), char: body.charAt(at), rest: body.slice(at + 1) };
+  }, [verses]);
+
+  // The drop cap is measured (onLayout) so the first line reserves exactly its
+  // width — a fixed indent crowds wide caps (M/W) and over-spaces narrow ones (I).
+  // Reset on passage change so each day re-measures its own initial.
+  const [capWidth, setCapWidth] = useState<number | null>(null);
+  useEffect(() => { setCapWidth(null); }, [firstCap]);
 
   // Focused reading — hide the tab bar while inside a day. Re-hides on every
   // focus (not just mount) so returning from a pushed screen (e.g. /journey/new)
@@ -243,10 +279,16 @@ export default function JourneyDayScreen() {
   // Fetch the chapter and slice the focused passage.
   useEffect(() => {
     if (!day || !journey) return;
-    let cancelled = false;
-    setVerses(null);
     setPassageError(null);
     setExplainError(null);
+    // Already warmed by a prefetch — show it immediately, no spinner.
+    const cached = getCachedPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation);
+    if (cached) {
+      setVerses(cached);
+      return;
+    }
+    let cancelled = false;
+    setVerses(null);
     (async () => {
       try {
         const sliced = await fetchPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation);
@@ -258,6 +300,16 @@ export default function JourneyDayScreen() {
     })();
     return () => { cancelled = true; };
   }, [day, journey, translation]);
+
+  // Warm every other day's chapter in the background so flipping through the plan
+  // is instant. Idempotent — skips chapters already cached.
+  useEffect(() => {
+    if (!journey) return;
+    prefetchChapters(
+      journey.days.map(d => ({ bookId: d.bookId, chapter: d.chapter })),
+      translation,
+    );
+  }, [journey, translation]);
 
   const runExplain = useCallback(async () => {
     if (!day || !journey || !passageText || explaining) return;
@@ -455,28 +507,41 @@ export default function JourneyDayScreen() {
             ) : !verses ? (
               <ActivityIndicator size="small" color={p.gilt} style={{ marginVertical: 36 }} />
             ) : (
-              <Text style={[styles.passage, { color: p.bone }]}>
-                {verses.map((v, i) => {
-                  const body = v.text.trim().replace(/\s*\n\s*/g, ' ');
-                  if (i === 0) {
-                    const m = body.match(/[\p{L}\p{N}]/u);
-                    const at = m ? body.indexOf(m[0]) : 0;
+              <>
+                {/* The big initial, lifted out of the flow so it can't stretch the
+                    first line. Its line stays a normal 32px row; this overlays it. */}
+                {firstCap && (
+                  <Text
+                    style={styles.versalLayer}
+                    allowFontScaling={false}
+                    onLayout={e => setCapWidth(e.nativeEvent.layout.width)}
+                  >
+                    <Text style={[styles.versalLead, { color: p.bone }]}>{firstCap.lead}</Text>
+                    <Text style={[styles.versal, { color: p.gilt }]}>{firstCap.char}</Text>
+                  </Text>
+                )}
+                <Text style={[styles.passage, { color: p.bone }]}>
+                  {verses.map((v, i) => {
+                    const body = v.text.trim().replace(/\s*\n\s*/g, ' ');
+                    if (i === 0 && firstCap) {
+                      // Reserve line-1 room equal to the measured cap width (+ a
+                      // small gap) with defined-width typographic spaces, so every
+                      // initial clears the body by the same gap without breaking the
+                      // paragraph lineHeight (which an inline View does).
+                      const reserve = reserveWidth((capWidth ?? 34) + 6);
+                      return (
+                        <Text key={v.verse}>{reserve}{firstCap.rest}{'  '}</Text>
+                      );
+                    }
                     return (
                       <Text key={v.verse}>
-                        {body.slice(0, at)}
-                        <Text style={[styles.versal, { color: p.gilt }]}>{body.charAt(at)}</Text>
-                        {body.slice(at + 1)}{'  '}
+                        <Text style={[styles.verseNum, { color: p.giltDim }]}>{v.verse} </Text>
+                        {body}{'  '}
                       </Text>
                     );
-                  }
-                  return (
-                    <Text key={v.verse}>
-                      <Text style={[styles.verseNum, { color: p.giltDim }]}>{v.verse} </Text>
-                      {body}{'  '}
-                    </Text>
-                  );
-                })}
-              </Text>
+                  })}
+                </Text>
+              </>
             )}
           </View>
 
@@ -954,11 +1019,26 @@ const styles = StyleSheet.create({
   },
 
   // Scripture
-  passageWrap: { marginTop: 28 },
+  passageWrap: { marginTop: 28, position: 'relative' },
   passage: {
+    // Matches the Bible reader's default (fontSize 20, lineSpacing 12 → 32).
     fontFamily: 'Newsreader_400Regular',
-    fontSize: 20.5,
-    lineHeight: 35,
+    fontSize: 20,
+    lineHeight: 32,
+  },
+  // The drop cap is absolutely positioned so its 46px glyph can't stretch line 1
+  // (lineHeight is a floor on iOS — an inline big glyph always forces its row
+  // taller). It overlays the top-left; the body reserves room with leading
+  // em-spaces. `top` nudges it onto the first line's baseline.
+  versalLayer: {
+    position: 'absolute',
+    left: 0,
+    top: -10,
+  },
+  versalLead: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 20,
+    lineHeight: 46,
   },
   versal: {
     fontFamily: 'Newsreader_400Regular',

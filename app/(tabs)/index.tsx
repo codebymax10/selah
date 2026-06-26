@@ -29,6 +29,7 @@ import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { pickReturnVerse, type ReturnVerse } from '@/lib/notifications/dailyContent';
 import { useStreakDetails } from '@/lib/useStreak';
 import { useJourney } from '@/lib/useJourney';
+import { prefetchChapters } from '@/lib/bibleApi';
 import JourneyCard from '@/components/JourneyCard';
 import FeelingCard from '@/components/FeelingCard';
 import StreakModal from '@/components/StreakModal';
@@ -160,6 +161,10 @@ export default function HomeScreen() {
   const [devotional, setDevotional] = useState<string | null>(null);
   const [devotionalLoading, setDevotionalLoading] = useState(false);
   const [devotionalError, setDevotionalError] = useState<string | null>(null);
+  // The reflection, once generated, is cached. The × minimizes it (collapsed=true)
+  // rather than deleting it, so tapping "Reflect on this" again brings the same
+  // text back instead of spending another AI call.
+  const [devotionalCollapsed, setDevotionalCollapsed] = useState(false);
 
   const firstName = profile?.name?.split(' ')[0] ?? 'friend';
 
@@ -248,6 +253,16 @@ export default function HomeScreen() {
     }, []),
   );
 
+  // Warm every day's chapter as soon as the active plan is known — before the
+  // reader taps in — so opening any day reads instantly instead of fetching.
+  useEffect(() => {
+    if (!journey) return;
+    prefetchChapters(
+      journey.days.map(d => ({ bookId: d.bookId, chapter: d.chapter })),
+      translation,
+    );
+  }, [journey, translation]);
+
   function openStats() {
     Haptics.selectionAsync();
     setStreakOpen(true);
@@ -271,6 +286,12 @@ export default function HomeScreen() {
 
   async function reflectOnVerse() {
     if (!returnVerse || devotionalLoading) return;
+    // Already written once — just bring the minimized reflection back, no new call.
+    if (devotional) {
+      Haptics.selectionAsync();
+      setDevotionalCollapsed(false);
+      return;
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setDevotionalError(null);
     setDevotionalLoading(true);
@@ -376,20 +397,33 @@ export default function HomeScreen() {
         {returnVerse && (
           <Animated.View style={[styles.station, threadStyle]}>
             <View style={[styles.threadCard, { backgroundColor: p.rowFill, borderColor: p.cardBorder, shadowColor: p.shadow }]}>
-              <View style={styles.cardEyebrowRow}>
-                <View style={[styles.cardTick, { backgroundColor: p.accent }]} />
-                <Text style={[styles.cardEyebrow, { color: p.ink3 }]}>
-                  {eyebrow}
-                </Text>
+              <View style={styles.threadHead}>
+                <View style={styles.cardEyebrowRow}>
+                  <View style={[styles.cardTick, { backgroundColor: p.accent }]} />
+                  <Text style={[styles.cardEyebrow, { color: p.ink3 }]}>
+                    {eyebrow}
+                  </Text>
+                </View>
+                {devotional && !devotionalCollapsed && (
+                  <Pressable
+                    onPress={() => { Haptics.selectionAsync(); setDevotionalCollapsed(true); }}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel="Minimize reflection"
+                    style={({ pressed }) => [styles.threadClose, { opacity: pressed ? 0.5 : 1 }]}
+                  >
+                    <Text style={[styles.threadCloseGlyph, { color: p.ink3 }]}>×</Text>
+                  </Pressable>
+                )}
               </View>
               {returnQuote !== '' && (
-                <Text style={[styles.threadQuote, { color: p.ink2 }]}>&ldquo;{returnQuote}&rdquo;</Text>
+                <Text style={[styles.threadQuote, { color: p.ink }]}>&ldquo;{returnQuote}&rdquo;</Text>
               )}
               <Text style={[styles.threadAttr, { color: p.ink4 }]}>
                 {`${returnVerse.bookName} ${returnVerse.chapter}:${returnVerse.verse}${returnVerse.verseEnd && returnVerse.verseEnd > returnVerse.verse ? `-${returnVerse.verseEnd}` : ''}`.toUpperCase()}
               </Text>
 
-              {devotional ? (
+              {devotional && !devotionalCollapsed ? (
                 <>
                   <View style={[styles.threadDivider, { backgroundColor: p.divider }]} />
                   <Text style={[styles.devotionalText, { color: p.ink2 }]}>{devotional}</Text>
@@ -531,6 +565,25 @@ const styles = StyleSheet.create({
   cardZone: {
     marginTop: 24,
     marginHorizontal: 24,
+  },
+  threadHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  threadClose: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -6,
+    marginTop: -4,
+  },
+  threadCloseGlyph: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 24,
+    lineHeight: 26,
+    includeFontPadding: false,
   },
   cardEyebrowRow: {
     flexDirection: 'row',

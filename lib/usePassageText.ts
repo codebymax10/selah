@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Translation } from '@/constants/BibleBooks';
 import { fetchPassageVerses } from '@/lib/bibleApi';
+import { passageVerseRange } from '@/lib/passageRange';
 
 export type PassageRef = {
   bookId: string;
@@ -61,7 +62,8 @@ export function usePassageText(
     if (passageChanged || !willFetch) setText(fallback);
     if (!willFetch || !passage) return;
     let cancelled = false;
-    fetchPassageVerses(passage.bookId, passage.chapter, passage.verse, passage.verseEnd, translation)
+    const { start, end } = passageVerseRange(passage);
+    fetchPassageVerses(passage.bookId, passage.chapter, start, end, translation)
       .then(verses => {
         if (cancelled || verses.length === 0) return;
         const joined = verses.map(v => v.text.trim()).join(' ').replace(/\s+/g, ' ').trim();

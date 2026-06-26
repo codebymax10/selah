@@ -174,7 +174,7 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
         <Text style={[styles.ref, { color: c.ink4 }]}>{refOf(passage).toUpperCase()}</Text>
 
         <View style={[styles.rule, { backgroundColor: c.divider }]} />
-        <Text style={[styles.context, { color: c.ink3 }]}>{passage.context}</Text>
+        <Text style={[styles.context, { color: c.ink2 }]}>{passage.context}</Text>
 
         {prayer && <Text style={[styles.prayer, { color: c.ink2 }]}>{prayer}</Text>}
         {prayerError && <Text style={[styles.prayerError, { color: c.accent }]}>{prayerError}</Text>}
@@ -292,9 +292,11 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   verse: {
+    // Shares its size and the darker primary ink with the "worth returning to"
+    // card's verse (threadQuote) so the two cards read as one family.
     fontFamily: 'Newsreader_400Regular',
-    fontSize: 19,
-    lineHeight: 29,
+    fontSize: 18,
+    lineHeight: 27,
     marginTop: 13,
   },
   ref: {
@@ -308,13 +310,17 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   context: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 16,
-    lineHeight: 25,
+    // Matches the "worth returning to" card's generated explanation (devotionalText):
+    // upright Newsreader reads far easier than the old italic for a full line of prose.
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 16.5,
+    lineHeight: 27,
     marginTop: 14,
   },
   prayer: {
-    fontFamily: 'Newsreader_400Regular_Italic',
+    // Upright Newsreader to match the explanation and the "worth returning to"
+    // card — easier to read than italic for a full generated paragraph.
+    fontFamily: 'Newsreader_400Regular',
     fontSize: 16.5,
     lineHeight: 27,
     marginTop: 16,

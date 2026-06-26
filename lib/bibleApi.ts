@@ -13,6 +13,9 @@ export type ChapterResponse = {
 };
 
 const cache = new Map<string, ChapterResponse>();
+// Coalesce concurrent requests for the same chapter (e.g. a background prefetch
+// racing the screen that just opened it) so a chapter is never fetched twice.
+const pending = new Map<string, Promise<ChapterResponse>>();
 
 // Abort a stalled request instead of leaving the reader spinning forever.
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -33,34 +36,58 @@ export async function fetchChapter(
   const key = cacheKey(bookId, chapter, translation);
   const hit = cache.get(key);
   if (hit) return hit;
+  const inflight = pending.get(key);
+  if (inflight) return inflight;
 
-  const url = `https://bible-api.com/${bookId}+${chapter}?translation=${translation}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  let res: Response;
-  try {
-    res = await fetch(url, { signal: controller.signal });
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      throw new Error('Request timed out');
+  const request = (async () => {
+    const url = `https://bible-api.com/${bookId}+${chapter}?translation=${translation}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    let res: Response;
+    try {
+      res = await fetch(url, { signal: controller.signal });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new Error('Request timed out');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    throw err;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json() as ChapterResponse;
+    // Never cache a malformed payload — every consumer maps over `verses`.
+    if (!Array.isArray(data.verses) || data.verses.length === 0) {
+      throw new Error('Malformed chapter response');
+    }
+    cache.set(key, data);
+    return data;
+  })();
+
+  pending.set(key, request);
+  try {
+    return await request;
   } finally {
-    clearTimeout(timer);
+    pending.delete(key);
   }
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json() as ChapterResponse;
-  // Never cache a malformed payload — every consumer maps over `verses`.
-  if (!Array.isArray(data.verses) || data.verses.length === 0) {
-    throw new Error('Malformed chapter response');
-  }
-  cache.set(key, data);
-  return data;
+}
+
+// Slice a chapter down to the focused passage. Falls back to the whole chapter
+// when the slice is empty (e.g. a whole-chapter reading, where verseStart is 1
+// and verseEnd is absent).
+function sliceVerses(
+  verses: BibleVerse[],
+  verseStart: number,
+  verseEnd: number | undefined,
+): BibleVerse[] {
+  const sliced = verses.filter(
+    v => v.verse >= verseStart && (verseEnd == null || v.verse <= verseEnd),
+  );
+  return sliced.length ? sliced : verses;
 }
 
 // Fetch a chapter and return just the focused passage's verses in the given
-// translation. Falls back to the whole chapter when the slice is empty (e.g. a
-// whole-chapter reading, where verseStart is 1 and verseEnd is absent).
+// translation.
 export async function fetchPassageVerses(
   bookId: string,
   chapter: number,
@@ -69,8 +96,41 @@ export async function fetchPassageVerses(
   translation: Translation,
 ): Promise<BibleVerse[]> {
   const data = await fetchChapter(bookId, chapter, translation);
-  const sliced = data.verses.filter(
-    v => v.verse >= verseStart && (verseEnd == null || v.verse <= verseEnd),
-  );
-  return sliced.length ? sliced : data.verses;
+  return sliceVerses(data.verses, verseStart, verseEnd);
+}
+
+// Synchronous cache read: the focused passage if its chapter is already cached,
+// else null. Lets a screen render a prefetched passage instantly, with no loading
+// flash, instead of awaiting fetchPassageVerses.
+export function getCachedPassageVerses(
+  bookId: string,
+  chapter: number,
+  verseStart: number,
+  verseEnd: number | undefined,
+  translation: Translation,
+): BibleVerse[] | null {
+  const data = cache.get(cacheKey(bookId, chapter, translation));
+  return data ? sliceVerses(data.verses, verseStart, verseEnd) : null;
+}
+
+// Warm the chapter cache in the background so opening these passages is instant.
+// Sequential (one request at a time) to avoid a burst; dedupes by chapter and
+// skips anything already cached. Errors are swallowed — a failed prefetch just
+// means that screen fetches on open as it did before.
+export async function prefetchChapters(
+  refs: { bookId: string; chapter: number }[],
+  translation: Translation,
+): Promise<void> {
+  const seen = new Set<string>();
+  for (const { bookId, chapter } of refs) {
+    const k = `${bookId}:${chapter}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (hasCachedChapter(bookId, chapter, translation)) continue;
+    try {
+      await fetchChapter(bookId, chapter, translation);
+    } catch {
+      // ignore — opening the day will retry and surface any real error
+    }
+  }
 }
