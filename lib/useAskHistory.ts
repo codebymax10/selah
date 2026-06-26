@@ -9,6 +9,9 @@ export type AskFollowUp = {
   id: string;
   question: string;
   answer: string;
+  // Verses this follow-up surfaced anew (deduped against earlier passages in the
+  // thread). May be empty — a clarifying follow-up often needs no new Scripture.
+  passages: AskPassage[];
   createdAt: number;
 };
 
@@ -49,11 +52,12 @@ export function useAskHistory() {
     return item;
   }, [persist]);
 
-  const addFollowUp = useCallback((itemId: string, question: string, answer: string) => {
+  const addFollowUp = useCallback((itemId: string, question: string, answer: string, passages: AskPassage[]) => {
     const followUp: AskFollowUp = {
       id: `ask-followup-${Date.now()}`,
       question,
       answer,
+      passages,
       createdAt: Date.now(),
     };
 

@@ -142,6 +142,7 @@ type RemoteAskFollowUp = {
   history_id: string;
   question: string;
   answer: string;
+  passages: unknown;
   created_at: string | null;
 };
 
@@ -560,6 +561,7 @@ async function fetchRemoteData(userId: string) {
       id: row.client_id,
       question: row.question,
       answer: row.answer,
+      passages: asPassages(row.passages),
       createdAt: toMs(row.created_at),
     });
     followupsByHistoryId.set(row.history_id, list);
@@ -746,6 +748,7 @@ async function pushAskHistory(userId: string, items: AskHistoryItem[]) {
       user_id: userId,
       question: followUp.question,
       answer: followUp.answer,
+      passages: followUp.passages ?? [],
       created_at: toIso(followUp.createdAt),
     }));
   });

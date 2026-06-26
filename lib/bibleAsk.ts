@@ -1,7 +1,7 @@
 import type { Translation } from '@/constants/BibleBooks';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { searchVerses, type SearchResult } from '@/lib/bibleSearch';
-import { callOpenRouterProxy, ensureGuestHasQuota } from '@/lib/openRouterProxy';
+import { callOpenRouterProxy, ensureGuestHasQuota, GuestLimitError } from '@/lib/openRouterProxy';
 import type { ExperienceLevel } from '@/lib/useOnboardingProfile';
 
 // Shown when a question doesn't connect to Scripture — usually because it's
@@ -31,6 +31,14 @@ export type AskAnswerResult = {
   passages: AskPassage[];
   translation: Translation;
 };
+
+export type AskFollowUpResult = {
+  answer: string;
+  // Verses the follow-up surfaced that weren't already in the thread.
+  passages: AskPassage[];
+};
+
+const passageKey = (p: AskPassage) => `${p.bookId}-${p.chapter}-${p.verse}`;
 
 export async function askBibleQuestion(
   question: string,
@@ -77,18 +85,42 @@ export async function askBibleFollowUp({
   translation: Translation;
   experience?: ExperienceLevel | null;
   readerName?: string | null;
-}): Promise<string> {
+}): Promise<AskFollowUpResult> {
   const trimmed = followUpQuestion.trim();
   if (!trimmed) throw new Error('Ask a follow-up first');
   assertAiInputAllowed(trimmed);
 
-  return callOpenRouterProxy('bible_ask_followup', {
+  // A follow-up can wander past the verses the first search surfaced, so search
+  // again and fold in anything genuinely new — this is what stops the thread from
+  // answering everything out of the original handful of passages. Unlike the first
+  // ask, an empty/declined search here is NOT off-topic: a clarifying follow-up
+  // ("what do you mean?") simply leans on the verses already in hand.
+  let newPassages: AskPassage[] = [];
+  try {
+    const found = await searchVerses(trimmed, translation);
+    const seen = new Set(passages.map(passageKey));
+    newPassages = found.filter(p => !seen.has(passageKey(p)));
+  } catch (e) {
+    // Out of quota must still surface (its upsell modal is already up); but an
+    // otherwise-flaky search shouldn't sink a follow-up we can still answer.
+    if (e instanceof GuestLimitError) throw e;
+    newPassages = [];
+  }
+
+  // Ground the reply in the whole conversation's Scripture, this turn's new
+  // verses first. Capped to the server's per-call passage limit (8); across a long
+  // thread that keeps every new verse plus the earliest (original) passages.
+  const grounding = [...newPassages, ...passages].slice(0, 8);
+
+  const answer = await callOpenRouterProxy('bible_ask_followup', {
     originalQuestion,
     previousAnswer,
     followUpQuestion: trimmed,
     translation,
-    passages: toProxyPassages(passages),
+    passages: toProxyPassages(grounding),
     experience,
     readerName,
   }, 'Follow-up request failed');
+
+  return { answer, passages: newPassages };
 }

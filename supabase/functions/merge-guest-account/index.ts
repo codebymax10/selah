@@ -476,6 +476,7 @@ async function mergeAskHistory(
         user_id: userId,
         question: stringValue(followup.question, ''),
         answer: stringValue(followup.answer, ''),
+        passages: Array.isArray(followup.passages) ? followup.passages : [],
         created_at: isoDate(followup.createdAt),
       }];
     });

@@ -24,6 +24,7 @@ import { useLibrary } from '@/lib/useLibrary';
 import { useLastRead } from '@/lib/useLastRead';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { askBibleFollowUp, askBibleQuestion, type AskPassage } from '@/lib/bibleAsk';
+import { parseScriptureRefs, type ScriptureRef } from '@/lib/scriptureRefs';
 import { useAskHistory, type AskHistoryItem } from '@/lib/useAskHistory';
 import { useOnboardingProfile, type CurrentNeed } from '@/lib/useOnboardingProfile';
 import { APP_TRANSLATIONS } from '@/constants/BibleBooks';
@@ -98,6 +99,7 @@ type AnswerEntry = {
   id: string;
   question: string;
   answer: string;
+  passages: AskPassage[];
 };
 
 function getAnswerEntries(item: AskHistoryItem): AnswerEntry[] {
@@ -106,11 +108,14 @@ function getAnswerEntries(item: AskHistoryItem): AnswerEntry[] {
       id: item.id,
       question: item.question,
       answer: item.answer,
+      passages: item.passages,
     },
     ...item.followUps.map(followUp => ({
       id: followUp.id,
       question: followUp.question,
       answer: followUp.answer,
+      // Older follow-ups, saved before per-turn search, carry no passages.
+      passages: followUp.passages ?? [],
     })),
   ];
 }
@@ -188,6 +193,15 @@ export default function AskScreen() {
     router.navigate('/(tabs)/bible');
   }
 
+  // Tapping a reference woven into an answer ("1 Corinthians 2:1") opens it in
+  // the reader, just like the passage cards below the answer.
+  function openScriptureRef(ref: ScriptureRef) {
+    Haptics.selectionAsync();
+    setVerseTarget(ref.verse, ref.verseEnd);
+    setLastRead({ bookId: ref.bookId, chapter: ref.chapter });
+    router.navigate('/(tabs)/bible');
+  }
+
   function toggleInsight(question: string, answer: string, passages: AskPassage[]) {
     const existing = savedInsightByKey.get(insightKey(question, answer));
     if (existing) {
@@ -249,16 +263,22 @@ export default function AskScreen() {
     setFollowUpError(null);
 
     try {
-      const answer = await askBibleFollowUp({
+      // Every verse already in the thread, so the follow-up search only folds in
+      // what's new and the answer stays grounded in the whole conversation.
+      const threadPassages = [
+        ...current.passages,
+        ...current.followUps.flatMap(f => f.passages ?? []),
+      ];
+      const { answer, passages: newPassages } = await askBibleFollowUp({
         originalQuestion: current.question,
         previousAnswer: activeAnswer.answer,
-        passages: current.passages,
+        passages: threadPassages,
         followUpQuestion: question,
         translation: current.translation,
         experience: profile?.experience,
         readerName,
       });
-      const followUp = addFollowUp(current.id, question, answer);
+      const followUp = addFollowUp(current.id, question, answer, newPassages);
       setCurrent({ ...current, followUps: [...current.followUps, followUp] });
       setSelectedAnswerId(followUp.id);
       setExpandedAnswerId(followUp.id);
@@ -324,9 +344,6 @@ export default function AskScreen() {
         <Text style={[styles.passageText, { color: colors.text }]}>
           {'"'}{passage.text}{'"'}
         </Text>
-        <Text style={[styles.passageNote, { color: colors.textSecondary }]}>
-          {passage.relevanceNote}
-        </Text>
       </Pressable>
     );
   }
@@ -365,15 +382,29 @@ export default function AskScreen() {
         <View style={[styles.answerCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
           <Text style={[styles.cardQuestion, { color: colors.text }]}>{entry.question}</Text>
           <View style={[styles.cardDivider, { backgroundColor: colors.tabBarBorder }]} />
-          <Text style={[styles.answerLabel, { color: colors.accent }]}>Answer</Text>
-          <Text style={[styles.answerText, { color: colors.text }]}>{entry.answer}</Text>
+          <Text style={[styles.answerText, { color: colors.text }]}>
+            {parseScriptureRefs(entry.answer).map((seg, i) =>
+              seg.type === 'ref' ? (
+                <Text
+                  key={i}
+                  style={[styles.answerRef, { color: colors.accent }]}
+                  onPress={() => openScriptureRef(seg.ref)}
+                  suppressHighlighting={false}
+                >
+                  {seg.text}
+                </Text>
+              ) : (
+                seg.text
+              ),
+            )}
+          </Text>
         </View>
 
-        {result && result.passages.length > 0 && (
+        {entry.passages.length > 0 && (
           <View style={styles.passagesBlock}>
-            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Passages</Text>
+            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Open in the Bible</Text>
             <View style={styles.passageCardList}>
-              {result.passages.map(renderPassageCard)}
+              {entry.passages.map(renderPassageCard)}
             </View>
           </View>
         )}
@@ -415,7 +446,7 @@ export default function AskScreen() {
             <View style={[styles.askBox, styles.askLandingBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
               <TextInput
                 style={[styles.askInput, { color: colors.text }]}
-                placeholder="Search Scripture..."
+                placeholder="Ask anything…"
                 placeholderTextColor={colors.textSecondary}
                 value={query}
                 onChangeText={setQuery}
@@ -544,7 +575,7 @@ export default function AskScreen() {
               <Text style={[styles.title, { color: colors.text }]}>Ask Selah</Text>
               <View style={styles.resultTopActions}>
                 <Pressable
-                  onPress={() => activeAnswer && toggleInsight(activeAnswer.question, activeAnswer.answer, result.passages)}
+                  onPress={() => activeAnswer && toggleInsight(activeAnswer.question, activeAnswer.answer, activeAnswer.passages)}
                   accessibilityLabel={mainSaved ? 'Unsave insight' : 'Save insight'}
                   style={({ pressed }) => [
                     styles.headerActionPill,
@@ -578,7 +609,7 @@ export default function AskScreen() {
             <View style={[styles.askBox, styles.followUpSearchBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
               <TextInput
                 style={[styles.askInput, styles.followUpAskInput, { color: colors.text }]}
-                placeholder="Ask a follow-up..."
+                placeholder="Say more…"
                 placeholderTextColor={colors.textSecondary}
                 value={followUpText}
                 onChangeText={setFollowUpText}
@@ -733,12 +764,6 @@ const styles = StyleSheet.create({
     marginTop: 2,
     marginBottom: 2,
   },
-  answerLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
   passagesBlock: {
     gap: 10,
     marginTop: 2,
@@ -871,6 +896,9 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontFamily: 'SourceSerif4_400Regular',
   },
+  answerRef: {
+    fontFamily: 'SourceSerif4_600SemiBold',
+  },
   sectionLabel: {
     fontSize: 11,
     fontWeight: '800',
@@ -900,10 +928,6 @@ const styles = StyleSheet.create({
     fontSize: 15.5,
     lineHeight: 23,
     fontFamily: 'SourceSerif4_400Regular',
-  },
-  passageNote: {
-    fontSize: 13,
-    lineHeight: 19,
   },
   followUpError: {
     fontSize: 13,
