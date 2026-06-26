@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -139,6 +139,22 @@ export default function AskScreen() {
   const [selectedAnswerId, setSelectedAnswerId] = useState<string | null>(null);
   const [expandedAnswerId, setExpandedAnswerId] = useState<string | null>(null);
 
+  // After a follow-up, the new question becomes the active card lower in the
+  // thread — bring it into view. We capture the thread's offset and the active
+  // card's offset within it, then scroll so the new question sits near the top.
+  const scrollRef = useRef<ScrollView>(null);
+  const threadYRef = useRef(0);
+  const pendingScrollRef = useRef(false);
+  const handleThreadLayout = useCallback((e: { nativeEvent: { layout: { y: number } } }) => {
+    threadYRef.current = e.nativeEvent.layout.y;
+  }, []);
+  const handleActiveCardLayout = useCallback((e: { nativeEvent: { layout: { y: number } } }) => {
+    if (!pendingScrollRef.current) return;
+    pendingScrollRef.current = false;
+    const y = Math.max(0, threadYRef.current + e.nativeEvent.layout.y - 12);
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y, animated: true }));
+  }, []);
+
   useEffect(() => {
     if (!APP_TRANSLATIONS.some(t => t.value === translation)) {
       setTranslation(DEFAULT_ASK_TRANSLATION.value);
@@ -247,6 +263,7 @@ export default function AskScreen() {
       setSelectedAnswerId(followUp.id);
       setExpandedAnswerId(followUp.id);
       setFollowUpText('');
+      pendingScrollRef.current = true;
     } catch (e: unknown) {
       setFollowUpError(e instanceof Error ? e.message : 'Follow-up failed - please try again');
     } finally {
@@ -285,14 +302,14 @@ export default function AskScreen() {
     );
   }
 
-  function renderInlinePassage(passage: AskPassage) {
+  function renderPassageCard(passage: AskPassage) {
     return (
       <Pressable
         key={`${passage.bookId}-${passage.chapter}-${passage.verse}`}
         onPress={() => openPassage(passage)}
         style={({ pressed }) => [
-          styles.inlinePassage,
-          { borderTopColor: colors.tabBarBorder, opacity: pressed ? 0.72 : 1 },
+          styles.passageCard,
+          { backgroundColor: colors.surface, borderColor: colors.tabBarBorder, opacity: pressed ? 0.85 : 1 },
         ]}
       >
         <View style={styles.passageHeader}>
@@ -304,7 +321,7 @@ export default function AskScreen() {
             <Text style={[styles.readBtnText, { color: colors.accent }]}>Read</Text>
           </View>
         </View>
-        <Text style={[styles.passageText, styles.inlinePassageText, { color: colors.text }]}>
+        <Text style={[styles.passageText, { color: colors.text }]}>
           {'"'}{passage.text}{'"'}
         </Text>
         <Text style={[styles.passageNote, { color: colors.textSecondary }]}>
@@ -314,38 +331,49 @@ export default function AskScreen() {
     );
   }
 
+  // A thread of questions: every entry except the active one collapses to a
+  // quiet single-line row pinned above. The active question opens into the full
+  // card — question, answer, then the passages it leaned on.
   function renderAnswerEntry(entry: AnswerEntry) {
-    const selected = activeAnswer?.id === entry.id;
     const expanded = expandedAnswerId === entry.id;
-    return (
-      <View key={entry.id} style={[styles.answerEntryCard, selected && styles.answerEntryCardSelected, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+
+    if (!expanded) {
+      return (
         <Pressable
+          key={entry.id}
           onPress={() => {
+            Haptics.selectionAsync();
             setSelectedAnswerId(entry.id);
-            setExpandedAnswerId(expanded ? null : entry.id);
+            setExpandedAnswerId(entry.id);
           }}
-          style={({ pressed }) => [styles.answerEntryHeader, { opacity: pressed ? 0.68 : 1 }]}
+          style={({ pressed }) => [
+            styles.minimizedRow,
+            { backgroundColor: colors.surface, borderColor: colors.tabBarBorder, opacity: pressed ? 0.7 : 1 },
+          ]}
         >
-          <View style={styles.answerEntryTitleWrap}>
-            <Text style={[styles.answerEntryQuestion, { color: colors.text }]} numberOfLines={expanded ? undefined : 1}>
-              {entry.question}
-            </Text>
-          </View>
-          <Ionicons name={expanded ? 'chevron-down' : 'chevron-forward'} size={16} color={colors.textSecondary} />
+          <View style={[styles.minimizedDot, { backgroundColor: colors.accent }]} />
+          <Text style={[styles.minimizedQuestion, { color: colors.textSecondary }]}>
+            {entry.question}
+          </Text>
+          <Ionicons name="chevron-down" size={15} color={colors.textSecondary} style={styles.minimizedChevron} />
         </Pressable>
+      );
+    }
 
-        {expanded && result && (
-          <View style={styles.answerEntryBody}>
-            <View style={styles.answerEntryAnswer}>
-              <Text style={[styles.resultKicker, { color: colors.accent }]}>Answer</Text>
-              <Text style={[styles.answerText, { color: colors.text }]}>{entry.answer}</Text>
-            </View>
+    return (
+      <View key={entry.id} onLayout={handleActiveCardLayout} style={styles.activeBlock}>
+        <View style={[styles.answerCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+          <Text style={[styles.cardQuestion, { color: colors.text }]}>{entry.question}</Text>
+          <View style={[styles.cardDivider, { backgroundColor: colors.tabBarBorder }]} />
+          <Text style={[styles.answerLabel, { color: colors.accent }]}>Answer</Text>
+          <Text style={[styles.answerText, { color: colors.text }]}>{entry.answer}</Text>
+        </View>
 
-            <View style={styles.sectionBlock}>
-              <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Passages</Text>
-              <View style={styles.inlinePassageList}>
-                {result.passages.map(renderInlinePassage)}
-              </View>
+        {result && result.passages.length > 0 && (
+          <View style={styles.passagesBlock}>
+            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Passages</Text>
+            <View style={styles.passageCardList}>
+              {result.passages.map(renderPassageCard)}
             </View>
           </View>
         )}
@@ -357,10 +385,6 @@ export default function AskScreen() {
   const answerEntries = result ? getAnswerEntries(result) : [];
   const activeAnswer = answerEntries.find(entry => entry.id === selectedAnswerId) ?? answerEntries[answerEntries.length - 1] ?? null;
   const mainSaved = activeAnswer ? savedInsightByKey.has(insightKey(activeAnswer.question, activeAnswer.answer)) : false;
-  const inputValue = result ? followUpText : query;
-  const inputLoading = result ? followUpLoading : loading;
-  const inputPlaceholder = result ? 'Ask a follow-up...' : 'Search Scripture...';
-  const inputDisabled = !inputValue.trim() || inputLoading;
   const translationMeta = APP_TRANSLATIONS.find(t => t.value === translation) ?? DEFAULT_ASK_TRANSLATION;
 
   return (
@@ -369,6 +393,7 @@ export default function AskScreen() {
       style={[styles.container, { backgroundColor: colors.background }]}
     >
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[
           styles.content,
           { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 108 },
@@ -376,194 +401,213 @@ export default function AskScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.titleRow, !result && styles.askLandingHeader]}>
-          <View style={!result && styles.askLandingTitleWrap}>
-            <Text style={[styles.title, !result && styles.askLandingTitle, { color: colors.text }]}>Ask Selah</Text>
-            {!result && (
-              <Text style={[styles.titleMeta, styles.askLandingMeta, { color: colors.textSecondary }]}>
-                Scripture search · {translationMeta.label}
-              </Text>
-            )}
-          </View>
-          {result ? (
-            <View style={styles.headerActions}>
+        {!result ? (
+          <>
+            <View style={[styles.titleRow, styles.askLandingHeader]}>
+              <View style={styles.askLandingTitleWrap}>
+                <Text style={[styles.title, styles.askLandingTitle, { color: colors.text }]}>Ask Selah</Text>
+                <Text style={[styles.titleMeta, styles.askLandingMeta, { color: colors.textSecondary }]}>
+                  Scripture search · {translationMeta.label}
+                </Text>
+              </View>
+            </View>
+
+            <View style={[styles.askBox, styles.askLandingBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+              <TextInput
+                style={[styles.askInput, { color: colors.text }]}
+                placeholder="Search Scripture..."
+                placeholderTextColor={colors.textSecondary}
+                value={query}
+                onChangeText={setQuery}
+                onSubmitEditing={() => submitQuestion()}
+                returnKeyType="search"
+              />
               <Pressable
-                onPress={() => activeAnswer && toggleInsight(activeAnswer.question, activeAnswer.answer, result.passages)}
-                accessibilityLabel={mainSaved ? 'Unsave insight' : 'Save insight'}
+                onPress={() => submitQuestion()}
+                disabled={!query.trim() || loading}
                 style={({ pressed }) => [
-                  styles.headerActionPill,
+                  styles.askSubmit,
                   {
                     backgroundColor: colors.accentSubtle,
-                    opacity: pressed ? 0.65 : 1,
+                    opacity: !query.trim() || loading ? 0.4 : pressed ? 0.6 : 1,
                   },
                 ]}
               >
-                <Ionicons name={mainSaved ? 'bookmark' : 'bookmark-outline'} size={14} color={colors.accent} />
-                <Text style={[styles.headerActionText, { color: colors.accent }]}>
-                  {mainSaved ? 'Saved' : 'Save Insight'}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={startNewQuestion}
-                style={({ pressed }) => [
-                  styles.headerActionPill,
-                  { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.7 : 1 },
-                ]}
-              >
-                <Ionicons name="add" size={14} color={colors.accent} />
-                <Text style={[styles.headerActionText, { color: colors.accent }]}>New</Text>
+                {loading ? (
+                  <ActivityIndicator size="small" color={colors.accent} />
+                ) : (
+                  <Ionicons name="arrow-forward" size={19} color={colors.accent} />
+                )}
               </Pressable>
             </View>
-          ) : null}
-        </View>
 
-        {result && activeAnswer && (
-          <View style={[styles.topicBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
-            <View style={styles.topicHeader}>
-              <Text style={[styles.topicLabel, { color: colors.accent }]}>Question</Text>
-            </View>
-            <Text style={[styles.topicQuestion, { color: colors.text }]}>{activeAnswer.question}</Text>
-          </View>
-        )}
-
-        <View style={[styles.askBox, !result && styles.askLandingBox, result && styles.followUpSearchBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
-          <TextInput
-            style={[styles.askInput, result && styles.followUpAskInput, { color: colors.text }]}
-            placeholder={inputPlaceholder}
-            placeholderTextColor={colors.textSecondary}
-            value={inputValue}
-            onChangeText={result ? setFollowUpText : setQuery}
-            onSubmitEditing={() => result ? submitFollowUp() : submitQuestion()}
-            returnKeyType="search"
-          />
-          <Pressable
-            onPress={() => result ? submitFollowUp() : submitQuestion()}
-            disabled={inputDisabled}
-            style={({ pressed }) => [
-              styles.askSubmit,
-              {
-                backgroundColor: colors.accentSubtle,
-                opacity: inputDisabled ? 0.4 : pressed ? 0.6 : 1,
-              },
-            ]}
-          >
-            {inputLoading ? (
-              <ActivityIndicator size="small" color={colors.accent} />
-            ) : (
-              <Ionicons name="arrow-forward" size={19} color={colors.accent} />
+            {error && (
+              <View style={[styles.notice, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+                <Text style={[styles.noticeText, { color: colors.text }]}>{error}</Text>
+              </View>
             )}
-          </Pressable>
-        </View>
 
-        {!result && error && (
-          <View style={[styles.notice, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
-            <Text style={[styles.noticeText, { color: colors.text }]}>{error}</Text>
-          </View>
-        )}
+            {loading && (
+              <View style={styles.stateBox}>
+                <ActivityIndicator size="large" color={colors.accent} />
+                <Text style={[styles.stateText, { color: colors.textSecondary }]}>{loadingLabel}</Text>
+              </View>
+            )}
 
-        {result && followUpError && (
-          <Text style={[styles.followUpError, { color: colors.accent }]}>{followUpError}</Text>
-        )}
+            {!loading && items.length === 0 && (
+              <View style={styles.suggestBlock}>
+                <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Try asking</Text>
+                {suggestions.map(suggestion => (
+                  <Pressable
+                    key={suggestion}
+                    onPress={() => submitQuestion(suggestion)}
+                    style={({ pressed }) => [
+                      styles.suggestRow,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.tabBarBorder,
+                        opacity: pressed ? 0.7 : 1,
+                      },
+                    ]}
+                  >
+                    <View style={[styles.suggestRule, { backgroundColor: colors.accent }]} />
+                    <Text style={[styles.suggestText, { color: colors.text }]} numberOfLines={2}>
+                      {suggestion}
+                    </Text>
+                    <Ionicons name="chevron-forward" size={15} color={colors.textSecondary} />
+                  </Pressable>
+                ))}
+              </View>
+            )}
 
-        {!result && !loading && items.length === 0 && (
-          <View style={styles.suggestBlock}>
-            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Try asking</Text>
-            {suggestions.map(suggestion => (
-              <Pressable
-                key={suggestion}
-                onPress={() => submitQuestion(suggestion)}
-                style={({ pressed }) => [
-                  styles.suggestRow,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.tabBarBorder,
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <View style={[styles.suggestRule, { backgroundColor: colors.accent }]} />
-                <Text style={[styles.suggestText, { color: colors.text }]} numberOfLines={2}>
-                  {suggestion}
-                </Text>
-                <Ionicons name="chevron-forward" size={15} color={colors.textSecondary} />
-              </Pressable>
-            ))}
-          </View>
-        )}
+            {!loading && items.length > 0 && (
+              <View style={styles.suggestChips}>
+                {suggestions.map(suggestion => (
+                  <Pressable
+                    key={suggestion}
+                    onPress={() => submitQuestion(suggestion)}
+                    style={({ pressed }) => [
+                      styles.suggestChip,
+                      { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.7 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.suggestChipText, { color: colors.text }]} numberOfLines={1}>
+                      {suggestion}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
 
-        {loading && (
-          <View style={styles.stateBox}>
-            <ActivityIndicator size="large" color={colors.accent} />
-            <Text style={[styles.stateText, { color: colors.textSecondary }]}>{loadingLabel}</Text>
-          </View>
-        )}
-
-        {result && activeAnswer && !loading && (
-          <View style={styles.resultWrap}>
-            <View style={styles.answerEntriesStack}>
-              {answerEntries.map(renderAnswerEntry)}
-            </View>
-          </View>
-        )}
-
-        {!result && !loading && items.length > 0 && (
-          <View style={styles.suggestChips}>
-            {suggestions.map(suggestion => (
-              <Pressable
-                key={suggestion}
-                onPress={() => submitQuestion(suggestion)}
-                style={({ pressed }) => [
-                  styles.suggestChip,
-                  { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.7 : 1 },
-                ]}
-              >
-                <Text style={[styles.suggestChipText, { color: colors.text }]} numberOfLines={1}>
-                  {suggestion}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-
-        {!result && items.length > 0 && (
-          <View style={styles.recentBlock}>
-            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Recent questions</Text>
-            {items.map(item => {
-              return (
+            {items.length > 0 && (
+              <View style={styles.recentBlock}>
+                <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Recent questions</Text>
+                {items.map(item => (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => {
+                      setCurrent(item);
+                      setError(null);
+                      setFollowUpText('');
+                      setFollowUpError(null);
+                      setSelectedAnswerId(item.id);
+                      setExpandedAnswerId(item.id);
+                    }}
+                    onLongPress={() => confirmDeleteRecent(item)}
+                    delayLongPress={350}
+                    style={({ pressed }) => [
+                      styles.recentRow,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.tabBarBorder,
+                        opacity: pressed ? 0.7 : 1,
+                      },
+                    ]}
+                  >
+                    <View style={styles.recentBody}>
+                      <Text style={[styles.recentQuestion, { color: colors.text }]} numberOfLines={2}>
+                        {item.question}
+                      </Text>
+                      <Text style={[styles.recentMeta, { color: colors.textSecondary }]}>
+                        {formatRelativeTime(item.createdAt)} · {item.passages.length} passages
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={15} color={colors.textSecondary} />
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </>
+        ) : (
+          <>
+            <View style={styles.resultTopBar}>
+              <Text style={[styles.title, { color: colors.text }]}>Ask Selah</Text>
+              <View style={styles.resultTopActions}>
                 <Pressable
-                  key={item.id}
-                  onPress={() => {
-                    setCurrent(item);
-                    setError(null);
-                    setFollowUpText('');
-                    setFollowUpError(null);
-                    setSelectedAnswerId(null);
-                    setExpandedAnswerId(null);
-                  }}
-                  onLongPress={() => confirmDeleteRecent(item)}
-                  delayLongPress={350}
+                  onPress={() => activeAnswer && toggleInsight(activeAnswer.question, activeAnswer.answer, result.passages)}
+                  accessibilityLabel={mainSaved ? 'Unsave insight' : 'Save insight'}
                   style={({ pressed }) => [
-                    styles.recentRow,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.tabBarBorder,
-                      opacity: pressed ? 0.7 : 1,
-                    },
+                    styles.headerActionPill,
+                    { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.65 : 1 },
                   ]}
                 >
-                  <View style={styles.recentBody}>
-                    <Text style={[styles.recentQuestion, { color: colors.text }]} numberOfLines={2}>
-                      {item.question}
-                    </Text>
-                    <Text style={[styles.recentMeta, { color: colors.textSecondary }]}>
-                      {formatRelativeTime(item.createdAt)} · {item.passages.length} passages
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={15} color={colors.textSecondary} />
+                  <Ionicons name={mainSaved ? 'bookmark' : 'bookmark-outline'} size={14} color={colors.accent} />
+                  <Text style={[styles.headerActionText, { color: colors.accent }]}>
+                    {mainSaved ? 'Saved' : 'Save Insight'}
+                  </Text>
                 </Pressable>
-              );
-            })}
-          </View>
+                <Pressable
+                  onPress={startNewQuestion}
+                  style={({ pressed }) => [
+                    styles.headerActionPill,
+                    { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.7 : 1 },
+                  ]}
+                >
+                  <Ionicons name="add" size={14} color={colors.accent} />
+                  <Text style={[styles.headerActionText, { color: colors.accent }]}>New</Text>
+                </Pressable>
+              </View>
+            </View>
+
+            {activeAnswer && (
+              <View style={styles.answerThread} onLayout={handleThreadLayout}>
+                {answerEntries.map(renderAnswerEntry)}
+              </View>
+            )}
+
+            <View style={[styles.askBox, styles.followUpSearchBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+              <TextInput
+                style={[styles.askInput, styles.followUpAskInput, { color: colors.text }]}
+                placeholder="Ask a follow-up..."
+                placeholderTextColor={colors.textSecondary}
+                value={followUpText}
+                onChangeText={setFollowUpText}
+                onSubmitEditing={() => submitFollowUp()}
+                returnKeyType="search"
+              />
+              <Pressable
+                onPress={() => submitFollowUp()}
+                disabled={!followUpText.trim() || followUpLoading}
+                style={({ pressed }) => [
+                  styles.askSubmit,
+                  {
+                    backgroundColor: colors.accentSubtle,
+                    opacity: !followUpText.trim() || followUpLoading ? 0.4 : pressed ? 0.6 : 1,
+                  },
+                ]}
+              >
+                {followUpLoading ? (
+                  <ActivityIndicator size="small" color={colors.accent} />
+                ) : (
+                  <Ionicons name="arrow-forward" size={19} color={colors.accent} />
+                )}
+              </Pressable>
+            </View>
+
+            {followUpError && (
+              <Text style={[styles.followUpError, { color: colors.accent }]}>{followUpError}</Text>
+            )}
+          </>
         )}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -607,7 +651,13 @@ const styles = StyleSheet.create({
     marginTop: 4,
     textAlign: 'center',
   },
-  headerActions: {
+  resultTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  resultTopActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -625,28 +675,88 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
   },
-  topicBox: {
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 14,
-    gap: 8,
-  },
-  topicHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  answerThread: {
     gap: 10,
   },
-  topicLabel: {
+  // Earlier questions in the thread collapse to a quiet, tappable line and stay
+  // pinned above the active one — the redundant second copy of the question is
+  // gone; the active card below is the only place the question reads in full.
+  minimizedRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  minimizedDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginTop: 7,
+  },
+  minimizedQuestion: {
+    flex: 1,
+    fontSize: 14.5,
+    lineHeight: 20,
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  minimizedChevron: {
+    marginTop: 2,
+  },
+  // The active question reads as the page heading, sitting on the cream
+  // background. The answer is the single elevated focal card beneath it, and the
+  // passages fan out as their own lighter cards — depth instead of one slab.
+  activeBlock: {
+    gap: 16,
+  },
+  answerCard: {
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 20,
+    paddingVertical: 20,
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.07,
+    shadowRadius: 26,
+    elevation: 3,
+  },
+  cardQuestion: {
+    fontSize: 20,
+    lineHeight: 27,
+    fontFamily: 'SourceSerif4_600SemiBold',
+  },
+  cardDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginTop: 2,
+    marginBottom: 2,
+  },
+  answerLabel: {
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 1,
     textTransform: 'uppercase',
   },
-  topicQuestion: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontFamily: 'SourceSerif4_600SemiBold',
+  passagesBlock: {
+    gap: 10,
+    marginTop: 2,
+  },
+  passageCardList: {
+    gap: 10,
+  },
+  passageCard: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 7,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.04,
+    shadowRadius: 14,
+    elevation: 1,
   },
   askBox: {
     minHeight: 64,
@@ -756,77 +866,10 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontFamily: 'SourceSerif4_400Regular',
   },
-  resultWrap: {
-    gap: 12,
-  },
-  answerEntriesStack: {
-    gap: 10,
-  },
-  answerEntryCard: {
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.04,
-    shadowRadius: 16,
-    elevation: 1,
-  },
-  answerEntryCardSelected: {
-    borderRadius: 16,
-  },
-  answerEntryHeader: {
-    minHeight: 58,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  answerEntryTitleWrap: {
-    flex: 1,
-  },
-  answerEntryQuestion: {
-    fontSize: 16,
-    lineHeight: 23,
-    fontFamily: 'SourceSerif4_600SemiBold',
-  },
-  answerEntryBody: {
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    gap: 18,
-  },
-  answerEntryAnswer: {
-    gap: 10,
-    paddingTop: 2,
-  },
-  resultKicker: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
   answerText: {
     fontSize: 16,
     lineHeight: 24,
     fontFamily: 'SourceSerif4_400Regular',
-  },
-  secondaryAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-  },
-  secondaryActionText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  sectionBlock: {
-    gap: 10,
   },
   sectionLabel: {
     fontSize: 11,
@@ -854,21 +897,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   passageText: {
-    fontSize: 15,
-    lineHeight: 22,
-    fontFamily: 'SourceSerif4_400Regular',
-  },
-  inlinePassageList: {
-    gap: 0,
-  },
-  inlinePassage: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 13,
-    gap: 6,
-  },
-  inlinePassageText: {
     fontSize: 15.5,
     lineHeight: 23,
+    fontFamily: 'SourceSerif4_400Regular',
   },
   passageNote: {
     fontSize: 13,
