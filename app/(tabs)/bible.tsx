@@ -650,8 +650,6 @@ export default function BibleScreen() {
   const [aiChatInput, setAiChatInput] = useState('');
   const [aiChatLoading, setAiChatLoading] = useState(false);
   const [aiChatError, setAiChatError] = useState<string | null>(null);
-  // false → warm reading (default); true → Meaning/Context/For today breakdown.
-  const [aiStudyView, setAiStudyView] = useState(false);
 
   const [reflectVisible, setReflectVisible] = useState(false);
   const [reflectQuestions, setReflectQuestions] = useState<string[]>([]);
@@ -881,7 +879,6 @@ export default function BibleScreen() {
     setAiText('');
     setAiError(null);
     setAiLoading(true);
-    setAiStudyView(false);
     setAiChatOpen(false);
     setAiChatMessages([]);
     setAiChatInput('');
@@ -1678,60 +1675,18 @@ export default function BibleScreen() {
             ) : aiText ? (
               <View style={styles.aiSections}>
                 {(() => {
-                  const { reading, study } = parseExplanation(aiText);
-                  const showStudy = aiStudyView && !!study;
+                  const { reading } = parseExplanation(aiText);
                   return (
-                    <>
-                      {showStudy ? (
-                        study!.split(/\n{2,}/).filter(Boolean).map((section, index) => {
-                          const lines = section.split('\n').filter(Boolean);
-                          const title = lines[0] ?? '';
-                          const body = lines.slice(1).join('\n');
-                          const hasBody = body.trim().length > 0;
-                          return (
-                            <View
-                              key={`${title}-${index}`}
-                              style={[styles.aiSectionCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}
-                            >
-                              {hasBody && <Text style={[styles.aiSectionTitle, { color: colors.accent }]}>{title}</Text>}
-                              <Text style={[styles.aiSectionText, { color: colors.text }]}>
-                                {hasBody ? body : section}
-                              </Text>
-                            </View>
-                          );
-                        })
-                      ) : (
-                        <View style={[styles.aiSectionCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
-                          {reading.split(/\n{2,}/).filter(Boolean).map((para, index) => (
-                            <Text
-                              key={index}
-                              style={[styles.aiSectionText, { color: colors.text }, index > 0 && styles.aiReadingSpacer]}
-                            >
-                              {para.trim()}
-                            </Text>
-                          ))}
-                        </View>
-                      )}
-
-                      {study ? (
-                        <Pressable
-                          onPress={() => { Haptics.selectionAsync(); setAiStudyView(v => !v); }}
-                          style={({ pressed }) => [
-                            styles.aiViewToggle,
-                            { borderColor: colors.tabBarBorder, opacity: pressed ? 0.6 : 1 },
-                          ]}
+                    <View style={[styles.aiSectionCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+                      {reading.split(/\n{2,}/).filter(Boolean).map((para, index) => (
+                        <Text
+                          key={index}
+                          style={[styles.aiSectionText, { color: colors.text }, index > 0 && styles.aiReadingSpacer]}
                         >
-                          <Ionicons
-                            name={showStudy ? 'reader-outline' : 'list-outline'}
-                            size={15}
-                            color={colors.accent}
-                          />
-                          <Text style={[styles.aiViewToggleText, { color: colors.accent }]}>
-                            {showStudy ? 'Reading view' : 'Study view'}
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                    </>
+                          {para.trim()}
+                        </Text>
+                      ))}
+                    </View>
                   );
                 })()}
 

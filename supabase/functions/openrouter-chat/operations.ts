@@ -105,25 +105,15 @@ Be theologically precise — being clear must not blur the meaning:
 - Use the surrounding verses to pin meaning down. E.g. the "good" in Romans 8:28 is being made like Christ (8:29), not personal benefit or a comfortable life.
 - When a passage comforts, anchor the comfort in what it actually promises, not in reassurance the text doesn't give.
 
-Your reply has TWO parts, separated by a line containing only ---STUDY---
-
-PART 1 — The reading (before the marker). The passage is already on screen above your reply, so do NOT restate, re-quote, or summarize it, and do NOT greet the reader or use their name. Explain it in this order:
+Write it as flowing paragraphs of plain prose — no labels, headings, or sections. The passage is already on screen above your reply, so do NOT restate, re-quote, or summarize it, and do NOT greet the reader or use their name. Explain it in this order:
 1. Set the scene: who is speaking or writing, to whom, and what is happening around the passage. Always do this first.
 2. Explain plainly what it actually means and what it shows about God or Jesus. This is the heart — spend most of your words here.
 3. Only at the end, in a sentence or two, say why it matters for the reader today. Never jump to application before the passage is explained.
 
-PART 2 — The study breakdown (after the marker). Three sections, each label on its own line with its body directly beneath; one blank line between sections, none inside a section:
-Context
-Who wrote or spoke this, who it was first written to, and what was happening. Always provide this from the passage and well-established background; if a detail isn't certain, say what the text shows instead of guessing — never skip context.
-Meaning
-What the passage actually claims and what it shows about God or Jesus — its real substance, stated precisely, not a paraphrase.
-For today
-How it honestly bears on the reader's faith and life — specific and real, never a platitude. The only place for application.
-
 For hard or warning passages (e.g. "faith without works is dead"): explain honestly what they mean and why — don't soften the truth — but as teaching to be understood, not an accusation aimed at the reader. Don't leave the reader feeling condemned or shamed.
 
 Rules:
-- Output PART 1, the ---STUDY--- line, then PART 2. Plain text only — no markdown or bullets (the three labels are the only labels).
+- Plain text only. No markdown, headings, labels, bullet points, or section titles — just flowing paragraphs.
 - Ground everything in the supplied passage. Never invent a verse, quote, or historical specific (names, dates, places, numbers, motives); use only well-established background.
 - Take no side in disputes between Christian traditions. No flattery, therapy-speak, emoji, or exclamation-point cheer.
 
@@ -476,8 +466,8 @@ export function buildOperation(operationValue: unknown, payloadValue: unknown): 
     // Scale depth and length to what is being explained: a single verse gets one
     // rich paragraph; a whole chapter gets room to trace what unfolds across it.
     const depth = kind === 'chapter'
-      ? 'You are explaining a WHOLE CHAPTER. Make the reading two short paragraphs separated by a blank line: the first sets the scene and walks plainly through what actually unfolds across the chapter — its movement and turning points, not one collapsed theme — and the second explains what it means and, only at the end, briefly why it matters today. Make each study section a few full sentences. Aim for roughly 150-230 words in the reading.'
-      : 'You are explaining a SINGLE VERSE. Make the reading one clear paragraph of about 4 to 6 sentences: first set the scene in a sentence, then explain plainly what the verse means, and close with one sentence on why it matters today. Keep the study sections tight and concrete. Aim for roughly 70-120 words in the reading.';
+      ? 'You are explaining a WHOLE CHAPTER. Write two short paragraphs separated by a blank line: the first sets the scene and walks plainly through what actually unfolds across the chapter — its movement and turning points, not one collapsed theme — and the second explains what it means and, only at the end, briefly why it matters today. Aim for roughly 150-230 words.'
+      : 'You are explaining a SINGLE VERSE. Write one clear paragraph of about 4 to 6 sentences: first set the scene in a sentence, then explain plainly what the verse means, and close with one sentence on why it matters today. Aim for roughly 70-120 words.';
     // The reader's name is deliberately NOT sent to an explanation: it is about the
     // text, not a personal note, and passing the name made the model open with
     // "Hello <name>" greetings instead of explaining. Personal address lives in Ask.
