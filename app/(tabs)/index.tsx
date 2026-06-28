@@ -28,6 +28,8 @@ import { useLibrary } from '@/lib/useLibrary';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { pickReturnVerse, type ReturnVerse } from '@/lib/notifications/dailyContent';
 import { useStreakDetails } from '@/lib/useStreak';
+import { useAuth } from '@/lib/AuthContext';
+import { scheduleUserDataSync } from '@/lib/userDataSync';
 import { useJourney } from '@/lib/useJourney';
 import { prefetchChapters } from '@/lib/bibleApi';
 import JourneyCard from '@/components/JourneyCard';
@@ -175,6 +177,14 @@ export default function HomeScreen() {
   const streakDetails = useStreakDetails(activityTimestamps);
   const streak = streakDetails.current;
   const [streakOpen, setStreakOpen] = useState(false);
+
+  // Push the day-log to the cloud once a new active day is recorded (signed-in
+  // accounts only — guests stay local). The set-union sync then carries the
+  // streak to any device the account signs into.
+  const { user, isSignedIn } = useAuth();
+  useEffect(() => {
+    if (isSignedIn && user) scheduleUserDataSync(user.id);
+  }, [isSignedIn, user, streakDetails.total]);
 
   // Worth returning to: a saved highlight resurfaced to revisit, rotated by day
   // so a different one comes back each day; a brand-new reader gets the curated

@@ -19,9 +19,9 @@ import {
   captureAccountUpgradeSnapshot,
   finalizeExistingAccountLocalMerge,
   type AccountUpgradeSnapshot,
-  type ActiveJourneyChoice,
 } from '@/lib/accountUpgradeData';
 import { writeJourneyData } from '@/lib/localDataStore';
+import { clearLocalDataScope } from '@/lib/localDataScope';
 import type { JourneyState } from '@/lib/journey/types';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -47,10 +47,9 @@ interface AuthContextValue {
   // Turn the current guest session into a real account (preserving their data),
   // or sign in normally if there's no guest session to upgrade.
   createAccount: (provider: OAuthProvider) => Promise<AccountUpgradeResult>;
-  mergeGuestIntoExistingAccount: (
-    provider: OAuthProvider,
-    activeJourneyChoice: ActiveJourneyChoice,
-  ) => Promise<boolean>;
+  mergeGuestIntoExistingAccount: (provider: OAuthProvider) => Promise<boolean>;
+  // Sign into an existing account WITHOUT merging guest data (it is discarded).
+  signInToExistingAccount: (provider: OAuthProvider) => Promise<boolean>;
   signOut: () => Promise<void>;
   updateDisplayName: (name: string) => Promise<void>;
   // Returns false only when the user cancels Apple confirmation.
@@ -271,7 +270,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     snapshot: AccountUpgradeSnapshot,
     options?: {
       guestAccessToken?: string;
-      activeJourneyChoice?: ActiveJourneyChoice;
     },
   ): Promise<MergeAccountResponse> => {
     const { data, error } = await supabase.functions.invoke<MergeAccountResponse>(
@@ -395,7 +393,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // are merged idempotently on the server.
   const mergeGuestIntoExistingAccount = useCallback(async (
     provider: OAuthProvider,
-    activeJourneyChoice: ActiveJourneyChoice,
   ) => {
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
     if (sessionError) throw sessionError;
@@ -428,7 +425,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const merged = await mergeSnapshotIntoCurrentAccount('existing', snapshot, {
         guestAccessToken: guestSession.access_token,
-        activeJourneyChoice,
       });
       await finalizeExistingAccountLocalMerge({
         guestUserId: guestSession.user.id,
@@ -474,9 +470,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
       if (targetSession && !targetSession.user.is_anonymous) {
-        const recovered = await mergeSnapshotIntoCurrentAccount('recovery', snapshot, {
-          activeJourneyChoice,
-        });
+        const recovered = await mergeSnapshotIntoCurrentAccount('recovery', snapshot);
         await finalizeExistingAccountLocalMerge({
           guestUserId: guestSession.user.id,
           targetUserId: targetSession.user.id,
@@ -491,6 +485,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw error;
     }
   }, [mergeSnapshotIntoCurrentAccount, signInWithProvider]);
+
+  // Returning user who wants their existing account WITHOUT their guest data.
+  // Signs into the permanent account normally (no hold, no merge) and discards
+  // the abandoned guest's local namespace so it can never linger or resurface.
+  const signInToExistingAccount = useCallback(async (provider: OAuthProvider) => {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const guestUserId = sessionData.session?.user?.is_anonymous
+      ? sessionData.session.user.id
+      : null;
+
+    const signedIn = await signInWithProvider(provider);
+    if (!signedIn) return false;
+
+    if (guestUserId) {
+      await clearLocalDataScope(guestUserId).catch(() => {});
+    }
+    return true;
+  }, [signInWithProvider]);
 
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
@@ -587,6 +599,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInWithGoogle,
       createAccount,
       mergeGuestIntoExistingAccount,
+      signInToExistingAccount,
       signOut,
       updateDisplayName,
       deleteAccount,
@@ -598,6 +611,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     signInWithGoogle,
     createAccount,
     mergeGuestIntoExistingAccount,
+    signInToExistingAccount,
     signOut,
     updateDisplayName,
     deleteAccount,

@@ -163,7 +163,7 @@ function getSpacingLabel(lineSpacing: number): string {
   return 'Comfort';
 }
 
-function VerseRow({
+const VerseRow = React.memo(function VerseRow({
   verse,
   cleanText,
   isSelected,
@@ -181,8 +181,8 @@ function VerseRow({
   hasNote: boolean;
   colors: BibleColors;
   typography: ReaderTypography;
-  onPress: () => void;
-  onOpenNote: () => void;
+  onPress: (verse: number) => void;
+  onOpenNote: (verse: number) => void;
 }) {
   const verseNumberSize = Math.max(10, Math.round(typography.fontSize * 0.55));
   // Render the verse one word per <Text> in a flex-wrap row instead of a single
@@ -220,7 +220,7 @@ function VerseRow({
   const numberBandTop = bandTop;
 
   return (
-    <Pressable onPress={onPress}>
+    <Pressable onPress={() => onPress(verse.verse)}>
       {/* Full-bleed row. The reading inset lives on `verseContent`, not the list
           container, so each row spans the whole width — that lets the note dot's
           44pt tap target sit out in the right margin and still receive touches
@@ -279,7 +279,7 @@ function VerseRow({
             number. */}
         {hasNote ? (
           <Pressable
-            onPress={onOpenNote}
+            onPress={() => onOpenNote(verse.verse)}
             accessibilityLabel="Open note"
             style={[styles.noteHit, { top: typography.lineHeight / 2 - 22 }]}
           >
@@ -296,7 +296,7 @@ function VerseRow({
       </View>
     </Pressable>
   );
-}
+});
 
 function ReaderCustomizeSheet({
   visible,
@@ -1154,6 +1154,19 @@ export default function BibleScreen() {
     if (!popupOpenRef.current) showPopup();
   }
 
+  // Stable callbacks for the memoized VerseRows. The reference never changes, so
+  // React.memo holds and tapping ONE verse no longer re-renders every other verse
+  // in the chapter (the cost that adds up in long chapters like Psalm 119). Each
+  // call routes through a ref to the LATEST handler, so there's no stale
+  // bookId/chapter/translation/notes closure — correctness is identical to calling
+  // the function directly.
+  const versePressRef = useRef(handleVersePress);
+  versePressRef.current = handleVersePress;
+  const openNoteRef = useRef(openNoteForVerse);
+  openNoteRef.current = openNoteForVerse;
+  const onVersePress = useCallback((verseNum: number) => versePressRef.current(verseNum), []);
+  const onVerseOpenNote = useCallback((verseNum: number) => openNoteRef.current(verseNum), []);
+
   async function copySelectedVerse() {
     const selected = [...selectedVersesRef.current].sort((a, b) => a - b);
     if (selected.length === 0) return;
@@ -1304,8 +1317,8 @@ export default function BibleScreen() {
                 hasNote={notesByVerse.has(v.verse)}
                 colors={colors}
                 typography={readerTypography}
-                onPress={() => handleVersePress(v.verse)}
-                onOpenNote={() => openNoteForVerse(v.verse)}
+                onPress={onVersePress}
+                onOpenNote={onVerseOpenNote}
               />
             );
           })}
@@ -1340,8 +1353,8 @@ export default function BibleScreen() {
               hasNote={notesByVerse.has(v.verse)}
               colors={colors}
               typography={readerTypography}
-              onPress={() => handleVersePress(v.verse)}
-              onOpenNote={() => openNoteForVerse(v.verse)}
+              onPress={onVersePress}
+              onOpenNote={onVerseOpenNote}
             />
           ))}
 

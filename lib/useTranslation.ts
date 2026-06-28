@@ -9,7 +9,7 @@ import {
 import { syncLocalPreferences } from '@/lib/userDataSync';
 import { useAuth } from '@/lib/AuthContext';
 
-const DEFAULT: Translation = 'kjv';
+const DEFAULT: Translation = 'web';
 const listeners = new Set<(translation: Translation) => void>();
 
 export function useTranslation(): [Translation, (t: Translation) => void] {

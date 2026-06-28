@@ -15,6 +15,7 @@ import {
   isJourneyComplete,
   type Journey,
 } from '@/lib/journey/types';
+import { dayOfYear, isReturningPing } from './cadence';
 
 // The minimal shape the "return" card needs — a saved highlight is a superset,
 // so both a real save and a curated opener flow through the same render path.
@@ -27,13 +28,10 @@ export type ReturnVerse = {
   verseText: string;
 };
 
-// The day index drives which saved highlight resurfaces, rotated so a different
-// one comes back each day. dayOffset lets the scheduler look ahead (tomorrow,
-// the day after…) while the Home card asks for offset 0 = today.
-export function dayOfYear(d: Date): number {
-  const start = new Date(d.getFullYear(), 0, 0);
-  return Math.floor((d.getTime() - start.getTime()) / 86400000);
-}
+// dayOfYear drives which saved highlight resurfaces, rotated so a different one
+// comes back each day; dayOffset lets the scheduler look ahead (tomorrow, the day
+// after…) while the Home card asks for offset 0 = today. The helper lives in
+// ./cadence so it stays unit-testable apart from this module's app-only imports.
 
 // A brand-new reader has nothing saved yet, so the "worth returning to" surface
 // would vanish and leave things feeling unfinished. Instead we open with a
@@ -91,7 +89,7 @@ function curatedRotation(firstNeed: CurrentNeed | undefined): ReturnVerse[] {
 
 // Below this many usable saves a reader doesn't have enough of their own verses to
 // rotate without showing the same one for days, so we blend in curated openers.
-const MIN_SAVES_FOR_SOLO = 5;
+const MIN_SAVES_FOR_SOLO = 8;
 
 // Tier 2 → 3 of the ladder: a saved highlight resurfaced (rotated by day), curated
 // openers blended in while saves are sparse, or — with nothing saved — a curated
@@ -160,11 +158,13 @@ function verseReference(v: ReturnVerse): string {
 
 // The full ladder for a given day:
 //   1. journey-momentum  — an active, unfinished journey is an open loop and the
-//      strongest pull, so it takes priority over a standalone verse. BUT the
-//      journey day can only advance in-app, so every queued ping would otherwise
-//      advertise the *same* day; `allowJourney` lets the scheduler limit this tier
-//      to the nearest ping and fill the rest of the window with verses (so an
-//      unopened journey isn't nagged with an identical notification each morning).
+//      strongest pull, so it takes priority over a standalone verse. The journey
+//      day only advances in-app, so a lapsed reader would otherwise see the
+//      identical "Day N" each morning of their absence; the dayOffset (= days
+//      since last open) switches the copy to a warm "come back and continue"
+//      framing past day two, so an absence reads as gentle re-engagement, not a
+//      stuck repeat. (`allowJourney` is still false on verse days, so the ~20%
+//      saved-verse rhythm survives even mid-journey.)
 //   2. worth-returning-to — the reader's own saved verse, resurfaced.
 //   3. curated           — the cold-start opener, so a new reader still gets pinged.
 // Returns null only if there is genuinely nothing to say (shouldn't happen, since
@@ -182,12 +182,22 @@ export function buildNotificationContent(args: {
   if (allowJourney && journey && journey.days.length > 0 && !isJourneyComplete(journey)) {
     const idx = currentDayIndex(journey);
     const day = journey.days[idx];
-    return {
-      kind: 'journey',
-      title: `Day ${idx + 1} of ${journey.title}`,
-      body: `Today: ${day.theme} · ${dayReference(day)}`,
-      route: `/journey/${idx}`,
-    };
+    // A ping that fires two+ days out means the reader has been away (see
+    // isReturningPing): pull them back to continue rather than repeating the
+    // on-track "Day N · theme" they've now seen unopened for days.
+    return isReturningPing(dayOffset)
+      ? {
+          kind: 'journey',
+          title: 'Pick up where you left off',
+          body: `Day ${idx + 1} of ${journey.title} · ${day.theme}`,
+          route: `/journey/${idx}`,
+        }
+      : {
+          kind: 'journey',
+          title: `Day ${idx + 1} of ${journey.title}`,
+          body: `Today: ${day.theme} · ${dayReference(day)}`,
+          route: `/journey/${idx}`,
+        };
   }
 
   const v = pickReturnVerse(highlights, firstNeed, dayOffset, today);

@@ -148,6 +148,10 @@ type RemoteAskFollowUp = {
 
 const LEGACY_LAST_SYNCED_USER_KEY = 'selah_last_synced_user_id';
 const LAST_SYNCED_AT_KEY = 'selah_last_synced_at';
+// The streak's "opened the app today" log. A grow-only set of YYYY-MM-DD day
+// keys, unioned across devices so the streak survives a reinstall / new phone.
+const ACTIVE_DAYS_KEY = 'selah_active_days_v1';
+const ACTIVE_DAYS_CAP = 400;
 const DIRTY_AREAS_KEY_PREFIX = 'selah_sync_dirty_v1:';
 const PENDING_DELETES_KEY_PREFIX = 'selah_sync_deletes_v1:';
 const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -185,6 +189,21 @@ function setSyncState(patch: Partial<SyncState>) {
 
 function lastSyncedAtKey(userId: string) {
   return scopedUserStorageKey(LAST_SYNCED_AT_KEY, userId);
+}
+
+function activeDaysKey(userId: string) {
+  return scopedUserStorageKey(ACTIVE_DAYS_KEY, userId);
+}
+
+async function readLocalActiveDays(userId: string): Promise<string[]> {
+  const raw = await AsyncStorage.getItem(activeDaysKey(userId)).catch(() => null);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((d): d is string => typeof d === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -474,6 +493,7 @@ async function fetchRemoteData(userId: string) {
     insights,
     askHistory,
     askFollowups,
+    activeDays,
   ] = await Promise.all([
     checkedQuery(
       'fetch profile',
@@ -504,6 +524,10 @@ async function fetchRemoteData(userId: string) {
     checkedQuery(
       'fetch ask follow-ups',
       supabase.from('ask_followups').select('*').eq('user_id', userId),
+    ),
+    checkedQuery(
+      'fetch active days',
+      supabase.from('active_days').select('day').eq('user_id', userId),
     ),
   ]);
 
@@ -573,6 +597,9 @@ async function fetchRemoteData(userId: string) {
     preferences: preferences as RemotePreferences | null,
     progress: progress as RemoteProgress | null,
     library: remoteLibrary,
+    activeDays: ((activeDays ?? []) as { day: string }[])
+      .map(row => row.day)
+      .filter((day): day is string => typeof day === 'string'),
     askHistory: histories.map(row => ({
       id: row.client_id,
       question: row.question,
@@ -631,6 +658,17 @@ async function pushProgress(userId: string) {
       book_id: lastRead.bookId,
       chapter: lastRead.chapter,
     }),
+  );
+}
+
+async function pushActiveDays(userId: string, days: string[]) {
+  if (!days.length) return;
+  await checkedQuery(
+    'upsert active days',
+    supabase.from('active_days').upsert(
+      days.map(day => ({ user_id: userId, day })),
+      { onConflict: 'user_id,day', ignoreDuplicates: true },
+    ),
   );
 }
 
@@ -823,6 +861,7 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
     remote,
     dirtySnapshot,
     pendingDeleteSnapshot,
+    localActiveDays,
   ] = await Promise.all([
     readOnboardingProfile(),
     readLibraryData(),
@@ -830,6 +869,7 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
     fetchRemoteData(userId),
     readDirtyVersions(userId),
     readPendingDeletes(userId),
+    readLocalActiveDays(userId),
   ]);
   const shouldHydrateRemoteState = hydrateAccountState;
   const localProfile = storedProfile;
@@ -857,6 +897,13 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
     : localProfile ?? remote.profile;
   const mergedLibrary = mergeLibrary(filteredLocal.library, filteredRemote.library);
   const mergedAskHistory = mergeAskHistory(filteredLocal.askHistory, filteredRemote.askHistory);
+  // The streak day-log is a grow-only set: union local and remote and keep the
+  // most recent ones. No dirty-tracking or last-write-wins — union never loses a
+  // day, so this is safe to run on every pass in either direction.
+  const mergedActiveDays = [...new Set([...localActiveDays, ...remote.activeDays])]
+    .sort()
+    .slice(-ACTIVE_DAYS_CAP);
+  const activeDaysChanged = mergedActiveDays.length !== new Set(localActiveDays).size;
 
   if (mergedProfile && (!localProfile || localProfile !== mergedProfile)) {
     await saveOnboardingProfile({
@@ -873,6 +920,9 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
   await Promise.all([
     writeLibraryData(mergedLibrary),
     writeAskHistoryData(mergedAskHistory),
+    activeDaysChanged
+      ? AsyncStorage.setItem(activeDaysKey(userId), JSON.stringify(mergedActiveDays))
+      : Promise.resolve(),
     shouldHydrateRemoteState &&
     !dirtySnapshot.preferences &&
     isTranslation(remote.preferences?.bible_translation)
@@ -917,6 +967,7 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
     pushProgress(userId),
     pushLibrary(userId, mergedLibrary),
     pushAskHistory(userId, mergedAskHistory),
+    pushActiveDays(userId, mergedActiveDays),
   ]);
 
   await Promise.all([

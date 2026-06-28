@@ -57,8 +57,8 @@ export default function NotificationPrePrime() {
 
           <Text style={styles.title}>A verse each morning</Text>
           <Text style={styles.body}>
-            Let Selah bring back a verse worth sitting with — often one you’ve saved
-            yourself. One quiet moment a day. Nothing more.
+            A curated verse to sit with — sometimes one you’ve saved yourself — and a
+            gentle nudge to stay with your reading plan.
           </Text>
 
           <Pressable

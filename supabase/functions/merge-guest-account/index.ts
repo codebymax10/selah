@@ -13,7 +13,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 type Mode = 'linked' | 'existing' | 'recovery';
-type ActiveJourneyChoice = 'guest' | 'existing';
 type JsonObject = Record<string, unknown>;
 // This project does not generate database types for Edge Functions. Keeping the
 // service-role client unparameterized avoids falsely inferring every table row
@@ -71,16 +70,11 @@ Deno.serve(async (req) => {
 
   const admin = createClient(supabaseUrl, serviceRoleKey);
   let guestUserId: string | null = null;
-  let activeJourneyChoice: ActiveJourneyChoice = 'guest';
 
   if (mode === 'existing') {
     const guestAccessToken = body.guestAccessToken;
-    const requestedChoice = body.activeJourneyChoice;
-    if (
-      typeof guestAccessToken !== 'string' ||
-      (requestedChoice !== 'guest' && requestedChoice !== 'existing')
-    ) {
-      return json({ error: 'Guest proof and a journey choice are required.' }, 400);
+    if (typeof guestAccessToken !== 'string') {
+      return json({ error: 'Guest proof is required.' }, 400);
     }
 
     const { data: { user: guestUser }, error: guestError } =
@@ -95,13 +89,6 @@ Deno.serve(async (req) => {
     }
 
     guestUserId = guestUser.id;
-    activeJourneyChoice = requestedChoice;
-  } else if (mode === 'recovery') {
-    const requestedChoice = body.activeJourneyChoice;
-    if (requestedChoice !== 'guest' && requestedChoice !== 'existing') {
-      return json({ error: 'A journey choice is required.' }, 400);
-    }
-    activeJourneyChoice = requestedChoice;
   }
 
   try {
@@ -111,7 +98,6 @@ Deno.serve(async (req) => {
       guestUserId,
       snapshot,
       preferGuestSettings: mode === 'linked',
-      activeJourneyChoice,
     });
 
     if (guestUserId) {
@@ -145,7 +131,6 @@ async function mergeSnapshot(args: {
   guestUserId: string | null;
   snapshot: JsonObject;
   preferGuestSettings: boolean;
-  activeJourneyChoice: ActiveJourneyChoice;
 }) {
   const {
     admin,
@@ -153,7 +138,6 @@ async function mergeSnapshot(args: {
     guestUserId,
     snapshot,
     preferGuestSettings,
-    activeJourneyChoice,
   } = args;
   const profile = isObject(snapshot.profile) ? snapshot.profile : null;
   const preferences = isObject(snapshot.preferences) ? snapshot.preferences : {};
@@ -280,11 +264,7 @@ async function mergeSnapshot(args: {
   const targetJourney = normalizeJourneyState(
     (targetJourneyResult.data as { state?: unknown } | null)?.state,
   );
-  const mergedJourney = mergeJourneyStates(
-    targetJourney,
-    guestJourney,
-    preferGuestSettings ? 'guest' : activeJourneyChoice,
-  );
+  const mergedJourney = mergeJourneyStates(targetJourney, guestJourney);
   await requireSuccess(
     admin.from('journeys').upsert(
       { user_id: targetUserId, state: mergedJourney },
@@ -519,20 +499,14 @@ function insightRow(item: JsonObject, clientId: string, userId: string): JsonObj
 function mergeJourneyStates(
   existing: JsonObject,
   guest: JsonObject,
-  activeChoice: ActiveJourneyChoice,
 ): JsonObject {
   const existingActive = isObject(existing.active) ? existing.active : null;
   const guestActive = isObject(guest.active) ? guest.active : null;
-  let active = existingActive ?? guestActive;
-  if (existingActive && guestActive) {
-    if (existingActive.id === guestActive.id) {
-      active = numberValue(guest.updatedAt, 0) >= numberValue(existing.updatedAt, 0)
-        ? guestActive
-        : existingActive;
-    } else {
-      active = activeChoice === 'guest' ? guestActive : existingActive;
-    }
-  }
+  // The account's own in-progress plan always wins. The guest's active plan is
+  // used only to fill an empty slot — if the account already has a plan going,
+  // the guest's is dropped. Completed-journey history below is always unioned,
+  // so no finished journeys are ever lost.
+  const active = existingActive ?? guestActive;
 
   const historyById = new Map<string, JsonObject>();
   for (const item of [...asObjects(existing.history), ...asObjects(guest.history)]) {

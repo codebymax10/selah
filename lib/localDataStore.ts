@@ -50,7 +50,7 @@ const NOTIFICATION_KEY = 'selah_notification_preference';
 const NOTIFICATION_RHYTHM_KEY = 'selah_notification_rhythm';
 const JOURNEY_KEY = 'selah_journey_v1';
 
-const DEFAULT_TRANSLATION: Translation = 'kjv';
+const DEFAULT_TRANSLATION: Translation = 'web';
 const DEFAULT_LAST_READ: LastRead = { bookId: 'genesis', chapter: 1 };
 const DEFAULT_READER_SETTINGS: BibleReaderSettings = {
   theme: 'light',

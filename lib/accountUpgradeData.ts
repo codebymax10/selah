@@ -18,8 +18,6 @@ import {
 import type { JourneyState } from '@/lib/journey/types';
 import type { ReadingHistoryItem } from '@/lib/useReadingHistory';
 
-export type ActiveJourneyChoice = 'guest' | 'existing';
-
 export type AccountUpgradeSnapshot = {
   version: 1;
   capturedAt: number;

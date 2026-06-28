@@ -118,6 +118,7 @@ export default function AccountScreen() {
     displayName,
     createAccount,
     mergeGuestIntoExistingAccount,
+    signInToExistingAccount,
     signOut,
     updateDisplayName,
     deleteAccount,
@@ -165,15 +166,12 @@ export default function AccountScreen() {
   const [pendingAuth, setPendingAuth] = useState<'apple' | 'google' | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  async function runExistingAccountMerge(
-    provider: 'apple' | 'google',
-    activeJourneyChoice: 'guest' | 'existing',
-  ) {
+  async function runExistingAccountMerge(provider: 'apple' | 'google') {
     if (pendingAuth) return;
     setAuthError(null);
     setPendingAuth(provider);
     try {
-      await mergeGuestIntoExistingAccount(provider, activeJourneyChoice);
+      await mergeGuestIntoExistingAccount(provider);
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : 'Could not merge your guest progress.');
     } finally {
@@ -181,19 +179,33 @@ export default function AccountScreen() {
     }
   }
 
+  async function runSignInWithoutMerge(provider: 'apple' | 'google') {
+    if (pendingAuth) return;
+    setAuthError(null);
+    setPendingAuth(provider);
+    try {
+      await signInToExistingAccount(provider);
+    } catch (e) {
+      setAuthError(e instanceof Error ? e.message : 'Could not sign in. Please try again.');
+    } finally {
+      setPendingAuth(null);
+    }
+  }
+
   function confirmExistingAccountMerge(provider: 'apple' | 'google') {
     Alert.alert(
-      'Existing Selah account found',
-      'Sign in and merge this guest progress into that account? Saved items and completed journey history will be merged. If both have a current journey, choose which one should remain active.',
+      'You already have an account',
+      'Your highlighted verses, notes, and saved insights will be added to this account, and its current reading plan won’t be replaced. Add them, or sign in without them?',
       [
-        { text: 'Not now', style: 'cancel' },
+        { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Keep guest journey',
-          onPress: () => { runExistingAccountMerge(provider, 'guest'); },
+          text: 'Add my saved items',
+          onPress: () => { runExistingAccountMerge(provider); },
         },
         {
-          text: 'Keep account journey',
-          onPress: () => { runExistingAccountMerge(provider, 'existing'); },
+          text: 'Sign in without them',
+          style: 'destructive',
+          onPress: () => { runSignInWithoutMerge(provider); },
         },
       ],
     );

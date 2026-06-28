@@ -20,7 +20,8 @@ import { subscribeAccountUpsell } from '@/lib/accountUpsell';
 // the free taste limit of an AI feature. New identities link in place; returning
 // accounts use the explicit conflict-safe migration flow.
 export function AccountUpsellModal() {
-  const { isGuest, createAccount, mergeGuestIntoExistingAccount } = useAuth();
+  const { isGuest, createAccount, mergeGuestIntoExistingAccount, signInToExistingAccount } =
+    useAuth();
   const [visible, setVisible] = useState(false);
   const [pending, setPending] = useState<'apple' | 'google' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,15 +47,12 @@ export function AccountUpsellModal() {
     setVisible(false);
   }
 
-  async function runExistingAccountMerge(
-    provider: 'apple' | 'google',
-    activeJourneyChoice: 'guest' | 'existing',
-  ) {
+  async function runExistingAccountMerge(provider: 'apple' | 'google') {
     if (pending) return;
     setError(null);
     setPending(provider);
     try {
-      const ok = await mergeGuestIntoExistingAccount(provider, activeJourneyChoice);
+      const ok = await mergeGuestIntoExistingAccount(provider);
       if (ok) setVisible(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not merge your guest progress.');
@@ -63,19 +61,34 @@ export function AccountUpsellModal() {
     }
   }
 
+  async function runSignInWithoutMerge(provider: 'apple' | 'google') {
+    if (pending) return;
+    setError(null);
+    setPending(provider);
+    try {
+      const ok = await signInToExistingAccount(provider);
+      if (ok) setVisible(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not sign in. Please try again.');
+    } finally {
+      setPending(null);
+    }
+  }
+
   function confirmExistingAccountMerge(provider: 'apple' | 'google') {
     Alert.alert(
-      'Existing Selah account found',
-      'Sign in and merge this guest progress into that account? Saved items and completed journey history will be merged. If both have a current journey, choose which one should remain active.',
+      'You already have an account',
+      'Your highlighted verses, notes, and saved insights will be added to this account, and its current reading plan won’t be replaced. Add them, or sign in without them?',
       [
-        { text: 'Not now', style: 'cancel' },
+        { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Keep guest journey',
-          onPress: () => { runExistingAccountMerge(provider, 'guest'); },
+          text: 'Add my saved items',
+          onPress: () => { runExistingAccountMerge(provider); },
         },
         {
-          text: 'Keep account journey',
-          onPress: () => { runExistingAccountMerge(provider, 'existing'); },
+          text: 'Sign in without them',
+          style: 'destructive',
+          onPress: () => { runSignInWithoutMerge(provider); },
         },
       ],
     );

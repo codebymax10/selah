@@ -20,18 +20,12 @@ import { readOnboardingProfile } from '@/lib/useOnboardingProfile';
 import type { NotificationRhythm } from '@/lib/useNotificationRhythm';
 import {
   buildNotificationContent,
-  dayOfYear,
   type NotificationContent,
 } from '@/lib/notifications/dailyContent';
+import { dayOfYear, isVerseDay } from '@/lib/notifications/cadence';
 
 const DAILY_WINDOW_DAYS = 14;
 const ANDROID_CHANNEL_ID = 'daily-verse';
-
-// A journey day only advances in-app, so every queued ping would advertise the
-// same day. Only the nearest ping carries the journey; the rest of the window
-// rotates verses. The window is rebuilt on each foreground, so a fresh journey
-// ping reappears every time the reader actually opens the app.
-const JOURNEY_PING_SLOTS = 1;
 
 // ── Timing (pure, unit-testable) ─────────────────────────────────────────────
 
@@ -186,10 +180,17 @@ async function runReschedule(): Promise<void> {
       dayOffset: i,
     }));
 
-    // Count journey pings actually placed (not slot index): the nearest slots are
-    // often already in the past when the reader enables mid-day, so the journey
-    // ping should land on the first *future* slot, not be silently skipped.
-    let journeyPingsPlaced = 0;
+    // Each morning's kind is decided by its calendar date (isVerseDay): the
+    // reading plan on ~80% of days, a saved verse the other ~20%. A daily reader
+    // only ever receives the nearest queued ping (the window rebuilds on every
+    // foreground, deferring the rest), so that reader experiences the 80/20 split.
+    //
+    // A LAPSED reader keeps receiving the deeper slots — and those are now
+    // reading-plan pings too, not verses only, so a multi-day absence still pulls
+    // them back to the journey. The journey day only advances in-app, so each of
+    // those would otherwise repeat the identical "Day N"; buildNotificationContent
+    // uses the slot's dayOffset (= days since last open) to shift past day two to a
+    // warm "come back and continue" framing instead of a stuck repeat.
     for (const { fireDate, dayOffset } of slots) {
       if (fireDate.getTime() <= now.getTime()) continue; // can't schedule the past
       const content = buildNotificationContent({
@@ -198,11 +199,10 @@ async function runReschedule(): Promise<void> {
         firstNeed,
         dayOffset,
         today: now,
-        allowJourney: journeyPingsPlaced < JOURNEY_PING_SLOTS,
+        allowJourney: !isVerseDay(fireDate),
       });
       if (content) {
         await scheduleOne(content, fireDate);
-        if (content.kind === 'journey') journeyPingsPlaced += 1;
       }
     }
   } catch {
