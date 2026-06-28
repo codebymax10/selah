@@ -42,7 +42,7 @@ import {
   translationSupportsBook,
 } from '@/constants/BibleBooks';
 import type { BibleBook, Translation } from '@/constants/BibleBooks';
-import { fetchChapter, hasCachedChapter } from '@/lib/bibleApi';
+import { fetchChapter, getCachedChapter, hasCachedChapter } from '@/lib/bibleApi';
 import type { BibleVerse } from '@/lib/bibleApi';
 import { useLastRead } from '@/lib/useLastRead';
 import { useReadingHistory } from '@/lib/useReadingHistory';
@@ -524,8 +524,14 @@ export default function BibleScreen() {
   const libraryHighlightsRef = useRef(libraryHighlights);
   libraryHighlightsRef.current = libraryHighlights;
 
-  const [verses, setVerses] = useState<BibleVerse[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Seed the first render from the chapter cache (bundled Genesis 1 on first
+  // launch, or the boot-warmed last-read chapter for a returning reader) so the
+  // reader opens with real scripture and no loading spinner. Falls back to a
+  // spinner only when the target chapter genuinely isn't cached yet.
+  const [verses, setVerses] = useState<BibleVerse[]>(
+    () => getCachedChapter(bookId, chapter, translation)?.verses ?? [],
+  );
+  const [loading, setLoading] = useState(() => !hasCachedChapter(bookId, chapter, translation));
   const [error, setError] = useState(false);
   const [headerH, setHeaderH] = useState(0);
   const [selectedVerses, setSelectedVerses] = useState<number[]>([]);

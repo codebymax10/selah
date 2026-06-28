@@ -10,6 +10,9 @@ import { GateProvider, useGate } from '@/lib/GateContext';
 import { LocalDataScopeGate } from '@/lib/LocalDataScopeGate';
 import { purgeRemoteGuestAppData } from '@/lib/guestDataPrivacy';
 import { subscribeLocalData } from '@/lib/localDataStore';
+import { primeLastReadSnapshot } from '@/lib/useLastRead';
+import { primeTranslationSnapshot } from '@/lib/useTranslation';
+import { warmChapterFromDisk } from '@/lib/bibleApi';
 import {
   configureNotificationHandler,
   rescheduleNotifications,
@@ -132,6 +135,39 @@ function GuestDataPrivacyGate() {
       console.warn('[guest privacy] remote app-data cleanup failed', error);
     });
   }, [user]);
+
+  return null;
+}
+
+// Primes the Bible reader so it opens with no loading spinner. Lives under
+// LocalDataScopeGate, so it runs only once the per-user storage scope is active
+// (and re-runs on account switch, when the gate remounts its children):
+//   1. Snapshot the persisted last-read + translation synchronously, so the
+//      reader's first render targets the reader's actual chapter — not the
+//      pre-hydration Genesis 1 / WEB default.
+//   2. Warm that chapter from the on-disk cache into memory, so by the time the
+//      reader taps the Bible tab it's already a cache hit (no fetch, no spinner).
+// Renders nothing. A first-time reader has no persisted data, so this resolves to
+// the Genesis 1 default — which is bundled in memory and paints instantly.
+function BibleReaderPrimeGate() {
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [lastRead, translation] = await Promise.all([
+          primeLastReadSnapshot(),
+          primeTranslationSnapshot(),
+        ]);
+        if (cancelled) return;
+        await warmChapterFromDisk(lastRead.bookId, lastRead.chapter, translation);
+      } catch {
+        // Priming is best-effort — the reader falls back to fetching on open.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return null;
 }
@@ -289,6 +325,7 @@ function RootLayout() {
           <LocalDataScopeGate>
             <GateProvider>
               <GuestDataPrivacyGate />
+              <BibleReaderPrimeGate />
               <NotificationGate />
               <RootNavigator />
               <AccountUpsellModal />
