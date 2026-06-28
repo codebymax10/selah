@@ -9,13 +9,10 @@
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
-      "icon": {
-        "light": "./assets/images/icon.png",
-        "dark": "./assets/images/icon-dark.png"
-      },
+      "icon": "./assets/images/AppIcon.icon",
       "supportsTablet": false,
       "bundleIdentifier": "com.selahbible.reader",
-      "buildNumber": "6",
+      "buildNumber": "7",
       "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -60,10 +57,12 @@
       [
         "expo-notifications",
         {
+          "icon": "./assets/images/android-icon-monochrome.png",
           "color": "#C4834A"
         }
       ],
-      "./plugins/withSigning"
+      "./plugins/withSigning",
+      "./plugins/withIosIconFallback"
     ],
     "experiments": {
       "typedRoutes": true,
