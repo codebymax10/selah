@@ -1,6 +1,6 @@
 import type { Translation } from '@/constants/BibleBooks';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
-import { BIBLE_REFLECTION_QUESTION_COUNT } from '@/lib/aiPrompts/bibleReflectionPrompt';
+import { BIBLE_REFLECTION_QUESTION_COUNT } from '@/lib/aiConstants';
 import { callOpenRouterProxy } from '@/lib/openRouterProxy';
 
 type ExplainKind = 'chapter' | 'verse';

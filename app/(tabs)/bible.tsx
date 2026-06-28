@@ -59,7 +59,7 @@ import { searchVerses } from '@/lib/bibleSearch';
 import type { SearchResult } from '@/lib/bibleSearch';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { chatAboutBiblePassage, explainBiblePassage, generateBibleReflectionQuestions } from '@/lib/bibleExplain';
-import { EXPLANATION_STUDY_MARKER } from '@/lib/aiPrompts/bibleExplanationPrompt';
+import { EXPLANATION_STUDY_MARKER } from '@/lib/aiConstants';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
