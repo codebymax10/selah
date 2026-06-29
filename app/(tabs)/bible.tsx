@@ -2329,7 +2329,7 @@ export default function BibleScreen() {
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              <Text style={[styles.reflectReference, { color: colors.accent }]}>A TAKEAWAY</Text>
+              <Text style={[styles.reflectReference, { color: colors.accent }]}>REFLECTION</Text>
               <Text style={[styles.reflectTakeawayText, { color: colors.text }]}>
                 {reflectTakeaway}
               </Text>
@@ -2428,7 +2428,7 @@ export default function BibleScreen() {
                         {reflectAtFinalQuestion ? 'Reveal takeaway' : 'Next question'}
                       </Text>
                       <Ionicons
-                        name={reflectAtFinalQuestion ? 'sparkles-outline' : 'chevron-forward'}
+                        name="chevron-forward"
                         size={16}
                         color={colors.accent}
                       />
