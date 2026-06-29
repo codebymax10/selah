@@ -58,18 +58,21 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 import { searchVerses } from '@/lib/bibleSearch';
 import type { SearchResult } from '@/lib/bibleSearch';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
-import { chatAboutBiblePassage, explainBiblePassage, generateBibleReflectionQuestions } from '@/lib/bibleExplain';
+import { chatAboutBiblePassage, explainBiblePassage, generateReflectionTurn, type BibleChatMessage, type ReflectionExchange } from '@/lib/bibleExplain';
 import { EXPLANATION_STUDY_MARKER } from '@/lib/aiConstants';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
-import type { BibleChatMessage } from '@/lib/bibleExplain';
 import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
 
 const BOOK_SECTIONS = [
   { title: 'OLD TESTAMENT', data: OLD_TESTAMENT },
   { title: 'NEW TESTAMENT', data: NEW_TESTAMENT },
 ];
+
+// The guided reflection asks this many adaptive questions before the AI offers
+// its closing takeaway. The progress bar treats the takeaway as one more step.
+const REFLECTION_QUESTION_TARGET = 3;
 
 function relativeTime(ts: number): string {
   const min = Math.floor((Date.now() - ts) / 60000);
@@ -680,11 +683,20 @@ export default function BibleScreen() {
   const [aiChatError, setAiChatError] = useState<string | null>(null);
 
   const [reflectVisible, setReflectVisible] = useState(false);
+  // Questions arrive one at a time: the opening question is grounded in the
+  // chapter, each next one is generated from what the reader just wrote. They
+  // accumulate here alongside the parallel answers as the pause unfolds.
   const [reflectQuestions, setReflectQuestions] = useState<string[]>([]);
   const [reflectAnswers, setReflectAnswers] = useState<string[]>([]);
   const [reflectIndex, setReflectIndex] = useState(0);
-  const [reflectLoading, setReflectLoading] = useState(false);
-  const [reflectError, setReflectError] = useState<string | null>(null);
+  // The AI's closing word — a short summary of what surfaced. Null until the
+  // reader finishes the last question; its presence switches the modal to the
+  // closing screen.
+  const [reflectTakeaway, setReflectTakeaway] = useState<string | null>(null);
+  const [reflectLoading, setReflectLoading] = useState(false); // full-screen: fetching the first question
+  const [reflectAdvancing, setReflectAdvancing] = useState(false); // inline: fetching the next question / takeaway
+  const [reflectError, setReflectError] = useState<string | null>(null); // initial-load failure (restarts the pause)
+  const [reflectStepError, setReflectStepError] = useState<string | null>(null); // a single failed step; retryable in place
 
   const bookMeta = BIBLE_BOOKS.find(b => b.id === bookId);
   const bookName = bookMeta?.name ?? bookId;
@@ -973,7 +985,9 @@ export default function BibleScreen() {
     setReflectQuestions([]);
     setReflectAnswers([]);
     setReflectIndex(0);
+    setReflectTakeaway(null);
     setReflectError(null);
+    setReflectStepError(null);
     setReflectLoading(true);
 
     if (Platform.OS === 'ios' && tabBarShown.current) {
@@ -982,15 +996,19 @@ export default function BibleScreen() {
     }
 
     try {
-      const questions = await generateBibleReflectionQuestions({
+      // The opening question, grounded in the chapter (no answers yet).
+      const turn = await generateReflectionTurn({
         reference: `${bookName} ${chapter}`,
         passageText: buildChapterPassageText(),
         translation,
+        readerName,
+        stage: 'open',
+        exchanges: [],
       });
-      if (reflectRequestId.current === requestId) {
-        setReflectQuestions(questions);
-        setReflectAnswers(Array.from({ length: questions.length }, () => ''));
-      }
+      if (reflectRequestId.current !== requestId) return;
+      if (!turn.question) throw new Error('Reflection request failed: the response was not usable. Please try again.');
+      setReflectQuestions([turn.question]);
+      setReflectAnswers(['']);
     } catch (e: unknown) {
       if (reflectRequestId.current === requestId) {
         setReflectError(e instanceof Error ? e.message : 'Reflection failed - please try again');
@@ -1000,11 +1018,83 @@ export default function BibleScreen() {
     }
   }
 
+  // The Q&A the reader has answered so far, in order — the context every next
+  // question (and the closing takeaway) is generated from.
+  function buildReflectExchanges(): ReflectionExchange[] {
+    const exchanges: ReflectionExchange[] = [];
+    for (let i = 0; i < reflectQuestions.length; i++) {
+      const answer = (reflectAnswers[i] ?? '').trim();
+      if (!answer) break;
+      exchanges.push({ question: reflectQuestions[i], answer });
+    }
+    return exchanges;
+  }
+
+  // The primary button. Moving forward over an already-seen question is instant;
+  // at the frontier we ask the AI for the next question, or — once the reader has
+  // answered the target number — for the closing takeaway.
+  async function advanceReflection() {
+    if (reflectAdvancing) return;
+    if (!currentReflectAnswer.trim()) return;
+
+    // Stepping back-and-forward over questions already fetched: just move on.
+    if (reflectIndex < reflectQuestions.length - 1) {
+      setReflectIndex(reflectIndex + 1);
+      return;
+    }
+
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const requestId = reflectRequestId.current;
+    const exchanges = buildReflectExchanges();
+    const closing = reflectQuestions.length >= REFLECTION_QUESTION_TARGET;
+    setReflectStepError(null);
+    setReflectAdvancing(true);
+    try {
+      const turn = await generateReflectionTurn({
+        reference: `${bookName} ${chapter}`,
+        passageText: buildChapterPassageText(),
+        translation,
+        readerName,
+        stage: closing ? 'close' : 'continue',
+        exchanges,
+      });
+      if (reflectRequestId.current !== requestId) return;
+      if (closing) {
+        if (!turn.takeaway) throw new Error('Reflection request failed: the response was not usable. Please try again.');
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        setReflectTakeaway(turn.takeaway);
+      } else {
+        if (!turn.question) throw new Error('Reflection request failed: the response was not usable. Please try again.');
+        setReflectQuestions(prev => [...prev, turn.question as string]);
+        setReflectAnswers(prev => [...prev, '']);
+        setReflectIndex(reflectQuestions.length);
+      }
+    } catch (e: unknown) {
+      if (reflectRequestId.current === requestId) {
+        setReflectStepError(e instanceof Error ? e.message : 'Reflection failed - please try again');
+      }
+    } finally {
+      if (reflectRequestId.current === requestId) setReflectAdvancing(false);
+    }
+  }
+
+  function reflectGoBack() {
+    setReflectStepError(null);
+    // From the takeaway screen, back returns to the last question.
+    if (reflectTakeaway) {
+      setReflectTakeaway(null);
+      return;
+    }
+    setReflectIndex(i => Math.max(0, i - 1));
+  }
+
   function closeReflectModal() {
     reflectRequestId.current += 1;
     setReflectVisible(false);
     setReflectLoading(false);
+    setReflectAdvancing(false);
     setReflectError(null);
+    setReflectStepError(null);
     if (reflectTabBarWasShown.current && Platform.OS === 'ios') {
       tabBarShown.current = true;
       NativeTabBar.setVisible(true, true);
@@ -1256,7 +1346,15 @@ export default function BibleScreen() {
   const currentReflectQuestion = reflectQuestions[reflectIndex] ?? '';
   const currentReflectAnswer = reflectAnswers[reflectIndex] ?? '';
   const canSaveReflection = reflectAnswers.some(answer => answer.trim().length > 0);
-  const isLastReflectQuestion = reflectIndex >= reflectQuestions.length - 1;
+  // On the last question, the primary button asks the AI for its takeaway
+  // rather than advancing to another question.
+  const reflectAtFinalQuestion = reflectIndex === reflectQuestions.length - 1
+    && reflectQuestions.length >= REFLECTION_QUESTION_TARGET;
+  const reflectShowingTakeaway = reflectTakeaway !== null;
+  // Progress across the fixed arc: each question plus the closing takeaway.
+  const reflectProgress = reflectShowingTakeaway
+    ? 1
+    : (reflectIndex + 1) / (REFLECTION_QUESTION_TARGET + 1);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -2182,19 +2280,30 @@ export default function BibleScreen() {
             <Text style={[styles.modalTitle, { color: colors.text, fontFamily: 'SourceSerif4_600SemiBold', fontSize: 18 }]} numberOfLines={1}>Reflect</Text>
             <Pressable
               onPress={saveCurrentReflection}
-              disabled={!canSaveReflection || reflectLoading || !!reflectError}
+              disabled={!canSaveReflection || reflectLoading || reflectAdvancing || !!reflectError}
               hitSlop={10}
               style={({ pressed }) => [
                 styles.pickerIconBtn,
                 {
                   backgroundColor: colors.accentSubtle,
-                  opacity: !canSaveReflection || reflectLoading || !!reflectError ? 0.4 : pressed ? 0.6 : 1,
+                  opacity: !canSaveReflection || reflectLoading || reflectAdvancing || !!reflectError ? 0.4 : pressed ? 0.6 : 1,
                 },
               ]}
             >
               <Ionicons name="checkmark" size={24} color={colors.accent} />
             </Pressable>
           </View>
+
+          {!reflectLoading && !reflectError && reflectQuestions.length > 0 && (
+            <View style={[styles.reflectProgressTrack, { backgroundColor: colors.accentSubtle }]}>
+              <View
+                style={[
+                  styles.reflectProgressFill,
+                  { backgroundColor: colors.accent, width: `${reflectProgress * 100}%` },
+                ]}
+              />
+            </View>
+          )}
 
           {reflectLoading ? (
             <View style={styles.aiState}>
@@ -2214,24 +2323,47 @@ export default function BibleScreen() {
                 </Pressable>
               </View>
             </View>
+          ) : reflectShowingTakeaway ? (
+            <ScrollView
+              contentContainerStyle={[styles.reflectBody, { paddingBottom: insets.bottom + 28 }]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              <Text style={[styles.reflectReference, { color: colors.accent }]}>A TAKEAWAY</Text>
+              <Text style={[styles.reflectTakeawayText, { color: colors.text }]}>
+                {reflectTakeaway}
+              </Text>
+
+              <View style={styles.reflectFooter}>
+                <Pressable
+                  onPress={reflectGoBack}
+                  style={({ pressed }) => [
+                    styles.reflectSecondaryButton,
+                    { borderColor: colors.accent + '55', opacity: pressed ? 0.65 : 1 },
+                  ]}
+                >
+                  <Ionicons name="chevron-back" size={16} color={colors.accent} />
+                  <Text style={[styles.reflectSecondaryText, { color: colors.accent }]}>Back</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={saveCurrentReflection}
+                  style={({ pressed }) => [
+                    styles.reflectPrimaryButton,
+                    { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
+                  ]}
+                >
+                  <Text style={[styles.reflectPrimaryText, { color: '#FFFFFF' }]}>Save reflection</Text>
+                  <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+                </Pressable>
+              </View>
+            </ScrollView>
           ) : (
             <ScrollView
               contentContainerStyle={[styles.reflectBody, { paddingBottom: insets.bottom + 28 }]}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              <View style={styles.reflectProgressRow}>
-                {reflectQuestions.map((_, index) => (
-                  <View
-                    key={index}
-                    style={[
-                      styles.reflectProgressDot,
-                      { backgroundColor: index <= reflectIndex ? colors.accent : colors.accentSubtle },
-                    ]}
-                  />
-                ))}
-              </View>
-
               <Text style={[styles.reflectReference, { color: colors.accent }]}>
                 {bookName} {chapter} · {translation.toUpperCase()}
               </Text>
@@ -2257,9 +2389,13 @@ export default function BibleScreen() {
                 textAlignVertical="top"
               />
 
+              {reflectStepError && (
+                <Text style={[styles.reflectStepError, { color: colors.accent }]}>{reflectStepError}</Text>
+              )}
+
               <View style={styles.reflectFooter}>
                 <Pressable
-                  onPress={() => setReflectIndex(i => Math.max(0, i - 1))}
+                  onPress={reflectGoBack}
                   disabled={reflectIndex === 0}
                   style={({ pressed }) => [
                     styles.reflectSecondaryButton,
@@ -2274,21 +2410,30 @@ export default function BibleScreen() {
                 </Pressable>
 
                 <Pressable
-                  onPress={() => {
-                    if (isLastReflectQuestion) saveCurrentReflection();
-                    else setReflectIndex(i => Math.min(reflectQuestions.length - 1, i + 1));
-                  }}
-                  disabled={!currentReflectAnswer.trim()}
+                  onPress={advanceReflection}
+                  disabled={!currentReflectAnswer.trim() || reflectAdvancing}
                   style={({ pressed }) => [
                     styles.reflectPrimaryButton,
                     {
                       backgroundColor: colors.accentSubtle,
-                      opacity: !currentReflectAnswer.trim() ? 0.4 : pressed ? 0.6 : 1,
+                      opacity: !currentReflectAnswer.trim() || reflectAdvancing ? 0.4 : pressed ? 0.6 : 1,
                     },
                   ]}
                 >
-                  <Text style={[styles.reflectPrimaryText, { color: colors.accent }]}>{isLastReflectQuestion ? 'Save reflection' : 'Next question'}</Text>
-                  {!isLastReflectQuestion && <Ionicons name="chevron-forward" size={16} color={colors.accent} />}
+                  {reflectAdvancing ? (
+                    <ActivityIndicator size="small" color={colors.accent} />
+                  ) : (
+                    <>
+                      <Text style={[styles.reflectPrimaryText, { color: colors.accent }]}>
+                        {reflectAtFinalQuestion ? 'Reveal takeaway' : 'Next question'}
+                      </Text>
+                      <Ionicons
+                        name={reflectAtFinalQuestion ? 'sparkles-outline' : 'chevron-forward'}
+                        size={16}
+                        color={colors.accent}
+                      />
+                    </>
+                  )}
                 </Pressable>
               </View>
             </ScrollView>
@@ -3002,20 +3147,18 @@ const styles = StyleSheet.create({
 
   // ── Reflection modal ──
   reflectBody: {
+    flexGrow: 1,
+    justifyContent: 'center',
     paddingHorizontal: 20,
     paddingTop: 26,
   },
-  reflectProgressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    marginBottom: 24,
+  reflectProgressTrack: {
+    width: '100%',
+    height: 3,
+    overflow: 'hidden',
   },
-  reflectProgressDot: {
-    width: 28,
-    height: 4,
-    borderRadius: 2,
+  reflectProgressFill: {
+    height: '100%',
   },
   reflectReference: {
     fontSize: 11,
@@ -3026,11 +3169,17 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   reflectQuestion: {
-    fontSize: 26,
-    lineHeight: 34,
+    fontSize: 20,
+    lineHeight: 27,
     textAlign: 'center',
-    fontFamily: 'SourceSerif4_600SemiBold',
+    fontFamily: 'SourceSerif4_400Regular',
     marginBottom: 24,
+  },
+  reflectTakeawayText: {
+    fontSize: 20,
+    lineHeight: 31,
+    textAlign: 'center',
+    fontFamily: 'SourceSerif4_400Regular',
   },
   reflectInput: {
     minHeight: 180,
@@ -3045,7 +3194,7 @@ const styles = StyleSheet.create({
   reflectFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     gap: 12,
     marginTop: 20,
   },
@@ -3064,10 +3213,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   reflectPrimaryButton: {
-    flex: 1,
     minHeight: 46,
     borderRadius: 999,
-    paddingHorizontal: 18,
+    paddingHorizontal: 22,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -3076,6 +3224,12 @@ const styles = StyleSheet.create({
   reflectPrimaryText: {
     fontSize: 15,
     fontWeight: '700',
+  },
+  reflectStepError: {
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: 14,
   },
 
   // ── Book list in modal ──

@@ -34,13 +34,12 @@ export type BibleChatMessage = {
   content: string;
 };
 
-// One beat of the guided reflection: the companion's spare line, a verse it
-// points to, and (until the closing turn) a single gentle question.
+// One beat of the guided reflection. A question turn carries the next question
+// (takeaway null); the closing turn carries the takeaway (question null) — a
+// short summary of what surfaced across the reflection.
 export type ReflectionTurn = {
-  reflection: string;
-  verse: string;
-  verseRef: string;
   question: string | null;
+  takeaway: string | null;
 };
 
 // A question the companion asked and what the reader wrote back. Drives the
@@ -78,15 +77,13 @@ function parseReflectionQuestions(content: string): string[] {
 
 function parseReflectionTurn(content: string): ReflectionTurn {
   const clean = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
-  const parsed = JSON.parse(clean) as Partial<ReflectionTurn>;
-  const reflection = typeof parsed.reflection === 'string' ? parsed.reflection.trim() : '';
-  const verse = typeof parsed.verse === 'string' ? parsed.verse.trim() : '';
-  const verseRef = typeof parsed.verseRef === 'string' ? parsed.verseRef.trim() : '';
-  // The model returns a real string for a question, or null/empty on the
-  // closing turn — both collapse to null so the UI knows the pause is done.
+  const parsed = JSON.parse(clean) as Partial<{ question: unknown; takeaway: unknown }>;
+  // A question turn returns a question; the closing turn returns a takeaway.
+  // Whichever is absent collapses to null so the UI knows which beat this is.
   const question = typeof parsed.question === 'string' && parsed.question.trim() ? parsed.question.trim() : null;
-  if (!reflection) throw new Error('Invalid reflection response');
-  return { reflection, verse, verseRef, question };
+  const takeaway = typeof parsed.takeaway === 'string' && parsed.takeaway.trim() ? parsed.takeaway.trim() : null;
+  if (!question && !takeaway) throw new Error('Invalid reflection response');
+  return { question, takeaway };
 }
 
 export async function explainBiblePassage({
