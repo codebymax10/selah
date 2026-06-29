@@ -211,6 +211,13 @@ const VerseRow = React.memo(function VerseRow({
   const bandHeight = lineHeight - bandGap;
   const bandTop = bandGap / 2;
   const bandFill = highlightColor ? highlightFill(highlightColor, colors.background) : null;
+  // A verse only needs the per-word wrapper <View>s (which host the absolutely
+  // positioned highlight band / underline) when it actually carries a highlight
+  // or is selected. The overwhelming majority of verses are neither, so for them
+  // we render the number + each word as a BARE <Text> and skip the wrappers —
+  // halving this verse's native view count. Fewer views is the main lever on the
+  // un-virtualized reader's scroll cost (and on Sentry replay's masking walk).
+  const decorated = bandFill !== null || isSelected;
   const underlineTop = leadingHalf + fontSize * 0.96;
   // The number cell and the word cells share one lineHeight and the row is
   // flex-start aligned, so all cells are the same height with their tops level.
@@ -227,50 +234,71 @@ const VerseRow = React.memo(function VerseRow({
           (a child outside its item's box does not get taps). */}
       <View>
         <View style={[styles.verseContent, styles.verseWrap]}>
-          <View style={styles.wordCell}>
-            {/* The number shares the highlight band but is NOT underlined when
-                the verse is selected — only the words carry the underline. */}
-            {bandFill ? (
-              <View
-                pointerEvents="none"
-                style={[
-                  styles.wordDecor,
-                  { top: numberBandTop, height: bandHeight, backgroundColor: bandFill },
-                ]}
-              />
-            ) : null}
-            <Text
-              style={[
-                styles.verseNumber,
-                { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
-              ]}
-            >
-              {verse.verse}
-            </Text>
-          </View>
-          {words.map((word, i) => (
-            <View key={i} style={styles.wordCell}>
-              {bandFill || isSelected ? (
-                <View
-                  pointerEvents="none"
+          {decorated ? (
+            <>
+              <View style={styles.wordCell}>
+                {/* The number shares the highlight band but is NOT underlined when
+                    the verse is selected — only the words carry the underline. */}
+                {bandFill ? (
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      styles.wordDecor,
+                      { top: numberBandTop, height: bandHeight, backgroundColor: bandFill },
+                    ]}
+                  />
+                ) : null}
+                <Text
                   style={[
-                    styles.wordDecor,
-                    { top: bandTop, height: bandHeight, backgroundColor: bandFill || 'transparent' },
+                    styles.verseNumber,
+                    { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
                   ]}
                 >
-                  {/* Underline lives inside the band so the overlap that hides
-                      the band's rounded seams also keeps the underline unbroken
-                      (each covering band carries its own segment across). */}
-                  {isSelected ? (
-                    <View style={[styles.wordUnderline, { top: underlineTop - bandTop, backgroundColor: colors.accent }]} />
-                  ) : null}
+                  {verse.verse}
+                </Text>
+              </View>
+              {words.map((word, i) => (
+                <View key={i} style={styles.wordCell}>
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      styles.wordDecor,
+                      { top: bandTop, height: bandHeight, backgroundColor: bandFill || 'transparent' },
+                    ]}
+                  >
+                    {/* Underline lives inside the band so the overlap that hides
+                        the band's rounded seams also keeps the underline unbroken
+                        (each covering band carries its own segment across). */}
+                    {isSelected ? (
+                      <View style={[styles.wordUnderline, { top: underlineTop - bandTop, backgroundColor: colors.accent }]} />
+                    ) : null}
+                  </View>
+                  <Text style={[{ color: colors.text }, typography]}>
+                    {i === words.length - 1 ? word : `${word} `}
+                  </Text>
                 </View>
-              ) : null}
-              <Text style={[{ color: colors.text }, typography]}>
-                {i === words.length - 1 ? word : `${word} `}
+              ))}
+            </>
+          ) : (
+            // Undecorated fast path: no band/underline, so no wrapper <View>s.
+            // Still one <Text> per word (the flex-wrap line-drop workaround), but
+            // each is a bare flex child — ~half the views of the decorated path.
+            <>
+              <Text
+                style={[
+                  styles.verseNumber,
+                  { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
+                ]}
+              >
+                {verse.verse}
               </Text>
-            </View>
-          ))}
+              {words.map((word, i) => (
+                <Text key={i} style={[{ color: colors.text }, typography]}>
+                  {i === words.length - 1 ? word : `${word} `}
+                </Text>
+              ))}
+            </>
+          )}
         </View>
         {/* Note marker — a small dot in the right margin (mirrors the left reading
             inset, nudged just clear of the text so it never covers a glyph). The
@@ -559,7 +587,7 @@ export default function BibleScreen() {
   const headerCollapsed = useSharedValue(0);
   const headerCollapsedRef = useRef(false);
 
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<FlatList<BibleVerse>>(null);
   const lastScrollY = useRef(0);
   const tabBarShown = useRef(true);
   // True only while this screen is the focused tab. The ScrollView keeps firing
@@ -720,7 +748,7 @@ export default function BibleScreen() {
     setFocusRange(target ? { start: target.verse, end: target.verseEnd ?? target.verse } : null);
     setPopupOpen(false);
     popupAnim.value = 0;
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
 
     // Restore persisted highlights for this chapter (read ref to avoid re-running on every highlight change)
     const chapterHighlights = libraryHighlightsRef.current.filter(
@@ -1188,27 +1216,33 @@ export default function BibleScreen() {
     }
   }
 
+  // Collapse/expand the header and hide/show the native tab bar on scroll
+  // direction. A JS onScroll handler (not a worklet) because FlatList needs the
+  // JS scroll event to drive its own virtualization; this rides along on it. The
+  // mounted tree is now small (virtualized), so the per-frame cost is cheap.
   function handleScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
     const y = e.nativeEvent.contentOffset.y;
     const dy = y - lastScrollY.current;
     lastScrollY.current = y;
 
-    if (dy > 10 && !headerCollapsedRef.current) {
-      headerCollapsedRef.current = true;
-      headerCollapsed.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.quad) });
-    } else if (dy < -8 && headerCollapsedRef.current && !popupOpenRef.current) {
-      headerCollapsedRef.current = false;
-      headerCollapsed.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.quad) });
-    }
-
-    // Only the focused tab may drive the shared native bar. A blurred Bible
-    // screen still emits momentum onScroll events after a fast flick + tab
-    // switch; without this guard a late event hides the bar on the new tab.
-    if (Platform.OS === 'ios' && isFocusedRef.current) {
-      if (dy > 10 && tabBarShown.current) {
+    if (dy > 10) {
+      if (!headerCollapsedRef.current) {
+        headerCollapsedRef.current = true;
+        headerCollapsed.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.quad) });
+      }
+      // Only the focused tab may drive the shared native bar. A blurred Bible
+      // screen still emits momentum scroll events after a fast flick + tab
+      // switch; without this guard a late event hides the bar on the new tab.
+      if (Platform.OS === 'ios' && isFocusedRef.current && tabBarShown.current) {
         tabBarShown.current = false;
         NativeTabBar.setVisible(false, true);
-      } else if (dy < -8 && !tabBarShown.current && !popupOpenRef.current) {
+      }
+    } else if (dy < -8) {
+      if (headerCollapsedRef.current && !popupOpenRef.current) {
+        headerCollapsedRef.current = false;
+        headerCollapsed.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.quad) });
+      }
+      if (Platform.OS === 'ios' && isFocusedRef.current && !tabBarShown.current && !popupOpenRef.current) {
         tabBarShown.current = true;
         NativeTabBar.setVisible(true, true);
       }
@@ -1337,18 +1371,12 @@ export default function BibleScreen() {
           </Pressable>
         </View>
       ) : (
-        <ScrollView
+        <FlatList
           ref={scrollRef}
-          contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + 100 }]}
-          showsVerticalScrollIndicator={false}
-          onScroll={handleScroll}
-          scrollEventThrottle={16}
-        >
-          {/* Chapters are small enough to keep mounted, and ScrollView avoids
-              VirtualizedList's iOS text-cell clipping path for wrapped verses. */}
-          {verses.map(v => (
+          data={verses}
+          keyExtractor={(v) => String(v.verse)}
+          renderItem={({ item: v }) => (
             <VerseRow
-              key={v.verse}
               verse={v}
               cleanText={cleanVerseText(v.text)}
               isSelected={selectedVerses.includes(v.verse)}
@@ -1359,45 +1387,68 @@ export default function BibleScreen() {
               onPress={onVersePress}
               onOpenNote={onVerseOpenNote}
             />
-          ))}
-
-          {/* Prev / Next */}
-          <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
-            <Pressable
-              onPress={() => goChapter(-1)}
-              disabled={chapter <= 1}
-              style={({ pressed }) => [styles.navBtn, { opacity: chapter <= 1 ? 0.28 : pressed ? 0.6 : 1 }]}
-            >
-              <Ionicons name="chevron-back" size={19} color={colors.accent} />
-              <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Prev</Text>
-            </Pressable>
-
-            <View style={styles.navCenter}>
+          )}
+          // FlatList only re-renders cells when `data` or `extraData` changes, so
+          // feed it every value the rows depend on (selection, highlights, notes,
+          // theme, type settings). The memoized VerseRow then skips any verse
+          // whose props didn't actually change.
+          extraData={[selectedVerses, highlights, notesByVerse, readerTypography, colors]}
+          contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + 100 }]}
+          showsVerticalScrollIndicator={false}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+          // Virtualize: a long chapter (Psalm 119 = 176 verses → thousands of
+          // per-word <Text>s) now mounts only the verses near the viewport instead
+          // of all at once. Mounting the whole un-virtualized tree was the scroll-
+          // jank root cause (cost scaled with chapter length).
+          //
+          // removeClippedSubviews stays FALSE on purpose: that cell-clipping path
+          // is what used to drop wrapped lines on iOS. Plain windowing (mounting /
+          // unmounting whole verse rows) is safe now because every word is its own
+          // single-line <Text> — there is no multiline <Text> left to mis-wrap
+          // when a row remounts. (Verify on device: Phil 4:17 / 2:18 not cut off.)
+          removeClippedSubviews={false}
+          windowSize={5}
+          initialNumToRender={12}
+          maxToRenderPerBatch={8}
+          ListFooterComponent={
+            <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
               <Pressable
-                onPress={startReflection}
-                style={({ pressed }) => [
-                  styles.navReflectBtn,
-                  {
-                    borderColor: colors.accent + '80',
-                    backgroundColor: 'transparent',
-                    opacity: pressed ? 0.62 : 1,
-                  },
-                ]}
+                onPress={() => goChapter(-1)}
+                disabled={chapter <= 1}
+                style={({ pressed }) => [styles.navBtn, { opacity: chapter <= 1 ? 0.28 : pressed ? 0.6 : 1 }]}
               >
-                <Text style={[styles.navReflectText, { color: colors.accent }]}>Reflect</Text>
+                <Ionicons name="chevron-back" size={19} color={colors.accent} />
+                <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Prev</Text>
+              </Pressable>
+
+              <View style={styles.navCenter}>
+                <Pressable
+                  onPress={startReflection}
+                  style={({ pressed }) => [
+                    styles.navReflectBtn,
+                    {
+                      borderColor: colors.accent + '80',
+                      backgroundColor: 'transparent',
+                      opacity: pressed ? 0.62 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.navReflectText, { color: colors.accent }]}>Reflect</Text>
+                </Pressable>
+              </View>
+
+              <Pressable
+                onPress={() => goChapter(1)}
+                disabled={chapter >= totalChapters}
+                style={({ pressed }) => [styles.navBtn, { opacity: chapter >= totalChapters ? 0.28 : pressed ? 0.6 : 1 }]}
+              >
+                <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Next</Text>
+                <Ionicons name="chevron-forward" size={19} color={colors.accent} />
               </Pressable>
             </View>
-
-            <Pressable
-              onPress={() => goChapter(1)}
-              disabled={chapter >= totalChapters}
-              style={({ pressed }) => [styles.navBtn, { opacity: chapter >= totalChapters ? 0.28 : pressed ? 0.6 : 1 }]}
-            >
-              <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Next</Text>
-              <Ionicons name="chevron-forward" size={19} color={colors.accent} />
-            </Pressable>
-          </View>
-        </ScrollView>
+          }
+        />
       )}
       </ReAnimated.View>
       </GestureDetector>
