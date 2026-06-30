@@ -6,10 +6,13 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  type StyleProp,
   Text,
   TextInput,
+  type TextStyle,
   useColorScheme,
   View,
+  type ViewStyle,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
@@ -155,6 +158,32 @@ type Verse = { verse: number; text: string };
 // the font actually renders.
 const SPACE_W = 5;
 
+// The drop cap's font size (must match styles.versal.fontSize).
+const VERSAL_SIZE = 46;
+// How much horizontal room the initial needs is its glyph ADVANCE, which differs
+// per letter (an "I" is a third the width of a "W"). We derive that deterministically
+// from a per-letter ratio of the cap size — NOT from a runtime onLayout measurement,
+// which on this RN New-Arch build mis-measures custom-font text and made the cap
+// jump around (too far / overlapping / "fixing itself"). Ratios are typical serif
+// uppercase advances (Newsreader is a transitional serif); the empirical "typical"
+// the old measured fallback used was ~34/46 ≈ 0.74, which these center on. Tune a
+// single letter here if it ever reads tight or loose.
+const CAP_ADVANCE: Record<string, number> = {
+  A: 0.74, B: 0.70, C: 0.73, D: 0.78, E: 0.66, F: 0.62, G: 0.78, H: 0.79, I: 0.33,
+  J: 0.40, K: 0.74, L: 0.62, M: 0.97, N: 0.78, O: 0.80, P: 0.64, Q: 0.80, R: 0.72,
+  S: 0.61, T: 0.68, U: 0.77, V: 0.74, W: 1.02, X: 0.73, Y: 0.70, Z: 0.66,
+};
+const CAP_DEFAULT = 0.74; // digits / accented / anything unmapped
+const CAP_GAP = 3; // breathing room between the initial and the text that follows
+const LEAD_W = 8; // approx advance of one leading punctuation glyph (quote) at 20px
+
+// Spaces to reserve on line 1 for the overlaid initial (+ any leading punctuation),
+// rounded up so the body text always clears the cap rather than sitting inside it.
+function capReserveCount(lead: string, char: string): number {
+  const advance = (CAP_ADVANCE[char.toUpperCase()] ?? CAP_DEFAULT) * VERSAL_SIZE;
+  return Math.ceil((advance + lead.length * LEAD_W + CAP_GAP) / SPACE_W);
+}
+
 export default function JourneyDayScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
@@ -229,12 +258,6 @@ export default function JourneyDayScreen() {
     const at = m ? body.indexOf(m[0]) : 0;
     return { lead: body.slice(0, at), char: body.charAt(at), rest: body.slice(at + 1) };
   }, [verses]);
-
-  // The drop cap is measured (onLayout) so the first line reserves exactly its
-  // width — a fixed indent crowds wide caps (M/W) and over-spaces narrow ones (I).
-  // Reset on passage change so each day re-measures its own initial.
-  const [capWidth, setCapWidth] = useState<number | null>(null);
-  useEffect(() => { setCapWidth(null); }, [firstCap]);
 
   // Focused reading — hide the tab bar while inside a day. Re-hides on every
   // focus (not just mount) so returning from a pushed screen (e.g. /journey/new)
@@ -524,11 +547,7 @@ export default function JourneyDayScreen() {
                 {/* The big initial, lifted out of the flow so it can't stretch the
                     first line. Its line stays a normal 32px row; this overlays it. */}
                 {firstCap && (
-                  <Text
-                    style={styles.versalLayer}
-                    allowFontScaling={false}
-                    onLayout={e => setCapWidth(e.nativeEvent.layout.width)}
-                  >
+                  <Text style={styles.versalLayer} allowFontScaling={false}>
                     <Text style={[styles.versalLead, { color: p.bone }]}>{firstCap.lead}</Text>
                     <Text style={[styles.versal, { color: p.gilt }]}>{firstCap.char}</Text>
                   </Text>
@@ -537,14 +556,12 @@ export default function JourneyDayScreen() {
                   {verses.map((v, i) => {
                     const body = v.text.trim().replace(/\s*\n\s*/g, ' ');
                     if (i === 0 && firstCap) {
-                      // Reserve line-1 room for the cap with plain spaces (SPACE_W
-                      // each), without inflating the paragraph lineHeight (an inline
-                      // View would). ceil to the next whole space past the cap width
-                      // is the TIGHTEST reserve that still clears it — +1 only nudges
-                      // off the exact edge. A larger pad reads as "too far" because
-                      // the 5px quantization already adds up to a space of slack.
-                      const count = Math.ceil(((capWidth ?? 34) + 1) / SPACE_W);
-                      const reserve = ' '.repeat(count);
+                      // Reserve line-1 room for the overlaid cap with plain spaces
+                      // (these don't inflate the paragraph lineHeight the way an
+                      // inline 46px glyph or <View> would). The count comes from the
+                      // letter's known advance — deterministic, so the indent is the
+                      // same every render instead of chasing a flaky measurement.
+                      const reserve = ' '.repeat(capReserveCount(firstCap.lead, firstCap.char));
                       return (
                         <Text key={v.verse}>{reserve}{firstCap.rest}{'  '}</Text>
                       );
@@ -873,7 +890,7 @@ function ReflectBlock({
         </View>
       ) : question ? (
         <View style={styles.reflectItem}>
-          <Text style={[styles.reflectQuestion, { color: p.bone }]}>{question}</Text>
+          <WrapText text={question} style={[styles.reflectQuestion, { color: p.bone }]} />
 
           {submitted ? (
             <Text style={[styles.reflectAnswer, { color: p.gilt }]}>{answer.trim() || 'You sat quietly with this one.'}</Text>
@@ -893,7 +910,7 @@ function ReflectBlock({
 
           {/* The companion's one line back — same type and ink as the question. */}
           {response && (
-            <Text style={[styles.reflectResponse, { color: p.bone }]}>{response}</Text>
+            <WrapText text={response} style={[styles.reflectResponse, { color: p.bone }]} containerStyle={styles.reflectResponseRow} />
           )}
 
           {submitted ? null : submitting ? (
@@ -980,6 +997,33 @@ function PrayBlock({
       ) : prayer ? (
         <Text style={[styles.prayer, { color: p.bone }]}>{prayer}</Text>
       ) : null}
+    </View>
+  );
+}
+
+// RN 0.81 New Arch (iOS) intermittently lays a multiline custom-font (Newsreader)
+// <Text> out on a single, clipped line instead of wrapping — the same Fabric
+// text-measurement bug VerseRow dodges in the reader. Rendering each word as its
+// own <Text> inside a flex-wrap row forces correct wrapping. See CLAUDE.md.
+// `style` is applied to each word <Text> (font/size/lineHeight/color only — NO
+// margins, or they'd multiply per line). Row spacing goes on `containerStyle`.
+function WrapText({
+  text,
+  style,
+  containerStyle,
+}: {
+  text: string;
+  style: StyleProp<TextStyle>;
+  containerStyle?: StyleProp<ViewStyle>;
+}) {
+  const words = text.split(/\s+/).filter(Boolean);
+  return (
+    <View style={[styles.wrapRow, containerStyle]}>
+      {words.map((word, i) => (
+        <Text key={i} style={style}>
+          {i === words.length - 1 ? word : `${word} `}
+        </Text>
+      ))}
     </View>
   );
 }
@@ -1150,6 +1194,8 @@ const styles = StyleSheet.create({
   optionText: { flex: 1, fontFamily: 'Newsreader_400Regular', fontSize: 20, letterSpacing: 0.1 },
 
   reflectItem: { marginTop: 18 },
+  // Per-word flex-wrap row hosting the question/response <Text>s (see WrapText).
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap' },
   reflectQuestion: { fontFamily: 'Newsreader_500Medium', fontSize: 17.5, lineHeight: 26 },
   reflectInput: {
     minHeight: 88,
@@ -1179,7 +1225,10 @@ const styles = StyleSheet.create({
   // The reader's saved answer, shown read-only once they've shared it.
   reflectAnswer: { fontFamily: 'Newsreader_400Regular', fontSize: 17.5, lineHeight: 26, marginTop: 12 },
   // The companion's one line back — same type as the question above it.
-  reflectResponse: { fontFamily: 'Newsreader_500Medium', fontSize: 17.5, lineHeight: 26, marginTop: 16 },
+  // Margin lives on the row (reflectResponseRow), not the per-word <Text> — else it
+  // would multiply across every wrapped line.
+  reflectResponse: { fontFamily: 'Newsreader_500Medium', fontSize: 17.5, lineHeight: 26 },
+  reflectResponseRow: { marginTop: 16 },
 
   // Complete — a slim gilt-hairline pill, the same design as the day index button
   complete: {
