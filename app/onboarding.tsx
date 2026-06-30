@@ -366,7 +366,7 @@ export default function OnboardingScreen() {
 
   const eyebrow = step === 5 ? (building ? 'CREATING YOUR PATH' : 'YOUR BIBLE JOURNEY') : 'ALMOST THERE';
   const progress = (step + 1) / TOTAL_STEPS;
-  const ctaLabel = step === 0 ? 'Begin' : step === 5 ? 'Start Day 1' : 'Continue';
+  const ctaLabel = step === 0 ? 'Begin' : step === 5 ? 'Begin Your Journey' : 'Continue';
 
   return (
     <KeyboardAvoidingView

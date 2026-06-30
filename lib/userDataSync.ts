@@ -146,6 +146,21 @@ type RemoteAskFollowUp = {
   created_at: string | null;
 };
 
+type RemoteTombstone = {
+  payload: unknown;
+};
+
+// Tombstone payloads are written by this same client, but a malformed or
+// future-version row should be ignored rather than crash a sync. A row only has
+// to carry a string id + kind to be applied; applyPendingDeletes ignores kinds
+// it doesn't recognize.
+function asPendingRemoteDelete(value: unknown): PendingRemoteDelete | null {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.id !== 'string' || typeof record.kind !== 'string') return null;
+  return record as PendingRemoteDelete;
+}
+
 const LEGACY_LAST_SYNCED_USER_KEY = 'selah_last_synced_user_id';
 const LAST_SYNCED_AT_KEY = 'selah_last_synced_at';
 // The streak's "opened the app today" log. A grow-only set of YYYY-MM-DD day
@@ -494,6 +509,7 @@ async function fetchRemoteData(userId: string) {
     askHistory,
     askFollowups,
     activeDays,
+    tombstones,
   ] = await Promise.all([
     checkedQuery(
       'fetch profile',
@@ -528,6 +544,10 @@ async function fetchRemoteData(userId: string) {
     checkedQuery(
       'fetch active days',
       supabase.from('active_days').select('day').eq('user_id', userId),
+    ),
+    checkedQuery(
+      'fetch sync tombstones',
+      supabase.from('sync_tombstones').select('payload').eq('user_id', userId),
     ),
   ]);
 
@@ -600,6 +620,9 @@ async function fetchRemoteData(userId: string) {
     activeDays: ((activeDays ?? []) as { day: string }[])
       .map(row => row.day)
       .filter((day): day is string => typeof day === 'string'),
+    tombstones: ((tombstones ?? []) as RemoteTombstone[])
+      .map(row => asPendingRemoteDelete(row.payload))
+      .filter((value): value is PendingRemoteDelete => value !== null),
     askHistory: histories.map(row => ({
       id: row.client_id,
       question: row.question,
@@ -801,6 +824,26 @@ async function pushAskHistory(userId: string, items: AskHistoryItem[]) {
   }
 }
 
+// Record this device's deletions as durable, account-scoped server tombstones
+// so every other device learns of them on its next sync and never resurrects
+// the removed item. Keyed by the deletion's stable id, so re-deleting an item or
+// re-running "clear all" upserts in place rather than accumulating rows.
+async function pushTombstones(userId: string, deletions: PendingRemoteDelete[]) {
+  if (!deletions.length) return;
+  await checkedQuery(
+    'record sync tombstones',
+    supabase.from('sync_tombstones').upsert(
+      deletions.map(deletion => ({
+        user_id: userId,
+        id: deletion.id,
+        kind: deletion.kind,
+        payload: deletion,
+      })),
+      { onConflict: 'user_id,id' },
+    ),
+  );
+}
+
 async function executePendingDelete(userId: string, deletion: PendingRemoteDelete) {
   switch (deletion.kind) {
     case 'clientId':
@@ -875,15 +918,20 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
   const localProfile = storedProfile;
   const localLibrary = storedLibrary;
   const localAskHistory = storedAskHistory;
+  // Deletions are durable and account-scoped: this device's not-yet-committed
+  // local queue PLUS every tombstone recorded by any device. Applying the union
+  // to both the local copy and the freshly-fetched remote — before merging — is
+  // what stops a stale device from resurrecting an item another device deleted.
+  const allDeletes = [...pendingDeleteSnapshot, ...remote.tombstones];
   const filteredLocal = applyPendingDeletes(
     localLibrary,
     localAskHistory,
-    pendingDeleteSnapshot,
+    allDeletes,
   );
   const filteredRemote = applyPendingDeletes(
     remote.library,
     remote.askHistory,
-    pendingDeleteSnapshot,
+    allDeletes,
   );
 
   const shouldUseNewerRemoteProfile =
@@ -957,9 +1005,13 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
 
   // Deletes are applied before upserts. This ordering matters for "clear all":
   // running them concurrently could delete rows that this same sync just wrote.
-  await Promise.all(
-    pendingDeleteSnapshot.map(deletion => executePendingDelete(userId, deletion)),
-  );
+  // The matching server tombstones are recorded in the same phase so other
+  // devices learn of the deletion; the local queue entry is only cleared once
+  // this whole sync commits, so a crash before the tombstone lands just retries.
+  await Promise.all([
+    ...pendingDeleteSnapshot.map(deletion => executePendingDelete(userId, deletion)),
+    pushTombstones(userId, pendingDeleteSnapshot),
+  ]);
 
   await Promise.all([
     pushProfile(userId, mergedProfile),

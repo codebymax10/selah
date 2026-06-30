@@ -313,9 +313,14 @@ async function mergeHighlights(
   });
   if (rows.length) {
     await requireSuccess(
-      admin.from('highlights').upsert(rows, {
-        onConflict: 'user_id,book_id,chapter,verse,translation',
-      }),
+      admin.from('highlights').upsert(
+        dedupeByConflictKey(
+          rows,
+          row => `${row.book_id}:${row.chapter}:${row.verse}:${row.translation}`,
+          row => timestamp(row.saved_at),
+        ),
+        { onConflict: 'user_id,book_id,chapter,verse,translation' },
+      ),
       'highlights',
     );
   }
@@ -357,9 +362,14 @@ async function mergeNotes(
   });
   if (rows.length) {
     await requireSuccess(
-      admin.from('notes').upsert(rows, {
-        onConflict: 'user_id,book_id,chapter,verse,translation',
-      }),
+      admin.from('notes').upsert(
+        dedupeByConflictKey(
+          rows,
+          row => `${row.book_id}:${row.chapter}:${row.verse}:${row.translation}`,
+          row => timestamp(row.saved_at),
+        ),
+        { onConflict: 'user_id,book_id,chapter,verse,translation' },
+      ),
       'notes',
     );
   }
@@ -386,7 +396,14 @@ async function mergeClientIdCollection(
   });
   if (rows.length) {
     await requireSuccess(
-      admin.from(table).upsert(rows, { onConflict: 'user_id,client_id' }),
+      admin.from(table).upsert(
+        dedupeByConflictKey(
+          rows,
+          row => String(row.client_id),
+          row => timestamp(row.saved_at),
+        ),
+        { onConflict: 'user_id,client_id' },
+      ),
       table,
     );
   }
@@ -422,7 +439,14 @@ async function mergeAskHistory(
   });
   if (historyRows.length) {
     await requireSuccess(
-      admin.from('ask_history').upsert(historyRows, { onConflict: 'user_id,client_id' }),
+      admin.from('ask_history').upsert(
+        dedupeByConflictKey(
+          historyRows,
+          row => String(row.client_id),
+          row => timestamp(row.created_at),
+        ),
+        { onConflict: 'user_id,client_id' },
+      ),
       'ask history',
     );
   }
@@ -463,7 +487,14 @@ async function mergeAskHistory(
   });
   if (followupRows.length) {
     await requireSuccess(
-      admin.from('ask_followups').upsert(followupRows, { onConflict: 'user_id,client_id' }),
+      admin.from('ask_followups').upsert(
+        dedupeByConflictKey(
+          followupRows,
+          row => String(row.client_id),
+          row => timestamp(row.created_at),
+        ),
+        { onConflict: 'user_id,client_id' },
+      ),
       'ask follow-ups',
     );
   }
@@ -541,6 +572,27 @@ function normalizeJourneyState(value: unknown): JsonObject {
     history: asObjects(value.history),
     updatedAt: numberValue(value.updatedAt, 0),
   };
+}
+
+// Postgres rejects an upsert whose batch contains two rows that resolve to the
+// same ON CONFLICT target ("ON CONFLICT DO UPDATE command cannot affect row a
+// second time"), which would 500 the entire merge. A guest snapshot can legally
+// hold two items at one place (e.g. a single-verse highlight and a range
+// highlight that share a start verse, which collide on
+// user_id,book_id,chapter,verse,translation) or — defensively — two rows sharing
+// a client_id. Collapse same-key rows to the newest before upserting.
+function dedupeByConflictKey<T>(
+  rows: T[],
+  keyOf: (row: T) => string,
+  timeOf: (row: T) => number,
+): T[] {
+  const byKey = new Map<string, T>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const current = byKey.get(key);
+    if (!current || timeOf(row) >= timeOf(current)) byKey.set(key, row);
+  }
+  return [...byKey.values()];
 }
 
 function collisionSafeClientId(

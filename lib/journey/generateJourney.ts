@@ -179,10 +179,21 @@ export function finalizeJourney(
     throw new JourneyGenerationError('The journey response was not usable. Please try again.');
   }
 
+  // Drop any day that repeats an earlier day's passage (same book + chapter +
+  // starting verse). The server already retries plans that don't carry enough
+  // unique days, but this is the last guard that keeps a duplicate reading off the
+  // reader's path — splitting one chapter across days (different starts) is kept.
+  const seenPassages = new Set<string>();
   const rawDays = Array.isArray(plan.days) ? (plan.days as RawDay[]) : [];
   const days: JourneyDay[] = rawDays
     .map(validateDay)
     .filter((d): d is Omit<JourneyDay, 'index' | 'completed'> => d !== null)
+    .filter(d => {
+      const key = `${d.bookId}|${d.chapter}|${d.verseStart}`;
+      if (seenPassages.has(key)) return false;
+      seenPassages.add(key);
+      return true;
+    })
     .slice(0, MAX_DAYS)
     .map((d, index) => ({ ...d, index, completed: false }));
 

@@ -172,16 +172,21 @@ export async function fetchChapter(
   }
 }
 
-// Slice a chapter down to the focused passage. Falls back to the whole chapter
-// when the slice is empty (e.g. a whole-chapter reading, where verseStart is 1
-// and verseEnd is absent).
+// Slice a chapter down to the focused passage. A model-supplied verseStart can
+// run past the end of the chapter (e.g. "verse 25" of a 6-verse psalm); clamp it
+// back to the last verse so the reader still gets a real, focused passage instead
+// of silently being shown the whole chapter. Falls back to the whole chapter only
+// if nothing matches at all (e.g. an empty/garbled chapter response).
 function sliceVerses(
   verses: BibleVerse[],
   verseStart: number,
   verseEnd: number | undefined,
 ): BibleVerse[] {
+  if (!verses.length) return verses;
+  const lastVerse = verses[verses.length - 1].verse;
+  const start = Math.min(verseStart, lastVerse);
   const sliced = verses.filter(
-    v => v.verse >= verseStart && (verseEnd == null || v.verse <= verseEnd),
+    v => v.verse >= start && (verseEnd == null || v.verse <= verseEnd),
   );
   return sliced.length ? sliced : verses;
 }
