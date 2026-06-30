@@ -132,6 +132,60 @@ export async function generateBibleReflectionQuestions({
   }
 }
 
+// The journey day's Reflect is a single beat: one warm question grounded in the
+// day's passage. Returns just the question text (the server ships it as JSON).
+export async function generateJourneyReflectionQuestion({
+  reference,
+  passageText,
+  translation,
+}: {
+  reference: string;
+  passageText: string;
+  translation: Translation;
+}): Promise<string> {
+  const content = await callOpenRouterProxy('journey_reflect_question', {
+    reference,
+    passageText: truncatePassage(passageText),
+    translation,
+  }, 'Reflection request failed');
+
+  try {
+    const clean = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+    const parsed = JSON.parse(clean) as { question?: unknown };
+    const question = typeof parsed.question === 'string' ? parsed.question.trim() : '';
+    if (!question) throw new Error('empty');
+    return question;
+  } catch {
+    throw new Error('Reflection request failed: the response was not usable. Please try again.');
+  }
+}
+
+// The closing beat: the reader answered the question; the companion replies with
+// one short line that acknowledges them and hands them a tiny next step. The
+// reader's answer is screened before it leaves the device.
+export async function generateJourneyReflectionClose({
+  reference,
+  passageText,
+  translation,
+  question,
+  answer,
+}: {
+  reference: string;
+  passageText: string;
+  translation: Translation;
+  question: string;
+  answer: string;
+}): Promise<string> {
+  if (answer.trim()) assertAiInputAllowed(answer);
+  return callOpenRouterProxy('journey_reflect_close', {
+    reference,
+    passageText: truncatePassage(passageText),
+    translation,
+    question,
+    answer,
+  }, 'Reflection request failed');
+}
+
 // One turn of the guided-pause reflection. `stage` opens the pause, continues it
 // in response to the reader, or closes it with a verse to carry. The reader's
 // latest answer is screened before it leaves the device.

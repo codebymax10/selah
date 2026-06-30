@@ -1,23 +1,24 @@
 import { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  useColorScheme,
   ActivityIndicator,
   Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  useColorScheme,
+  View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-  withDelay,
   Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
 } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/AuthContext';
@@ -25,8 +26,13 @@ import { useGate } from '@/lib/GateContext';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
-const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
+const EASE = { duration: 560, easing: Easing.out(Easing.cubic) };
 
+// Mirrors the onboarding "Path ready" step (app/onboarding.tsx, step 6) so the
+// signed-out gate and onboarding present one consistent sign-in surface. Only
+// the copy differs — and unlike onboarding, this screen never calls
+// completeOnboarding(): a returning user is already onboarded, so a successful
+// sign-in simply lets the gate route to /(tabs) as this screen unmounts.
 export default function SignInScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
@@ -37,10 +43,10 @@ export default function SignInScreen() {
 
   const [pending, setPending] = useState<null | 'apple' | 'google' | 'guest'>(null);
   const [error, setError] = useState<string | null>(null);
+  const authDisabled = pending !== null;
 
-  const a0 = useSharedValue(0);
-  const a1 = useSharedValue(0);
-  const a2 = useSharedValue(0);
+  const entry = useSharedValue(0);
+  const actions = useSharedValue(0);
 
   useEffect(() => {
     // Keep the persistent native tab bar hidden on the signed-out gate.
@@ -48,23 +54,28 @@ export default function SignInScreen() {
   }, []);
 
   useEffect(() => {
-    a0.value = withDelay(60, withTiming(1, EASE));
-    a1.value = withDelay(220, withTiming(1, EASE));
-    a2.value = withDelay(360, withTiming(1, EASE));
-  }, [a0, a1, a2]);
+    entry.value = withDelay(60, withTiming(1, EASE));
+    actions.value = withDelay(240, withTiming(1, EASE));
+  }, [entry, actions]);
 
-  const s0 = useAnimatedStyle(() => ({ opacity: a0.value, transform: [{ translateY: (1 - a0.value) * 12 }] }));
-  const s1 = useAnimatedStyle(() => ({ opacity: a1.value, transform: [{ translateY: (1 - a1.value) * 16 }] }));
-  const s2 = useAnimatedStyle(() => ({ opacity: a2.value }));
+  const entryStyle = useAnimatedStyle(() => ({
+    opacity: entry.value,
+    transform: [{ translateY: (1 - entry.value) * 14 }],
+  }));
+  const actionsStyle = useAnimatedStyle(() => ({
+    opacity: actions.value,
+    transform: [{ translateY: (1 - actions.value) * 12 }],
+  }));
 
-  async function handle(provider: 'apple' | 'google') {
-    if (pending) return;
+  async function handleProvider(provider: 'apple' | 'google') {
+    if (authDisabled) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setError(null);
     setPending(provider);
     try {
       if (provider === 'apple') await signInWithApple();
       else await signInWithGoogle();
+      // On success the gate routes to the tabs as this screen unmounts.
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
@@ -75,7 +86,7 @@ export default function SignInScreen() {
   // Guest mode starts a Supabase anonymous session for server-side AI quotas and
   // later account linking. Personal app data remains device-local.
   async function handleGuest() {
-    if (pending) return;
+    if (authDisabled) return;
     Haptics.selectionAsync();
     setError(null);
     setPending('guest');
@@ -95,86 +106,87 @@ export default function SignInScreen() {
       {scheme === 'dark' ? (
         <LinearGradient
           colors={['#151515', '#101112', '#0A0B0D']}
-          locations={[0, 0.45, 1]}
+          locations={[0, 0.46, 1]}
           style={StyleSheet.absoluteFillObject}
         />
       ) : (
         <>
           <Image source={BACKGROUND_TEXTURE} contentFit="cover" style={StyleSheet.absoluteFillObject} transition={0} />
-          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.bgOverlay }]} />
+          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.overlay }]} />
         </>
       )}
 
-      <View style={[styles.content, { paddingTop: insets.top + 96, paddingBottom: insets.bottom + 40 }]}>
-        {/* Masthead */}
-        <Animated.View style={[styles.hero, s0]}>
+      <View style={[styles.content, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 40 }]}>
+        <Animated.View style={[styles.hero, entryStyle]}>
           <View style={styles.datelineRow}>
             <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />
             <Text style={[styles.dateline, { color: p.ink4 }]}>SELAH</Text>
           </View>
-          <Text style={[styles.title, { color: p.ink }]}>
-            A quiet place to{'\n'}read and return.
-          </Text>
-          <Text style={[styles.subtitle, { color: p.ink2 }]}>
-            Sign in to keep your reading, highlights, and reflections with you.
+          <Text style={[styles.title, { color: p.ink }]}>Welcome back.</Text>
+          <Text style={[styles.lead, { color: p.ink2 }]}>
+            Sign in to pick up your readings, highlights, and reflections — right where you left off.
           </Text>
         </Animated.View>
 
-        <View style={styles.spacer} />
-
-        {/* Sign-in options */}
-        <Animated.View style={[styles.actions, s1]}>
+        <Animated.View style={[styles.authActions, actionsStyle]}>
           {/* Native Apple sign-in is iOS-only — hide the button elsewhere. */}
           {Platform.OS === 'ios' && (
-            <ProviderButton
+            <AuthButton
               label="Continue with Apple"
+              icon="logo-apple"
               loading={pending === 'apple'}
-              disabled={pending !== null}
-              onPress={() => handle('apple')}
+              disabled={authDisabled}
+              onPress={() => handleProvider('apple')}
               p={p}
               featured
             />
           )}
-          <ProviderButton
+          <AuthButton
             label="Continue with Google"
+            icon="logo-google"
             loading={pending === 'google'}
-            disabled={pending !== null}
-            onPress={() => handle('google')}
+            disabled={authDisabled}
+            onPress={() => handleProvider('google')}
             p={p}
           />
 
-          {error && <Text style={[styles.error, { color: p.accent }]}>{error}</Text>}
+          {error && <Text style={[styles.authError, { color: p.accent }]}>{error}</Text>}
 
           <Pressable
             onPress={handleGuest}
-            disabled={pending !== null}
+            disabled={authDisabled}
             hitSlop={8}
-            style={({ pressed }) => [styles.guest, { opacity: pending ? 0.4 : pressed ? 0.5 : 1 }]}
+            style={({ pressed }) => [styles.guestLink, { opacity: authDisabled ? 0.4 : pressed ? 0.55 : 1 }]}
           >
-            <Text style={[styles.guestText, { color: p.ink4 }]}>
-              {pending === 'guest' ? 'One moment…' : 'Continue as guest'}
-            </Text>
+            {pending === 'guest' ? (
+              <ActivityIndicator size="small" color={p.ink4} />
+            ) : (
+              <Text style={[styles.guestText, { color: p.ink4 }]}>Continue as guest</Text>
+            )}
           </Pressable>
         </Animated.View>
+      </View>
 
-        <Animated.Text style={[styles.legal, { color: p.ink4 }, s2]}>
+      <View style={[styles.legalFooter, { paddingBottom: insets.bottom + 20 }]}>
+        <Text style={[styles.legal, { color: p.ink4 }]}>
           By continuing you agree to our{' '}
-          <Text style={[styles.legalLink, { color: p.ink2 }]} onPress={() => router.push('/legal/terms')}>
+          <Text style={[styles.legalLink, { color: p.ink3 }]} onPress={() => router.push('/legal/terms')}>
             Terms
           </Text>
           {' '}and{' '}
-          <Text style={[styles.legalLink, { color: p.ink2 }]} onPress={() => router.push('/legal/privacy')}>
+          <Text style={[styles.legalLink, { color: p.ink3 }]} onPress={() => router.push('/legal/privacy')}>
             Privacy Policy
           </Text>
           .
-        </Animated.Text>
+        </Text>
       </View>
     </View>
   );
 }
 
-function ProviderButton({
+function AuthButton({
   label,
+  icon,
   loading,
   disabled,
   onPress,
@@ -182,10 +194,11 @@ function ProviderButton({
   featured,
 }: {
   label: string;
+  icon: keyof typeof Ionicons.glyphMap;
   loading: boolean;
   disabled: boolean;
   onPress: () => void;
-  p: (typeof palette)[keyof typeof palette];
+  p: Pal;
   featured?: boolean;
 }) {
   return (
@@ -193,17 +206,20 @@ function ProviderButton({
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => [
-        styles.btn,
+        styles.authButton,
         featured
           ? { backgroundColor: p.accentTint, borderColor: p.accentBorder }
-          : { backgroundColor: 'transparent', borderColor: p.cardBorder },
-        { opacity: disabled && !loading ? 0.5 : pressed ? 0.7 : 1 },
+          : { backgroundColor: p.cardFill, borderColor: p.cardBorder },
+        { opacity: disabled && !loading ? 0.5 : pressed ? 0.72 : 1 },
       ]}
     >
       {loading ? (
         <ActivityIndicator size="small" color={p.accent} />
       ) : (
-        <Text style={[styles.btnText, { color: featured ? p.accent : p.ink2 }]}>{label}</Text>
+        <>
+          <Ionicons name={icon} size={18} color={featured ? p.accent : p.ink2} />
+          <Text style={[styles.authButtonText, { color: featured ? p.accent : p.ink2 }]}>{label}</Text>
+        </>
       )}
     </Pressable>
   );
@@ -212,75 +228,122 @@ function ProviderButton({
 const palette = {
   light: {
     bg: '#F5EFE5',
-    bgOverlay: 'rgba(252, 247, 240, 0.30)',
-    cardBorder: 'rgba(74, 52, 32, 0.14)',
+    overlay: 'rgba(252, 247, 240, 0.32)',
+    cardFill: 'rgba(255, 251, 244, 0.50)',
+    cardBorder: 'rgba(74, 52, 32, 0.09)',
+    accentTint: 'rgba(181, 98, 46, 0.10)',
+    accentBorder: 'rgba(181, 98, 46, 0.30)',
     ink: '#33241A',
     ink2: '#5A4B3B',
+    ink3: '#83715F',
     ink4: '#A99888',
     accent: '#B5622E',
-    accentTint: 'rgba(181, 98, 46, 0.10)',
-    accentBorder: 'rgba(181, 98, 46, 0.22)',
   },
   dark: {
     bg: '#0A0B0D',
-    bgOverlay: 'transparent',
-    cardBorder: 'rgba(255, 255, 255, 0.12)',
+    overlay: 'transparent',
+    cardFill: 'rgba(255, 255, 255, 0.04)',
+    cardBorder: 'rgba(255, 255, 255, 0.08)',
+    accentTint: 'rgba(206, 123, 69, 0.13)',
+    accentBorder: 'rgba(206, 123, 69, 0.34)',
     ink: '#F1EEE8',
     ink2: '#D1CEC7',
+    ink3: '#9A9791',
     ink4: '#74716B',
     accent: '#CE7B45',
-    accentTint: 'rgba(206, 123, 69, 0.14)',
-    accentBorder: 'rgba(206, 123, 69, 0.28)',
   },
 } as const;
 
+type Pal = (typeof palette)[keyof typeof palette];
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { flex: 1, paddingHorizontal: 28 },
-  hero: { paddingHorizontal: 2 },
-  datelineRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 22 },
+  content: {
+    flex: 1,
+    paddingHorizontal: 28,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  hero: { alignSelf: 'stretch', alignItems: 'center' },
+  datelineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    marginBottom: 22,
+  },
   datelineTick: { width: 16, height: 1.5, borderRadius: 1 },
-  dateline: { fontFamily: 'Newsreader_500Medium', fontSize: 11, letterSpacing: 3 },
+  dateline: { fontFamily: 'Newsreader_500Medium', fontSize: 10.5, letterSpacing: 2.4 },
   title: {
     fontFamily: 'Newsreader_300Light',
-    fontSize: 36,
-    lineHeight: 46,
-    letterSpacing: -0.6,
+    textAlign: 'center',
+    fontSize: 44,
+    lineHeight: 50,
+    letterSpacing: -0.8,
     includeFontPadding: false,
   },
-  subtitle: {
+  lead: {
     fontFamily: 'Newsreader_400Regular',
     fontSize: 17,
-    lineHeight: 27,
-    letterSpacing: 0.1,
-    marginTop: 18,
+    lineHeight: 28,
+    textAlign: 'center',
+    marginTop: 24,
+    paddingHorizontal: 4,
   },
-  spacer: { flex: 1 },
-  actions: { gap: 12 },
-  btn: {
-    height: 56,
+  authActions: {
+    alignSelf: 'stretch',
+    gap: 11,
+    marginTop: 40,
+  },
+  authButton: {
+    height: 54,
     borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  authButtonText: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 17,
+    lineHeight: 21,
+    letterSpacing: 0.1,
+    includeFontPadding: false,
+  },
+  guestLink: {
+    alignSelf: 'center',
+    minHeight: 30,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginTop: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  btnText: { fontFamily: 'Newsreader_400Regular', fontSize: 17, letterSpacing: 0.2 },
-  guest: { alignSelf: 'center', paddingVertical: 6, marginTop: 6 },
-  guestText: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, letterSpacing: 0.2 },
-  error: {
+  guestText: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 15,
+    lineHeight: 20,
+    letterSpacing: 0.1,
+  },
+  authError: {
     fontFamily: 'Newsreader_400Regular_Italic',
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
-    marginTop: 6,
+    marginTop: 2,
+  },
+  legalFooter: {
+    paddingHorizontal: 28,
+    paddingTop: 12,
+    alignItems: 'center',
   },
   legal: {
     fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 12.5,
+    lineHeight: 18,
     textAlign: 'center',
-    marginTop: 24,
-    paddingHorizontal: 12,
+    maxWidth: 360,
   },
   legalLink: {
     fontFamily: 'Newsreader_500Medium_Italic',

@@ -54,7 +54,10 @@ const C = {
   accent: '#B5622E',
   ctaFill: 'rgba(181, 98, 46, 0.10)',
   ctaBorder: 'rgba(181, 98, 46, 0.30)',
-  accentGrad: ['#D8814A', '#C56A30', '#AC551E'] as const,
+  accentGrad: ['#D08049', '#B5622E', '#9C4F1E'] as const,
+  // the home "Continue reading" CTA: one solid terracotta fill, no gradient
+  actionFill: '#BC7148',
+  actionFillPressed: '#A86138',
   onAccent: '#FFF7EE',
   actionShadow: '#9A4E1C',
   shadow: '#7A4E22',
@@ -350,12 +353,14 @@ function Reveal({
 
         <Pressable
           onPress={onBegin}
-          style={({ pressed }) => [styles.beginShadow, { shadowColor: C.actionShadow }, pressed && styles.beginPressed]}
+          style={({ pressed }) => [styles.beginShadow, { shadowColor: C.accent }, pressed && styles.beginPressed]}
         >
-          <LinearGradient colors={C.accentGrad} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={styles.begin}>
-            <Text style={[styles.beginText, { color: C.onAccent }]}>Begin journey</Text>
-            <Ionicons name="arrow-forward" size={17} color={C.onAccent} />
-          </LinearGradient>
+          {({ pressed }) => (
+            <View style={[styles.begin, { backgroundColor: pressed ? C.actionFillPressed : C.actionFill }]}>
+              <Text style={[styles.beginText, { color: C.onAccent }]}>Begin journey</Text>
+              <Ionicons name="arrow-forward" size={17} color={C.onAccent} />
+            </View>
+          )}
         </Pressable>
 
         {editing ? (

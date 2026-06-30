@@ -18,6 +18,7 @@ import {
   rescheduleNotifications,
 } from '@/lib/notifications/scheduler';
 import { AccountUpsellModal } from '@/components/AccountUpsellModal';
+import SelahLoadingScreen from '@/components/SelahLoadingScreen';
 import { useFonts, SourceSerif4_400Regular, SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4';
 import {
   Newsreader_300Light,
@@ -117,9 +118,10 @@ function RootNavigator() {
   const { loading: gateLoading } = useGate();
   useProtectedRoute();
 
-  // Hold the (splash-coloured) blank screen until auth + gate state resolve, so
-  // we never flash the wrong screen before the redirect lands.
-  if (authLoading || gateLoading) return null;
+  // Hold the cream loading surface until auth + gate state resolve, so we never
+  // flash the wrong screen before the redirect lands. Matches the data-scope
+  // veil, so the whole "settling in" sequence reads as one screen.
+  if (authLoading || gateLoading) return <SelahLoadingScreen />;
 
   return <Stack screenOptions={{ headerShown: false }} />;
 }
@@ -313,9 +315,10 @@ function RootLayout() {
     Newsreader_600SemiBold_Italic,
   });
 
-  // Don't render until custom fonts are ready, otherwise text falls back
-  // to the system font (San Francisco) and the serif design breaks.
-  if (!fontsLoaded) return null;
+  // Hold the cream parchment (no wordmark) until custom fonts are ready —
+  // rendering the SELAH text now would fall back to the system font and break
+  // the serif design. The mark appears once fonts load and the gates below run.
+  if (!fontsLoaded) return <SelahLoadingScreen showMark={false} />;
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

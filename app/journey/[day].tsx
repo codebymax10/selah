@@ -28,11 +28,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { fetchPassageVerses, getCachedPassageVerses, prefetchChapters } from '@/lib/bibleApi';
-import { explainBiblePassage, generateBibleReflectionQuestions } from '@/lib/bibleExplain';
+import { explainBiblePassage, generateJourneyReflectionClose, generateJourneyReflectionQuestion } from '@/lib/bibleExplain';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { useJourney } from '@/lib/useJourney';
 import { useTranslation } from '@/lib/useTranslation';
-import { useLibrary } from '@/lib/useLibrary';
 import { dayReference, type JourneyDay } from '@/lib/journey/types';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { useLastRead } from '@/lib/useLastRead';
@@ -170,8 +169,7 @@ export default function JourneyDayScreen() {
     setDayIndex(Number(params.day));
   }, [params.day]);
 
-  const { active, loading: journeyLoading, markDayComplete, setDayExplanation, saveDayReflection } = useJourney();
-  const { saveReflection } = useLibrary();
+  const { active, loading: journeyLoading, markDayComplete, setDayExplanation, setDayPrayer, saveDayReflection } = useJourney();
   const [, setLastRead] = useLastRead();
   // Translation is app-wide: the passage, explanation, and reflection all read
   // in the reader's current translation, not a snapshot from journey creation.
@@ -180,10 +178,33 @@ export default function JourneyDayScreen() {
   const journey = active;
   const day: JourneyDay | undefined = journey?.days[dayIndex];
 
+  // The passage the day on screen points to. Verses are tagged with this key so a
+  // day switch — which moves `day` one render ahead of the fetch that refills the
+  // verses — can never leave the previous day's text on screen, nor (the real bug)
+  // feed it to the auto-generated explanation, which made every day read like a
+  // rewrite of day 1.
+  const passageKey = day
+    ? `${day.bookId}|${day.chapter}|${day.verseStart}|${day.verseEnd ?? ''}|${translation}`
+    : '';
+
   // Seed from the prefetch cache so a warmed day renders with no loading flash.
-  const [verses, setVerses] = useState<Verse[] | null>(() =>
-    day ? getCachedPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation) : null,
-  );
+  const [loaded, setLoaded] = useState<{ key: string; verses: Verse[] } | null>(() => {
+    if (!day) return null;
+    const cached = getCachedPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation);
+    return cached ? { key: passageKey, verses: cached } : null;
+  });
+
+  // Day (or translation) changed: adopt the new passage from cache during render
+  // so there's still no loading flash, or drop the stale verses so nothing reads
+  // them until the fetch below lands. This has to happen in render, not an effect —
+  // an effect runs after the explanation has already fired against the old text.
+  if (day && loaded?.key !== passageKey) {
+    const cached = getCachedPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation);
+    if (cached) setLoaded({ key: passageKey, verses: cached });
+    else if (loaded) setLoaded(null);
+  }
+
+  const verses = loaded?.key === passageKey ? loaded.verses : null;
   const [passageError, setPassageError] = useState<string | null>(null);
 
   const [explaining, setExplaining] = useState(false);
@@ -271,30 +292,27 @@ export default function JourneyDayScreen() {
   const ring2Style = useAnimatedStyle(() => ({ opacity: (1 - ring2V.value) * 0.36, transform: [{ scale: 1 + ring2V.value * 2.6 }] }));
   const sealTextStyle = useAnimatedStyle(() => ({ opacity: sealTextV.value, transform: [{ translateY: (1 - sealTextV.value) * 12 }] }));
 
-  // Fetch the chapter and slice the focused passage.
+  // Fetch the chapter and slice the focused passage when it wasn't already warmed
+  // by a prefetch (the cached case is adopted during render, above). The result is
+  // tagged with this day's passageKey so a fetch that lands after the reader has
+  // already moved on is ignored by the `verses` derivation.
   useEffect(() => {
     if (!day || !journey) return;
     setPassageError(null);
     setExplainError(null);
-    // Already warmed by a prefetch — show it immediately, no spinner.
-    const cached = getCachedPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation);
-    if (cached) {
-      setVerses(cached);
-      return;
-    }
+    if (getCachedPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation)) return;
     let cancelled = false;
-    setVerses(null);
     (async () => {
       try {
         const sliced = await fetchPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation);
         if (cancelled) return;
-        setVerses(sliced);
+        setLoaded({ key: passageKey, verses: sliced });
       } catch {
         if (!cancelled) setPassageError('Couldn’t load this passage. Check your connection and try again.');
       }
     })();
     return () => { cancelled = true; };
-  }, [day, journey, translation]);
+  }, [day, journey, translation, passageKey]);
 
   // Warm every other day's chapter in the background so flipping through the plan
   // is instant. Idempotent — skips chapters already cached.
@@ -566,24 +584,24 @@ export default function JourneyDayScreen() {
               translation={translation}
               prompts={day.reflectionPrompts}
               existing={day.reflection}
-              onSave={(questions, answers) => {
-                saveDayReflection(dayIndex, questions, answers);
-                saveReflection({
-                  bookId: day.bookId,
-                  bookName: day.bookName,
-                  chapter: day.chapter,
-                  chapterText: passageText,
-                  questions,
-                  answers,
-                  translation,
-                });
+              onSave={(question, answer, response) => {
+                // Saved to the plan/day only — journey reflections are not mirrored
+                // into the Library.
+                saveDayReflection(dayIndex, [question], [answer], response);
               }}
             />
           </View>
 
           <View style={styles.section}>
             <View style={[styles.sectionRule, { backgroundColor: p.giltLine }]} />
-            <PrayBlock key={dayIndex} p={p} theme={day.theme} reference={reference} />
+            <PrayBlock
+              key={dayIndex}
+              p={p}
+              theme={day.theme}
+              reference={reference}
+              existing={day.prayer}
+              onSaved={prayer => setDayPrayer(dayIndex, prayer)}
+            />
           </View>
 
           {/* ── Close the day: a gilt-hairline pill echoing the day index. ── */}
@@ -727,7 +745,7 @@ function ExplanationBlock({
     <View>
       <SectionLabel p={p} label="WHAT THIS MEANS" />
       {text ? (
-        <Text style={[styles.explanation, { color: p.bone2 }]}>{text}</Text>
+        <Text style={[styles.explanation, { color: p.bone }]}>{text}</Text>
       ) : loading ? (
         <View style={styles.loadingRow}>
           <ActivityIndicator size="small" color={p.gilt} />
@@ -745,6 +763,9 @@ function ExplanationBlock({
   );
 }
 
+// The journey day's Reflect: ONE meaningful question, the reader's own answer,
+// and a single warm line back from the companion that acknowledges them and hands
+// them a tiny next step — not a multi-question worksheet, not a paragraph reply.
 function ReflectBlock({
   p,
   reference,
@@ -759,49 +780,76 @@ function ReflectBlock({
   passageText: string;
   translation: string;
   prompts?: string[];
-  existing?: { questions: string[]; answers: string[] };
-  onSave: (questions: string[], answers: string[]) => void;
+  existing?: { questions: string[]; answers: string[]; response?: string };
+  onSave: (question: string, answer: string, response: string) => void;
 }) {
   const [open, setOpen] = useState(!!existing);
-  const [questions, setQuestions] = useState<string[]>(existing?.questions ?? []);
-  const [answers, setAnswers] = useState<string[]>(existing?.answers ?? []);
-  const [loading, setLoading] = useState(false);
+  const [question, setQuestion] = useState<string | null>(existing?.questions[0] ?? null);
+  const [answer, setAnswer] = useState(existing?.answers[0] ?? '');
+  const [response, setResponse] = useState<string | null>(existing?.response ?? null);
+  // A reflection is "done" once the companion has written back. Older saved
+  // reflections may predate that line — treat them as done too so they don't
+  // re-open into an empty input.
+  const [submitted, setSubmitted] = useState(!!existing?.response || (!!existing && !!existing.answers[0]?.trim()));
+  const [loadingQuestion, setLoadingQuestion] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  async function begin() {
-    Haptics.selectionAsync();
-    setOpen(true);
-    if (questions.length) return;
-    // Flagship plans carry hand-authored prompts — use them instantly, offline,
-    // rather than asking the model.
-    if (prompts && prompts.length) {
-      setQuestions(prompts);
-      setAnswers(prompts.map(() => ''));
-      return;
-    }
-    setLoading(true);
+  async function loadQuestion() {
+    setLoadingQuestion(true);
     setError(null);
     try {
-      const qs = await generateBibleReflectionQuestions({
+      const q = await generateJourneyReflectionQuestion({
         reference,
         passageText,
         translation: translation as never,
-        feature: 'journey_day',
       });
-      setQuestions(qs);
-      setAnswers(qs.map(() => ''));
+      setQuestion(q);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t create reflection questions. Please try again.');
+      setError(e instanceof Error ? e.message : 'Couldn’t shape a question. Please try again.');
     } finally {
-      setLoading(false);
+      setLoadingQuestion(false);
     }
   }
 
-  function save() {
+  function begin() {
+    Haptics.selectionAsync();
+    setOpen(true);
+    if (question) return;
+    // Flagship plans carry a hand-authored prompt — use the first instantly,
+    // offline, rather than asking the model.
+    if (prompts && prompts.length) {
+      setQuestion(prompts[0]);
+      return;
+    }
+    loadQuestion();
+  }
+
+  async function submit() {
+    if (!question || submitting) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    onSave(questions, answers.map(a => a.trim()));
-    setSaved(true);
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const close = await generateJourneyReflectionClose({
+        reference,
+        passageText,
+        translation: translation as never,
+        question,
+        answer: answer.trim(),
+      });
+      setResponse(close);
+      setSubmitted(true);
+      onSave(question, answer.trim(), close);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e) {
+      // GuestLimitError carries an empty message (the upsell modal already
+      // showed); anything else gets a calm inline retry.
+      setSubmitError(e instanceof Error ? e.message : 'Couldn’t respond right now. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   if (!open) {
@@ -811,55 +859,84 @@ function ReflectBlock({
   return (
     <View>
       <SectionLabel p={p} label="REFLECT" />
-      {loading ? (
+      {loadingQuestion ? (
         <View style={styles.loadingRow}>
           <ActivityIndicator size="small" color={p.gilt} />
-          <Text style={[styles.loadingText, { color: p.bone3 }]}>Shaping questions…</Text>
+          <Text style={[styles.loadingText, { color: p.bone3 }]}>Shaping a question…</Text>
         </View>
       ) : error ? (
         <View>
           <Text style={[styles.blockError, { color: p.bone2 }]}>{error}</Text>
-          <Pressable onPress={begin} hitSlop={8} style={styles.retry}>
+          <Pressable onPress={loadQuestion} hitSlop={8} style={styles.retry}>
             <Text style={[styles.retryText, { color: p.gilt }]}>Try again</Text>
           </Pressable>
         </View>
-      ) : (
-        <>
-          {questions.map((q, i) => (
-            <View key={i} style={styles.reflectItem}>
-              <Text style={[styles.reflectQuestion, { color: p.bone }]}>{q}</Text>
-              <TextInput
-                value={answers[i] ?? ''}
-                onChangeText={t => setAnswers(prev => { const n = [...prev]; n[i] = t; return n; })}
-                placeholder="Write your response…"
-                placeholderTextColor={p.placeholder}
-                selectionColor={p.gilt}
-                multiline
-                onFocus={() => setSaved(false)}
-                style={[styles.reflectInput, { color: p.bone, backgroundColor: p.field, borderColor: p.fieldBorder }]}
-                textAlignVertical="top"
-              />
-            </View>
-          ))}
-          {questions.length > 0 && (
-            <Pressable
-              onPress={save}
-              style={({ pressed }) => [styles.softBtn, { backgroundColor: p.accentSoft, borderColor: p.accentBorder, opacity: pressed ? 0.7 : 1 }]}
-            >
-              <Text style={[styles.softBtnText, { color: p.gilt }]}>
-                {saved ? 'Saved to Library ✓' : 'Save reflection'}
-              </Text>
-            </Pressable>
+      ) : question ? (
+        <View style={styles.reflectItem}>
+          <Text style={[styles.reflectQuestion, { color: p.bone }]}>{question}</Text>
+
+          {submitted ? (
+            <Text style={[styles.reflectAnswer, { color: p.gilt }]}>{answer.trim() || 'You sat quietly with this one.'}</Text>
+          ) : (
+            <TextInput
+              value={answer}
+              onChangeText={setAnswer}
+              placeholder="Write your response…"
+              placeholderTextColor={p.placeholder}
+              selectionColor={p.gilt}
+              multiline
+              editable={!submitting}
+              style={[styles.reflectInput, { color: p.gilt, backgroundColor: p.field, borderColor: p.fieldBorder }]}
+              textAlignVertical="top"
+            />
           )}
-        </>
-      )}
+
+          {/* The companion's one line back — same type and ink as the question. */}
+          {response && (
+            <Text style={[styles.reflectResponse, { color: p.bone }]}>{response}</Text>
+          )}
+
+          {submitted ? null : submitting ? (
+            <View style={[styles.loadingRow, styles.reflectItem]}>
+              <ActivityIndicator size="small" color={p.gilt} />
+              <Text style={[styles.loadingText, { color: p.bone3 }]}>Reflecting with you…</Text>
+            </View>
+          ) : (
+            <>
+              {submitError ? (
+                <Text style={[styles.blockError, { color: p.bone2 }]}>{submitError}</Text>
+              ) : null}
+              <Pressable
+                onPress={submit}
+                style={({ pressed }) => [styles.softBtn, { backgroundColor: p.accentSoft, borderColor: p.accentBorder, opacity: pressed ? 0.7 : 1 }]}
+              >
+                <Text style={[styles.softBtnText, { color: p.gilt }]}>Share reflection</Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+      ) : null}
     </View>
   );
 }
 
-function PrayBlock({ p, theme, reference }: { p: Pal; theme: string; reference: string }) {
-  const [open, setOpen] = useState(false);
-  const [prayer, setPrayer] = useState<string | null>(null);
+function PrayBlock({
+  p,
+  theme,
+  reference,
+  existing,
+  onSaved,
+}: {
+  p: Pal;
+  theme: string;
+  reference: string;
+  existing?: string;
+  onSaved: (prayer: string) => void;
+}) {
+  // Seed from the saved prayer so a returning reader (or a re-read of a finished
+  // plan) sees the same prayer they had, already open, with no new request.
+  const [open, setOpen] = useState(!!existing);
+  const [prayer, setPrayer] = useState<string | null>(existing ?? null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -872,6 +949,7 @@ function PrayBlock({ p, theme, reference }: { p: Pal; theme: string; reference: 
     try {
       const result = await generateQuickPrayer(`Help me take this to heart: ${theme} (${reference}).`);
       setPrayer(result);
+      onSaved(result);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t write a prayer right now. Please try again.');
@@ -900,7 +978,7 @@ function PrayBlock({ p, theme, reference }: { p: Pal; theme: string; reference: 
           </Pressable>
         </View>
       ) : prayer ? (
-        <Text style={[styles.prayer, { color: p.bone2 }]}>{prayer}</Text>
+        <Text style={[styles.prayer, { color: p.bone }]}>{prayer}</Text>
       ) : null}
     </View>
   );
@@ -1081,21 +1159,27 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     marginTop: 12,
     fontFamily: 'Newsreader_400Regular',
-    fontSize: 16.5,
-    lineHeight: 25,
+    fontSize: 17.5,
+    lineHeight: 26,
   },
+  // Full-width so it reads as the answer field's own "send", aligned to the input
+  // above it — not an orphaned little pill floating left of the centered day CTA.
   softBtn: {
-    alignSelf: 'flex-start',
-    marginTop: 18,
-    paddingHorizontal: 18,
-    height: 44,
-    borderRadius: 22,
+    alignSelf: 'stretch',
+    marginTop: 16,
+    height: 50,
+    borderRadius: 15,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  softBtnText: { fontFamily: 'Newsreader_500Medium', fontSize: 15, letterSpacing: 0.2 },
-  prayer: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 18.5, lineHeight: 30, marginTop: 16 },
+  softBtnText: { fontFamily: 'Newsreader_500Medium', fontSize: 15.5, letterSpacing: 0.3 },
+  prayer: { fontFamily: 'Newsreader_400Regular', fontSize: 17.5, lineHeight: 29, marginTop: 16 },
+
+  // The reader's saved answer, shown read-only once they've shared it.
+  reflectAnswer: { fontFamily: 'Newsreader_400Regular', fontSize: 17.5, lineHeight: 26, marginTop: 12 },
+  // The companion's one line back — same type as the question above it.
+  reflectResponse: { fontFamily: 'Newsreader_500Medium', fontSize: 17.5, lineHeight: 26, marginTop: 16 },
 
   // Complete — a slim gilt-hairline pill, the same design as the day index button
   complete: {

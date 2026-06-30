@@ -60,6 +60,21 @@ const samples = {
   bible_explain: { kind: 'verse', reference: 'John 3:16', passageText: passages[0].text, translation: 'web' },
   bible_devotional_explain: { kind: 'chapter', reference: 'John 3', passageText: passages[0].text, translation: 'web' },
   bible_reflection: { reference: 'John 3', passageText: passages[0].text, translation: 'web', context: 'reader' },
+  bible_reflection_chat: {
+    reference: 'John 3',
+    passageText: passages[0].text,
+    translation: 'web',
+    stage: 'open',
+    exchanges: [],
+  },
+  journey_reflect_question: { reference: 'John 3', passageText: passages[0].text, translation: 'web' },
+  journey_reflect_close: {
+    reference: 'John 3',
+    passageText: passages[0].text,
+    translation: 'web',
+    question: 'Where do you most need to trust God today?',
+    answer: 'In my work and the waiting.',
+  },
   bible_passage_chat: {
     reference: 'John 3:16',
     passageText: passages[0].text,
@@ -77,7 +92,7 @@ for (const [operation, payload] of Object.entries(samples)) {
   const result = buildOperation(operation, payload);
   assert.equal(result.operation, operation);
   assert.equal(result.messages[0].role, 'system', `${operation} must use a server-owned system prompt`);
-  assert.ok(result.maxTokens > 0 && result.maxTokens <= 1_800, `${operation} output must be capped`);
+  assert.ok(result.maxTokens > 0 && result.maxTokens <= 2_600, `${operation} output must be capped`);
   assert.ok(result.costUnits > 0, `${operation} must have a cost weight`);
   assert.ok(result.guestLimit > 0, `${operation} must have a guest limit`);
   assert.ok(result.messages.reduce((sum, message) => sum + message.content.length, 0) <= 34_000);

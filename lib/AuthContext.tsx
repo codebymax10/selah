@@ -22,6 +22,7 @@ import {
 } from '@/lib/accountUpgradeData';
 import { writeJourneyData } from '@/lib/localDataStore';
 import { clearLocalDataScope } from '@/lib/localDataScope';
+import { oauthProviderQueryParams } from '@/lib/oauthOptions';
 import type { JourneyState } from '@/lib/journey/types';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -191,7 +192,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo, skipBrowserRedirect: true },
+      options: {
+        redirectTo,
+        skipBrowserRedirect: true,
+        queryParams: oauthProviderQueryParams(provider),
+      },
     });
     if (error) throw error;
     if (!data?.url) throw new Error('Could not start sign-in.');
@@ -312,7 +317,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const redirectTo = Linking.createURL('/auth/callback');
     const { data, error } = await supabase.auth.linkIdentity({
       provider,
-      options: { redirectTo, skipBrowserRedirect: true },
+      options: {
+        redirectTo,
+        skipBrowserRedirect: true,
+        queryParams: oauthProviderQueryParams(provider),
+      },
     });
     if (error) {
       if (isExistingIdentityError(error)) {

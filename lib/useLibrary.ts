@@ -51,6 +51,8 @@ export interface SavedReflection {
   chapterText: string;
   questions: string[];
   answers: string[];
+  /** The companion's one-line close, when this reflection came from a journey day. */
+  response?: string;
   translation: string;
   savedAt: number;
 }

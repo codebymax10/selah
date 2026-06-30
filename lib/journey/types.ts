@@ -27,8 +27,12 @@ export type JourneyDay = {
   /** Pre-authored reflection prompts (flagship plans). When present, the Reflect
    *  block uses these instead of generating questions with the model. */
   reflectionPrompts?: string[];
-  /** Optional saved reflection (also mirrored into the Library). */
-  reflection?: { questions: string[]; answers: string[] };
+  /** Optional saved reflection (also mirrored into the Library). `response` is the
+   *  companion's one-line close acknowledging the reader's answer. */
+  reflection?: { questions: string[]; answers: string[]; response?: string };
+  /** Cached prayer for the day, generated on first tap of "Pray about this", so it
+   *  is still here when the reader returns (and when re-reading a finished plan). */
+  prayer?: string;
 };
 
 // The generation inputs captured at creation, so "graduate to the next journey"

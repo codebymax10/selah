@@ -162,9 +162,13 @@ export function useJourney() {
     patchActiveDay(index, { explanation });
   }, [patchActiveDay]);
 
+  const setDayPrayer = useCallback((index: number, prayer: string) => {
+    patchActiveDay(index, { prayer });
+  }, [patchActiveDay]);
+
   const saveDayReflection = useCallback(
-    (index: number, questions: string[], answers: string[]) => {
-      patchActiveDay(index, { reflection: { questions, answers } });
+    (index: number, questions: string[], answers: string[], response?: string) => {
+      patchActiveDay(index, { reflection: { questions, answers, response } });
     },
     [patchActiveDay],
   );
@@ -188,6 +192,7 @@ export function useJourney() {
     discardActive,
     markDayComplete,
     setDayExplanation,
+    setDayPrayer,
     saveDayReflection,
     refresh,
     clearAll,

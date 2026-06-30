@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { useAuth } from '@/lib/AuthContext';
 import { activateLocalDataScope } from '@/lib/localDataScope';
 import {
   prepareUserDataSyncForScope,
   syncUserData,
 } from '@/lib/userDataSync';
+import ScopeTransitionVeil from '@/components/ScopeTransitionVeil';
 
 let transitionQueue: Promise<void> = Promise.resolve();
 
@@ -56,8 +58,18 @@ export function LocalDataScopeGate({ children }: { children: React.ReactNode }) 
     };
   }, [authLoading, targetKey, user?.id, user?.is_anonymous]);
 
-  return useMemo(
-    () => (targetKey !== null && readyKey === targetKey ? children : null),
-    [children, readyKey, targetKey],
+  // Atomic swap: descendants mount only once the namespace is ready. While the
+  // transition settles, a branded veil covers the gap (instead of the bare white
+  // window) and cross-fades away to reveal the destination beneath it.
+  const ready = targetKey !== null && readyKey === targetKey;
+  return (
+    <View style={styles.fill}>
+      {ready ? children : null}
+      <ScopeTransitionVeil visible={!ready} />
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+});
