@@ -19,6 +19,9 @@ type RequestBody = {
 const OPENROUTER_MODEL = 'google/gemini-3.1-flash-lite-20260507';
 const MAX_BODY_BYTES = 40_000;
 const MAX_RESPONSE_CHARS = 16_000;
+// How many times an operation with a content guard may call the model before
+// shipping the last attempt anyway. Only validated operations ever retry.
+const VALIDATION_MAX_ATTEMPTS = 3;
 
 // Per-user persistent controls. Cost units are operation weights, not provider
 // tokens: ordinary short calls cost 1, passage explanations/chat cost 2, and a
@@ -141,53 +144,65 @@ Deno.serve(async (req) => {
     return json(req, { error: 'Selah is unusually busy right now. Please try again later.' }, 503);
   }
 
-  let response: Response;
-  try {
-    response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      signal: AbortSignal.timeout(30_000),
-      headers: {
-        Authorization: `Bearer ${openRouterKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': supabaseUrl,
-        'X-Title': 'Selah Bible App',
-      },
-      body: JSON.stringify({
-        model: OPENROUTER_MODEL,
-        reasoning: { enabled: false },
-        max_tokens: operation.maxTokens,
-        temperature: operation.temperature,
-        messages: operation.messages,
-      }),
-    });
-  } catch (error) {
-    await refundFailedUpstream(admin, user.id, operation.feature, isAnonymous, today);
-    console.error(`[openrouter-chat] upstream fetch failed: ${error instanceof Error ? error.message : String(error)}`);
-    return json(req, { error: 'The assistant is unavailable right now. Please try again.' }, 502);
-  }
-
-  if (!response.ok) {
-    await refundFailedUpstream(admin, user.id, operation.feature, isAnonymous, today);
-    const detail = await response.text().catch(() => response.statusText);
-    console.error(`[openrouter-chat] upstream ${response.status}: ${detail.slice(0, 300)}`);
-    return json(req, { error: 'The assistant is unavailable right now. Please try again.' }, 502);
-  }
-
+  // Most operations call the model once. A validated operation (the grounded
+  // reflection) may retry: if the model's answer fails its guard — e.g. the
+  // scripture "anchor" wasn't really in the passage — we ask again rather than
+  // ship it. Quota is charged once above, so these retries don't re-charge.
+  const maxAttempts = operation.validate ? VALIDATION_MAX_ATTEMPTS : 1;
   let content = '';
-  try {
-    const data = await response.json() as {
-      choices?: { finish_reason?: string; message?: { content?: string } }[];
-    };
-    content = data.choices?.[0]?.message?.content?.trim() ?? '';
-  } catch {
-    // Handled by the empty-content branch below.
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let response: Response;
+    try {
+      response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        signal: AbortSignal.timeout(30_000),
+        headers: {
+          Authorization: `Bearer ${openRouterKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': supabaseUrl,
+          'X-Title': 'Selah Bible App',
+        },
+        body: JSON.stringify({
+          model: operation.model ?? OPENROUTER_MODEL,
+          reasoning: operation.reasoning ?? { enabled: false },
+          max_tokens: operation.maxTokens,
+          temperature: operation.temperature,
+          messages: operation.messages,
+        }),
+      });
+    } catch (error) {
+      console.error(`[openrouter-chat] upstream fetch failed (attempt ${attempt}): ${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => response.statusText);
+      console.error(`[openrouter-chat] upstream ${response.status} (attempt ${attempt}): ${detail.slice(0, 300)}`);
+      continue;
+    }
+
+    let candidate = '';
+    try {
+      const data = await response.json() as {
+        choices?: { finish_reason?: string; message?: { content?: string } }[];
+      };
+      candidate = data.choices?.[0]?.message?.content?.trim() ?? '';
+    } catch {
+      // Falls through to the retry / empty-content handling below.
+    }
+
+    if (!candidate) continue;
+    if (candidate.length > MAX_RESPONSE_CHARS) candidate = candidate.slice(0, MAX_RESPONSE_CHARS);
+    // Keep the most recent usable answer as a graceful fallback even if it never
+    // passes the guard — a question without a verified anchor still beats an error.
+    content = candidate;
+    if (!operation.validate || operation.validate(content)) break;
   }
 
   if (!content) {
     await refundFailedUpstream(admin, user.id, operation.feature, isAnonymous, today);
     return json(req, { error: 'The assistant is unavailable right now. Please try again.' }, 502);
   }
-  if (content.length > MAX_RESPONSE_CHARS) content = content.slice(0, MAX_RESPONSE_CHARS);
 
   return json(req, { content }, 200);
 });

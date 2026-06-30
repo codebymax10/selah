@@ -1,12 +1,26 @@
 {
-  "fill" : {
-    "solid" : "extended-srgb:0.98431,0.96863,0.94510,1.00000"
-  },
+  "fill-specializations" : [
+    {
+      "value" : {
+        "solid" : "extended-srgb:0.98431,0.96863,0.94510,1.00000"
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : "automatic"
+    }
+  ],
   "groups" : [
     {
       "layers" : [
         {
           "blend-mode" : "normal",
+          "fill-specializations" : [
+            {
+              "appearance" : "dark",
+              "value" : "automatic"
+            }
+          ],
           "glass" : false,
           "image-name" : "Foreground.png",
           "name" : "S"

@@ -12,6 +12,7 @@ import {
   TextInput,
   ActivityIndicator,
   Platform,
+  Keyboard,
   KeyboardAvoidingView,
   useWindowDimensions,
   type NativeSyntheticEvent,
@@ -70,9 +71,19 @@ const BOOK_SECTIONS = [
   { title: 'NEW TESTAMENT', data: NEW_TESTAMENT },
 ];
 
+// Temporarily hides the Reflect feature. All of its code, state, the modal, the
+// helpers, and the server prompts are left fully intact — flipping this back to
+// `true` restores both entry points (footer pill + more-menu item) and nothing
+// else needs to change. Soft-disabled while we rethink what Reflect should be.
+const REFLECT_ENABLED = false;
+
 // The guided reflection asks this many adaptive questions before the AI offers
 // its closing takeaway. The progress bar treats the takeaway as one more step.
 const REFLECTION_QUESTION_TARGET = 3;
+
+// Each reflection question names a verse ("verse 6" / "verses 6-9"); we match
+// that reference to make it a tappable link that reveals the verse in place.
+const VERSE_REF_RE = /verses?\s+\d+(?:\s*[-–]\s*\d+)?/gi;
 
 function relativeTime(ts: number): string {
   const min = Math.floor((Date.now() - ts) / 60000);
@@ -697,6 +708,9 @@ export default function BibleScreen() {
   const [reflectAdvancing, setReflectAdvancing] = useState(false); // inline: fetching the next question / takeaway
   const [reflectError, setReflectError] = useState<string | null>(null); // initial-load failure (restarts the pause)
   const [reflectStepError, setReflectStepError] = useState<string | null>(null); // a single failed step; retryable in place
+  // A reflection question names a verse ("verse 6") that the reader can tap to
+  // read it in place; this holds the verse(s) shown in that pop-up (null = closed).
+  const [reflectVersePopup, setReflectVersePopup] = useState<{ label: string; lines: { verse: number; text: string }[] } | null>(null);
 
   const bookMeta = BIBLE_BOOKS.find(b => b.id === bookId);
   const bookName = bookMeta?.name ?? bookId;
@@ -988,6 +1002,7 @@ export default function BibleScreen() {
     setReflectTakeaway(null);
     setReflectError(null);
     setReflectStepError(null);
+    setReflectVersePopup(null);
     setReflectLoading(true);
 
     if (Platform.OS === 'ios' && tabBarShown.current) {
@@ -1028,6 +1043,61 @@ export default function BibleScreen() {
       exchanges.push({ question: reflectQuestions[i], answer });
     }
     return exchanges;
+  }
+
+  // The verses a "verse 6" / "verses 6-9" reference points at, looked up from the
+  // chapter the reader is already viewing — so the pop-up shows real Scripture,
+  // never an AI paraphrase. Empty if the cited number isn't in this chapter.
+  function reflectVerseLinesFor(refText: string): { verse: number; text: string }[] {
+    const nums = (refText.match(/\d+/g) ?? []).map(Number);
+    if (nums.length === 0) return [];
+    const lo = Math.min(nums[0], nums[nums.length - 1]);
+    const hi = Math.max(nums[0], nums[nums.length - 1]);
+    return verses
+      .filter(v => v.verse >= lo && v.verse <= hi)
+      .map(v => ({ verse: v.verse, text: cleanVerseText(v.text) }));
+  }
+
+  function openVersePopup(refText: string) {
+    const lines = reflectVerseLinesFor(refText);
+    if (lines.length === 0) return; // referenced verse isn't in this chapter — no-op
+    Keyboard.dismiss();
+    const lo = lines[0].verse;
+    const hi = lines[lines.length - 1].verse;
+    setReflectVersePopup({
+      label: hi > lo ? `${bookName} ${chapter}:${lo}-${hi}` : `${bookName} ${chapter}:${lo}`,
+      lines,
+    });
+  }
+
+  // Render a question with its verse reference turned into a tappable link. A
+  // reference whose verse isn't in this chapter is left as plain (un-tappable) text.
+  function renderReflectQuestion(text: string): React.ReactNode {
+    const nodes: React.ReactNode[] = [];
+    let lastIndex = 0;
+    let key = 0;
+    VERSE_REF_RE.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = VERSE_REF_RE.exec(text)) !== null) {
+      if (match.index > lastIndex) nodes.push(text.slice(lastIndex, match.index));
+      const refText = match[0];
+      if (reflectVerseLinesFor(refText).length > 0) {
+        nodes.push(
+          <Text
+            key={`vref-${key++}`}
+            onPress={() => openVersePopup(refText)}
+            style={[styles.reflectVerseLink, { color: colors.accent }]}
+          >
+            {refText}
+          </Text>,
+        );
+      } else {
+        nodes.push(refText);
+      }
+      lastIndex = match.index + refText.length;
+    }
+    if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
+    return nodes;
   }
 
   // The primary button. Moving forward over an already-seen question is instant;
@@ -1095,6 +1165,7 @@ export default function BibleScreen() {
     setReflectAdvancing(false);
     setReflectError(null);
     setReflectStepError(null);
+    setReflectVersePopup(null);
     if (reflectTabBarWasShown.current && Platform.OS === 'ios') {
       tabBarShown.current = true;
       NativeTabBar.setVisible(true, true);
@@ -1520,21 +1591,23 @@ export default function BibleScreen() {
                 <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Prev</Text>
               </Pressable>
 
-              <View style={styles.navCenter}>
-                <Pressable
-                  onPress={startReflection}
-                  style={({ pressed }) => [
-                    styles.navReflectBtn,
-                    {
-                      borderColor: colors.accent + '80',
-                      backgroundColor: 'transparent',
-                      opacity: pressed ? 0.62 : 1,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.navReflectText, { color: colors.accent }]}>Reflect</Text>
-                </Pressable>
-              </View>
+              {REFLECT_ENABLED && (
+                <View style={styles.navCenter}>
+                  <Pressable
+                    onPress={startReflection}
+                    style={({ pressed }) => [
+                      styles.navReflectBtn,
+                      {
+                        borderColor: colors.accent + '80',
+                        backgroundColor: 'transparent',
+                        opacity: pressed ? 0.62 : 1,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.navReflectText, { color: colors.accent }]}>Reflect</Text>
+                  </Pressable>
+                </View>
+              )}
 
               <Pressable
                 onPress={() => goChapter(1)}
@@ -2151,14 +2224,18 @@ export default function BibleScreen() {
                 <Ionicons name="book-outline" size={19} color={colors.accent} />
                 <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Explain chapter</Text>
               </Pressable>
-              <View style={[styles.moreMenuDivider, { backgroundColor: colors.tabBarBorder }]} />
-              <Pressable
-                onPress={startReflection}
-                style={({ pressed }) => [styles.moreMenuItem, { opacity: pressed ? 0.6 : 1 }]}
-              >
-                <Ionicons name="heart-outline" size={17} color={colors.accent} />
-                <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Reflect</Text>
-              </Pressable>
+              {REFLECT_ENABLED && (
+                <>
+                  <View style={[styles.moreMenuDivider, { backgroundColor: colors.tabBarBorder }]} />
+                  <Pressable
+                    onPress={startReflection}
+                    style={({ pressed }) => [styles.moreMenuItem, { opacity: pressed ? 0.6 : 1 }]}
+                  >
+                    <Ionicons name="heart-outline" size={17} color={colors.accent} />
+                    <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Reflect</Text>
+                  </Pressable>
+                </>
+              )}
               <View style={[styles.moreMenuDivider, { backgroundColor: colors.tabBarBorder }]} />
               <Pressable
                 onPress={openCustomizeSheet}
@@ -2368,7 +2445,7 @@ export default function BibleScreen() {
                 {bookName} {chapter} · {translation.toUpperCase()}
               </Text>
               <Text style={[styles.reflectQuestion, { color: colors.text }]}>
-                {currentReflectQuestion}
+                {renderReflectQuestion(currentReflectQuestion)}
               </Text>
 
               <TextInput
@@ -2437,6 +2514,46 @@ export default function BibleScreen() {
                 </Pressable>
               </View>
             </ScrollView>
+          )}
+
+          {/* Tapping a "verse 6" link in a question reveals the verse here. An
+              absolute overlay inside this modal (NOT a nested Modal — stacking
+              two iOS modals mid-transition freezes the app). */}
+          {reflectVersePopup && (
+            <Pressable
+              style={styles.versePopupScrim}
+              onPress={() => setReflectVersePopup(null)}
+            >
+              <Pressable
+                style={[styles.versePopupCard, { backgroundColor: colors.background, borderColor: colors.tabBarBorder }]}
+                onPress={() => {}}
+              >
+                <Text style={[styles.versePopupRef, { color: colors.accent }]}>
+                  {reflectVersePopup.label}
+                </Text>
+                <ScrollView
+                  style={styles.versePopupScroll}
+                  contentContainerStyle={{ paddingBottom: 4 }}
+                  showsVerticalScrollIndicator={false}
+                >
+                  {reflectVersePopup.lines.map(line => (
+                    <Text key={line.verse} style={[styles.versePopupText, { color: colors.text }]}>
+                      <Text style={[styles.versePopupVerseNum, { color: colors.accent }]}>{line.verse} </Text>
+                      {line.text}
+                    </Text>
+                  ))}
+                </ScrollView>
+                <Pressable
+                  onPress={() => setReflectVersePopup(null)}
+                  style={({ pressed }) => [
+                    styles.versePopupClose,
+                    { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 },
+                  ]}
+                >
+                  <Text style={[styles.versePopupCloseText, { color: colors.accent }]}>Close</Text>
+                </Pressable>
+              </Pressable>
+            </Pressable>
           )}
         </KeyboardAvoidingView>
       </Modal>
@@ -3174,6 +3291,59 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontFamily: 'SourceSerif4_400Regular',
     marginBottom: 24,
+  },
+  // The tappable "verse 6" inside a reflection question.
+  reflectVerseLink: {
+    fontFamily: 'SourceSerif4_600SemiBold',
+    textDecorationLine: 'underline',
+  },
+  versePopupScrim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(31, 24, 18, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+  },
+  versePopupCard: {
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '60%',
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 22,
+    paddingTop: 18,
+    paddingBottom: 16,
+  },
+  versePopupRef: {
+    fontSize: 12,
+    letterSpacing: 1.5,
+    fontFamily: 'SourceSerif4_600SemiBold',
+    textTransform: 'uppercase',
+    marginBottom: 12,
+  },
+  versePopupScroll: {
+    flexGrow: 0,
+  },
+  versePopupText: {
+    fontSize: 18,
+    lineHeight: 28,
+    fontFamily: 'SourceSerif4_400Regular',
+    marginBottom: 6,
+  },
+  versePopupVerseNum: {
+    fontSize: 12,
+    fontFamily: 'SourceSerif4_600SemiBold',
+  },
+  versePopupClose: {
+    alignSelf: 'flex-end',
+    marginTop: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  versePopupCloseText: {
+    fontSize: 14,
+    fontFamily: 'SourceSerif4_600SemiBold',
   },
   reflectTakeawayText: {
     fontSize: 20,

@@ -35,8 +35,9 @@ export type BibleChatMessage = {
 };
 
 // One beat of the guided reflection. A question turn carries the next question
-// (takeaway null); the closing turn carries the takeaway (question null) — a
-// short summary of what surfaced across the reflection.
+// (takeaway null) — grounded in a real detail from the passage, which the server
+// verifies via a hidden "anchor" the reader never sees. The closing turn carries
+// the takeaway (question null) — a short summary of what surfaced.
 export type ReflectionTurn = {
   question: string | null;
   takeaway: string | null;
@@ -77,6 +78,9 @@ function parseReflectionQuestions(content: string): string[] {
 
 function parseReflectionTurn(content: string): ReflectionTurn {
   const clean = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+  // The model also returns a hidden "anchor" (a real phrase from the passage) the
+  // server verifies the question was grounded in; the client ignores it and keeps
+  // only the question text the reader actually sees.
   const parsed = JSON.parse(clean) as Partial<{ question: unknown; takeaway: unknown }>;
   // A question turn returns a question; the closing turn returns a takeaway.
   // Whichever is absent collapses to null so the UI knows which beat this is.
