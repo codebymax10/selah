@@ -891,12 +891,17 @@ export function buildOperation(
     const kind = enumText(p.kind, "kind", new Set(["chapter", "verse"]));
     const baseContent = `Explain this ${kind} from the ${passage.translation} translation.\nReference: ${passage.reference}\n\n<passage>\n${passage.passageText}\n</passage>`;
     if (operation === "bible_devotional_explain") {
+      // maxTokens must clear the ~110-word paragraph AND the thinking tokens the
+      // Gemini flash model still burns even with reasoning disabled (see the
+      // BuiltOperation.reasoning note). At 360 those two together overran the cap
+      // and the paragraph shipped truncated mid-word ("…you feel uncer"); 700
+      // matches the sibling bible_explain (verse) budget, which never truncates.
       return built(
         operation,
         "journey_day",
         14,
         2,
-        360,
+        700,
         0.4,
         [
           { role: "system", content: BIBLE_DEVOTIONAL_EXPLANATION_PROMPT },
