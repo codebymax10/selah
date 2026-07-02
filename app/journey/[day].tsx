@@ -35,6 +35,7 @@ import { explainBiblePassage, generateJourneyReflectionClose, generateJourneyRef
 import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { useJourney } from '@/lib/useJourney';
 import { useTranslation } from '@/lib/useTranslation';
+import { capReserve } from '@/lib/dropCapReserve';
 import { dayReference, type JourneyDay } from '@/lib/journey/types';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { useLastRead } from '@/lib/useLastRead';
@@ -150,39 +151,10 @@ const palette: Record<'light' | 'dark', Pal> = {
 
 type Verse = { verse: number; text: string };
 
-// Advance of one plain U+0020 space in the passage font (Newsreader, fontSize 20):
-// ~0.25em ≈ 5px. The first line reserves room for the overlaid drop cap with a run
-// of these spaces — plain spaces render at a stable, correct width (typographic
-// em/en spaces have no Newsreader glyph on iOS and fall back narrow). The reserve
-// uses the SAME spaces at the SAME size, so it stays self-consistent with whatever
-// the font actually renders.
-const SPACE_W = 5;
-
-// The drop cap's font size (must match styles.versal.fontSize).
-const VERSAL_SIZE = 46;
-// How much horizontal room the initial needs is its glyph ADVANCE, which differs
-// per letter (an "I" is a third the width of a "W"). We derive that deterministically
-// from a per-letter ratio of the cap size — NOT from a runtime onLayout measurement,
-// which on this RN New-Arch build mis-measures custom-font text and made the cap
-// jump around (too far / overlapping / "fixing itself"). Ratios are typical serif
-// uppercase advances (Newsreader is a transitional serif); the empirical "typical"
-// the old measured fallback used was ~34/46 ≈ 0.74, which these center on. Tune a
-// single letter here if it ever reads tight or loose.
-const CAP_ADVANCE: Record<string, number> = {
-  A: 0.74, B: 0.70, C: 0.73, D: 0.78, E: 0.66, F: 0.62, G: 0.78, H: 0.79, I: 0.33,
-  J: 0.40, K: 0.74, L: 0.62, M: 0.97, N: 0.78, O: 0.80, P: 0.64, Q: 0.80, R: 0.72,
-  S: 0.61, T: 0.68, U: 0.77, V: 0.74, W: 1.02, X: 0.73, Y: 0.70, Z: 0.66,
-};
-const CAP_DEFAULT = 0.74; // digits / accented / anything unmapped
-const CAP_GAP = 3; // breathing room between the initial and the text that follows
-const LEAD_W = 8; // approx advance of one leading punctuation glyph (quote) at 20px
-
-// Spaces to reserve on line 1 for the overlaid initial (+ any leading punctuation),
-// rounded up so the body text always clears the cap rather than sitting inside it.
-function capReserveCount(lead: string, char: string): number {
-  const advance = (CAP_ADVANCE[char.toUpperCase()] ?? CAP_DEFAULT) * VERSAL_SIZE;
-  return Math.ceil((advance + lead.length * LEAD_W + CAP_GAP) / SPACE_W);
-}
+// Line-1 room for the overlaid drop cap comes from real Newsreader glyph metrics
+// (lib/dropCapReserve) — NOT from a runtime onLayout measurement, which on this
+// RN New-Arch build mis-measures custom-font text and made the cap jump around
+// (too far / overlapping / "fixing itself").
 
 export default function JourneyDayScreen() {
   const scheme = useColorScheme() ?? 'light';
@@ -558,12 +530,15 @@ export default function JourneyDayScreen() {
                     if (i === 0 && firstCap) {
                       // Reserve line-1 room for the overlaid cap with plain spaces
                       // (these don't inflate the paragraph lineHeight the way an
-                      // inline 46px glyph or <View> would). The count comes from the
-                      // letter's known advance — deterministic, so the indent is the
-                      // same every render instead of chasing a flaky measurement.
-                      const reserve = ' '.repeat(capReserveCount(firstCap.lead, firstCap.char));
+                      // inline 46px glyph or <View> would). Whole spaces move in
+                      // ~4.6px steps, so the run renders at a trimmed fontSize that
+                      // puts the text exactly CAP_GAP from the initial's ink edge.
+                      const reserve = capReserve(firstCap.lead, firstCap.char);
                       return (
-                        <Text key={v.verse}>{reserve}{firstCap.rest}{'  '}</Text>
+                        <Text key={v.verse}>
+                          <Text style={{ fontSize: reserve.fontSize }}>{' '.repeat(reserve.count)}</Text>
+                          {firstCap.rest}{'  '}
+                        </Text>
                       );
                     }
                     return (

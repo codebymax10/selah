@@ -57,20 +57,15 @@ Sentry.init({
   // Enable Logs
   enableLogs: true,
 
-  // Session Replay. This app's screens show private prayers, reflections, and
-  // questions about personal struggle, so we do NOT record random sessions —
-  // only the screens leading up to a crash, with EVERYTHING masked. The masking
-  // options below are made explicit (not left to SDK defaults) so this privacy
-  // contract is load-bearing in code and can't be silently weakened by an
-  // SDK upgrade. See the privacy policy's "Performance Monitoring" disclosure.
-  replaysSessionSampleRate: 0,
-  replaysOnErrorSampleRate: 1,
+  // NO Session Replay. Replay's buffer mode (replaysOnErrorSampleRate) captures
+  // a masked screenshot EVERY SECOND on the main thread — its redact pass walks
+  // the whole view hierarchy (heavy on our per-word <Text> Bible screens) and
+  // cost 60–75ms per tick, a visible app-wide hitch during slow scrolling
+  // (getsentry/sentry-react-native#5096). It runs even with `enabled: false`,
+  // so dev builds stuttered too. With maskAllText/Images/Vectors the replays
+  // were gray boxes anyway (screens show private prayers); the trade wasn't
+  // worth it. Don't re-add without re-measuring frame stalls.
   integrations: [
-    Sentry.mobileReplayIntegration({
-      maskAllText: true,
-      maskAllImages: true,
-      maskAllVectors: true,
-    }),
     Sentry.feedbackIntegration(),
   ],
 

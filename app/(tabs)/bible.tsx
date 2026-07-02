@@ -1509,7 +1509,15 @@ export default function BibleScreen() {
           </View>
         </View>
       ) : focusRange !== null ? (
-        <View style={[styles.passageFocus, { paddingTop: headerH, paddingBottom: insets.bottom + 60 }]}>
+        // Scrollable so a long focused passage (e.g. a journey day like John
+        // 20:1-18 or Psalm 46:1-11) can be read in full. contentContainerStyle
+        // keeps a short excerpt vertically centered (flexGrow:1 + center) while
+        // letting a tall one expand and scroll instead of overflowing off-screen.
+        <ScrollView
+          style={styles.passageFocusScroll}
+          contentContainerStyle={[styles.passageFocus, { paddingTop: headerH, paddingBottom: insets.bottom + 60 }]}
+          showsVerticalScrollIndicator={false}
+        >
           {verses.filter(v => v.verse >= focusRange.start && v.verse <= focusRange.end).map((v) => {
             const isSelected = selectedVerses.includes(v.verse);
             const cleanText = cleanVerseText(v.text);
@@ -1538,7 +1546,7 @@ export default function BibleScreen() {
             <Ionicons name="book-outline" size={13} color={colors.accent} />
             <Text style={[styles.readChapterBtnSmallText, { color: colors.accent }]}>Read full chapter</Text>
           </Pressable>
-        </View>
+        </ScrollView>
       ) : (
         <FlatList
           ref={scrollRef}
@@ -2989,8 +2997,13 @@ const styles = StyleSheet.create({
   },
 
   // ── Single-verse focus mode ──
-  passageFocus: {
+  passageFocusScroll: {
     flex: 1,
+  },
+  passageFocus: {
+    // flexGrow (not flex) so a short passage still centers vertically while a
+    // long one expands past the viewport and scrolls instead of clipping.
+    flexGrow: 1,
     justifyContent: 'center',
     // No horizontal inset: VerseRow self-insets via `verseContent`, and the
     // "Read full chapter" button is alignSelf:'center'.

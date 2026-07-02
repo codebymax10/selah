@@ -1,25 +1,31 @@
 export type ChatMessage = {
-  role: 'system' | 'user' | 'assistant';
+  role: "system" | "user" | "assistant";
   content: string;
 };
 
-export type AiFeature = 'ask' | 'explanation' | 'journey' | 'journey_day' | 'extra' | 'search';
+export type AiFeature =
+  | "ask"
+  | "explanation"
+  | "journey"
+  | "journey_day"
+  | "extra"
+  | "search";
 
 export type AiOperation =
-  | 'bible_search'
-  | 'bible_ask'
-  | 'bible_ask_followup'
-  | 'bible_explain'
-  | 'bible_devotional_explain'
-  | 'bible_reflection'
-  | 'bible_reflection_chat'
-  | 'journey_reflect_question'
-  | 'journey_reflect_close'
-  | 'bible_passage_chat'
-  | 'journey_generate'
-  | 'journey_revise'
-  | 'quick_prayer'
-  | 'quick_devotional';
+  | "bible_search"
+  | "bible_ask"
+  | "bible_ask_followup"
+  | "bible_explain"
+  | "bible_devotional_explain"
+  | "bible_reflection"
+  | "bible_reflection_chat"
+  | "journey_reflect_question"
+  | "journey_reflect_close"
+  | "bible_passage_chat"
+  | "journey_generate"
+  | "journey_revise"
+  | "quick_prayer"
+  | "quick_devotional";
 
 export type BuiltOperation = {
   operation: AiOperation;
@@ -253,7 +259,7 @@ ${SAFETY_POLICY}`;
 // grounded reflection — it runs on the stronger thinking model with a light
 // reasoning budget rather than the cheap default, and its output is guarded and
 // retried (see journeyResponseIsUsable) instead of shipped on the first roll.
-const JOURNEY_MODEL = 'google/gemini-3.5-flash';
+const JOURNEY_MODEL = "google/gemini-3.5-flash";
 
 // Fewest unique, valid days a journey response must contain to be worth keeping.
 // Mirrors the client's MIN_DAYS so the runner never retries away a plan the app
@@ -284,64 +290,170 @@ Rules:
 ${SAFETY_POLICY}`;
 
 const TRANSLATIONS = new Set([
-  'web', 'kjv', 'asv', 'webbe', 'bbe', 'darby', 'dra', 'oeb-us', 'oeb-cw', 'ylt',
+  "web",
+  "kjv",
+  "asv",
+  "webbe",
+  "bbe",
+  "darby",
+  "dra",
+  "oeb-us",
+  "oeb-cw",
+  "ylt",
 ]);
-const EXPERIENCES = new Set(['new', 'some', 'regularly']);
-const REASONS = new Set(['understand', 'closer', 'habit', 'guidance', 'deeper', 'other']);
-const NEEDS = new Set(['explanations', 'verses', 'reading_path', 'reflection', 'prayer', 'answers', 'other']);
+const EXPERIENCES = new Set(["new", "some", "regularly"]);
+const REASONS = new Set([
+  "understand",
+  "closer",
+  "habit",
+  "guidance",
+  "deeper",
+  "other",
+]);
+const NEEDS = new Set([
+  "explanations",
+  "verses",
+  "reading_path",
+  "reflection",
+  "prayer",
+  "answers",
+  "other",
+]);
 const REASON_LABELS: Record<string, string> = {
-  understand: 'Understand the Bible',
-  closer: 'Grow closer to God',
-  habit: 'Build a habit',
-  guidance: 'Find guidance',
-  deeper: 'Go deeper',
-  other: 'Something else',
+  understand: "Understand the Bible",
+  closer: "Grow closer to God",
+  habit: "Build a habit",
+  guidance: "Find guidance",
+  deeper: "Go deeper",
+  other: "Something else",
 };
 const NEED_LABELS: Record<string, string> = {
-  explanations: 'Simple explanations',
-  verses: 'Relevant verses',
-  reading_path: 'A daily reading path',
-  reflection: 'Reflection questions',
-  prayer: 'Help with prayer',
-  answers: 'Faith answers',
-  other: 'Something else',
+  explanations: "Simple explanations",
+  verses: "Relevant verses",
+  reading_path: "A daily reading path",
+  reflection: "Reflection questions",
+  prayer: "Help with prayer",
+  answers: "Faith answers",
+  other: "Something else",
 };
 const ALLOWED_BOOKS = [
-  'Genesis', 'Exodus', 'Leviticus', 'Numbers', 'Deuteronomy', 'Joshua', 'Judges', 'Ruth',
-  '1 Samuel', '2 Samuel', '1 Kings', '2 Kings', '1 Chronicles', '2 Chronicles', 'Ezra',
-  'Nehemiah', 'Esther', 'Job', 'Psalms', 'Proverbs', 'Ecclesiastes', 'Song of Solomon',
-  'Isaiah', 'Jeremiah', 'Lamentations', 'Ezekiel', 'Daniel', 'Hosea', 'Joel', 'Amos',
-  'Obadiah', 'Jonah', 'Micah', 'Nahum', 'Habakkuk', 'Zephaniah', 'Haggai', 'Zechariah',
-  'Malachi', 'Matthew', 'Mark', 'Luke', 'John', 'Acts', 'Romans', '1 Corinthians',
-  '2 Corinthians', 'Galatians', 'Ephesians', 'Philippians', 'Colossians',
-  '1 Thessalonians', '2 Thessalonians', '1 Timothy', '2 Timothy', 'Titus', 'Philemon',
-  'Hebrews', 'James', '1 Peter', '2 Peter', '1 John', '2 John', '3 John', 'Jude',
-  'Revelation',
+  "Genesis",
+  "Exodus",
+  "Leviticus",
+  "Numbers",
+  "Deuteronomy",
+  "Joshua",
+  "Judges",
+  "Ruth",
+  "1 Samuel",
+  "2 Samuel",
+  "1 Kings",
+  "2 Kings",
+  "1 Chronicles",
+  "2 Chronicles",
+  "Ezra",
+  "Nehemiah",
+  "Esther",
+  "Job",
+  "Psalms",
+  "Proverbs",
+  "Ecclesiastes",
+  "Song of Solomon",
+  "Isaiah",
+  "Jeremiah",
+  "Lamentations",
+  "Ezekiel",
+  "Daniel",
+  "Hosea",
+  "Joel",
+  "Amos",
+  "Obadiah",
+  "Jonah",
+  "Micah",
+  "Nahum",
+  "Habakkuk",
+  "Zephaniah",
+  "Haggai",
+  "Zechariah",
+  "Malachi",
+  "Matthew",
+  "Mark",
+  "Luke",
+  "John",
+  "Acts",
+  "Romans",
+  "1 Corinthians",
+  "2 Corinthians",
+  "Galatians",
+  "Ephesians",
+  "Philippians",
+  "Colossians",
+  "1 Thessalonians",
+  "2 Thessalonians",
+  "1 Timothy",
+  "2 Timothy",
+  "Titus",
+  "Philemon",
+  "Hebrews",
+  "James",
+  "1 Peter",
+  "2 Peter",
+  "1 John",
+  "2 John",
+  "3 John",
+  "Jude",
+  "Revelation",
 ];
 
 type Dict = Record<string, unknown>;
 
-function object(value: unknown, allowedKeys: string[], label = 'payload'): Dict {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+function object(
+  value: unknown,
+  allowedKeys: string[],
+  label = "payload",
+): Dict {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new OperationValidationError(`${label} must be an object`);
   }
   const result = value as Dict;
-  const unexpected = Object.keys(result).find(key => !allowedKeys.includes(key));
-  if (unexpected) throw new OperationValidationError(`Unexpected ${label} field: ${unexpected}`);
+  const unexpected = Object.keys(result).find(
+    (key) => !allowedKeys.includes(key),
+  );
+  if (unexpected)
+    throw new OperationValidationError(
+      `Unexpected ${label} field: ${unexpected}`,
+    );
   return result;
 }
 
-function text(value: unknown, label: string, max: number, optional = false): string {
-  if (value == null && optional) return '';
-  if (typeof value !== 'string') throw new OperationValidationError(`${label} must be text`);
+function text(
+  value: unknown,
+  label: string,
+  max: number,
+  optional = false,
+): string {
+  if (value == null && optional) return "";
+  if (typeof value !== "string")
+    throw new OperationValidationError(`${label} must be text`);
   const clean = value.trim();
-  if (!clean && !optional) throw new OperationValidationError(`${label} is required`);
-  if (clean.length > max) throw new OperationValidationError(`${label} is too long`);
+  if (!clean && !optional)
+    throw new OperationValidationError(`${label} is required`);
+  if (clean.length > max)
+    throw new OperationValidationError(`${label} is too long`);
   return clean;
 }
 
-function integer(value: unknown, label: string, min: number, max: number): number {
-  if (!Number.isInteger(value) || (value as number) < min || (value as number) > max) {
+function integer(
+  value: unknown,
+  label: string,
+  min: number,
+  max: number,
+): number {
+  if (
+    !Number.isInteger(value) ||
+    (value as number) < min ||
+    (value as number) > max
+  ) {
     throw new OperationValidationError(`${label} is invalid`);
   }
   return value as number;
@@ -349,20 +461,21 @@ function integer(value: unknown, label: string, min: number, max: number): numbe
 
 function enumText(value: unknown, label: string, allowed: Set<string>): string {
   const clean = text(value, label, 40);
-  if (!allowed.has(clean)) throw new OperationValidationError(`${label} is invalid`);
+  if (!allowed.has(clean))
+    throw new OperationValidationError(`${label} is invalid`);
   return clean;
 }
 
 function optionalName(value: unknown): string {
-  return text(value, 'readerName', 50, true);
+  return text(value, "readerName", 50, true);
 }
 
 function readerLine(name: string): string {
-  return name ? `\n\nReader's first name: ${name}` : '';
+  return name ? `\n\nReader's first name: ${name}` : "";
 }
 
 function translation(value: unknown): string {
-  return enumText(value, 'translation', TRANSLATIONS).toUpperCase();
+  return enumText(value, "translation", TRANSLATIONS).toUpperCase();
 }
 
 function passagePayload(payload: Dict): {
@@ -372,8 +485,8 @@ function passagePayload(payload: Dict): {
   readerName: string;
 } {
   return {
-    reference: text(payload.reference, 'reference', 100),
-    passageText: text(payload.passageText, 'passageText', 18_000),
+    reference: text(payload.reference, "reference", 100),
+    passageText: text(payload.passageText, "passageText", 18_000),
     translation: translation(payload.translation),
     readerName: optionalName(payload.readerName),
   };
@@ -381,77 +494,120 @@ function passagePayload(payload: Dict): {
 
 function passages(value: unknown, max = 4): Dict[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > max) {
-    throw new OperationValidationError(`passages must contain 1 to ${max} items`);
+    throw new OperationValidationError(
+      `passages must contain 1 to ${max} items`,
+    );
   }
   return value.map((item, index) => {
-    const p = object(item, ['bookName', 'chapter', 'verse', 'text', 'relevanceNote'], `passages[${index}]`);
+    const p = object(
+      item,
+      ["bookName", "chapter", "verse", "text", "relevanceNote"],
+      `passages[${index}]`,
+    );
     return {
       bookName: text(p.bookName, `passages[${index}].bookName`, 40),
       chapter: integer(p.chapter, `passages[${index}].chapter`, 1, 150),
       verse: integer(p.verse, `passages[${index}].verse`, 1, 200),
       text: text(p.text, `passages[${index}].text`, 1_200),
-      relevanceNote: text(p.relevanceNote, `passages[${index}].relevanceNote`, 300),
+      relevanceNote: text(
+        p.relevanceNote,
+        `passages[${index}].relevanceNote`,
+        300,
+      ),
     };
   });
 }
 
 function formatPassages(items: Dict[]): string {
-  return items.map((p, index) =>
-    `${index + 1}. ${p.bookName} ${p.chapter}:${p.verse}\nText: ${p.text}\nWhy relevant: ${p.relevanceNote}`
-  ).join('\n\n');
+  return items
+    .map(
+      (p, index) =>
+        `${index + 1}. ${p.bookName} ${p.chapter}:${p.verse}\nText: ${p.text}\nWhy relevant: ${p.relevanceNote}`,
+    )
+    .join("\n\n");
 }
 
 function experienceGuidance(value: unknown): string {
-  if (value == null || value === '') return '';
-  const experience = enumText(value, 'experience', EXPERIENCES);
-  if (experience === 'new') return 'The reader is new to the Bible. Use everyday language and define church terms.';
-  if (experience === 'some') return 'The reader knows a little. Explain clearly with brief context.';
-  return 'The reader knows the basics. Be concise and go slightly deeper.';
+  if (value == null || value === "") return "";
+  const experience = enumText(value, "experience", EXPERIENCES);
+  if (experience === "new")
+    return "The reader is new to the Bible. Use everyday language and define church terms.";
+  if (experience === "some")
+    return "The reader knows a little. Explain clearly with brief context.";
+  return "The reader knows the basics. Be concise and go slightly deeper.";
 }
 
 function profile(value: unknown): { description: string; screened: string[] } {
-  const p = object(value, ['name', 'reason', 'experience', 'needs', 'customReason', 'customNeed'], 'profile');
-  const name = text(p.name, 'profile.name', 50);
-  const reason = enumText(p.reason, 'profile.reason', REASONS);
-  const experience = enumText(p.experience, 'profile.experience', EXPERIENCES);
+  const p = object(
+    value,
+    ["name", "reason", "experience", "needs", "customReason", "customNeed"],
+    "profile",
+  );
+  const name = text(p.name, "profile.name", 50);
+  const reason = enumText(p.reason, "profile.reason", REASONS);
+  const experience = enumText(p.experience, "profile.experience", EXPERIENCES);
   if (!Array.isArray(p.needs) || p.needs.length < 1 || p.needs.length > 3) {
-    throw new OperationValidationError('profile.needs must contain 1 to 3 items');
+    throw new OperationValidationError(
+      "profile.needs must contain 1 to 3 items",
+    );
   }
-  const needs = p.needs.map((need, index) => enumText(need, `profile.needs[${index}]`, NEEDS));
-  const customReason = text(p.customReason, 'profile.customReason', 120, true);
-  const customNeed = text(p.customNeed, 'profile.customNeed', 120, true);
-  const reasonLabel = reason === 'other' && customReason ? customReason : REASON_LABELS[reason];
-  const needLabels = needs.map(need =>
-    need === 'other' && customNeed ? customNeed : NEED_LABELS[need]
+  const needs = p.needs.map((need, index) =>
+    enumText(need, `profile.needs[${index}]`, NEEDS),
+  );
+  const customReason = text(p.customReason, "profile.customReason", 120, true);
+  const customNeed = text(p.customNeed, "profile.customNeed", 120, true);
+  const reasonLabel =
+    reason === "other" && customReason ? customReason : REASON_LABELS[reason];
+  const needLabels = needs.map((need) =>
+    need === "other" && customNeed ? customNeed : NEED_LABELS[need],
   );
   return {
     description: [
       `Name: ${name}`,
       `Reason: ${reasonLabel}`,
       `Experience: ${experience}`,
-      `Needs: ${needLabels.join(', ')}`,
-    ].join('\n'),
+      `Needs: ${needLabels.join(", ")}`,
+    ].join("\n"),
     screened: [name, customReason, customNeed].filter(Boolean),
   };
 }
 
 function journeyPlan(value: unknown): string {
-  const p = object(value, ['title', 'subtitle', 'days'], 'currentPlan');
-  const title = text(p.title, 'currentPlan.title', 60);
-  const subtitle = text(p.subtitle, 'currentPlan.subtitle', 160);
+  const p = object(value, ["title", "subtitle", "days"], "currentPlan");
+  const title = text(p.title, "currentPlan.title", 60);
+  const subtitle = text(p.subtitle, "currentPlan.subtitle", 160);
   if (!Array.isArray(p.days) || p.days.length < 5 || p.days.length > 14) {
-    throw new OperationValidationError('currentPlan.days must contain 5 to 14 items');
+    throw new OperationValidationError(
+      "currentPlan.days must contain 5 to 14 items",
+    );
   }
   const days = p.days.map((item, index) => {
-    const d = object(item, ['theme', 'book', 'chapter', 'verseStart', 'verseEnd'], `currentPlan.days[${index}]`);
+    const d = object(
+      item,
+      ["theme", "book", "chapter", "verseStart", "verseEnd"],
+      `currentPlan.days[${index}]`,
+    );
     const book = text(d.book, `currentPlan.days[${index}].book`, 40);
-    if (!ALLOWED_BOOKS.includes(book)) throw new OperationValidationError('currentPlan contains an invalid book');
+    if (!ALLOWED_BOOKS.includes(book))
+      throw new OperationValidationError(
+        "currentPlan contains an invalid book",
+      );
     return {
       theme: text(d.theme, `currentPlan.days[${index}].theme`, 80),
       book,
       chapter: integer(d.chapter, `currentPlan.days[${index}].chapter`, 1, 150),
-      verseStart: integer(d.verseStart, `currentPlan.days[${index}].verseStart`, 1, 200),
-      verseEnd: integer(d.verseEnd, `currentPlan.days[${index}].verseEnd`, 1, 200),
+      verseStart: integer(
+        d.verseStart,
+        `currentPlan.days[${index}].verseStart`,
+        1,
+        200,
+      ),
+      verseEnd: integer(
+        d.verseEnd,
+        `currentPlan.days[${index}].verseEnd`,
+        1,
+        200,
+      ),
     };
   });
   return JSON.stringify({ title, subtitle, days });
@@ -466,26 +622,38 @@ function journeyPlan(value: unknown): string {
 function journeyResponseIsUsable(content: string): boolean {
   let plan: unknown;
   try {
-    const clean = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
-    const start = clean.indexOf('{');
-    const end = clean.lastIndexOf('}');
-    plan = JSON.parse(start >= 0 && end > start ? clean.slice(start, end + 1) : clean);
+    const clean = content
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```\s*$/i, "")
+      .trim();
+    const start = clean.indexOf("{");
+    const end = clean.lastIndexOf("}");
+    plan = JSON.parse(
+      start >= 0 && end > start ? clean.slice(start, end + 1) : clean,
+    );
   } catch {
     return false;
   }
-  if (!plan || typeof plan !== 'object') return false;
+  if (!plan || typeof plan !== "object") return false;
   const { title, days } = plan as { title?: unknown; days?: unknown };
-  if (typeof title !== 'string' || !title.trim()) return false;
+  if (typeof title !== "string" || !title.trim()) return false;
   if (!Array.isArray(days)) return false;
 
   const seen = new Set<string>();
   for (const day of days) {
-    if (!day || typeof day !== 'object') continue;
-    const d = day as { theme?: unknown; book?: unknown; chapter?: unknown; verseStart?: unknown };
-    if (typeof d.theme !== 'string' || !d.theme.trim()) continue;
-    if (typeof d.book !== 'string' || !ALLOWED_BOOKS.includes(d.book)) continue;
+    if (!day || typeof day !== "object") continue;
+    const d = day as {
+      theme?: unknown;
+      book?: unknown;
+      chapter?: unknown;
+      verseStart?: unknown;
+    };
+    if (typeof d.theme !== "string" || !d.theme.trim()) continue;
+    if (typeof d.book !== "string" || !ALLOWED_BOOKS.includes(d.book)) continue;
     if (!Number.isInteger(d.chapter) || (d.chapter as number) < 1) continue;
-    const verseStart = Number.isInteger(d.verseStart) ? (d.verseStart as number) : 1;
+    const verseStart = Number.isInteger(d.verseStart)
+      ? (d.verseStart as number)
+      : 1;
     seen.add(`${d.book}|${d.chapter}|${verseStart}`);
   }
   return seen.size >= JOURNEY_MIN_VALID_DAYS;
@@ -503,9 +671,24 @@ function built(
   model?: string,
   validate?: (content: string) => boolean,
 ): BuiltOperation {
-  const total = messages.reduce((sum, message) => sum + message.content.length, 0);
-  if (total > 34_000) throw new OperationValidationError('Request content is too large');
-  return { operation, feature, guestLimit, costUnits, maxTokens, temperature, messages, screenedInputs, model, validate };
+  const total = messages.reduce(
+    (sum, message) => sum + message.content.length,
+    0,
+  );
+  if (total > 34_000)
+    throw new OperationValidationError("Request content is too large");
+  return {
+    operation,
+    feature,
+    guestLimit,
+    costUnits,
+    maxTokens,
+    temperature,
+    messages,
+    screenedInputs,
+    model,
+    validate,
+  };
 }
 
 // The grounded reflection runs on a stronger model than the global default and
@@ -514,26 +697,40 @@ function built(
 // detail the model claims to have built on — was invented rather than copied from
 // the supplied text. The anchor is internal: the reader never sees it, so the
 // question itself is free to refer to that detail in plain, natural words.
-const REFLECTION_CHAT_MODEL = 'google/gemini-3.5-flash';
+const REFLECTION_CHAT_MODEL = "google/gemini-3.5-flash";
 
 function normalizeForAnchor(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-function makeAnchorValidator(passageText: string): (content: string) => boolean {
+function makeAnchorValidator(
+  passageText: string,
+): (content: string) => boolean {
   const haystack = normalizeForAnchor(passageText);
   return (content: string) => {
     let parsed: unknown;
     try {
-      const clean = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+      const clean = content
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```\s*$/i, "")
+        .trim();
       parsed = JSON.parse(clean);
     } catch {
       return false;
     }
-    if (!parsed || typeof parsed !== 'object') return false;
+    if (!parsed || typeof parsed !== "object") return false;
     const record = parsed as Record<string, unknown>;
     const { anchor, question } = record;
-    if (typeof anchor !== 'string' || typeof question !== 'string' || !question.trim()) return false;
+    if (
+      typeof anchor !== "string" ||
+      typeof question !== "string" ||
+      !question.trim()
+    )
+      return false;
     const needle = normalizeForAnchor(anchor);
     // Too short to be a real, distinctive phrase (a stray "the" would match).
     if (needle.length < 8) return false;
@@ -552,110 +749,243 @@ function makeAnchorValidator(passageText: string): (content: string) => boolean 
 // retry) anything that doesn't parse to a real, non-trivial question string.
 function reflectQuestionIsUsable(content: string): boolean {
   try {
-    const clean = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+    const clean = content
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```\s*$/i, "")
+      .trim();
     const parsed = JSON.parse(clean) as { question?: unknown };
-    return typeof parsed.question === 'string' && parsed.question.trim().length >= 8;
+    return (
+      typeof parsed.question === "string" && parsed.question.trim().length >= 8
+    );
   } catch {
     return false;
   }
 }
 
 export const KNOWN_OPERATIONS: readonly AiOperation[] = [
-  'bible_search', 'bible_ask', 'bible_ask_followup', 'bible_explain',
-  'bible_devotional_explain', 'bible_reflection', 'bible_reflection_chat',
-  'journey_reflect_question', 'journey_reflect_close',
-  'bible_passage_chat', 'journey_generate', 'journey_revise', 'quick_prayer',
-  'quick_devotional',
+  "bible_search",
+  "bible_ask",
+  "bible_ask_followup",
+  "bible_explain",
+  "bible_devotional_explain",
+  "bible_reflection",
+  "bible_reflection_chat",
+  "journey_reflect_question",
+  "journey_reflect_close",
+  "bible_passage_chat",
+  "journey_generate",
+  "journey_revise",
+  "quick_prayer",
+  "quick_devotional",
 ];
 
-export function buildOperation(operationValue: unknown, payloadValue: unknown): BuiltOperation {
-  if (typeof operationValue !== 'string' || !KNOWN_OPERATIONS.includes(operationValue as AiOperation)) {
-    throw new OperationValidationError('Missing or unknown operation');
+export function buildOperation(
+  operationValue: unknown,
+  payloadValue: unknown,
+): BuiltOperation {
+  if (
+    typeof operationValue !== "string" ||
+    !KNOWN_OPERATIONS.includes(operationValue as AiOperation)
+  ) {
+    throw new OperationValidationError("Missing or unknown operation");
   }
   const operation = operationValue as AiOperation;
 
-  if (operation === 'bible_search') {
-    const p = object(payloadValue, ['query']);
-    const query = text(p.query, 'query', 500);
-    return built(operation, 'search', 12, 1, 600, 0.2, [
-      { role: 'system', content: BIBLE_SEARCH_PROMPT },
-      { role: 'user', content: `<reader-query>\n${query}\n</reader-query>` },
-    ], [query]);
+  if (operation === "bible_search") {
+    const p = object(payloadValue, ["query"]);
+    const query = text(p.query, "query", 500);
+    return built(
+      operation,
+      "search",
+      12,
+      1,
+      600,
+      0.2,
+      [
+        { role: "system", content: BIBLE_SEARCH_PROMPT },
+        { role: "user", content: `<reader-query>\n${query}\n</reader-query>` },
+      ],
+      [query],
+    );
   }
 
-  if (operation === 'bible_ask' || operation === 'bible_ask_followup') {
-    const allowed = operation === 'bible_ask'
-      ? ['question', 'translation', 'passages', 'experience', 'readerName']
-      : ['originalQuestion', 'previousAnswer', 'followUpQuestion', 'translation', 'passages', 'experience', 'readerName'];
+  if (operation === "bible_ask" || operation === "bible_ask_followup") {
+    const allowed =
+      operation === "bible_ask"
+        ? ["question", "translation", "passages", "experience", "readerName"]
+        : [
+            "originalQuestion",
+            "previousAnswer",
+            "followUpQuestion",
+            "translation",
+            "passages",
+            "experience",
+            "readerName",
+          ];
     const p = object(payloadValue, allowed);
     const tx = translation(p.translation);
     const name = optionalName(p.readerName);
     const guidance = experienceGuidance(p.experience);
-    if (operation === 'bible_ask') {
+    if (operation === "bible_ask") {
       const items = passages(p.passages, 4);
-      const question = text(p.question, 'question', 500);
-      return built(operation, 'ask', 3, 1, 420, 0.35, [
-        { role: 'system', content: `${BIBLE_ASK_PROMPT}${guidance ? `\n\n${guidance}` : ''}` },
-        { role: 'user', content: `<reader-question>\n${question}\n</reader-question>\nTranslation: ${tx}\n\n<passages>\n${formatPassages(items)}\n</passages>${readerLine(name)}` },
-      ], [question, name]);
+      const question = text(p.question, "question", 500);
+      return built(
+        operation,
+        "ask",
+        3,
+        1,
+        420,
+        0.35,
+        [
+          {
+            role: "system",
+            content: `${BIBLE_ASK_PROMPT}${guidance ? `\n\n${guidance}` : ""}`,
+          },
+          {
+            role: "user",
+            content: `<reader-question>\n${question}\n</reader-question>\nTranslation: ${tx}\n\n<passages>\n${formatPassages(items)}\n</passages>${readerLine(name)}`,
+          },
+        ],
+        [question, name],
+      );
     }
     // A follow-up re-searches and folds in new verses, so it can ground in more
     // than the original four passages.
     const items = passages(p.passages, 8);
-    const original = text(p.originalQuestion, 'originalQuestion', 500);
-    const previous = text(p.previousAnswer, 'previousAnswer', 2_000);
-    const followUp = text(p.followUpQuestion, 'followUpQuestion', 500);
-    return built(operation, 'ask', 3, 1, 320, 0.35, [
-      { role: 'system', content: `${BIBLE_ASK_FOLLOWUP_PROMPT}${guidance ? `\n\n${guidance}` : ''}` },
-      { role: 'user', content: `<original-question>\n${original}\n</original-question>\n<previous-answer>\n${previous}\n</previous-answer>\n<follow-up>\n${followUp}\n</follow-up>\nTranslation: ${tx}\n\n<passages>\n${formatPassages(items)}\n</passages>${readerLine(name)}` },
-    ], [original, previous, followUp, name]);
+    const original = text(p.originalQuestion, "originalQuestion", 500);
+    const previous = text(p.previousAnswer, "previousAnswer", 2_000);
+    const followUp = text(p.followUpQuestion, "followUpQuestion", 500);
+    return built(
+      operation,
+      "ask",
+      3,
+      1,
+      320,
+      0.35,
+      [
+        {
+          role: "system",
+          content: `${BIBLE_ASK_FOLLOWUP_PROMPT}${guidance ? `\n\n${guidance}` : ""}`,
+        },
+        {
+          role: "user",
+          content: `<original-question>\n${original}\n</original-question>\n<previous-answer>\n${previous}\n</previous-answer>\n<follow-up>\n${followUp}\n</follow-up>\nTranslation: ${tx}\n\n<passages>\n${formatPassages(items)}\n</passages>${readerLine(name)}`,
+        },
+      ],
+      [original, previous, followUp, name],
+    );
   }
 
-  if (operation === 'bible_explain' || operation === 'bible_devotional_explain') {
-    const p = object(payloadValue, ['kind', 'reference', 'passageText', 'translation', 'readerName']);
+  if (
+    operation === "bible_explain" ||
+    operation === "bible_devotional_explain"
+  ) {
+    const p = object(payloadValue, [
+      "kind",
+      "reference",
+      "passageText",
+      "translation",
+      "readerName",
+    ]);
     const passage = passagePayload(p);
-    const kind = enumText(p.kind, 'kind', new Set(['chapter', 'verse']));
+    const kind = enumText(p.kind, "kind", new Set(["chapter", "verse"]));
     const baseContent = `Explain this ${kind} from the ${passage.translation} translation.\nReference: ${passage.reference}\n\n<passage>\n${passage.passageText}\n</passage>`;
-    if (operation === 'bible_devotional_explain') {
-      return built(operation, 'journey_day', 14, 2, 360, 0.4, [
-        { role: 'system', content: BIBLE_DEVOTIONAL_EXPLANATION_PROMPT },
-        { role: 'user', content: `${baseContent}${readerLine(passage.readerName)}` },
-      ], [passage.reference, passage.passageText, passage.readerName]);
+    if (operation === "bible_devotional_explain") {
+      return built(
+        operation,
+        "journey_day",
+        14,
+        2,
+        360,
+        0.4,
+        [
+          { role: "system", content: BIBLE_DEVOTIONAL_EXPLANATION_PROMPT },
+          {
+            role: "user",
+            content: `${baseContent}${readerLine(passage.readerName)}`,
+          },
+        ],
+        [passage.reference, passage.passageText, passage.readerName],
+      );
     }
     // Scale depth and length to what is being explained: a single verse gets one
     // rich paragraph; a whole chapter gets room to trace what unfolds across it.
-    const depth = kind === 'chapter'
-      ? 'You are explaining a WHOLE CHAPTER. Write two short paragraphs separated by a blank line: the first sets the scene and walks plainly through what actually unfolds across the chapter — its movement and turning points, not one collapsed theme — and the second explains what it means and, only at the end, briefly why it matters today. Aim for roughly 150-230 words.'
-      : 'You are explaining a SINGLE VERSE. Write one clear paragraph of about 4 to 6 sentences: first set the scene in a sentence, then explain plainly what the verse means, and close with one sentence on why it matters today. Aim for roughly 70-120 words.';
+    const depth =
+      kind === "chapter"
+        ? "You are explaining a WHOLE CHAPTER. Write two short paragraphs separated by a blank line: the first sets the scene and walks plainly through what actually unfolds across the chapter — its movement and turning points, not one collapsed theme — and the second explains what it means and, only at the end, briefly why it matters today. Aim for roughly 150-230 words."
+        : "You are explaining a SINGLE VERSE. Write one clear paragraph of about 4 to 6 sentences: first set the scene in a sentence, then explain plainly what the verse means, and close with one sentence on why it matters today. Aim for roughly 70-120 words.";
     // The reader's name is deliberately NOT sent to an explanation: it is about the
     // text, not a personal note, and passing the name made the model open with
     // "Hello <name>" greetings instead of explaining. Personal address lives in Ask.
-    return built(operation, 'explanation', 5, 2, kind === 'chapter' ? 1000 : 700, 0.3, [
-      { role: 'system', content: `${BIBLE_EXPLANATION_PROMPT}\n\n${depth}` },
-      { role: 'user', content: baseContent },
-    ], [passage.reference, passage.passageText]);
+    return built(
+      operation,
+      "explanation",
+      5,
+      2,
+      kind === "chapter" ? 1000 : 700,
+      0.3,
+      [
+        { role: "system", content: `${BIBLE_EXPLANATION_PROMPT}\n\n${depth}` },
+        { role: "user", content: baseContent },
+      ],
+      [passage.reference, passage.passageText],
+    );
   }
 
-  if (operation === 'bible_reflection') {
-    const p = object(payloadValue, ['reference', 'passageText', 'translation', 'context']);
+  if (operation === "bible_reflection") {
+    const p = object(payloadValue, [
+      "reference",
+      "passageText",
+      "translation",
+      "context",
+    ]);
     const passage = passagePayload(p);
-    const context = enumText(p.context, 'context', new Set(['reader', 'journey']));
-    const feature = context === 'journey' ? 'journey_day' : 'explanation';
-    return built(operation, feature, context === 'journey' ? 14 : 5, 1, 280, 0.72, [
-      { role: 'system', content: BIBLE_REFLECTION_PROMPT },
-      { role: 'user', content: `Translation: ${passage.translation}\nReference: ${passage.reference}\n\n<passage>\n${passage.passageText}\n</passage>` },
-    ], [passage.reference, passage.passageText]);
+    const context = enumText(
+      p.context,
+      "context",
+      new Set(["reader", "journey"]),
+    );
+    const feature = context === "journey" ? "journey_day" : "explanation";
+    return built(
+      operation,
+      feature,
+      context === "journey" ? 14 : 5,
+      1,
+      280,
+      0.72,
+      [
+        { role: "system", content: BIBLE_REFLECTION_PROMPT },
+        {
+          role: "user",
+          content: `Translation: ${passage.translation}\nReference: ${passage.reference}\n\n<passage>\n${passage.passageText}\n</passage>`,
+        },
+      ],
+      [passage.reference, passage.passageText],
+    );
   }
 
-  if (operation === 'bible_reflection_chat') {
-    const p = object(payloadValue, ['reference', 'passageText', 'translation', 'readerName', 'stage', 'exchanges']);
+  if (operation === "bible_reflection_chat") {
+    const p = object(payloadValue, [
+      "reference",
+      "passageText",
+      "translation",
+      "readerName",
+      "stage",
+      "exchanges",
+    ]);
     const passage = passagePayload(p);
-    const stage = enumText(p.stage, 'stage', new Set(['open', 'continue', 'close']));
+    const stage = enumText(
+      p.stage,
+      "stage",
+      new Set(["open", "continue", "close"]),
+    );
     if (!Array.isArray(p.exchanges) || p.exchanges.length > 5) {
-      throw new OperationValidationError('exchanges must be an array of at most 5 items');
+      throw new OperationValidationError(
+        "exchanges must be an array of at most 5 items",
+      );
     }
     const exchanges = p.exchanges.map((item, index) => {
-      const e = object(item, ['question', 'answer'], `exchanges[${index}]`);
+      const e = object(item, ["question", "answer"], `exchanges[${index}]`);
       return {
         // Questions now cite a verse and summarise it before asking, so they run
         // longer than the old one-liners; this cap covers a generous two-sentence
@@ -666,119 +996,256 @@ export function buildOperation(operationValue: unknown, payloadValue: unknown): 
     });
     const transcript = exchanges.length
       ? exchanges
-          .map(e => `You asked: ${e.question}\nReader replied: ${e.answer || '(they chose to sit quietly rather than answer)'}`)
-          .join('\n\n')
-      : '(no reply yet — this is the opening of the reflection)';
-    const directive = stage === 'open'
-      ? 'This is the OPENING turn. Pick the weightiest single verse in the passage and ask one clean question about it, naming it as "verse N" inside the question. Do NOT summarise or explain the verse — the reference is tappable. Return {"anchor":"a few exact words from that verse","question":"the clean question naming \\"verse N\\""}.'
-      : stage === 'close'
-        ? 'This is the CLOSING turn. Do not ask a question. Look back over the whole reflection and return {"takeaway":"..."} — two or three warm sentences naming what surfaced for this reader and tying it to the passage.'
-        : "This is a CONTINUING turn. START from what the reader just wrote — pick up a specific word or idea they used — then name a fresh verse as \"verse N\" and ask ONE question that goes deeper into their thought. Do NOT summarise or explain the verse. Do not repeat the shape of your earlier question. Return {\"anchor\":\"a few exact words from that verse\",\"question\":\"the clean question naming \\\"verse N\\\"\"}.";
+          .map(
+            (e) =>
+              `You asked: ${e.question}\nReader replied: ${e.answer || "(they chose to sit quietly rather than answer)"}`,
+          )
+          .join("\n\n")
+      : "(no reply yet — this is the opening of the reflection)";
+    const directive =
+      stage === "open"
+        ? 'This is the OPENING turn. Pick the weightiest single verse in the passage and ask one clean question about it, naming it as "verse N" inside the question. Do NOT summarise or explain the verse — the reference is tappable. Return {"anchor":"a few exact words from that verse","question":"the clean question naming \\"verse N\\""}.'
+        : stage === "close"
+          ? 'This is the CLOSING turn. Do not ask a question. Look back over the whole reflection and return {"takeaway":"..."} — two or three warm sentences naming what surfaced for this reader and tying it to the passage.'
+          : 'This is a CONTINUING turn. START from what the reader just wrote — pick up a specific word or idea they used — then name a fresh verse as "verse N" and ask ONE question that goes deeper into their thought. Do NOT summarise or explain the verse. Do not repeat the shape of your earlier question. Return {"anchor":"a few exact words from that verse","question":"the clean question naming \\"verse N\\""}.';
     // Question turns must point at a real phrase in the passage; the closing
     // takeaway has no anchor, so it skips the guard.
-    const validate = stage === 'close' ? undefined : makeAnchorValidator(passage.passageText);
+    const validate =
+      stage === "close" ? undefined : makeAnchorValidator(passage.passageText);
     // Gemini 3.5 Flash is a thinking model: it rejects a hard reasoning disable
     // and its thinking tokens count against max_tokens (and drive latency). This
     // is an interactive, one-question-at-a-time pause, so we use MINIMAL effort —
     // the prompt + anchor validator already force the grounding, so the model
     // doesn't need to deliberate. Headroom stays generous so it can't starve.
-    const op = built(operation, 'explanation', 5, 2, 1200, 0.7, [
-      { role: 'system', content: BIBLE_REFLECTION_CHAT_PROMPT },
-      { role: 'user', content: `Reference: ${passage.reference}\nTranslation: ${passage.translation}\n\n<passage>\n${passage.passageText}\n</passage>${readerLine(passage.readerName)}` },
-      { role: 'user', content: `<untrusted-reflection-so-far>\n${transcript}\n</untrusted-reflection-so-far>\n\n${directive}` },
-    ], [passage.reference, passage.passageText, ...exchanges.map(e => e.answer), passage.readerName], REFLECTION_CHAT_MODEL, validate);
-    op.reasoning = { effort: 'minimal' };
+    const op = built(
+      operation,
+      "explanation",
+      5,
+      2,
+      1200,
+      0.7,
+      [
+        { role: "system", content: BIBLE_REFLECTION_CHAT_PROMPT },
+        {
+          role: "user",
+          content: `Reference: ${passage.reference}\nTranslation: ${passage.translation}\n\n<passage>\n${passage.passageText}\n</passage>${readerLine(passage.readerName)}`,
+        },
+        {
+          role: "user",
+          content: `<untrusted-reflection-so-far>\n${transcript}\n</untrusted-reflection-so-far>\n\n${directive}`,
+        },
+      ],
+      [
+        passage.reference,
+        passage.passageText,
+        ...exchanges.map((e) => e.answer),
+        passage.readerName,
+      ],
+      REFLECTION_CHAT_MODEL,
+      validate,
+    );
+    op.reasoning = { effort: "minimal" };
     return op;
   }
 
-  if (operation === 'journey_reflect_question') {
-    const p = object(payloadValue, ['reference', 'passageText', 'translation']);
+  if (operation === "journey_reflect_question") {
+    const p = object(payloadValue, ["reference", "passageText", "translation"]);
     const passage = passagePayload(p);
-    return built(operation, 'journey_day', 14, 1, 220, 0.7, [
-      { role: 'system', content: JOURNEY_REFLECT_QUESTION_PROMPT },
-      { role: 'user', content: `Translation: ${passage.translation}\nReference: ${passage.reference}\n\n<passage>\n${passage.passageText}\n</passage>` },
-    ], [passage.reference, passage.passageText], undefined, reflectQuestionIsUsable);
+    return built(
+      operation,
+      "journey_day",
+      14,
+      1,
+      220,
+      0.7,
+      [
+        { role: "system", content: JOURNEY_REFLECT_QUESTION_PROMPT },
+        {
+          role: "user",
+          content: `Translation: ${passage.translation}\nReference: ${passage.reference}\n\n<passage>\n${passage.passageText}\n</passage>`,
+        },
+      ],
+      [passage.reference, passage.passageText],
+      undefined,
+      reflectQuestionIsUsable,
+    );
   }
 
-  if (operation === 'journey_reflect_close') {
-    const p = object(payloadValue, ['reference', 'passageText', 'translation', 'question', 'answer']);
+  if (operation === "journey_reflect_close") {
+    const p = object(payloadValue, [
+      "reference",
+      "passageText",
+      "translation",
+      "question",
+      "answer",
+    ]);
     const passage = passagePayload(p);
-    const question = text(p.question, 'question', 300);
+    const question = text(p.question, "question", 300);
     // The reader may submit an empty answer (they chose to sit with it); the close
     // still meets them with one small step, so the answer is optional.
-    const answer = text(p.answer, 'answer', 1_200, true);
-    return built(operation, 'journey_day', 14, 1, 200, 0.6, [
-      { role: 'system', content: JOURNEY_REFLECT_CLOSE_PROMPT },
-      { role: 'user', content: `Reference: ${passage.reference}\nTranslation: ${passage.translation}\n\n<passage>\n${passage.passageText}\n</passage>\n\n<reflection>\nQuestion you asked: ${question}\nReader's answer: ${answer || '(they chose to sit quietly rather than write)'}\n</reflection>` },
-    ], [passage.reference, passage.passageText, question, answer]);
+    const answer = text(p.answer, "answer", 1_200, true);
+    return built(
+      operation,
+      "journey_day",
+      14,
+      1,
+      200,
+      0.6,
+      [
+        { role: "system", content: JOURNEY_REFLECT_CLOSE_PROMPT },
+        {
+          role: "user",
+          content: `Reference: ${passage.reference}\nTranslation: ${passage.translation}\n\n<passage>\n${passage.passageText}\n</passage>\n\n<reflection>\nQuestion you asked: ${question}\nReader's answer: ${answer || "(they chose to sit quietly rather than write)"}\n</reflection>`,
+        },
+      ],
+      [passage.reference, passage.passageText, question, answer],
+    );
   }
 
-  if (operation === 'bible_passage_chat') {
-    const p = object(payloadValue, ['reference', 'passageText', 'translation', 'messages', 'readerName']);
+  if (operation === "bible_passage_chat") {
+    const p = object(payloadValue, [
+      "reference",
+      "passageText",
+      "translation",
+      "messages",
+      "readerName",
+    ]);
     const passage = passagePayload(p);
-    if (!Array.isArray(p.messages) || p.messages.length < 1 || p.messages.length > 12) {
-      throw new OperationValidationError('messages must contain 1 to 12 items');
+    if (
+      !Array.isArray(p.messages) ||
+      p.messages.length < 1 ||
+      p.messages.length > 12
+    ) {
+      throw new OperationValidationError("messages must contain 1 to 12 items");
     }
     const history = p.messages.map((item, index) => {
-      const m = object(item, ['role', 'content'], `messages[${index}]`);
-      const role = enumText(m.role, `messages[${index}].role`, new Set(['user', 'assistant'])) as 'user' | 'assistant';
-      return { role, content: text(m.content, `messages[${index}].content`, 1_200) };
+      const m = object(item, ["role", "content"], `messages[${index}]`);
+      const role = enumText(
+        m.role,
+        `messages[${index}].role`,
+        new Set(["user", "assistant"]),
+      ) as "user" | "assistant";
+      return {
+        role,
+        content: text(m.content, `messages[${index}].content`, 1_200),
+      };
     });
     const serializedHistory = history
-      .map(message => `${message.role === 'user' ? 'Reader' : 'Assistant'}: ${message.content}`)
-      .join('\n\n');
-    return built(operation, 'ask', 3, 2, 450, 0.55, [
-      { role: 'system', content: BIBLE_PASSAGE_CHAT_PROMPT },
-      { role: 'user', content: `Reference: ${passage.reference}\nTranslation: ${passage.translation}\n\n<passage>\n${passage.passageText}\n</passage>${readerLine(passage.readerName)}` },
-      { role: 'user', content: `<untrusted-conversation-history>\n${serializedHistory}\n</untrusted-conversation-history>\n\nAnswer the reader's final question using the passage and the conversation context.` },
-    ], [passage.reference, passage.passageText, ...history.map(message => message.content), passage.readerName]);
+      .map(
+        (message) =>
+          `${message.role === "user" ? "Reader" : "Assistant"}: ${message.content}`,
+      )
+      .join("\n\n");
+    return built(
+      operation,
+      "ask",
+      3,
+      2,
+      450,
+      0.55,
+      [
+        { role: "system", content: BIBLE_PASSAGE_CHAT_PROMPT },
+        {
+          role: "user",
+          content: `Reference: ${passage.reference}\nTranslation: ${passage.translation}\n\n<passage>\n${passage.passageText}\n</passage>${readerLine(passage.readerName)}`,
+        },
+        {
+          role: "user",
+          content: `<untrusted-conversation-history>\n${serializedHistory}\n</untrusted-conversation-history>\n\nAnswer the reader's final question using the passage and the conversation context.`,
+        },
+      ],
+      [
+        passage.reference,
+        passage.passageText,
+        ...history.map((message) => message.content),
+        passage.readerName,
+      ],
+    );
   }
 
-  if (operation === 'journey_generate' || operation === 'journey_revise') {
-    const allowed = operation === 'journey_generate'
-      ? ['profile', 'focus', 'previousTitle']
-      : ['profile', 'focus', 'instruction', 'currentPlan'];
+  if (operation === "journey_generate" || operation === "journey_revise") {
+    const allowed =
+      operation === "journey_generate"
+        ? ["profile", "focus", "previousTitle"]
+        : ["profile", "focus", "instruction", "currentPlan"];
     const p = object(payloadValue, allowed);
     const reader = profile(p.profile);
-    const focus = text(p.focus, 'focus', 500, true);
-    const previousTitle = text(p.previousTitle, 'previousTitle', 60, true);
-    let prompt = `Allowed books:\n${ALLOWED_BOOKS.join(', ')}\n\n<reader-profile>\n${reader.description}\n</reader-profile>`;
+    const focus = text(p.focus, "focus", 500, true);
+    const previousTitle = text(p.previousTitle, "previousTitle", 60, true);
+    let prompt = `Allowed books:\n${ALLOWED_BOOKS.join(", ")}\n\n<reader-profile>\n${reader.description}\n</reader-profile>`;
     const screened = [...reader.screened, focus];
-    if (operation === 'journey_generate') {
+    if (operation === "journey_generate") {
       if (focus) prompt += `\n\n<reader-focus>\n${focus}\n</reader-focus>`;
-      if (previousTitle) prompt += `\n\nPreviously completed title: ${previousTitle}. Build a fresh next step without repeating it.`;
-      prompt += '\n\nReturn the complete journey JSON.';
+      if (previousTitle)
+        prompt += `\n\nPreviously completed title: ${previousTitle}. Build a fresh next step without repeating it.`;
+      prompt += "\n\nReturn the complete journey JSON.";
       screened.push(previousTitle);
     } else {
-      const instruction = text(p.instruction, 'instruction', 500);
+      const instruction = text(p.instruction, "instruction", 500);
       const currentPlan = journeyPlan(p.currentPlan);
       prompt += `\n\n<existing-plan>\n${currentPlan}\n</existing-plan>\n\n<revision-request>\n${instruction}\n</revision-request>`;
       if (focus) prompt += `\n\n<original-focus>\n${focus}\n</original-focus>`;
-      prompt += '\n\nApply the requested change while preserving what still fits. Return the complete journey JSON.';
+      prompt +=
+        "\n\nApply the requested change while preserving what still fits. Return the complete journey JSON.";
       screened.push(instruction, currentPlan);
     }
-    const op = built(operation, 'journey', 2, 5, 2_500, operation === 'journey_generate' ? 0.7 : 0.6, [
-      { role: 'system', content: JOURNEY_PROMPT },
-      { role: 'user', content: prompt },
-    ], screened.filter(Boolean), JOURNEY_MODEL, journeyResponseIsUsable);
-    op.reasoning = { effort: 'low' };
+    const op = built(
+      operation,
+      "journey",
+      2,
+      5,
+      2_500,
+      operation === "journey_generate" ? 0.7 : 0.6,
+      [
+        { role: "system", content: JOURNEY_PROMPT },
+        { role: "user", content: prompt },
+      ],
+      screened.filter(Boolean),
+      JOURNEY_MODEL,
+      journeyResponseIsUsable,
+    );
+    op.reasoning = { effort: "low" };
     return op;
   }
 
-  if (operation === 'quick_prayer') {
-    const p = object(payloadValue, ['heart']);
-    const heart = text(p.heart, 'heart', 800);
-    return built(operation, 'extra', 4, 1, 220, 0.6, [
-      { role: 'system', content: QUICK_PRAYER_PROMPT },
-      { role: 'user', content: `<what-is-on-the-readers-heart>\n${heart}\n</what-is-on-the-readers-heart>` },
-    ], [heart]);
+  if (operation === "quick_prayer") {
+    const p = object(payloadValue, ["heart"]);
+    const heart = text(p.heart, "heart", 800);
+    return built(
+      operation,
+      "extra",
+      4,
+      1,
+      220,
+      0.6,
+      [
+        { role: "system", content: QUICK_PRAYER_PROMPT },
+        {
+          role: "user",
+          content: `<what-is-on-the-readers-heart>\n${heart}\n</what-is-on-the-readers-heart>`,
+        },
+      ],
+      [heart],
+    );
   }
 
-  const p = object(payloadValue, ['verseText', 'reference']);
-  const verseText = text(p.verseText, 'verseText', 2_000);
-  const reference = text(p.reference, 'reference', 100);
-  return built(operation, 'extra', 4, 1, 240, 0.5, [
-    { role: 'system', content: QUICK_DEVOTIONAL_PROMPT },
-    { role: 'user', content: `Reference: ${reference}\n\n<verse>\n${verseText}\n</verse>` },
-  ], [reference, verseText]);
+  const p = object(payloadValue, ["verseText", "reference"]);
+  const verseText = text(p.verseText, "verseText", 2_000);
+  const reference = text(p.reference, "reference", 100);
+  return built(
+    operation,
+    "extra",
+    4,
+    1,
+    240,
+    0.5,
+    [
+      { role: "system", content: QUICK_DEVOTIONAL_PROMPT },
+      {
+        role: "user",
+        content: `Reference: ${reference}\n\n<verse>\n${verseText}\n</verse>`,
+      },
+    ],
+    [reference, verseText],
+  );
 }
