@@ -27,7 +27,7 @@ import { useLastRead } from '@/lib/useLastRead';
 import { useLibrary } from '@/lib/useLibrary';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { pickReturnVerse, type ReturnVerse } from '@/lib/notifications/dailyContent';
-import { useStreakDetails } from '@/lib/useStreak';
+import { useCurrentDayKey, useStreakDetails } from '@/lib/useStreak';
 import { useAuth } from '@/lib/AuthContext';
 import { scheduleUserDataSync } from '@/lib/userDataSync';
 import { useJourney } from '@/lib/useJourney';
@@ -190,10 +190,17 @@ export default function HomeScreen() {
   // so a different one comes back each day; a brand-new reader gets the curated
   // opener for their first need. Shared with the daily notification (see
   // lib/notifications/dailyContent) so the card and the morning ping match.
+  // `currentDayKey` re-renders on a warm resume or midnight rollover, so the
+  // day-rotated verse (and its match to the morning notification) can't freeze
+  // while the app stays resident. The date fed to the rotation is derived from
+  // the key itself — noon of the local day, the same anchor computeLongest uses
+  // — so the verse is pinned to exactly that day, not a separately-sampled clock.
+  const currentDayKey = useCurrentDayKey();
   const returnVerse = useMemo<ReturnVerse | null>(() => {
     if (profileLoading) return null; // avoid a flash of the default before the need resolves
-    return pickReturnVerse(highlights, profile?.needs?.[0], 0, new Date());
-  }, [highlights, profile, profileLoading]);
+    const today = new Date(`${currentDayKey}T12:00:00`);
+    return pickReturnVerse(highlights, profile?.needs?.[0], 0, today);
+  }, [highlights, profile, profileLoading, currentDayKey]);
 
   // Whether today's verse is one the reader actually saved or a curated opener.
   // With sparse saves the two are interleaved day-by-day (see pickReturnVerse), so

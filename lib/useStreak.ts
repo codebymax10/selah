@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
+import { AppState } from 'react-native';
 import { scopedStorageKey } from '@/lib/localDataScope';
 
 const KEY = 'selah_active_days_v1';
@@ -17,6 +18,66 @@ export function dayKey(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${m}-${day}`;
+}
+
+// Milliseconds from `now` until the next local midnight. setHours(24,…) rolls
+// forward one day (normalizing month/year), so this stays correct across month
+// and year boundaries; a DST shift only moves the target by an hour, which the
+// reschedule below self-corrects.
+function msUntilNextLocalMidnight(now: Date): number {
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 0);
+  return next.getTime() - now.getTime();
+}
+
+// The current local day key, kept live. `dayKey(new Date())` captured in a memo
+// or a mount effect goes stale the moment the app outlives a calendar day —
+// which iOS makes routine, since it keeps apps suspended in the switcher for
+// days. This hook re-derives the day on two signals:
+//   • AppState → 'active' — a warm resume (the common case: the user reopens a
+//     resident app the next morning without a cold launch), and
+//   • a timer armed for the next local midnight — a day that rolls over while
+//     the app stays foregrounded and alive.
+// Consumers that depend on "today" (the active-day log, the daily verse, the
+// streak count) re-run when the returned key changes.
+export function useCurrentDayKey(): string {
+  const [key, setKey] = useState(() => dayKey(new Date()));
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const sync = () => {
+      const next = dayKey(new Date());
+      setKey(prev => (prev === next ? prev : next));
+    };
+
+    const armMidnight = () => {
+      if (timer) clearTimeout(timer);
+      // +1s buffer so the timer fires just after the boundary, never a hair before.
+      timer = setTimeout(() => {
+        sync();
+        armMidnight();
+      }, msUntilNextLocalMidnight(new Date()) + 1000);
+    };
+
+    const sub = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      // A long suspend may have blown past the armed timer without it firing, so
+      // re-sync and re-arm from the actual wake time.
+      sync();
+      armMidnight();
+    });
+
+    sync(); // in case the day already changed between initial render and effect
+    armMidnight();
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      sub.remove();
+    };
+  }, []);
+
+  return key;
 }
 
 // Consecutive active days ending today — or yesterday, so the streak doesn't
@@ -60,9 +121,13 @@ export type StreakDetails = {
   activeDays: Set<string>; // every active day key, for the calendar strip
 };
 
-// Marks today as active on mount and returns the recorded active-day keys.
+// Marks today as active and returns the recorded active-day keys. Re-runs
+// whenever the live day key changes (warm resume or midnight rollover), so a
+// reader who shows up every day on a resident app still logs day 2, 3, 4… — not
+// only on the mount of a cold launch.
 function useActiveDayLog(): string[] {
   const [logged, setLogged] = useState<string[]>([]);
+  const today = useCurrentDayKey();
 
   useEffect(() => {
     let cancelled = false;
@@ -74,7 +139,6 @@ function useActiveDayLog(): string[] {
         if (raw) log = JSON.parse(raw);
       } catch {}
       if (!Array.isArray(log)) log = [];
-      const today = dayKey(new Date());
       if (!log.includes(today)) {
         log = [...log, today].slice(-CAP);
         AsyncStorage.setItem(storageKey, JSON.stringify(log)).catch(() => {});
@@ -84,7 +148,7 @@ function useActiveDayLog(): string[] {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [today]);
 
   return logged;
 }
