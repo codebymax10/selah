@@ -418,6 +418,14 @@ function byNewest<T>(items: T[], keyFor: (item: T) => string, timeFor: (item: T)
 
 function mergeLibrary(local: LibraryData, remote: LibraryData): LibraryData {
   return {
+    // A highlight is keyed by its START verse (verseEnd is deliberately NOT in
+    // the key — it's an attribute, not identity). Two highlights can't share a
+    // start verse: per-verse color would be ambiguous, so re-saving the same
+    // start must OVERWRITE, and same-start edits across devices resolve
+    // newest-wins here. Adding verseEnd would let 5–7 and 5–9 survive as
+    // separate rows and re-introduce overlapping-ghost highlights. Overlap
+    // replacement across DIFFERENT start verses is handled at save time
+    // (saveHighlight tombstones the items it supersedes), not here.
     highlights: byNewest(
       [...local.highlights, ...remote.highlights],
       item => `${item.bookId}:${item.chapter}:${item.verse}:${item.translation}`,
@@ -965,9 +973,37 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
     notifyLocalData('onboardingProfile');
   }
 
+  // Re-read local state immediately before writing back. Anything the user did
+  // WHILE this pass was in flight is invisible to the snapshots read at the top,
+  // and writing those back with notify=true would clobber it:
+  //   • an ADD (new highlight/note/insight/ask) isn't in `mergedLibrary`, so the
+  //     write-back would erase it from storage — and since the follow-up sync
+  //     re-reads storage, erase it for good. Folding the fresh local read into
+  //     the merge (byNewest union) keeps it.
+  //   • a DELETE isn't in `pendingDeleteSnapshot`, so its item is still present
+  //     in the merge and would flash back into the reader (and reach the server)
+  //     until the follow-up sync. Re-applying the current delete queue drops it.
+  // This shrinks the race window to the near-synchronous gap between these reads
+  // and the writes below. Used for both the local write and the push so local
+  // and remote stay consistent. Mid-sync deletes stay queued (only the top-of-
+  // pass snapshot ids are cleared), so the follow-up pass still deletes remotely.
+  const [latestLibrary, latestAskHistory, latestDeletes] = await Promise.all([
+    readLibraryData(),
+    readAskHistoryData(),
+    readPendingDeletes(userId),
+  ]);
+  const freshDeletes = [...latestDeletes, ...remote.tombstones];
+  const reconciled = applyPendingDeletes(
+    mergeLibrary(latestLibrary, mergedLibrary),
+    mergeAskHistory(latestAskHistory, mergedAskHistory),
+    freshDeletes,
+  );
+  const reconciledLibrary = reconciled.library;
+  const reconciledAskHistory = reconciled.askHistory;
+
   await Promise.all([
-    writeLibraryData(mergedLibrary),
-    writeAskHistoryData(mergedAskHistory),
+    writeLibraryData(reconciledLibrary),
+    writeAskHistoryData(reconciledAskHistory),
     activeDaysChanged
       ? AsyncStorage.setItem(activeDaysKey(userId), JSON.stringify(mergedActiveDays))
       : Promise.resolve(),
@@ -1017,8 +1053,8 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
     pushProfile(userId, mergedProfile),
     pushPreferences(userId),
     pushProgress(userId),
-    pushLibrary(userId, mergedLibrary),
-    pushAskHistory(userId, mergedAskHistory),
+    pushLibrary(userId, reconciledLibrary),
+    pushAskHistory(userId, reconciledAskHistory),
     pushActiveDays(userId, mergedActiveDays),
   ]);
 

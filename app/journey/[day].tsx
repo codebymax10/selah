@@ -274,6 +274,34 @@ export default function JourneyDayScreen() {
   // rings ripple outward, "Day complete" rises, then the whole moment fades and
   // we slip back to the journey.
   const [completing, setCompleting] = useState(false);
+  // Timers armed by the completion seal (see complete()). Held in a ref and
+  // cleared on unmount so leaving mid-animation cancels the pending
+  // router.back(). The seal overlay blocks the on-screen back button, but the
+  // iOS edge-swipe-back gesture still pops the screen — without this, the timer
+  // then fires its own router.back() and pops a SECOND screen, stranding the
+  // user somewhere unexpected.
+  //
+  // The completion WRITE must survive that early exit: the reader explicitly
+  // tapped "Mark day complete", so bailing on the animation may skip the
+  // ceremony but not the save. It can't simply run up front — on the last day
+  // markDayComplete graduates the journey (active → null), which would swap
+  // this screen to its "day isn't available" branch mid-seal. So the day index
+  // is parked in a ref when the seal starts, consumed by the timer on the happy
+  // path, and flushed by the unmount cleanup if the reader leaves first.
+  const sealTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const pendingCompleteRef = useRef<number | null>(null);
+  // Latest markDayComplete for the unmount flush — the cleanup's own closure is
+  // frozen at mount, and a stale one could sync the write under stale auth.
+  const markDayCompleteRef = useRef(markDayComplete);
+  markDayCompleteRef.current = markDayComplete;
+  useEffect(() => () => {
+    sealTimers.current.forEach(clearTimeout);
+    sealTimers.current = [];
+    if (pendingCompleteRef.current !== null) {
+      markDayCompleteRef.current(pendingCompleteRef.current);
+      pendingCompleteRef.current = null;
+    }
+  }, []);
   const scrimV = useSharedValue(0);
   const glowV = useSharedValue(0);
   const sealV = useSharedValue(0);
@@ -412,11 +440,17 @@ export default function JourneyDayScreen() {
     ring2V.value = withDelay(360, withTiming(1, { duration: 1050, easing: Easing.out(Easing.cubic) }));
     sealTextV.value = withDelay(340, withTiming(1, { duration: 460, easing: EASE }));
     // a second, rigid tap as the seal lands
-    setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid), 130);
-    setTimeout(() => {
-      markDayComplete(dayIndex);
-      router.back();
-    }, 1820);
+    sealTimers.current.push(
+      setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid), 130),
+    );
+    pendingCompleteRef.current = dayIndex;
+    sealTimers.current.push(
+      setTimeout(() => {
+        pendingCompleteRef.current = null;
+        markDayComplete(dayIndex);
+        router.back();
+      }, 1820),
+    );
   }
 
   const Ground = () => (

@@ -91,11 +91,36 @@ export function useLibrary() {
   }, [applyData, user, isSignedIn]);
 
   const saveHighlight = useCallback((h: Omit<SavedHighlight, 'id' | 'savedAt'>) => {
-    const filtered = dataRef.current.highlights.filter(
-      x => !(x.bookId === h.bookId && x.chapter === h.chapter && x.verse === h.verse && x.translation === h.translation)
-    );
-    persist({ highlights: [...filtered, { ...h, id: `${h.bookId}-${h.chapter}-${h.verse}-${h.translation}`, savedAt: Date.now() }] });
-  }, [persist]);
+    const start = h.verse;
+    const end = h.verseEnd ?? h.verse;
+    // Replace every existing highlight whose range OVERLAPS the new one — not
+    // just one sharing the exact start verse. Highlighting 6–8 over an existing
+    // 5–7 must clear the 5–7 item; leaving it behind makes it re-color verses
+    // 6–7 on the next chapter rebuild and resurface when the newer highlight is
+    // later deleted (the "ghost" that reverts to a color you thought you replaced).
+    const overlaps = (x: SavedHighlight) =>
+      x.bookId === h.bookId &&
+      x.chapter === h.chapter &&
+      x.translation === h.translation &&
+      x.verse <= end &&
+      (x.verseEnd ?? x.verse) >= start;
+    const removed = dataRef.current.highlights.filter(overlaps);
+    const kept = dataRef.current.highlights.filter(x => !overlaps(x));
+    persist({
+      highlights: [...kept, { ...h, id: `${h.bookId}-${h.chapter}-${h.verse}-${h.translation}`, savedAt: Date.now() }],
+    });
+    // A removed item that started on a DIFFERENT verse keeps its own start-verse
+    // key, so the new highlight's upsert won't overwrite it and the set-union
+    // sync would pull it back from the server. Tombstone those so the replacement
+    // survives a round-trip. The same-start item shares the new key — the upsert
+    // overwrites it — so it needs no tombstone (and tombstoning it would race the
+    // upsert and delete the just-saved highlight).
+    if (user && isSignedIn) {
+      for (const x of removed) {
+        if (x.verse !== h.verse) deleteRemoteHighlight(user.id, x.bookId, x.chapter, x.verse, x.translation);
+      }
+    }
+  }, [persist, user, isSignedIn]);
 
   const deleteHighlight = useCallback((bookId: string, chapter: number, verse: number, translation: string) => {
     const next = dataRef.current.highlights.filter(

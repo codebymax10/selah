@@ -60,7 +60,15 @@ export function useJourney() {
       setLoading(false);
       if (user && isSignedIn) {
         const remote = await pullRemoteJourney(user.id);
-        if (!cancelled && remote && remote.updatedAt > local.updatedAt) {
+        // Compare against the CURRENT local state, not the `local` captured
+        // before this await. If the user mutated the journey while the pull was
+        // in flight (e.g. tapped "Mark day complete" right after launch), that
+        // change went through persist() and bumped stateRef.current.updatedAt;
+        // comparing to the stale `local` could let an older remote overwrite it.
+        // The effect also re-runs on every `user` identity change (token
+        // refresh, ~hourly), so this window re-opens periodically, not just at
+        // launch — which makes the stale comparison worth closing.
+        if (!cancelled && remote && remote.updatedAt > stateRef.current.updatedAt) {
           apply(remote);
           writeJourneyData(remote, false).catch(() => {});
         }
