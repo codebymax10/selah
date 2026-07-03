@@ -23,6 +23,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
+import WrapText from '@/components/WrapText';
 import {
   EXPERIENCE_LABELS,
   saveOnboardingProfile,
@@ -430,20 +431,32 @@ export default function OnboardingScreen() {
                 <Text style={[styles.mastheadWord, { color: p.ink3 }]}>SELAH</Text>
                 <View style={[styles.mastheadRule, { backgroundColor: p.accent }]} />
               </View>
-              <Text style={[styles.welcomeTitle, { color: p.ink }]}>
-                Meet <Text style={styles.welcomeTitleEm}>Scripture</Text>{'\n'}where you are.
-              </Text>
-              <Text style={[styles.subheading, { color: p.ink2 }]}>
-                Selah helps you understand the Bible, ask honest questions, and find guidance for what
-                you’re walking through.
-              </Text>
+              <WrapText
+                segments={[
+                  { text: 'Meet ' },
+                  { text: 'Scripture', style: styles.welcomeTitleEm },
+                  { text: '\nwhere you are.' },
+                ]}
+                style={[styles.welcomeTitle, { color: p.ink }]}
+              />
+              <WrapText
+                text="Selah helps you understand the Bible, ask honest questions, and find guidance for what you’re walking through."
+                style={[styles.subheading, { color: p.ink2 }]}
+              />
             </View>
           )}
 
           {/* 1 — Emotional reason */}
           {step === 1 && (
             <View>
-              <Text style={[styles.prompt, { color: p.ink }]}>What brought you <Text style={styles.promptEm}>here</Text>?</Text>
+              <WrapText
+                segments={[
+                  { text: 'What brought you ' },
+                  { text: 'here', style: styles.promptEm },
+                  { text: '?' },
+                ]}
+                style={[styles.prompt, { color: p.ink }]}
+              />
               <View style={styles.optionList}>
                 {REASON_CHOICES.map(c => (
                   <OptionRow
@@ -471,7 +484,14 @@ export default function OnboardingScreen() {
           {/* 2 — Desired help */}
           {step === 2 && (
             <View>
-              <Text style={[styles.prompt, { color: p.ink }]}>What do you <Text style={styles.promptEm}>need</Text> most?</Text>
+              <WrapText
+                segments={[
+                  { text: 'What do you ' },
+                  { text: 'need', style: styles.promptEm },
+                  { text: ' most?' },
+                ]}
+                style={[styles.prompt, { color: p.ink }]}
+              />
               <Text style={[styles.helper, { color: p.ink4 }]}>Choose up to three.  {needs.length}/3</Text>
               <View style={styles.optionList}>
                 {NEED_CHOICES.map(c => (
@@ -500,9 +520,14 @@ export default function OnboardingScreen() {
           {/* 3 — Name (centered moment) */}
           {step === 3 && (
             <View style={styles.center}>
-              <Text style={[styles.prompt, styles.centerText, { color: p.ink }]}>
-                What should I call <Text style={styles.promptEm}>you</Text>?
-              </Text>
+              <WrapText
+                segments={[
+                  { text: 'What should I call ' },
+                  { text: 'you', style: styles.promptEm },
+                  { text: '?' },
+                ]}
+                style={[styles.prompt, styles.centerText, { color: p.ink }]}
+              />
               <View style={styles.nameFieldWrap}>
                 <TextInput
                   value={name}
@@ -525,9 +550,14 @@ export default function OnboardingScreen() {
           {/* 4 — Bible familiarity */}
           {step === 4 && (
             <View>
-              <Text style={[styles.prompt, { color: p.ink }]}>
-                How familiar are you{'\n'}with the <Text style={styles.promptEm}>Bible</Text>?
-              </Text>
+              <WrapText
+                segments={[
+                  { text: 'How familiar are you\nwith the ' },
+                  { text: 'Bible', style: styles.promptEm },
+                  { text: '?' },
+                ]}
+                style={[styles.prompt, { color: p.ink }]}
+              />
               <View style={styles.optionList}>
                 {EXPERIENCE_CHOICES.map(c => (
                   <OptionRow
@@ -552,14 +582,14 @@ export default function OnboardingScreen() {
           )}
           {step === 5 && !building && overview && (
             <Animated.View style={[styles.center, revealStyle]}>
-              <Text style={[styles.journeyTitle, { color: p.ink }]}>{overview.title}</Text>
-              <Text style={[styles.journeyBody, styles.centerText, { color: p.ink2 }]}>{overview.body}</Text>
+              <WrapText text={overview.title} style={[styles.journeyTitle, { color: p.ink }]} />
+              <WrapText text={overview.body} style={[styles.journeyBody, styles.centerText, { color: p.ink2 }]} />
               <View style={[styles.focusRule, { backgroundColor: p.rule }]} />
               <View style={styles.focusList}>
                 {overview.focus.map(item => (
                   <View key={item.label} style={styles.focusItem}>
                     <Text style={[styles.focusLabel, { color: p.ink4 }]}>{item.label}</Text>
-                    <Text style={[styles.focusValue, { color: p.ink }]}>{item.value}</Text>
+                    <WrapText text={item.value} style={[styles.focusValue, { color: p.ink }]} />
                   </View>
                 ))}
               </View>
@@ -570,10 +600,10 @@ export default function OnboardingScreen() {
           {step === 6 && (
             <View style={styles.center}>
               <Text style={[styles.readyTitle, { color: p.ink }]}>Your path is ready.</Text>
-              <Text style={[styles.lead, styles.centerText, { color: p.ink2 }]}>
-                Sign in so your readings, highlights, and reflections are always here — on any device,
-                whenever you return.
-              </Text>
+              <WrapText
+                text="Sign in so your readings, highlights, and reflections are always here — on any device, whenever you return."
+                style={[styles.lead, styles.centerText, { color: p.ink2 }]}
+              />
               <View style={styles.authActions}>
                 {/* Native Apple sign-in is iOS-only — hide the button elsewhere. */}
                 {Platform.OS === 'ios' && (
@@ -595,7 +625,7 @@ export default function OnboardingScreen() {
                   onPress={() => handleProvider('google')}
                   p={p}
                 />
-                {authError && <Text style={[styles.authError, { color: p.accent }]}>{authError}</Text>}
+                {authError && <WrapText text={authError} style={[styles.authError, { color: p.accent }]} />}
                 <Pressable
                   onPress={handleGuest}
                   disabled={authDisabled}
@@ -668,17 +698,24 @@ export default function OnboardingScreen() {
       {/* Login step has no CTA footer — pin the sign-in-wrap notice to the bottom. */}
       {step === 6 && (
         <View style={[styles.legalFooter, { paddingBottom: insets.bottom + 20 }]}>
-          <Text style={[styles.legal, { color: p.ink4 }]}>
-            By continuing you agree to our{' '}
-            <Text style={[styles.legalLink, { color: p.ink3 }]} onPress={() => router.push('/legal/terms')}>
-              Terms
-            </Text>
-            {' '}and{' '}
-            <Text style={[styles.legalLink, { color: p.ink3 }]} onPress={() => router.push('/legal/privacy')}>
-              Privacy Policy
-            </Text>
-            .
-          </Text>
+          <WrapText
+            segments={[
+              { text: 'By continuing you agree to our ' },
+              {
+                text: 'Terms',
+                style: [styles.legalLink, { color: p.ink3 }],
+                onPress: () => router.push('/legal/terms'),
+              },
+              { text: ' and ' },
+              {
+                text: 'Privacy Policy',
+                style: [styles.legalLink, { color: p.ink3 }],
+                onPress: () => router.push('/legal/privacy'),
+              },
+              { text: '.' },
+            ]}
+            style={[styles.legal, { color: p.ink4 }]}
+          />
         </View>
       )}
     </KeyboardAvoidingView>
@@ -714,10 +751,11 @@ function OptionRow({
       ]}
     >
       <View style={styles.optionCopy}>
-        <Text style={[styles.optionText, { color: selected ? p.accent : muted ? p.ink3 : p.ink }]}>
-          {label}
-        </Text>
-        {detail && <Text style={[styles.optionDetail, { color: p.ink3 }]}>{detail}</Text>}
+        <WrapText
+          text={label}
+          style={[styles.optionText, { color: selected ? p.accent : muted ? p.ink3 : p.ink }]}
+        />
+        {detail && <WrapText text={detail} style={[styles.optionDetail, { color: p.ink3 }]} />}
       </View>
       <View
         style={[

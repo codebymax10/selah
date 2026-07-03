@@ -21,6 +21,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
+import WrapText from '@/components/WrapText';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { NativeTabBar } from '@/modules/liquid-glass';
@@ -123,9 +124,10 @@ export default function SignInScreen() {
             <Text style={[styles.dateline, { color: p.ink4 }]}>SELAH</Text>
           </View>
           <Text style={[styles.title, { color: p.ink }]}>Welcome back.</Text>
-          <Text style={[styles.lead, { color: p.ink2 }]}>
-            Sign in to pick up your readings, highlights, and reflections — right where you left off.
-          </Text>
+          <WrapText
+            text="Sign in to pick up your readings, highlights, and reflections — right where you left off."
+            style={[styles.lead, { color: p.ink2 }]}
+          />
         </Animated.View>
 
         <Animated.View style={[styles.authActions, actionsStyle]}>
@@ -150,7 +152,7 @@ export default function SignInScreen() {
             p={p}
           />
 
-          {error && <Text style={[styles.authError, { color: p.accent }]}>{error}</Text>}
+          {error && <WrapText text={error} style={[styles.authError, { color: p.accent }]} />}
 
           <Pressable
             onPress={handleGuest}
@@ -168,17 +170,24 @@ export default function SignInScreen() {
       </View>
 
       <View style={[styles.legalFooter, { paddingBottom: insets.bottom + 20 }]}>
-        <Text style={[styles.legal, { color: p.ink4 }]}>
-          By continuing you agree to our{' '}
-          <Text style={[styles.legalLink, { color: p.ink3 }]} onPress={() => router.push('/legal/terms')}>
-            Terms
-          </Text>
-          {' '}and{' '}
-          <Text style={[styles.legalLink, { color: p.ink3 }]} onPress={() => router.push('/legal/privacy')}>
-            Privacy Policy
-          </Text>
-          .
-        </Text>
+        <WrapText
+          style={[styles.legal, { color: p.ink4 }]}
+          segments={[
+            { text: 'By continuing you agree to our ' },
+            {
+              text: 'Terms',
+              style: [styles.legalLink, { color: p.ink3 }],
+              onPress: () => router.push('/legal/terms'),
+            },
+            { text: ' and ' },
+            {
+              text: 'Privacy Policy',
+              style: [styles.legalLink, { color: p.ink3 }],
+              onPress: () => router.push('/legal/privacy'),
+            },
+            { text: '.' },
+          ]}
+        />
       </View>
     </View>
   );

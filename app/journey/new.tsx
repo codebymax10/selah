@@ -22,6 +22,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
+import WrapText from '@/components/WrapText';
 import { STARTER_JOURNEYS, type StarterJourney } from '@/constants/StarterJourneys';
 import { useJourney } from '@/lib/useJourney';
 import { useAuth } from '@/lib/AuthContext';
@@ -160,7 +161,7 @@ export default function NewJourneyScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]}
       >
         {/* Masthead */}
-        <Text style={[styles.heading, { color: C.ink }]}>What do you want{'\n'}to walk through?</Text>
+        <WrapText text={'What do you want\nto walk through?'} style={[styles.heading, { color: C.ink }]} />
 
         {/* The featured path */}
         <HeroStarterCard
@@ -208,8 +209,8 @@ function HeroStarterCard({ starter, onPress }: { starter: StarterJourney; onPres
     >
       <View style={[styles.cardTopEdge, { backgroundColor: C.cardTopEdge }]} pointerEvents="none" />
       <Ionicons name={starter.icon as keyof typeof Ionicons.glyphMap} size={24} color={C.gilt} />
-      <Text style={[styles.heroTitle, { color: C.ink }]}>{starter.title}</Text>
-      <Text style={[styles.heroSubtitle, { color: C.ink3 }]}>{starter.subtitle}</Text>
+      <WrapText text={starter.title} style={[styles.heroTitle, { color: C.ink }]} />
+      <WrapText text={starter.subtitle} style={[styles.heroSubtitle, { color: C.ink3 }]} />
       <View style={styles.heroFooter}>
         <Text style={[styles.heroMeta, { color: C.gilt }]}>{starter.days.length} DAYS</Text>
         <View style={[styles.heroCta, { backgroundColor: C.ctaFill, borderColor: C.ctaBorder }]}>

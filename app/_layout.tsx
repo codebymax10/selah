@@ -19,6 +19,7 @@ import {
 } from '@/lib/notifications/scheduler';
 import { AccountUpsellModal } from '@/components/AccountUpsellModal';
 import SelahLoadingScreen from '@/components/SelahLoadingScreen';
+import WrapText from '@/components/WrapText';
 import { useFonts, SourceSerif4_400Regular, SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4';
 import {
   Newsreader_300Light,
@@ -234,10 +235,11 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
     <View style={errorStyles.root}>
       <View style={errorStyles.card}>
         <Text style={errorStyles.kicker}>SELAH</Text>
-        <Text style={errorStyles.title}>Something interrupted us</Text>
-        <Text style={errorStyles.body}>
-          A quiet hiccup on our end. Your saved highlights, notes, and reading are safe.
-        </Text>
+        <WrapText text="Something interrupted us" style={errorStyles.title} />
+        <WrapText
+          text="A quiet hiccup on our end. Your saved highlights, notes, and reading are safe."
+          style={errorStyles.body}
+        />
         <Pressable
           onPress={retry}
           style={({ pressed }) => [errorStyles.button, { opacity: pressed ? 0.85 : 1 }]}

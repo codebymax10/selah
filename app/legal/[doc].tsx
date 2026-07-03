@@ -2,6 +2,7 @@ import { View, Text, StyleSheet, Pressable, ScrollView, useColorScheme } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import WrapText from '@/components/WrapText';
 import { PRIVACY_POLICY, PRIVACY_LAST_UPDATED, type LegalBlock } from '@/constants/privacyPolicy';
 import { TERMS_OF_USE, TERMS_LAST_UPDATED } from '@/constants/termsOfUse';
 
@@ -64,21 +65,21 @@ type Palette = { bg: string; rule: string; ink: string; ink2: string; ink3: stri
 function Block({ block, p }: { block: LegalBlock; p: Palette }) {
   switch (block.k) {
     case 'h1':
-      return <Text style={[styles.h1, { color: p.ink }]}>{block.t}</Text>;
+      return <WrapText text={block.t} style={[styles.h1, { color: p.ink }]} />;
     case 'h2':
-      return <Text style={[styles.h2, { color: p.ink2 }]}>{block.t}</Text>;
+      return <WrapText text={block.t} style={[styles.h2, { color: p.ink2 }]} />;
     case 'em':
-      return <Text style={[styles.em, { color: p.ink3 }]}>{block.t}</Text>;
+      return <WrapText text={block.t} style={[styles.em, { color: p.ink3 }]} />;
     case 'li':
       return (
         <View style={styles.liRow}>
           <Text style={[styles.bullet, { color: p.ink4 }]}>{'•'}</Text>
-          <Text style={[styles.li, { color: p.ink3 }]}>{block.t}</Text>
+          <WrapText text={block.t} style={[styles.li, { color: p.ink3 }]} />
         </View>
       );
     case 'p':
     default:
-      return <Text style={[styles.body, { color: p.ink3 }]}>{block.t}</Text>;
+      return <WrapText text={block.t} style={[styles.body, { color: p.ink3 }]} />;
   }
 }
 

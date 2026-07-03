@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
+import WrapText from '@/components/WrapText';
 import { Colors } from '@/constants/Colors';
 import { OLD_TESTAMENT, NEW_TESTAMENT } from '@/constants/BibleBooks';
 import { useLibrary } from '@/lib/useLibrary';
@@ -368,9 +369,11 @@ export default function LibraryScreen() {
                   {(item as SavedInsight).question}
                 </Text>
               </View>
-              <Text style={[styles.cardText, { color: colors.text }]} numberOfLines={3}>
-                {(item as SavedInsight).answer}
-              </Text>
+              <WrapText
+                text={(item as SavedInsight).answer}
+                style={[styles.cardText, { color: colors.text }]}
+                maxLines={3}
+              />
             </>
           ) : isReflection ? (
             <>
@@ -380,15 +383,19 @@ export default function LibraryScreen() {
                   {reflectionPreview?.question ?? 'Personal reflection'}
                 </Text>
               </View>
-              <Text style={[styles.cardText, { color: colors.text }]} numberOfLines={3}>
-                {reflectionPreview?.answer ?? 'No answer saved'}
-              </Text>
+              <WrapText
+                text={reflectionPreview?.answer ?? 'No answer saved'}
+                style={[styles.cardText, { color: colors.text }]}
+                maxLines={3}
+              />
             </>
           ) : isNote ? (
             <>
-              <Text style={[styles.cardText, styles.cardScriptureText, { color: colors.text }]} numberOfLines={3}>
-                {'"'}{verseText}{'"'}
-              </Text>
+              <WrapText
+                text={`"${verseText}"`}
+                style={[styles.cardText, styles.cardScriptureText, { color: colors.text }]}
+                maxLines={3}
+              />
               <View style={styles.cardNoteRow}>
                 <Ionicons name="pencil-outline" size={11} color={colors.textSecondary} style={{ marginTop: 2 }} />
                 <Text style={[styles.cardNoteBody, { color: colors.textSecondary }]} numberOfLines={2}>
@@ -397,9 +404,10 @@ export default function LibraryScreen() {
               </View>
             </>
           ) : (
-            <Text style={[styles.cardText, styles.cardScriptureText, { color: colors.text }]}>
-              {'"'}{verseText}{'"'}
-            </Text>
+            <WrapText
+              text={`"${verseText}"`}
+              style={[styles.cardText, styles.cardScriptureText, { color: colors.text }]}
+            />
           )}
 
           <Text style={[styles.cardTime, { color: colors.textSecondary }]}>
@@ -686,9 +694,10 @@ export default function LibraryScreen() {
           </View>
           {editNote && (
             <View style={[styles.noteVersePreview, { borderBottomColor: colors.tabBarBorder }]}>
-              <Text style={[styles.noteVerseText, { color: colors.textSecondary }]}>
-                {editNote.verseText}
-              </Text>
+              <WrapText
+                text={editNote.verseText}
+                style={[styles.noteVerseText, { color: colors.textSecondary }]}
+              />
             </View>
           )}
           <TextInput
@@ -744,9 +753,10 @@ export default function LibraryScreen() {
               </Text>
               {editReflection.questions.map((question, index) => (
                 <View key={`${question}-${index}`} style={styles.reflectionEditItem}>
-                  <Text style={[styles.reflectionEditQuestion, { color: colors.text }]}>
-                    {question}
-                  </Text>
+                  <WrapText
+                    text={question}
+                    style={[styles.reflectionEditQuestion, { color: colors.text }]}
+                  />
                   <TextInput
                     style={[
                       styles.reflectionEditInput,
@@ -804,12 +814,14 @@ export default function LibraryScreen() {
               <Text style={[styles.insightKicker, { color: INSIGHT_COLOR }]}>
                 INSIGHT · {viewInsight.translation.toUpperCase()}
               </Text>
-              <Text style={[styles.insightQuestion, { color: colors.text }]}>
-                {viewInsight.question}
-              </Text>
-              <Text style={[styles.insightAnswer, { color: colors.text }]}>
-                {viewInsight.answer}
-              </Text>
+              <WrapText
+                text={viewInsight.question}
+                style={[styles.insightQuestion, { color: colors.text }]}
+              />
+              <WrapText
+                text={viewInsight.answer}
+                style={[styles.insightAnswer, { color: colors.text }]}
+              />
 
               <Text style={[styles.insightSectionLabel, { color: colors.textSecondary }]}>Passages</Text>
               {viewInsight.passages.map(passage => (
@@ -830,9 +842,10 @@ export default function LibraryScreen() {
                       <Text style={[styles.insightReadText, { color: colors.accent }]}>Read</Text>
                     </Pressable>
                   </View>
-                  <Text style={[styles.insightPassageText, { color: colors.text }]}>
-                    {'"'}{passage.text}{'"'}
-                  </Text>
+                  <WrapText
+                    text={`"${passage.text}"`}
+                    style={[styles.insightPassageText, { color: colors.text }]}
+                  />
                   <Text style={[styles.insightPassageNote, { color: colors.textSecondary }]}>
                     {passage.relevanceNote}
                   </Text>

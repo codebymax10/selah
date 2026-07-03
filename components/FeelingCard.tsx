@@ -12,6 +12,7 @@ import { prefetchChapters } from '@/lib/bibleApi';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { useTranslation } from '@/lib/useTranslation';
 import { usePassageText } from '@/lib/usePassageText';
+import WrapText from '@/components/WrapText';
 
 // The subset of the Home palette this card paints with. The Home palette is a
 // superset, so it can be passed straight through as `colors`.
@@ -194,14 +195,14 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
       </View>
 
       <Animated.View key={`${selected.id}-${passageIdx}`} entering={FadeIn.duration(220)}>
-        <Text style={[styles.verse, { color: c.ink }]}>&ldquo;{verseText}&rdquo;</Text>
+        <WrapText text={`“${verseText}”`} style={[styles.verse, { color: c.ink }]} />
         <Text style={[styles.ref, { color: c.ink4 }]}>{refOf(passage).toUpperCase()}</Text>
 
         <View style={[styles.rule, { backgroundColor: c.divider }]} />
-        <Text style={[styles.context, { color: c.ink2 }]}>{passage.context}</Text>
+        <WrapText text={passage.context} style={[styles.context, { color: c.ink2 }]} />
 
-        {prayer && <Text style={[styles.prayer, { color: c.ink2 }]}>{prayer}</Text>}
-        {prayerError && <Text style={[styles.prayerError, { color: c.accent }]}>{prayerError}</Text>}
+        {prayer && <WrapText text={prayer} style={[styles.prayer, { color: c.ink2 }]} />}
+        {prayerError && <WrapText text={prayerError} style={[styles.prayerError, { color: c.accent }]} />}
 
         <Pressable
           onPress={() => onReadInFull(passage)}

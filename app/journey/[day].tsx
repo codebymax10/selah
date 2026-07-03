@@ -6,13 +6,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  type StyleProp,
   Text,
   TextInput,
-  type TextStyle,
   useColorScheme,
   View,
-  type ViewStyle,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
@@ -35,7 +32,8 @@ import { explainBiblePassage, generateJourneyReflectionClose, generateJourneyRef
 import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { useJourney } from '@/lib/useJourney';
 import { useTranslation } from '@/lib/useTranslation';
-import { capReserve } from '@/lib/dropCapReserve';
+import { capReservePx } from '@/lib/dropCapReserve';
+import WrapText, { type WrapSegment } from '@/components/WrapText';
 import { dayReference, type JourneyDay } from '@/lib/journey/types';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { useLastRead } from '@/lib/useLastRead';
@@ -538,14 +536,14 @@ export default function JourneyDayScreen() {
       >
         <Animated.View style={enterStyle}>
           {/* ── The lit opening ── */}
-          <Text style={[styles.theme, { color: p.bone }]}>{day.theme}</Text>
+          <WrapText text={day.theme} style={[styles.theme, { color: p.bone }]} />
           <Text style={[styles.reference, { color: p.gilt }]}>{reference.toUpperCase()}</Text>
           <Ornament p={p} />
 
           {/* ── The Scripture: lit text, opened by a glowing initial. ── */}
           <View style={styles.passageWrap}>
             {passageError ? (
-              <Text style={[styles.passageError, { color: p.bone2 }]}>{passageError}</Text>
+              <WrapText text={passageError} style={[styles.passageError, { color: p.bone2 }]} />
             ) : !verses ? (
               <ActivityIndicator size="small" color={p.gilt} style={{ marginVertical: 36 }} />
             ) : (
@@ -558,31 +556,23 @@ export default function JourneyDayScreen() {
                     <Text style={[styles.versal, { color: p.gilt }]}>{firstCap.char}</Text>
                   </Text>
                 )}
-                <Text style={[styles.passage, { color: p.bone }]}>
-                  {verses.map((v, i) => {
+                <WrapText
+                  style={[styles.passage, { color: p.bone }]}
+                  // Line-1 room for the overlaid cap: a fixed-width spacer at the
+                  // head of the word row, sized from real glyph metrics so the
+                  // text sits exactly CAP_GAP from the initial's ink edge.
+                  leading={firstCap ? <View style={{ width: capReservePx(firstCap.lead, firstCap.char) }} /> : undefined}
+                  segments={verses.flatMap((v, i): WrapSegment[] => {
                     const body = v.text.trim().replace(/\s*\n\s*/g, ' ');
-                    if (i === 0 && firstCap) {
-                      // Reserve line-1 room for the overlaid cap with plain spaces
-                      // (these don't inflate the paragraph lineHeight the way an
-                      // inline 46px glyph or <View> would). Whole spaces move in
-                      // ~4.6px steps, so the run renders at a trimmed fontSize that
-                      // puts the text exactly CAP_GAP from the initial's ink edge.
-                      const reserve = capReserve(firstCap.lead, firstCap.char);
-                      return (
-                        <Text key={v.verse}>
-                          <Text style={{ fontSize: reserve.fontSize }}>{' '.repeat(reserve.count)}</Text>
-                          {firstCap.rest}{'  '}
-                        </Text>
-                      );
-                    }
-                    return (
-                      <Text key={v.verse}>
-                        <Text style={[styles.verseNum, { color: p.giltDim }]}>{v.verse} </Text>
-                        {body}{'  '}
-                      </Text>
-                    );
+                    if (i === 0 && firstCap) return [{ text: `${firstCap.rest} ` }];
+                    return [
+                      // The number keeps the body's 32px line so its row can't
+                      // collapse shorter than the text rows around it.
+                      { text: `${v.verse} `, style: [styles.verseNum, { color: p.giltDim }] },
+                      { text: `${body} ` },
+                    ];
                   })}
-                </Text>
+                />
               </>
             )}
           </View>
@@ -664,7 +654,7 @@ export default function JourneyDayScreen() {
           menuCardStyle,
         ]}
       >
-        <Text style={[styles.menuTitle, { color: p.bone }]} numberOfLines={2}>{journey.title}</Text>
+        <WrapText text={journey.title} style={[styles.menuTitle, { color: p.bone }]} maxLines={2} />
         <View style={styles.daysRow}>
           <View style={[styles.measureRule, { backgroundColor: p.giltLine }]} pointerEvents="none" />
           {journey.days.map((d, i) => {
@@ -771,7 +761,7 @@ function ExplanationBlock({
     <View>
       <SectionLabel p={p} label="WHAT THIS MEANS" />
       {text ? (
-        <Text style={[styles.explanation, { color: p.bone }]}>{text}</Text>
+        <WrapText text={text} style={[styles.explanation, { color: p.bone }]} />
       ) : loading ? (
         <View style={styles.loadingRow}>
           <ActivityIndicator size="small" color={p.gilt} />
@@ -779,7 +769,7 @@ function ExplanationBlock({
         </View>
       ) : error ? (
         <View>
-          <Text style={[styles.blockError, { color: p.bone2 }]}>{error}</Text>
+          <WrapText text={error} style={[styles.blockError, { color: p.bone2 }]} />
           <Pressable onPress={onRetry} hitSlop={8} style={styles.retry}>
             <Text style={[styles.retryText, { color: p.gilt }]}>Try again</Text>
           </Pressable>
@@ -892,7 +882,7 @@ function ReflectBlock({
         </View>
       ) : error ? (
         <View>
-          <Text style={[styles.blockError, { color: p.bone2 }]}>{error}</Text>
+          <WrapText text={error} style={[styles.blockError, { color: p.bone2 }]} />
           <Pressable onPress={loadQuestion} hitSlop={8} style={styles.retry}>
             <Text style={[styles.retryText, { color: p.gilt }]}>Try again</Text>
           </Pressable>
@@ -902,7 +892,7 @@ function ReflectBlock({
           <WrapText text={question} style={[styles.reflectQuestion, { color: p.bone }]} />
 
           {submitted ? (
-            <Text style={[styles.reflectAnswer, { color: p.gilt }]}>{answer.trim() || 'You sat quietly with this one.'}</Text>
+            <WrapText text={answer.trim() || 'You sat quietly with this one.'} style={[styles.reflectAnswer, { color: p.gilt }]} />
           ) : (
             <TextInput
               value={answer}
@@ -930,7 +920,7 @@ function ReflectBlock({
           ) : (
             <>
               {submitError ? (
-                <Text style={[styles.blockError, { color: p.bone2 }]}>{submitError}</Text>
+                <WrapText text={submitError} style={[styles.blockError, { color: p.bone2 }]} />
               ) : null}
               <Pressable
                 onPress={submit}
@@ -998,41 +988,14 @@ function PrayBlock({
         </View>
       ) : error ? (
         <View>
-          <Text style={[styles.blockError, { color: p.bone2 }]}>{error}</Text>
+          <WrapText text={error} style={[styles.blockError, { color: p.bone2 }]} />
           <Pressable onPress={pray} hitSlop={8} style={styles.retry}>
             <Text style={[styles.retryText, { color: p.gilt }]}>Try again</Text>
           </Pressable>
         </View>
       ) : prayer ? (
-        <Text style={[styles.prayer, { color: p.bone }]}>{prayer}</Text>
+        <WrapText text={prayer} style={[styles.prayer, { color: p.bone }]} />
       ) : null}
-    </View>
-  );
-}
-
-// RN 0.81 New Arch (iOS) intermittently lays a multiline custom-font (Newsreader)
-// <Text> out on a single, clipped line instead of wrapping — the same Fabric
-// text-measurement bug VerseRow dodges in the reader. Rendering each word as its
-// own <Text> inside a flex-wrap row forces correct wrapping. See CLAUDE.md.
-// `style` is applied to each word <Text> (font/size/lineHeight/color only — NO
-// margins, or they'd multiply per line). Row spacing goes on `containerStyle`.
-function WrapText({
-  text,
-  style,
-  containerStyle,
-}: {
-  text: string;
-  style: StyleProp<TextStyle>;
-  containerStyle?: StyleProp<ViewStyle>;
-}) {
-  const words = text.split(/\s+/).filter(Boolean);
-  return (
-    <View style={[styles.wrapRow, containerStyle]}>
-      {words.map((word, i) => (
-        <Text key={i} style={style}>
-          {i === words.length - 1 ? word : `${word} `}
-        </Text>
-      ))}
     </View>
   );
 }
@@ -1203,8 +1166,6 @@ const styles = StyleSheet.create({
   optionText: { flex: 1, fontFamily: 'Newsreader_400Regular', fontSize: 20, letterSpacing: 0.1 },
 
   reflectItem: { marginTop: 18 },
-  // Per-word flex-wrap row hosting the question/response <Text>s (see WrapText).
-  wrapRow: { flexDirection: 'row', flexWrap: 'wrap' },
   reflectQuestion: { fontFamily: 'Newsreader_500Medium', fontSize: 17.5, lineHeight: 26 },
   reflectInput: {
     minHeight: 88,

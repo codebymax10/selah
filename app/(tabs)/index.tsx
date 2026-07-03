@@ -41,6 +41,7 @@ import { generateDevotional } from '@/lib/quickDevotional';
 import { useTranslation } from '@/lib/useTranslation';
 import { usePassageText } from '@/lib/usePassageText';
 import { NativeTabBar } from '@/modules/liquid-glass';
+import WrapText from '@/components/WrapText';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = Easing.out(Easing.cubic);
@@ -434,7 +435,7 @@ export default function HomeScreen() {
                 )}
               </View>
               {returnQuote !== '' && (
-                <Text style={[styles.threadQuote, { color: p.ink }]}>&ldquo;{returnQuote}&rdquo;</Text>
+                <WrapText text={`“${returnQuote}”`} style={[styles.threadQuote, { color: p.ink }]} />
               )}
               <Text style={[styles.threadAttr, { color: p.ink4 }]}>
                 {`${returnVerse.bookName} ${returnVerse.chapter}:${returnVerse.verse}${returnVerse.verseEnd && returnVerse.verseEnd > returnVerse.verse ? `-${returnVerse.verseEnd}` : ''}`.toUpperCase()}
@@ -443,7 +444,7 @@ export default function HomeScreen() {
               {devotional && !devotionalCollapsed ? (
                 <>
                   <View style={[styles.threadDivider, { backgroundColor: p.divider }]} />
-                  <Text style={[styles.devotionalText, { color: p.ink2 }]}>{devotional}</Text>
+                  <WrapText text={devotional} style={[styles.devotionalText, { color: p.ink2 }]} />
                   <Pressable onPress={() => openPlace(returnVerse)} hitSlop={8} style={styles.prayerAgain}>
                     <Text style={[styles.prayerAgainText, { color: p.accent }]}>
                       Open {returnVerse.bookName} {returnVerse.chapter} &rarr;
@@ -469,7 +470,7 @@ export default function HomeScreen() {
                       </>
                     )}
                   </Pressable>
-                  {devotionalError && <Text style={[styles.prayerError, { color: p.accent }]}>{devotionalError}</Text>}
+                  {devotionalError && <WrapText text={devotionalError} style={[styles.prayerError, { color: p.accent }]} />}
                 </>
               )}
             </View>

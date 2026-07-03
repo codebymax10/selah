@@ -33,6 +33,7 @@ import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
+import WrapText, { type WrapSegment } from '@/components/WrapText';
 import {
   APP_TRANSLATIONS,
   BIBLE_BOOKS,
@@ -390,9 +391,10 @@ function ReaderCustomizeSheet({
 
           <View style={[styles.readerPreview, { backgroundColor: colors.background, borderColor: colors.tabBarBorder }]}>
             <Text style={[styles.readerPreviewRef, { color: colors.accent }]}>John 1:1</Text>
-            <Text style={[styles.readerPreviewText, { color: colors.text }, typography]}>
-              In the beginning was the Word, and the Word was with God.
-            </Text>
+            <WrapText
+              text="In the beginning was the Word, and the Word was with God."
+              style={[styles.readerPreviewText, { color: colors.text }, typography]}
+            />
           </View>
 
           <View style={styles.readerControls}>
@@ -1070,34 +1072,30 @@ export default function BibleScreen() {
     });
   }
 
-  // Render a question with its verse reference turned into a tappable link. A
-  // reference whose verse isn't in this chapter is left as plain (un-tappable) text.
-  function renderReflectQuestion(text: string): React.ReactNode {
-    const nodes: React.ReactNode[] = [];
+  // Split a question into WrapText segments with its verse reference turned into
+  // a tappable link. A reference whose verse isn't in this chapter is left as
+  // plain (un-tappable) text.
+  function reflectQuestionSegments(text: string): WrapSegment[] {
+    const segs: WrapSegment[] = [];
     let lastIndex = 0;
-    let key = 0;
     VERSE_REF_RE.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = VERSE_REF_RE.exec(text)) !== null) {
-      if (match.index > lastIndex) nodes.push(text.slice(lastIndex, match.index));
+      if (match.index > lastIndex) segs.push({ text: text.slice(lastIndex, match.index) });
       const refText = match[0];
       if (reflectVerseLinesFor(refText).length > 0) {
-        nodes.push(
-          <Text
-            key={`vref-${key++}`}
-            onPress={() => openVersePopup(refText)}
-            style={[styles.reflectVerseLink, { color: colors.accent }]}
-          >
-            {refText}
-          </Text>,
-        );
+        segs.push({
+          text: refText,
+          style: [styles.reflectVerseLink, { color: colors.accent }],
+          onPress: () => openVersePopup(refText),
+        });
       } else {
-        nodes.push(refText);
+        segs.push({ text: refText });
       }
       lastIndex = match.index + refText.length;
     }
-    if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
-    return nodes;
+    if (lastIndex < text.length) segs.push({ text: text.slice(lastIndex) });
+    return segs;
   }
 
   // The primary button. Moving forward over an already-seen question is instant;
@@ -1822,9 +1820,7 @@ export default function BibleScreen() {
                     </Text>
                     <Ionicons name="chevron-forward" size={13} color={colors.textSecondary} />
                   </View>
-                  <Text style={[styles.searchResultText, { color: colors.text }]} numberOfLines={4}>
-                    {item.text}
-                  </Text>
+                  <WrapText text={item.text} style={[styles.searchResultText, { color: colors.text }]} maxLines={4} />
                   <Text style={[styles.searchResultNote, { color: colors.textSecondary }]}>
                     {item.relevanceNote}
                   </Text>
@@ -1873,17 +1869,16 @@ export default function BibleScreen() {
               <Text style={[styles.aiKicker, { color: colors.accent }]}>
                 {aiRequest?.kind === 'chapter' ? 'Chapter insight' : 'Verse insight'}
               </Text>
-              <Text style={[styles.aiReference, { color: colors.text }]}>{aiRequest?.reference}</Text>
-              <Text
+              <WrapText text={aiRequest?.reference ?? ''} style={[styles.aiReference, { color: colors.text }]} />
+              <WrapText
+                text={aiRequest?.preview ?? ''}
                 style={[
                   styles.aiPreview,
                   aiRequest?.kind === 'verse' && styles.aiScripturePreview,
                   { color: colors.textSecondary },
                 ]}
-                numberOfLines={aiRequest?.kind === 'chapter' ? 1 : 4}
-              >
-                {aiRequest?.preview}
-              </Text>
+                maxLines={aiRequest?.kind === 'chapter' ? 1 : 4}
+              />
             </View>
 
             {aiLoading ? (
@@ -1909,12 +1904,11 @@ export default function BibleScreen() {
                   return (
                     <View style={[styles.aiSectionCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
                       {reading.split(/\n{2,}/).filter(Boolean).map((para, index) => (
-                        <Text
+                        <WrapText
                           key={index}
+                          text={para.trim()}
                           style={[styles.aiSectionText, { color: colors.text }, index > 0 && styles.aiReadingSpacer]}
-                        >
-                          {para.trim()}
-                        </Text>
+                        />
                       ))}
                     </View>
                   );
@@ -1955,9 +1949,10 @@ export default function BibleScreen() {
                                 },
                               ]}
                             >
-                              <Text style={[styles.aiChatBubbleText, { color: isUser ? '#fff' : colors.text }]}>
-                                {message.content}
-                              </Text>
+                              <WrapText
+                                text={message.content}
+                                style={[styles.aiChatBubbleText, { color: isUser ? '#fff' : colors.text }]}
+                              />
                             </View>
                           );
                         })}
@@ -2322,9 +2317,11 @@ export default function BibleScreen() {
 
           {/* Verse */}
           <Text style={[styles.noteSectionLabel, { color: colors.accent }]}>Verse</Text>
-          <Text style={[styles.noteVerseText, { color: colors.text }]} numberOfLines={5}>
-            {verses.find(v => v.verse === noteVerseNum)?.text.trim()}
-          </Text>
+          <WrapText
+            text={verses.find(v => v.verse === noteVerseNum)?.text.trim() ?? ''}
+            style={[styles.noteVerseText, { color: colors.text }]}
+            maxLines={5}
+          />
 
           {/* Note input — elevated writing card (the focal object) */}
           <Text style={[styles.noteSectionLabel, { color: colors.accent }]}>Your note</Text>
@@ -2415,9 +2412,7 @@ export default function BibleScreen() {
               showsVerticalScrollIndicator={false}
             >
               <Text style={[styles.reflectReference, { color: colors.accent }]}>REFLECTION</Text>
-              <Text style={[styles.reflectTakeawayText, { color: colors.text }]}>
-                {reflectTakeaway}
-              </Text>
+              <WrapText text={reflectTakeaway ?? ''} style={[styles.reflectTakeawayText, { color: colors.text }]} />
 
               <View style={styles.reflectFooter}>
                 <Pressable
@@ -2452,9 +2447,10 @@ export default function BibleScreen() {
               <Text style={[styles.reflectReference, { color: colors.accent }]}>
                 {bookName} {chapter} · {translation.toUpperCase()}
               </Text>
-              <Text style={[styles.reflectQuestion, { color: colors.text }]}>
-                {renderReflectQuestion(currentReflectQuestion)}
-              </Text>
+              <WrapText
+                segments={reflectQuestionSegments(currentReflectQuestion)}
+                style={[styles.reflectQuestion, { color: colors.text }]}
+              />
 
               <TextInput
                 style={[
@@ -2545,10 +2541,14 @@ export default function BibleScreen() {
                   showsVerticalScrollIndicator={false}
                 >
                   {reflectVersePopup.lines.map(line => (
-                    <Text key={line.verse} style={[styles.versePopupText, { color: colors.text }]}>
-                      <Text style={[styles.versePopupVerseNum, { color: colors.accent }]}>{line.verse} </Text>
-                      {line.text}
-                    </Text>
+                    <WrapText
+                      key={line.verse}
+                      style={[styles.versePopupText, { color: colors.text }]}
+                      segments={[
+                        { text: `${line.verse} `, style: [styles.versePopupVerseNum, { color: colors.accent }] },
+                        { text: line.text },
+                      ]}
+                    />
                   ))}
                 </ScrollView>
                 <Pressable

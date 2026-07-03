@@ -12,6 +12,7 @@ import {
   dayReference,
   type Journey,
 } from '@/lib/journey/types';
+import WrapText from '@/components/WrapText';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The journey is the home's hero, composed as the title page of a fine edition —
@@ -144,9 +145,7 @@ function ActiveBody({
 
   return (
     <>
-      <Text style={[styles.theme, { color: C.ink }]} numberOfLines={3}>
-        {day.theme}
-      </Text>
+      <WrapText text={day.theme} style={[styles.theme, { color: C.ink }]} maxLines={3} />
 
       {/* Day position and the day's reference, side by side under the title. */}
       <Text style={styles.metaLine} numberOfLines={1}>
@@ -176,8 +175,8 @@ function InviteBody({
 }) {
   return (
     <>
-      <Text style={[styles.theme, { color: C.ink }]}>{title}</Text>
-      <Text style={[styles.invite, { color: C.ink2 }]}>{body}</Text>
+      <WrapText text={title} style={[styles.theme, { color: C.ink }]} />
+      <WrapText text={body} style={[styles.invite, { color: C.ink2 }]} />
       <Ornament />
       <CtaButton label={cta} onPress={onPress} />
     </>
@@ -187,7 +186,7 @@ function InviteBody({
 function BusyBody({ label }: { label: string }) {
   return (
     <View style={styles.busy}>
-      <Text style={[styles.busyText, { color: C.ink2 }]}>{label}</Text>
+      <WrapText text={label} style={[styles.busyText, { color: C.ink2 }]} />
       <Ornament />
     </View>
   );

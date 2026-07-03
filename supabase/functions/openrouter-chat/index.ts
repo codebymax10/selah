@@ -148,7 +148,10 @@ Deno.serve(async (req) => {
   // reflection) may retry: if the model's answer fails its guard — e.g. the
   // scripture "anchor" wasn't really in the passage — we ask again rather than
   // ship it. Quota is charged once above, so these retries don't re-charge.
-  const maxAttempts = operation.validate ? VALIDATION_MAX_ATTEMPTS : 1;
+  // Even unvalidated operations get a second attempt: it covers a transient
+  // upstream failure AND a capped generation (finish_reason "length"), so a
+  // mid-sentence cut is retried rather than shipped.
+  const maxAttempts = operation.validate ? VALIDATION_MAX_ATTEMPTS : 2;
   let content = '';
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let response: Response;
@@ -182,11 +185,13 @@ Deno.serve(async (req) => {
     }
 
     let candidate = '';
+    let finishReason = '';
     try {
       const data = await response.json() as {
         choices?: { finish_reason?: string; message?: { content?: string } }[];
       };
       candidate = data.choices?.[0]?.message?.content?.trim() ?? '';
+      finishReason = data.choices?.[0]?.finish_reason ?? '';
     } catch {
       // Falls through to the retry / empty-content handling below.
     }
@@ -196,6 +201,14 @@ Deno.serve(async (req) => {
     // Keep the most recent usable answer as a graceful fallback even if it never
     // passes the guard — a question without a verified anchor still beats an error.
     content = candidate;
+    if (finishReason === 'length') {
+      // The model ran into max_tokens, so the text is cut mid-thought. Budgets
+      // are sized so this should never happen — log it so a regression is
+      // visible, keep the truncated text only as a last-resort fallback, and
+      // spend a retry on a complete answer.
+      console.warn(`[openrouter-chat] ${operation.operation} hit max_tokens=${operation.maxTokens} (attempt ${attempt})`);
+      continue;
+    }
     if (!operation.validate || operation.validate(content)) break;
   }
 

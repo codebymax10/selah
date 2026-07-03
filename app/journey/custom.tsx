@@ -24,6 +24,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
+import WrapText from '@/components/WrapText';
 import { useJourney } from '@/lib/useJourney';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
@@ -200,10 +201,11 @@ export default function CustomJourneyScreen() {
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
           >
-            <Text style={[styles.heading, { color: C.ink }]}>Shape a path{'\n'}of your own</Text>
-            <Text style={[styles.sub, { color: C.ink3 }]}>
-              Tell Selah what you’re walking through, and it builds a reading path made for you.
-            </Text>
+            <WrapText text={'Shape a path\nof your own'} style={[styles.heading, { color: C.ink }]} />
+            <WrapText
+              text="Tell Selah what you’re walking through, and it builds a reading path made for you."
+              style={[styles.sub, { color: C.ink3 }]}
+            />
 
             {user ? (
               <>
@@ -233,7 +235,7 @@ export default function CustomJourneyScreen() {
                         { opacity: pressed ? 0.55 : 1 },
                       ]}
                     >
-                      <Text style={[styles.suggestText, { color: C.ink }]}>{c}</Text>
+                      <WrapText text={c} style={[styles.suggestText, { color: C.ink }]} />
                       <Ionicons name="add" size={18} color={C.gilt} />
                     </Pressable>
                   ))}
@@ -249,7 +251,7 @@ export default function CustomJourneyScreen() {
                   <Text style={[styles.ctaText, { color: C.accent }]}>Shape my path</Text>
                   <Text style={[styles.ctaArrow, { color: C.accent }]}>→</Text>
                 </Pressable>
-                {mode.kind === 'error' && <Text style={[styles.error, { color: C.gilt }]}>{mode.message}</Text>}
+                {mode.kind === 'error' && <WrapText text={mode.message} style={[styles.error, { color: C.gilt }]} />}
               </>
             ) : (
               <Pressable
@@ -260,9 +262,10 @@ export default function CustomJourneyScreen() {
                 ]}
               >
                 <Ionicons name="lock-closed-outline" size={16} color={C.gilt} />
-                <Text style={[styles.signInText, { color: C.gilt }]}>
-                  Sign in to shape a journey in your own words
-                </Text>
+                <WrapText
+                  text="Sign in to shape a journey in your own words"
+                  style={[styles.signInText, { color: C.gilt }]}
+                />
               </Pressable>
             )}
           </ScrollView>
@@ -335,8 +338,8 @@ function Reveal({
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
       >
         <Text style={[styles.revealKicker, { color: C.gilt }]}>YOUR JOURNEY</Text>
-        <Text style={[styles.revealTitle, { color: C.ink }]}>{journey.title}</Text>
-        <Text style={[styles.revealSubtitle, { color: C.ink2 }]}>{journey.subtitle}</Text>
+        <WrapText text={journey.title} style={[styles.revealTitle, { color: C.ink }]} />
+        <WrapText text={journey.subtitle} style={[styles.revealSubtitle, { color: C.ink2 }]} />
         <Ornament />
 
         <View style={styles.dayList}>
@@ -344,7 +347,7 @@ function Reveal({
             <View key={d.index} style={[styles.dayRow, { borderColor: C.hairline }]}>
               <Text style={[styles.dayNum, { color: C.gilt }]}>{i + 1}</Text>
               <View style={styles.flex}>
-                <Text style={[styles.dayTheme, { color: C.ink }]}>{d.theme}</Text>
+                <WrapText text={d.theme} style={[styles.dayTheme, { color: C.ink }]} />
                 <Text style={[styles.dayRef, { color: C.ink3 }]}>{dayReference(d)}</Text>
               </View>
             </View>
@@ -388,7 +391,7 @@ function Reveal({
                 <Ionicons name="arrow-forward" size={18} color={instruction.trim() ? C.onAccent : C.accent} />
               </Pressable>
             </View>
-            {reviseError && <Text style={[styles.editError, { color: C.gilt }]}>{reviseError}</Text>}
+            {reviseError && <WrapText text={reviseError} style={[styles.editError, { color: C.gilt }]} />}
             <Pressable onPress={() => setEditing(false)} hitSlop={8} style={styles.editCancel}>
               <Text style={[styles.revealLinkMuted, { color: C.ink4 }]}>Cancel</Text>
             </Pressable>

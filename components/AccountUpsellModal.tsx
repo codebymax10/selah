@@ -13,6 +13,7 @@ import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/lib/AuthContext';
 import { subscribeAccountUpsell } from '@/lib/accountUpsell';
+import WrapText from '@/components/WrapText';
 
 // The single, app-wide "create a free account" prompt. It listens on the
 // accountUpsell channel, so anything (including the AI proxy in lib/) can raise
@@ -122,12 +123,10 @@ export function AccountUpsellModal() {
           </View>
 
           <Text style={styles.title}>Free during launch</Text>
-          <Text style={styles.body}>
-            You’ve reached the end of your free preview. While Selah is getting started,
-            a free account unlocks unlimited explanations, journeys, and prayers, with
-            your library synced across your devices — free for now, as a thank-you for
-            being here early.
-          </Text>
+          <WrapText
+            text="You’ve reached the end of your free preview. While Selah is getting started, a free account unlocks unlimited explanations, journeys, and prayers, with your library synced across your devices — free for now, as a thank-you for being here early."
+            style={styles.body}
+          />
 
           <View style={styles.actions}>
             {/* Native Apple sheet can't link to a guest — upgrade goes through the
@@ -170,7 +169,7 @@ export function AccountUpsellModal() {
             </Pressable>
           </View>
 
-          {error && <Text style={styles.error}>{error}</Text>}
+          {error && <WrapText text={error} style={styles.error} />}
 
           <Pressable onPress={dismiss} disabled={pending !== null} hitSlop={8} style={styles.later}>
             <Text style={styles.laterText}>Maybe later</Text>

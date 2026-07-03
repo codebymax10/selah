@@ -1,6 +1,7 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { dayKey, type StreakDetails } from '@/lib/useStreak';
+import WrapText from '@/components/WrapText';
 
 // The streak record, set as a fine edition — the same visual language as the
 // journey card and the account prompt: a warm ivory plate inside an inset gilt
@@ -83,11 +84,14 @@ export default function StreakModal({ visible, onClose, details }: Props) {
               ) : (
                 <>
                   <Text style={styles.headline}>{total > 0 ? 'Pick it back up' : 'Begin today'}</Text>
-                  <Text style={styles.sub}>
-                    {total > 0
-                      ? 'Open a verse or save a reflection to start a new rhythm.'
-                      : 'Open a verse or save a reflection, and your rhythm begins.'}
-                  </Text>
+                  <WrapText
+                    text={
+                      total > 0
+                        ? 'Open a verse or save a reflection to start a new rhythm.'
+                        : 'Open a verse or save a reflection, and your rhythm begins.'
+                    }
+                    style={styles.sub}
+                  />
                 </>
               )}
 

@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
+import WrapText, { type WrapSegment } from '@/components/WrapText';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { useTranslation } from '@/lib/useTranslation';
 import { useLibrary } from '@/lib/useLibrary';
@@ -341,9 +342,7 @@ export default function AskScreen() {
             <Text style={[styles.readBtnText, { color: colors.accent }]}>Read</Text>
           </View>
         </View>
-        <Text style={[styles.passageText, { color: colors.text }]}>
-          {'"'}{passage.text}{'"'}
-        </Text>
+        <WrapText text={`"${passage.text}"`} style={[styles.passageText, { color: colors.text }]} />
       </Pressable>
     );
   }
@@ -369,9 +368,7 @@ export default function AskScreen() {
           ]}
         >
           <View style={[styles.minimizedDot, { backgroundColor: colors.accent }]} />
-          <Text style={[styles.minimizedQuestion, { color: colors.textSecondary }]}>
-            {entry.question}
-          </Text>
+          <WrapText text={entry.question} style={[styles.minimizedQuestion, { color: colors.textSecondary }]} />
           <Ionicons name="chevron-down" size={15} color={colors.textSecondary} style={styles.minimizedChevron} />
         </Pressable>
       );
@@ -380,24 +377,20 @@ export default function AskScreen() {
     return (
       <View key={entry.id} onLayout={handleActiveCardLayout} style={styles.activeBlock}>
         <View style={[styles.answerCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
-          <Text style={[styles.cardQuestion, { color: colors.text }]}>{entry.question}</Text>
+          <WrapText text={entry.question} style={[styles.cardQuestion, { color: colors.text }]} />
           <View style={[styles.cardDivider, { backgroundColor: colors.tabBarBorder }]} />
-          <Text style={[styles.answerText, { color: colors.text }]}>
-            {parseScriptureRefs(entry.answer).map((seg, i) =>
-              seg.type === 'ref' ? (
-                <Text
-                  key={i}
-                  style={[styles.answerRef, { color: colors.accent }]}
-                  onPress={() => openScriptureRef(seg.ref)}
-                  suppressHighlighting={false}
-                >
-                  {seg.text}
-                </Text>
-              ) : (
-                seg.text
-              ),
+          <WrapText
+            style={[styles.answerText, { color: colors.text }]}
+            segments={parseScriptureRefs(entry.answer).map((seg): WrapSegment =>
+              seg.type === 'ref'
+                ? {
+                    text: seg.text,
+                    style: [styles.answerRef, { color: colors.accent }],
+                    onPress: () => openScriptureRef(seg.ref),
+                  }
+                : { text: seg.text },
             )}
-          </Text>
+          />
         </View>
 
         {entry.passages.length > 0 && (
@@ -474,7 +467,7 @@ export default function AskScreen() {
 
             {error && (
               <View style={[styles.notice, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
-                <Text style={[styles.noticeText, { color: colors.text }]}>{error}</Text>
+                <WrapText text={error} style={[styles.noticeText, { color: colors.text }]} />
               </View>
             )}
 
@@ -502,9 +495,7 @@ export default function AskScreen() {
                     ]}
                   >
                     <View style={[styles.suggestRule, { backgroundColor: colors.accent }]} />
-                    <Text style={[styles.suggestText, { color: colors.text }]} numberOfLines={2}>
-                      {suggestion}
-                    </Text>
+                    <WrapText text={suggestion} style={[styles.suggestText, { color: colors.text }]} maxLines={2} />
                     <Ionicons name="chevron-forward" size={15} color={colors.textSecondary} />
                   </Pressable>
                 ))}
@@ -556,9 +547,7 @@ export default function AskScreen() {
                     ]}
                   >
                     <View style={styles.recentBody}>
-                      <Text style={[styles.recentQuestion, { color: colors.text }]} numberOfLines={2}>
-                        {item.question}
-                      </Text>
+                      <WrapText text={item.question} style={[styles.recentQuestion, { color: colors.text }]} maxLines={2} />
                       <Text style={[styles.recentMeta, { color: colors.textSecondary }]}>
                         {formatRelativeTime(item.createdAt)} · {item.passages.length} passages
                       </Text>

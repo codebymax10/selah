@@ -42,6 +42,7 @@ import { useNotificationPreference, type NotificationPreference } from '@/lib/us
 import { useNotificationRhythm, type NotificationRhythm } from '@/lib/useNotificationRhythm';
 import { requestNotificationPermission } from '@/lib/notifications/scheduler';
 import { NativeTabBar } from '@/modules/liquid-glass';
+import WrapText from '@/components/WrapText';
 import {
   EXPERIENCE_LABELS,
   useOnboardingProfile,
@@ -478,7 +479,7 @@ export default function AccountScreen() {
             <Text style={[styles.dateline, { color: p.ink4 }]}>ACCOUNT</Text>
           </View>
 
-          <Text style={[styles.name, { color: p.ink }]} numberOfLines={2}>{name}</Text>
+          <WrapText text={name} style={[styles.name, { color: p.ink }]} maxLines={2} />
           <Text style={[styles.identityMeta, { color: p.ink3 }]} numberOfLines={1}>
             {isSignedIn
               ? email ?? `Signed in${provider ? ` with ${titleCase(provider)}` : ''}`
@@ -534,18 +535,25 @@ export default function AccountScreen() {
                   </>
                 )}
               </Pressable>
-              {authError && <Text style={[styles.authError, { color: p.accent }]}>{authError}</Text>}
-              <Text style={[styles.legal, { color: p.ink4 }]}>
-                By continuing you agree to our{' '}
-                <Text style={[styles.legalLink, { color: p.ink3 }]} onPress={() => router.push('/legal/terms')}>
-                  Terms
-                </Text>
-                {' '}and{' '}
-                <Text style={[styles.legalLink, { color: p.ink3 }]} onPress={() => router.push('/legal/privacy')}>
-                  Privacy Policy
-                </Text>
-                .
-              </Text>
+              {authError && <WrapText text={authError} style={[styles.authError, { color: p.accent }]} />}
+              <WrapText
+                style={[styles.legal, { color: p.ink4 }]}
+                segments={[
+                  { text: 'By continuing you agree to our ' },
+                  {
+                    text: 'Terms',
+                    style: [styles.legalLink, { color: p.ink3 }],
+                    onPress: () => router.push('/legal/terms'),
+                  },
+                  { text: ' and ' },
+                  {
+                    text: 'Privacy Policy',
+                    style: [styles.legalLink, { color: p.ink3 }],
+                    onPress: () => router.push('/legal/privacy'),
+                  },
+                  { text: '.' },
+                ]}
+              />
             </View>
           )}
         </Animated.View>
@@ -708,11 +716,12 @@ export default function AccountScreen() {
               <Text style={[styles.supportTitle, { color: p.ink }]}>
                 {supportKind === 'problem' ? 'Report a problem' : 'Send feedback'}
               </Text>
-              <Text style={[styles.supportHint, { color: p.ink2 }]}>
-                {supportKind === 'problem'
+              <WrapText
+                text={supportKind === 'problem'
                   ? 'Tell us what went wrong, with as much detail as you can.'
                   : 'Share an idea, request, or anything on your mind.'}
-              </Text>
+                style={[styles.supportHint, { color: p.ink2 }]}
+              />
               <TextInput
                 style={[styles.supportInput, { color: p.ink, borderColor: p.cardBorder, backgroundColor: p.field }]}
                 value={supportDraft}

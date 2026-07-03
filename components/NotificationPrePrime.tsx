@@ -7,6 +7,7 @@ import { useJourney } from '@/lib/useJourney';
 import { useNotificationPreference } from '@/lib/useNotificationPreference';
 import { requestNotificationPermission } from '@/lib/notifications/scheduler';
 import { hasSeenPrimePrompt, markPrimePromptSeen } from '@/lib/notifications/primePrompt';
+import WrapText from '@/components/WrapText';
 
 // The warm invitation that turns a download into a daily reader. Shown ONCE, and
 // only after the reader has invested something (a first highlight, or a finished
@@ -56,10 +57,10 @@ export default function NotificationPrePrime() {
           </View>
 
           <Text style={styles.title}>A verse each morning</Text>
-          <Text style={styles.body}>
-            A curated verse to sit with — sometimes one you’ve saved yourself — and a
-            gentle nudge to stay with your reading plan.
-          </Text>
+          <WrapText
+            text="A curated verse to sit with — sometimes one you’ve saved yourself — and a gentle nudge to stay with your reading plan."
+            style={styles.body}
+          />
 
           <Pressable
             style={({ pressed }) => [styles.primary, { opacity: pressed ? 0.9 : 1 }]}

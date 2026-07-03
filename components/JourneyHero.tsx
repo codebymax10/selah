@@ -21,6 +21,7 @@ import {
   dayReference,
   type Journey,
 } from '@/lib/journey/types';
+import WrapText from '@/components/WrapText';
 
 // The hero is the screen's one elevated focal object. In light mode it's an
 // illuminated ivory plate — the same warm parchment family as the cards, but
@@ -190,7 +191,7 @@ export default function JourneyHero({
             />
           )}
 
-          {error && <Text style={[styles.error, { color: p.gilt }]}>{error}</Text>}
+          {error && <WrapText text={error} style={[styles.error, { color: p.gilt }]} />}
 
           {/* Gilt inner frame. */}
           <View style={[styles.frame, { borderColor: p.giltFrame }]} pointerEvents="none" />
@@ -235,9 +236,7 @@ function ActiveBody({
 
   return (
     <>
-      <Text style={[styles.title, { color: p.ink }]} numberOfLines={3}>
-        {journey.title}
-      </Text>
+      <WrapText text={journey.title} style={[styles.title, { color: p.ink }]} maxLines={3} />
 
       <View style={styles.dayRow}>
         <Text style={[styles.dayKicker, { color: p.ink3 }]}>
@@ -245,9 +244,7 @@ function ActiveBody({
         </Text>
         <Text style={[styles.dayRef, { color: p.ink3 }]}>{dayReference(day)}</Text>
       </View>
-      <Text style={[styles.dayTheme, { color: p.ink2 }]} numberOfLines={2}>
-        {day.theme}
-      </Text>
+      <WrapText text={day.theme} style={[styles.dayTheme, { color: p.ink2 }]} maxLines={2} />
 
       {/* Progress track */}
       <View style={[styles.track, { backgroundColor: p.track }]}>
@@ -310,8 +307,8 @@ function InviteBody({
 }) {
   return (
     <>
-      <Text style={[styles.title, { color: p.ink }]}>{title}</Text>
-      <Text style={[styles.invite, { color: p.ink2 }]}>{body}</Text>
+      <WrapText text={title} style={[styles.title, { color: p.ink }]} />
+      <WrapText text={body} style={[styles.invite, { color: p.ink2 }]} />
       <ActionBand p={p} label={cta} onPress={onPress} style={{ marginTop: 18 }} />
     </>
   );

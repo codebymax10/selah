@@ -659,6 +659,12 @@ function journeyResponseIsUsable(content: string): boolean {
   return seen.size >= JOURNEY_MIN_VALID_DAYS;
 }
 
+// maxTokens rule: the cap must clear the prompt's word target (~1.4 tokens/word)
+// PLUS at least ~450 tokens of headroom — the default Gemini flash model burns
+// thinking tokens against max_tokens even with reasoning disabled (observed
+// 200+; see the bible_devotional_explain note, which shipped truncated at a
+// 210-token margin). A generous cap costs nothing when the model finishes
+// naturally, so round up, never down.
 function built(
   operation: AiOperation,
   feature: AiFeature,
@@ -834,7 +840,7 @@ export function buildOperation(
         "ask",
         3,
         1,
-        420,
+        800,
         0.35,
         [
           {
@@ -860,7 +866,7 @@ export function buildOperation(
       "ask",
       3,
       1,
-      320,
+      700,
       0.35,
       [
         {
@@ -956,7 +962,7 @@ export function buildOperation(
       feature,
       context === "journey" ? 14 : 5,
       1,
-      280,
+      600,
       0.72,
       [
         { role: "system", content: BIBLE_REFLECTION_PROMPT },
@@ -1061,7 +1067,7 @@ export function buildOperation(
       "journey_day",
       14,
       1,
-      220,
+      600,
       0.7,
       [
         { role: "system", content: JOURNEY_REFLECT_QUESTION_PROMPT },
@@ -1094,7 +1100,7 @@ export function buildOperation(
       "journey_day",
       14,
       1,
-      200,
+      500,
       0.6,
       [
         { role: "system", content: JOURNEY_REFLECT_CLOSE_PROMPT },
@@ -1146,7 +1152,7 @@ export function buildOperation(
       "ask",
       3,
       2,
-      450,
+      800,
       0.55,
       [
         { role: "system", content: BIBLE_PASSAGE_CHAT_PROMPT },
@@ -1199,7 +1205,7 @@ export function buildOperation(
       "journey",
       2,
       5,
-      2_500,
+      4_000,
       operation === "journey_generate" ? 0.7 : 0.6,
       [
         { role: "system", content: JOURNEY_PROMPT },
@@ -1221,7 +1227,7 @@ export function buildOperation(
       "extra",
       4,
       1,
-      220,
+      500,
       0.6,
       [
         { role: "system", content: QUICK_PRAYER_PROMPT },
@@ -1242,7 +1248,7 @@ export function buildOperation(
     "extra",
     4,
     1,
-    240,
+    500,
     0.5,
     [
       { role: "system", content: QUICK_DEVOTIONAL_PROMPT },
