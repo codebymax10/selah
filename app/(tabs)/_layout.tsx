@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { Platform } from 'react-native';
+import { InteractionManager, Platform } from 'react-native';
 import { useEffect, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
 import { NativeTabBar } from '@/modules/liquid-glass';
@@ -16,6 +16,33 @@ const TABS = [
 // to it still resolves — it just no longer has a tab-bar button. The Home
 // header avatar is now the entry point.
 
+// Tab screens are lazy-mounted, so the first tap on Bible/Ask/Library used to
+// pay the screen's full first mount (Bible builds a whole chapter word-by-word)
+// — the bar flipped instantly while the screen lagged ~1s behind. Pre-mount
+// them offscreen once Home has settled; taps then just reveal a built tree.
+// Staggered so each mount commits in its own frame instead of one long JS
+// block. 'account' is left lazy: it mounts an entrance animation that should
+// play on the user's first real visit, and it isn't on the tab bar anyway.
+const PRELOAD_TABS = ['bible', 'ask', 'study'];
+
+function usePreloadTabs(navigation: BottomTabBarProps['navigation']) {
+  const navRef = useRef(navigation);
+  navRef.current = navigation;
+
+  useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const task = InteractionManager.runAfterInteractions(() => {
+      PRELOAD_TABS.forEach((name, i) => {
+        timers.push(setTimeout(() => navRef.current.preload(name), 400 + i * 400));
+      });
+    });
+    return () => {
+      task.cancel();
+      timers.forEach(clearTimeout);
+    };
+  }, []);
+}
+
 // Module-level refs so the event listener closure always reads the latest values
 // without needing to be re-registered on every render.
 let _navigate: ((name: string) => void) | null = null;
@@ -26,6 +53,7 @@ let _currentIndex = 0;
 // directly — same object LiquidGlassTabBar uses to switch tabs (proven to work).
 function IOSNativeTabBar({ navigation, state }: BottomTabBarProps) {
   const installed = useRef(false);
+  usePreloadTabs(navigation);
 
   // Keep module-level refs current every render (synchronous, always fresh).
   _navigate = (name: string) => navigation.navigate(name as never);
@@ -61,6 +89,11 @@ function IOSNativeTabBar({ navigation, state }: BottomTabBarProps) {
   return null; // UITabBarController provides all the visuals
 }
 
+function AndroidTabBar(props: BottomTabBarProps) {
+  usePreloadTabs(props.navigation);
+  return <LiquidGlassTabBar {...props} />;
+}
+
 export default function TabLayout() {
   useEffect(() => {
     if (Platform.OS === 'ios') NativeTabBar.setVisible(true, false);
@@ -71,7 +104,7 @@ export default function TabLayout() {
       tabBar={
         Platform.OS === 'ios'
           ? (props) => <IOSNativeTabBar {...props} />
-          : (props) => <LiquidGlassTabBar {...props} />
+          : (props) => <AndroidTabBar {...props} />
       }
       screenOptions={{ headerShown: false }}
     >
