@@ -24,7 +24,7 @@ import { useTranslation } from '@/lib/useTranslation';
 import { useLibrary } from '@/lib/useLibrary';
 import { useLastRead } from '@/lib/useLastRead';
 import { clearVerseTarget, setVerseTarget } from '@/lib/verseTarget';
-import { askBibleFollowUp, askBibleQuestion, type AskPassage } from '@/lib/bibleAsk';
+import { askBibleFollowUp, askBibleQuestion, type AskAnswerResult, type AskPassage } from '@/lib/bibleAsk';
 import { parseScriptureRefs, type ScriptureRef } from '@/lib/scriptureRefs';
 import { useAskHistory, type AskHistoryItem } from '@/lib/useAskHistory';
 import { useOnboardingProfile, type CurrentNeed } from '@/lib/useOnboardingProfile';
@@ -138,14 +138,20 @@ export default function AskScreen() {
   const [current, setCurrent] = useState<AskHistoryItem | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingDone, setLoadingDone] = useState(false);
-  // Holds a finished answer while the progress ring sweeps closed; applied in onDone.
-  const pendingResultRef = useRef<AskHistoryItem | null>(null);
+  // Holds a finished answer while the progress ring sweeps closed; applied in
+  // onDone. Not yet in history: saving is deferred to onDone so the recent-
+  // questions list doesn't visibly update behind the closing ring — the recent
+  // row and the answer page must appear in the same frame.
+  const pendingResultRef = useRef<AskAnswerResult | null>(null);
   // Bumped whenever an in-flight ask is abandoned (new ask, opening a recent
   // question) so the stale continuation doesn't resurrect the loader.
   const askSeqRef = useRef(0);
 
   function cancelPendingAsk() {
     askSeqRef.current += 1;
+    // An answer that already arrived still belongs in history — it just never
+    // becomes the visible page, because the reader moved on mid-sweep.
+    if (pendingResultRef.current) saveResult(pendingResultRef.current);
     pendingResultRef.current = null;
     setLoading(false);
     setLoadingDone(false);
@@ -255,11 +261,14 @@ export default function AskScreen() {
     try {
       setLoadingLabel('Reviewing the references...');
       const result = await askBibleQuestion(question, translation, profile?.experience, readerName);
-      const item = saveResult(result);
-      if (seq !== askSeqRef.current) return;
+      if (seq !== askSeqRef.current) {
+        // Abandoned mid-flight — keep the fetched answer in history anyway.
+        saveResult(result);
+        return;
+      }
       setQuery('');
-      // The result stays hidden while the ring sweeps shut; onDone applies it.
-      pendingResultRef.current = item;
+      // The result stays hidden while the ring sweeps shut; onDone saves and applies it.
+      pendingResultRef.current = result;
       setLoadingDone(true);
     } catch (e: unknown) {
       if (seq !== askSeqRef.current) return;
@@ -495,9 +504,12 @@ export default function AskScreen() {
                   fill
                   done={loadingDone}
                   onDone={() => {
-                    const item = pendingResultRef.current;
+                    const result = pendingResultRef.current;
                     pendingResultRef.current = null;
-                    if (item) {
+                    if (result) {
+                      // Save and show in one commit: the recent-questions row
+                      // must never render while the landing is still on screen.
+                      const item = saveResult(result);
                       setCurrent(item);
                       setSelectedAnswerId(null);
                       setExpandedAnswerId(item.id);
