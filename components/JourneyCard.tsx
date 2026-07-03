@@ -12,6 +12,7 @@ import {
   dayReference,
   type Journey,
 } from '@/lib/journey/types';
+import { type NextJourneySuggestion } from '@/constants/StarterJourneys';
 import WrapText from '@/components/WrapText';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -48,25 +49,33 @@ type Props = {
   active: Journey | null;
   hasHistory: boolean;
   loading?: boolean;
+  /** The one plan Home recommends once a journey has been finished (and none is
+   *  active). Rendered as the card's continuation state: the plan itself with a
+   *  solid Begin CTA, plus a quiet "choose different" line beneath it. */
+  suggestion?: NextJourneySuggestion | null;
   onContinue: (dayIndex: number) => void;
   onOpenCreate: () => void;
+  onBeginSuggested?: (suggestion: NextJourneySuggestion) => void;
 };
 
 export default function JourneyCard({
   active,
   hasHistory,
   loading,
+  suggestion,
   onContinue,
   onOpenCreate,
+  onBeginSuggested,
 }: Props) {
   const showInvite = !active;
+  const showNext = !active && hasHistory && !!suggestion && !!onBeginSuggested;
 
   // With an active plan, the eyebrow carries the plan's own name; without one it
   // keeps the "your journey" framing for the invite states.
   const eyebrow = active
     ? (active.title?.trim() ? active.title.trim().toUpperCase() : 'YOUR JOURNEY')
     : hasHistory
-      ? 'WHAT’S NEXT'
+      ? 'CONTINUE YOUR PATH'
       : 'START HERE';
 
   function openCreate() {
@@ -83,6 +92,18 @@ export default function JourneyCard({
           <BusyBody label="Your journey" />
         ) : active ? (
           <ActiveBody journey={active} onContinue={onContinue} />
+        ) : showNext ? (
+          <NextBody
+            suggestion={suggestion}
+            onBegin={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+              onBeginSuggested(suggestion);
+            }}
+            onChooseDifferent={() => {
+              Haptics.selectionAsync();
+              onOpenCreate();
+            }}
+          />
         ) : (
           <InviteBody
             title={hasHistory ? 'Ready for what’s next' : 'Your daily reading'}
@@ -158,6 +179,36 @@ function ActiveBody({
         label={dayLabel}
         onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onContinue(idx); }}
       />
+    </>
+  );
+}
+
+// The continuation state — a finished reader with no active plan. The suggested
+// next journey is set like a title page of its own: its name as the hero, its
+// one-line arc beneath, the solid Begin CTA, and a quiet alternative under it.
+function NextBody({
+  suggestion,
+  onBegin,
+  onChooseDifferent,
+}: {
+  suggestion: NextJourneySuggestion;
+  onBegin: () => void;
+  onChooseDifferent: () => void;
+}) {
+  const title = suggestion.kind === 'starter' ? suggestion.starter.title : 'Shape your own';
+  const body =
+    suggestion.kind === 'starter'
+      ? suggestion.starter.subtitle
+      : 'A path in your own words, built around what is on your heart.';
+  return (
+    <>
+      <WrapText text={title} style={[styles.theme, { color: C.ink }]} maxLines={3} />
+      <WrapText text={body} style={[styles.invite, { color: C.ink2 }]} />
+      <Ornament />
+      <CtaButton label="Begin this journey" onPress={onBegin} />
+      <Pressable onPress={onChooseDifferent} hitSlop={10} style={({ pressed }) => [styles.altLink, { opacity: pressed ? 0.5 : 1 }]}>
+        <Text style={[styles.altLinkText, { color: C.gilt }]}>or choose a different journey</Text>
+      </Pressable>
     </>
   );
 }
@@ -351,6 +402,14 @@ const styles = StyleSheet.create({
   ctaArrow: {
     fontFamily: 'Newsreader_400Regular',
     fontSize: 15,
+    includeFontPadding: false,
+  },
+  // The quiet way out of the suggested plan — a gilt text line under the CTA.
+  altLink: { marginTop: 18, alignItems: 'center' },
+  altLinkText: {
+    fontFamily: 'Newsreader_500Medium',
+    fontSize: 14.5,
+    letterSpacing: 0.2,
     includeFontPadding: false,
   },
 });

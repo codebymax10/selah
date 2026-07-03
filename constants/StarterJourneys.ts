@@ -584,6 +584,92 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       },
     ],
   },
+  {
+    key: 'living-it-out',
+    title: 'Living It Out',
+    subtitle: 'What following Jesus looks like in ordinary daily life.',
+    blurb: 'Faith for the day after.',
+    icon: 'footsteps-outline',
+    days: [
+      {
+        theme: 'Life together',
+        bookId: 'acts', bookName: 'Acts', chapter: 2, verseStart: 42, verseEnd: 47,
+        explanation: `Right after the resurrection, the very first believers settle into a simple shared rhythm: the apostles' teaching, fellowship, meals around a table, and prayer. Their faith isn't a private project — it's a life lived together, marked by glad and generous hearts, and day by day God adds to their number. From the start, following Jesus has been something people do side by side. You were never meant to carry this alone; part of God's gift to you is other people walking the same road, and a place at their table.`,
+        reflect: [
+          `What do you notice about the rhythm of these first believers' lives?`,
+          `What does it reveal about God that he sets new believers in a family?`,
+          `Where does your faith feel like something you carry alone?`,
+          `What is one step toward community you could take this week?`,
+        ],
+      },
+      {
+        theme: 'Abide in the vine',
+        bookId: 'john', bookName: 'John', chapter: 15, verseStart: 1, verseEnd: 11,
+        explanation: `On his last night, Jesus gives his friends a picture to live by: he is the vine, and they are branches. Fruit doesn't come from a branch straining harder; it comes from staying connected — "apart from me you can do nothing." The Christian life, he says, is less about performing for God and more about remaining in him, the way a branch simply stays where the life is. So begin there. Stay close, keep talking to him, keep returning — and let him grow in you what you could never force.`,
+        reflect: [
+          `What stands out to you in the picture of the vine and branches?`,
+          `What does it reveal about where God says real life comes from?`,
+          `Where have you been straining instead of staying connected?`,
+          `What would abiding in him look like in your ordinary day?`,
+        ],
+      },
+      {
+        theme: 'Fruit the Spirit grows',
+        bookId: 'galatians', bookName: 'Galatians', chapter: 5, verseStart: 22, verseEnd: 26,
+        explanation: `Love, joy, peace, patience, kindness, goodness, faithfulness, gentleness, self-control — Paul calls these the fruit of the Spirit, not the achievements of the Christian. Fruit isn't bolted onto a tree; it grows from the life inside it. God himself, by his Spirit, produces this character in people who keep in step with him — slowly, season by season. So you don't have to white-knuckle your way into becoming patient or kind. Walk with him daily, and trust the Gardener to grow in you what only he can.`,
+        reflect: [
+          `Which of these qualities draws you the most as you read the list?`,
+          `What does it mean that this is the Spirit's fruit, not your achievement?`,
+          `Where have you been trying to change yourself by sheer effort?`,
+          `What might keeping in step with the Spirit look like today?`,
+        ],
+      },
+      {
+        theme: 'Not neglecting to meet',
+        bookId: 'hebrews', bookName: 'Hebrews', chapter: 10, verseStart: 19, verseEnd: 25,
+        explanation: `Because of Jesus, we can draw near to God with confidence — and in the same breath, the writer says: hold fast, stir one another up to love, and don't neglect meeting together. Drawing near to God and drawing near to his people belong to the same life. This was written to believers tempted to drift away quietly, and the remedy given is simple: keep showing up, keep encouraging each other. Faith that lasts is rarely a solo act. Finding a church — a real gathering of ordinary believers — isn't an extra; it's how God keeps you.`,
+        reflect: [
+          `What do you notice about how drawing near to God and to people sit together here?`,
+          `What does it show about God that he builds encouragement into his design?`,
+          `What has kept you distant from a community of believers?`,
+          `What would "not neglecting to meet" look like for you this month?`,
+        ],
+      },
+      {
+        theme: 'Planted by streams of water',
+        bookId: 'psalms', bookName: 'Psalms', chapter: 1, verseStart: 1, verseEnd: 6,
+        explanation: `The Bible opens its songbook with a picture of a flourishing life: a tree planted by streams of water, leaves that don't wither, fruit in season. Its secret is simple — this person delights in God's word and returns to it day and night, the way roots keep reaching for water. Not cramming, not homework: a slow, steady habit of drinking deep. You've been doing exactly that these past days. Keep going — a few verses met honestly each day will root you more deeply than any rushed chapters ever could.`,
+        reflect: [
+          `What do you notice about the tree in this psalm?`,
+          `What does it suggest about how God nourishes a life?`,
+          `What tends to crowd out time with his word in your days?`,
+          `What small, steady reading rhythm could you actually keep?`,
+        ],
+      },
+      {
+        theme: 'Salt and light',
+        bookId: 'matthew', bookName: 'Matthew', chapter: 5, verseStart: 13, verseEnd: 16,
+        explanation: `Jesus tells his followers what they now are: salt of the earth, light of the world. Not what they might become after years of study — what they already are, by belonging to him. And the way the light shines is disarmingly ordinary: good works done where people can see them, so that others glimpse the Father behind them. You don't need a platform or perfect answers to point people to God. Your patience at work, your honesty, your quiet kindness — that is the lamp on its stand. Live it, and let it shine.`,
+        reflect: [
+          `What strikes you about Jesus saying you already are salt and light?`,
+          `What does it reveal about how God chooses to be seen in the world?`,
+          `Where in your everyday life could your light be shining?`,
+          `What is one good, visible act you could offer someone today?`,
+        ],
+      },
+      {
+        theme: 'He who began a good work',
+        bookId: 'philippians', bookName: 'Philippians', chapter: 1, verseStart: 3, verseEnd: 6,
+        explanation: `Paul looks at a young church he loves and tells them the ground of his confidence — not their discipline or progress, but this: "he who began a good work in you will bring it to completion at the day of Jesus Christ." What God starts, God finishes. These days of reading are not a course you've completed; they are the early pages of a work he has begun in you and intends to see through. So keep walking — imperfectly, honestly, one day at a time — held by the One who never abandons what he starts.`,
+        reflect: [
+          `What stands out in where Paul places his confidence?`,
+          `What does it mean to you that God finishes what he begins?`,
+          `Where do you doubt that God will keep working in you?`,
+          `As this journey ends, what is one rhythm you want to carry forward?`,
+        ],
+      },
+    ],
+  },
 ];
 
 const DEFAULT_BASIS: JourneyBasis = { reason: 'understand', experience: 'new', needs: ['reading_path'] };
@@ -626,11 +712,54 @@ export function buildJourneyFromStarter(
     id: `journey-${now}-${Math.random().toString(36).slice(2, 7)}`,
     title: starter.title,
     subtitle: starter.subtitle,
+    starterKey: starter.key,
     createdAt: now,
     days,
     translation,
     basis,
   };
+}
+
+// ── What to read next ────────────────────────────────────────────────────────
+// Hand-authored pastoral sequencing for the completion moment: each starter
+// names, in order, the starters that most naturally follow it. The first one
+// the reader hasn't already finished wins; when a list runs dry (or the
+// finished journey was custom-built), the suggestion falls through to the
+// custom path. Deliberately dumb — no model call, instant and offline, and the
+// sequencing stays a human content decision.
+const NEXT_STARTER: Record<string, string[]> = {
+  'who-is-jesus': ['living-it-out', 'gods-love'],
+  'start-at-beginning': ['who-is-jesus', 'living-it-out'],
+  'gods-love': ['living-it-out', 'learning-to-pray'],
+  'peace-in-anxiety': ['gods-love', 'learning-to-pray'],
+  'hope-when-hard': ['gods-love', 'peace-in-anxiety'],
+  'learning-to-pray': ['living-it-out', 'who-is-jesus'],
+  'living-it-out': ['who-is-jesus'],
+};
+const DEFAULT_NEXT = ['living-it-out'];
+
+export type NextJourneySuggestion =
+  | { kind: 'starter'; starter: StarterJourney }
+  | { kind: 'custom' };
+
+/**
+ * Pick the one journey to recommend when `finished` completes. `history` is the
+ * graduated-journeys list; the just-finished journey is excluded explicitly so
+ * this works whether or not it has been moved into history yet.
+ */
+export function suggestNextJourney(finished: Journey, history: Journey[]): NextJourneySuggestion {
+  const done = new Set<string>();
+  if (finished.starterKey) done.add(finished.starterKey);
+  for (const j of history) {
+    if (j.starterKey) done.add(j.starterKey);
+  }
+  const ordered = (finished.starterKey && NEXT_STARTER[finished.starterKey]) || DEFAULT_NEXT;
+  for (const key of ordered) {
+    if (done.has(key)) continue;
+    const starter = STARTER_JOURNEYS.find(s => s.key === key);
+    if (starter) return { kind: 'starter', starter };
+  }
+  return { kind: 'custom' };
 }
 
 // Dev-only integrity guard: runs at import time so a malformed starter is
@@ -663,5 +792,15 @@ if (__DEV__) {
         throw new Error(`StarterJourneys: "${s.key}" ${d.bookName} ${d.chapter} needs exactly 4 reflect prompts.`);
       }
     }
+  }
+  for (const [from, nexts] of Object.entries(NEXT_STARTER)) {
+    if (!seenKeys.has(from)) throw new Error(`StarterJourneys: NEXT_STARTER has unknown key "${from}".`);
+    for (const to of nexts) {
+      if (!seenKeys.has(to)) throw new Error(`StarterJourneys: NEXT_STARTER["${from}"] points to unknown key "${to}".`);
+      if (to === from) throw new Error(`StarterJourneys: NEXT_STARTER["${from}"] suggests itself.`);
+    }
+  }
+  for (const to of DEFAULT_NEXT) {
+    if (!seenKeys.has(to)) throw new Error(`StarterJourneys: DEFAULT_NEXT points to unknown key "${to}".`);
   }
 }

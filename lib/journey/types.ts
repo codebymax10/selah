@@ -48,6 +48,10 @@ export type Journey = {
   title: string;
   /** One-line description of the arc. */
   subtitle: string;
+  /** Key of the pre-authored starter this was built from; absent on custom (AI)
+   *  journeys. Lets the completion moment skip already-finished starters when
+   *  suggesting what to read next. */
+  starterKey?: string;
   createdAt: number;
   completedAt?: number;
   days: JourneyDay[];

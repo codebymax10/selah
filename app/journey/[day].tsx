@@ -313,6 +313,11 @@ export default function JourneyDayScreen() {
   const ring1V = useSharedValue(0);
   const ring2V = useSharedValue(0);
   const sealTextV = useSharedValue(0);
+  // When sealing this day finishes the whole journey, the same moment reads
+  // "Journey complete" with the plan's name and holds a beat longer — pure
+  // satisfaction, no chrome. The hand-off to what's next lives on Home (the
+  // journey card suggests the next plan once no journey is active).
+  const [completingJourney, setCompletingJourney] = useState(false);
   const scrimStyle = useAnimatedStyle(() => ({ opacity: scrimV.value }));
   const glowStyle = useAnimatedStyle(() => ({ opacity: 0.2 + glowV.value * 0.7, transform: [{ scale: 0.5 + glowV.value * 0.8 }] }));
   const sealStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, sealV.value * 2.4), transform: [{ scale: sealV.value }] }));
@@ -452,7 +457,7 @@ export default function JourneyDayScreen() {
   }
 
   function complete() {
-    if (!day || completing) return;
+    if (!day || !journey || completing) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     // Already sealed — slip back without a second celebration.
     if (day.completed) {
@@ -460,10 +465,17 @@ export default function JourneyDayScreen() {
       return;
     }
     setCompleting(true);
-    // dim in, hold the candlelight, then fade the whole moment out
+    // Whether sealing THIS day finishes the whole journey (days can complete out
+    // of order via the day picker, so "last index" isn't the test) — the same
+    // check markDayComplete uses to graduate.
+    const graduates = journey.days.every(d => d.completed || d.index === dayIndex);
+    setCompletingJourney(graduates);
+    // dim in, hold the candlelight — a beat longer when the whole journey
+    // closes — then fade the moment out
+    const hold = graduates ? 2160 : 1180;
     scrimV.value = withSequence(
       withTiming(1, { duration: 240, easing: EASE }),
-      withDelay(1180, withTiming(0, { duration: 380, easing: EASE })),
+      withDelay(hold, withTiming(0, { duration: graduates ? 420 : 380, easing: EASE })),
     );
     glowV.value = withTiming(1, { duration: 760, easing: Easing.out(Easing.cubic) });
     sealV.value = withDelay(90, withSpring(1, { damping: 11, stiffness: 150, mass: 0.55 }));
@@ -474,13 +486,16 @@ export default function JourneyDayScreen() {
     sealTimers.current.push(
       setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid), 130),
     );
+    // The write stays at the very end (not up front): on the graduating day
+    // markDayComplete nulls `active`, which would swap this screen to its
+    // "day isn't available" branch mid-seal.
     pendingCompleteRef.current = dayIndex;
     sealTimers.current.push(
       setTimeout(() => {
         pendingCompleteRef.current = null;
         markDayComplete(dayIndex);
         router.back();
-      }, 1820),
+      }, graduates ? 2860 : 1820),
     );
   }
 
@@ -492,6 +507,7 @@ export default function JourneyDayScreen() {
       <Animated.View style={[styles.lampCore, { backgroundColor: p.lampCore, shadowColor: p.lampCore }, coreStyle]} pointerEvents="none" />
     </>
   );
+
 
   if (journeyLoading && !journey) {
     return (
@@ -739,7 +755,9 @@ export default function JourneyDayScreen() {
       </Animated.View>
 
       {/* The completion seal — a warm field of light with a solid terracotta
-          seal lifted off the page: depth and saturation, not pale-on-pale. */}
+          seal lifted off the page: depth and saturation, not pale-on-pale. On
+          the day that finishes the journey it reads "Journey complete" with the
+          plan's name and holds a beat longer. */}
       {completing && (
         <Animated.View style={[styles.celOverlay, scrimStyle]}>
           <LinearGradient colors={p.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFillObject} />
@@ -761,8 +779,12 @@ export default function JourneyDayScreen() {
               </Animated.View>
             </View>
             <Animated.View style={[styles.celTextWrap, sealTextStyle]}>
-              <Text style={[styles.celTitle, { color: p.bone }]}>Day complete</Text>
-              <Text style={[styles.celMeta, { color: p.gilt }]}>{`DAY ${dayIndex + 1} OF ${journey.days.length}`}</Text>
+              <Text style={[styles.celTitle, { color: p.bone }]}>
+                {completingJourney ? 'Journey complete' : 'Day complete'}
+              </Text>
+              <Text style={[styles.celMeta, { color: p.gilt }]} numberOfLines={1}>
+                {completingJourney ? journey.title.toUpperCase() : `DAY ${dayIndex + 1} OF ${journey.days.length}`}
+              </Text>
             </Animated.View>
           </View>
         </Animated.View>

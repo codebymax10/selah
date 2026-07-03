@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -29,8 +30,10 @@ import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { pickReturnVerse, type ReturnVerse } from '@/lib/notifications/dailyContent';
 import { useCurrentDayKey, useStreakDetails } from '@/lib/useStreak';
 import { useAuth } from '@/lib/AuthContext';
+import { useGate } from '@/lib/GateContext';
 import { scheduleUserDataSync } from '@/lib/userDataSync';
 import { useJourney } from '@/lib/useJourney';
+import { suggestNextJourney, type NextJourneySuggestion } from '@/constants/StarterJourneys';
 import { prefetchChapters } from '@/lib/bibleApi';
 import JourneyCard from '@/components/JourneyCard';
 import FeelingCard from '@/components/FeelingCard';
@@ -159,7 +162,17 @@ export default function HomeScreen() {
   const { profile, loading: profileLoading } = useOnboardingProfile();
   const [, setLastRead] = useLastRead();
   const { highlights, notes, reflections, insights } = useLibrary();
-  const { active: journey, history: journeyHistory, loading: journeyLoading } = useJourney();
+  const { active: journey, history: journeyHistory, loading: journeyLoading, startStarter } = useJourney();
+  const { exitGuest } = useGate();
+
+  // The hand-off after a finished journey: with no active plan and at least one
+  // completed, the journey card suggests the next step — curated ordering,
+  // filtered against everything already finished (newest history entry is the
+  // one just completed).
+  const nextSuggestion = useMemo(
+    () => (!journey && journeyHistory.length > 0 ? suggestNextJourney(journeyHistory[0], journeyHistory) : null),
+    [journey, journeyHistory],
+  );
   const [translation] = useTranslation();
   const [devotional, setDevotional] = useState<string | null>(null);
   const [devotionalLoading, setDevotionalLoading] = useState(false);
@@ -296,6 +309,24 @@ export default function HomeScreen() {
     router.push(`/journey/${dayIndex}`);
   }
 
+  // Begin the suggested next journey straight from the card: a starter becomes
+  // the active plan and opens on Day 1; the custom path goes to the composer
+  // (or the sign-in gate for guests, matching journey/new).
+  async function beginSuggested(suggestion: NextJourneySuggestion) {
+    if (suggestion.kind === 'starter') {
+      try {
+        await startStarter(suggestion.starter.key);
+        router.push('/journey/0');
+      } catch {
+        Alert.alert('Could not start that journey', 'Please try again.');
+      }
+    } else if (user) {
+      router.push('/journey/custom');
+    } else {
+      exitGuest();
+    }
+  }
+
   function openPlace(place: { bookId: string; chapter: number; verse?: number; verseEnd?: number }) {
     Haptics.selectionAsync();
     if (place.verse != null) setVerseTarget(place.verse, place.verseEnd);
@@ -406,8 +437,10 @@ export default function HomeScreen() {
             active={journey}
             hasHistory={journeyHistory.length > 0}
             loading={journeyLoading}
+            suggestion={nextSuggestion}
             onContinue={openJourneyDay}
             onOpenCreate={() => { router.push('/journey/new'); }}
+            onBeginSuggested={beginSuggested}
           />
         </Animated.View>
 
