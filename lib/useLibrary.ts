@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import type { AskPassage } from '@/lib/bibleAsk';
+import type { BibleChatMessage } from '@/lib/bibleExplain';
 import {
   clearLibraryData,
   readLibraryData,
@@ -64,6 +65,13 @@ export interface SavedInsight {
   passages: AskPassage[];
   translation: string;
   savedAt: number;
+  // Where it was saved from: the Ask tab (absent/'ask') or the Bible reader's
+  // Explain sheet ('explain'). Same record shape either way; the Library
+  // presents them as separate categories (Insights vs Explanations).
+  source?: 'ask' | 'explain';
+  // Ask-anything follow-ups exchanged on the explanation sheet, so a saved
+  // explanation reopens with its conversation intact.
+  chat?: BibleChatMessage[];
 }
 
 // Synchronous snapshot of the persisted library, primed at boot (see
@@ -191,6 +199,12 @@ export function useLibrary() {
     if (user && isSignedIn) deleteRemoteByClientId(user.id, 'saved_insights', id);
   }, [persist, user, isSignedIn]);
 
+  const updateInsightChat = useCallback((id: string, chat: BibleChatMessage[]) => {
+    persist({
+      insights: dataRef.current.insights.map(x => x.id === id ? { ...x, chat, savedAt: Date.now() } : x),
+    });
+  }, [persist]);
+
   const refresh = useCallback(async () => {
     applyData(await readLibraryData());
   }, [applyData]);
@@ -222,6 +236,7 @@ export function useLibrary() {
     deleteReflection,
     saveInsight,
     deleteInsight,
+    updateInsightChat,
     refresh,
     clearAll,
   };

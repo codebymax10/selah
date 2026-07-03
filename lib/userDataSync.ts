@@ -124,6 +124,8 @@ type RemoteInsight = {
   answer: string;
   passages: unknown;
   translation: string;
+  source: string | null;
+  chat: unknown;
   saved_at: string | null;
 };
 
@@ -406,6 +408,10 @@ function asPassages(value: unknown) {
   return Array.isArray(value) ? value as SavedInsight['passages'] : [];
 }
 
+function asChatMessages(value: unknown) {
+  return Array.isArray(value) && value.length > 0 ? value as SavedInsight['chat'] : undefined;
+}
+
 function byNewest<T>(items: T[], keyFor: (item: T) => string, timeFor: (item: T) => number): T[] {
   const map = new Map<string, T>();
   for (const item of items) {
@@ -600,6 +606,8 @@ async function fetchRemoteData(userId: string) {
       answer: row.answer,
       passages: asPassages(row.passages),
       translation: row.translation,
+      source: row.source === 'explain' ? 'explain' as const : undefined,
+      chat: asChatMessages(row.chat),
       savedAt: toMs(row.saved_at),
     })),
   };
@@ -777,6 +785,8 @@ async function pushLibrary(userId: string, data: LibraryData) {
               answer: item.answer,
               passages: item.passages,
               translation: item.translation,
+              source: item.source ?? null,
+              chat: item.chat ?? null,
               saved_at: toIso(item.savedAt),
             })),
             { onConflict: 'user_id,client_id' },

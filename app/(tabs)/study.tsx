@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,7 +13,6 @@ import {
   useColorScheme,
   type LayoutChangeEvent,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -23,11 +22,16 @@ import { Colors } from '@/constants/Colors';
 import { OLD_TESTAMENT, NEW_TESTAMENT } from '@/constants/BibleBooks';
 import { useLibrary } from '@/lib/useLibrary';
 import type { SavedHighlight, SavedInsight, SavedNote, SavedReflection } from '@/lib/useLibrary';
+import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
+import ExplanationSheet from '@/components/ExplanationSheet';
+import type { Translation } from '@/constants/BibleBooks';
+import type { BibleChatMessage } from '@/lib/bibleExplain';
 import { useLastRead } from '@/lib/useLastRead';
 import { setVerseTarget } from '@/lib/verseTarget';
+import { setAskTarget } from '@/lib/askTarget';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
-type TypeFilter = 'all' | 'highlight' | 'note' | 'reflection' | 'insight';
+type TypeFilter = 'all' | 'highlight' | 'note' | 'reflection' | 'insight' | 'explanation';
 type SortOrder = 'newest' | 'oldest' | 'canonical';
 
 const BOOK_SECTIONS_DATA = [
@@ -39,6 +43,7 @@ const BOOK_ORDER = [...OLD_TESTAMENT, ...NEW_TESTAMENT].map(b => b.id);
 const NOTE_COLOR = '#87A082'; // sage green for notes
 const REFLECTION_COLOR = '#A89EC2';
 const INSIGHT_COLOR = '#5E8FA3';
+const EXPLANATION_COLOR = '#B9945A'; // warm bronze for reader explanations
 
 type LibraryItem =
   | ({ kind: 'highlight' } & SavedHighlight)
@@ -48,10 +53,16 @@ type LibraryItem =
 
 type Section = { title: string; data: LibraryItem[] };
 
+// Explanations (saved from the reader's Explain sheet) share the SavedInsight
+// record but are their own Library category, split on `source`.
+function isExplanation(item: SavedInsight): boolean {
+  return item.source === 'explain';
+}
+
 function itemColor(item: LibraryItem): string {
   if (item.kind === 'highlight') return item.color;
   if (item.kind === 'reflection') return REFLECTION_COLOR;
-  if (item.kind === 'insight') return INSIGHT_COLOR;
+  if (item.kind === 'insight') return isExplanation(item) ? EXPLANATION_COLOR : INSIGHT_COLOR;
   return NOTE_COLOR;
 }
 
@@ -80,6 +91,12 @@ function getTimeGroup(ts: number): string {
 
 const TIME_GROUP_ORDER = ['TODAY', 'THIS WEEK', 'THIS MONTH', 'EARLIER'];
 
+// Readers often type Ask questions without punctuation — the insight card
+// presents them with a closing "?" so the line reads as the question it is.
+function asQuestion(text: string): string {
+  return `${text.trim().replace(/[.!?]+$/, '')}?`;
+}
+
 function formatRelativeTime(ts: number): string {
   const diff = Date.now() - ts;
   if (diff < 60000) return 'Just now';
@@ -106,9 +123,13 @@ export default function LibraryScreen() {
     deleteNote,
     updateReflection,
     deleteReflection,
+    saveInsight,
     deleteInsight,
+    updateInsightChat,
     refresh,
   } = useLibrary();
+  const { profile } = useOnboardingProfile();
+  const readerName = profile?.name?.trim().split(' ')[0] || null;
 
   // A top-level tab always shows the tab bar when focused, so a full-screen route
   // that hid it (journeys, sign-in) can never leave it stuck hidden on Library.
@@ -129,7 +150,7 @@ export default function LibraryScreen() {
   const [editDraft, setEditDraft] = useState('');
   const [editReflection, setEditReflection] = useState<SavedReflection | null>(null);
   const [editReflectionAnswers, setEditReflectionAnswers] = useState<string[]>([]);
-  const [viewInsight, setViewInsight] = useState<SavedInsight | null>(null);
+  const [viewExplanation, setViewExplanation] = useState<SavedInsight | null>(null);
   const [headerH, setHeaderH] = useState(200);
 
   const sections = useMemo<Section[]>(() => {
@@ -143,7 +164,8 @@ export default function LibraryScreen() {
     if (typeFilter === 'highlight') combined = combined.filter(i => i.kind === 'highlight');
     else if (typeFilter === 'note') combined = combined.filter(i => i.kind === 'note');
     else if (typeFilter === 'reflection') combined = combined.filter(i => i.kind === 'reflection');
-    else if (typeFilter === 'insight') combined = combined.filter(i => i.kind === 'insight');
+    else if (typeFilter === 'insight') combined = combined.filter(i => i.kind === 'insight' && !isExplanation(i));
+    else if (typeFilter === 'explanation') combined = combined.filter(i => i.kind === 'insight' && isExplanation(i));
 
     if (bookFilter) {
       combined = combined.filter(i => itemBookIdForSort(i) === bookFilter);
@@ -210,7 +232,15 @@ export default function LibraryScreen() {
 
   function openItem(item: LibraryItem) {
     if (item.kind === 'insight') {
-      setViewInsight(item);
+      // Explanations reopen in the same sheet the reader saw in the Bible tab;
+      // Ask insights reopen in the Ask tab as their answered question.
+      if (isExplanation(item)) {
+        viewExplanationChatRef.current = item.chat ?? [];
+        setViewExplanation(item);
+      } else {
+        setAskTarget(item);
+        router.navigate('/(tabs)/ask');
+      }
       return;
     }
     if (item.kind === 'reflection') {
@@ -219,13 +249,6 @@ export default function LibraryScreen() {
     }
     setVerseTarget(item.verse, item.kind === 'highlight' ? item.verseEnd : undefined);
     setLastRead({ bookId: item.bookId, chapter: item.chapter });
-    router.navigate('/(tabs)/bible');
-  }
-
-  function openInsightPassage(passage: SavedInsight['passages'][number]) {
-    setVerseTarget(passage.verse);
-    setLastRead({ bookId: passage.bookId, chapter: passage.chapter });
-    setViewInsight(null);
     router.navigate('/(tabs)/bible');
   }
 
@@ -271,6 +294,46 @@ export default function LibraryScreen() {
     });
   }
 
+  // Bookmark toggle inside the reopened explanation sheet: unsaving deletes the
+  // record; tapping again re-saves it (new id, same question+answer identity).
+  const viewExplanationSaved = viewExplanation
+    ? insights.some(i => i.question === viewExplanation.question && i.answer === viewExplanation.answer)
+    : false;
+
+  // Latest Ask-anything transcript for the open sheet — seeded from the saved
+  // item, refreshed by onChatUpdate, and carried along on a re-save.
+  const viewExplanationChatRef = useRef<BibleChatMessage[]>([]);
+
+  function handleViewExplanationChatUpdate(messages: BibleChatMessage[]) {
+    viewExplanationChatRef.current = messages;
+    if (!viewExplanation) return;
+    const existing = insights.find(
+      i => i.question === viewExplanation.question && i.answer === viewExplanation.answer,
+    );
+    if (existing) updateInsightChat(existing.id, messages);
+  }
+
+  function toggleViewExplanationSaved() {
+    if (!viewExplanation) return;
+    const existing = insights.find(
+      i => i.question === viewExplanation.question && i.answer === viewExplanation.answer,
+    );
+    if (existing) {
+      Haptics.selectionAsync();
+      deleteInsight(existing.id);
+      return;
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    saveInsight({
+      question: viewExplanation.question,
+      answer: viewExplanation.answer,
+      passages: viewExplanation.passages,
+      translation: viewExplanation.translation,
+      source: 'explain',
+      chat: viewExplanationChatRef.current.length > 0 ? viewExplanationChatRef.current : undefined,
+    });
+  }
+
   function deleteItem(item: LibraryItem) {
     // Reached by long-pressing a card — a firmer impact confirms the gesture landed.
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -280,9 +343,14 @@ export default function LibraryScreen() {
       reflection: 'reflection',
       insight: 'insight',
     };
+    const label = item.kind === 'insight' && isExplanation(item) ? 'explanation' : labels[item.kind];
     Alert.alert(
-      `Delete ${labels[item.kind]}?`,
-      'This cannot be undone.',
+      `Delete ${label}?`,
+      // Ask insights are bookmarks, independent of Ask's own history — make the
+      // scope explicit so this doesn't read as deleting the question itself.
+      item.kind === 'insight' && !isExplanation(item)
+        ? 'This cannot be undone. Recent questions in Ask are kept separately.'
+        : 'This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -309,7 +377,12 @@ export default function LibraryScreen() {
     const ref = item.kind === 'reflection'
       ? `${item.bookName} ${item.chapter}`
       : item.kind === 'insight'
-        ? firstPassage ? `${firstPassage.bookName} ${firstPassage.chapter}:${firstPassage.verse}` : 'Insight'
+        // An explanation's question IS its exact reference ("Romans 2",
+        // "Philippians 4:10, 13") — deriving from passages[0] would mislabel a
+        // chapter explanation as its opening verse ("Romans 2:1").
+        ? isExplanation(item)
+          ? item.question
+          : firstPassage ? `${firstPassage.bookName} ${firstPassage.chapter}:${firstPassage.verse}` : 'Insight'
         : item.kind === 'highlight' && item.verseEnd && item.verseEnd > item.verse
           ? `${item.bookName} ${item.chapter}:${item.verse}-${item.verseEnd}`
           : `${item.bookName} ${item.chapter}:${item.verse}`;
@@ -317,6 +390,7 @@ export default function LibraryScreen() {
     const isNote = item.kind === 'note';
     const isReflection = item.kind === 'reflection';
     const isInsight = item.kind === 'insight';
+    const isExplain = item.kind === 'insight' && isExplanation(item);
     const verseText = isReflection || isInsight ? '' : item.verseText.trim().replace(/\s*\n\s*/g, ' ');
     const firstAnsweredIndex = isReflection ? item.answers.findIndex(answer => answer.trim()) : -1;
     const reflectionPreview = isReflection && firstAnsweredIndex >= 0
@@ -339,9 +413,11 @@ export default function LibraryScreen() {
           <View style={styles.cardRefRow}>
             <Text style={[styles.cardRef, { color }]}>{ref}</Text>
           {isInsight ? (
-            <View style={[styles.noteTag, { backgroundColor: INSIGHT_COLOR + '20' }]}>
-              <Ionicons name="bookmark-outline" size={10} color={INSIGHT_COLOR} />
-              <Text style={[styles.noteTagText, { color: INSIGHT_COLOR }]}>Insight</Text>
+            <View style={[styles.noteTag, { backgroundColor: (isExplain ? EXPLANATION_COLOR : INSIGHT_COLOR) + '20' }]}>
+              <Ionicons name={isExplain ? 'book-outline' : 'bookmark-outline'} size={10} color={isExplain ? EXPLANATION_COLOR : INSIGHT_COLOR} />
+              <Text style={[styles.noteTagText, { color: isExplain ? EXPLANATION_COLOR : INSIGHT_COLOR }]}>
+                {isExplain ? 'Explanation' : 'Insight'}
+              </Text>
             </View>
           ) : isReflection ? (
               <View style={[styles.noteTag, { backgroundColor: REFLECTION_COLOR + '20' }]}>
@@ -363,16 +439,23 @@ export default function LibraryScreen() {
 
           {isInsight ? (
             <>
-              <View style={styles.cardNoteRow}>
-                <Ionicons name="search-outline" size={11} color={colors.textSecondary} style={{ marginTop: 3 }} />
-                <Text style={[styles.cardNoteBody, { color: colors.textSecondary }]} numberOfLines={2}>
-                  {(item as SavedInsight).question}
-                </Text>
-              </View>
+              {/* The question leads as the card's title; the answer follows as
+                  quiet subtext. An explanation's question IS the reference
+                  already shown in the ref row, so it keeps the answer as the
+                  main text instead. */}
+              {!isExplain && (
+                <WrapText
+                  text={asQuestion((item as SavedInsight).question)}
+                  style={[styles.cardText, { color: colors.text }]}
+                  maxLines={2}
+                />
+              )}
               <WrapText
                 text={(item as SavedInsight).answer}
-                style={[styles.cardText, { color: colors.text }]}
-                maxLines={3}
+                style={isExplain
+                  ? [styles.cardText, { color: colors.text }]
+                  : [styles.cardSubText, { color: colors.textSecondary }]}
+                maxLines={isExplain ? 3 : 2}
               />
             </>
           ) : isReflection ? (
@@ -460,18 +543,23 @@ export default function LibraryScreen() {
 
         {/* Filter By Type */}
         <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Filter by type</Text>
-        <View style={styles.typeFilterWrap}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.typeFilterRow}
-          >
-            {([
+        {/* No edge fade here on purpose: the next chip hanging half-cut at the
+            screen edge IS the scroll affordance — a fade washes it out and the
+            row reads as complete. */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.typeFilterRow}
+        >
+          {([
               { key: 'all',        label: 'All',         icon: 'apps-outline',       color: colors.accent },
               { key: 'highlight',  label: 'Highlights',  icon: 'color-fill-outline', color: colors.accent },
               { key: 'note',       label: 'Notes',       icon: 'create-outline',     color: NOTE_COLOR },
-              { key: 'reflection', label: 'Reflections', icon: 'heart-outline',      color: REFLECTION_COLOR },
+              // Reflections chip hidden while the reflection feature is disabled;
+              // restore here to bring it back:
+              // { key: 'reflection', label: 'Reflections', icon: 'heart-outline',   color: REFLECTION_COLOR },
               { key: 'insight',    label: 'Insights',    icon: 'bookmark-outline',   color: INSIGHT_COLOR },
+              { key: 'explanation', label: 'Explanations', icon: 'book-outline',     color: EXPLANATION_COLOR },
             ] as { key: string; label: string; icon: string; color: string }[]).map(opt => {
               const active = typeFilter === opt.key;
               return (
@@ -498,15 +586,7 @@ export default function LibraryScreen() {
                 </Pressable>
               );
             })}
-          </ScrollView>
-          <LinearGradient
-            colors={[colors.background + '00', colors.background]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.typeFilterFade}
-            pointerEvents="none"
-          />
-        </View>
+        </ScrollView>
       </View>
 
       {/* List */}
@@ -790,81 +870,30 @@ export default function LibraryScreen() {
         </View>
       </Modal>
 
-      {/* Insight modal */}
-      <Modal
-        visible={viewInsight !== null}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setViewInsight(null)}
-      >
-        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
-          <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
-            <View style={styles.modalSideBtn} />
-            <Text style={[styles.modalTitle, { color: colors.text }]}>Saved Insight</Text>
-            <Pressable onPress={() => setViewInsight(null)} hitSlop={12} style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}>
-              <Text style={[styles.modalDone, { color: colors.accent }]}>Done</Text>
-            </Pressable>
-          </View>
 
-          {viewInsight && (
-            <ScrollView
-              contentContainerStyle={styles.insightBody}
-              showsVerticalScrollIndicator={false}
-            >
-              <Text style={[styles.insightKicker, { color: INSIGHT_COLOR }]}>
-                INSIGHT · {viewInsight.translation.toUpperCase()}
-              </Text>
-              <WrapText
-                text={viewInsight.question}
-                style={[styles.insightQuestion, { color: colors.text }]}
-              />
-              <WrapText
-                text={viewInsight.answer}
-                style={[styles.insightAnswer, { color: colors.text }]}
-              />
-
-              <Text style={[styles.insightSectionLabel, { color: colors.textSecondary }]}>Passages</Text>
-              {viewInsight.passages.map(passage => (
-                <View
-                  key={`${passage.bookId}-${passage.chapter}-${passage.verse}`}
-                  style={[styles.insightPassageCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}
-                >
-                  <View style={styles.insightPassageHeader}>
-                    <Text style={[styles.insightPassageRef, { color: colors.accent }]}>
-                      {passage.bookName} {passage.chapter}:{passage.verse}
-                    </Text>
-                    <Pressable
-                      onPress={() => openInsightPassage(passage)}
-                      hitSlop={8}
-                      style={({ pressed }) => [styles.insightReadBtn, { opacity: pressed ? 0.62 : 1 }]}
-                    >
-                      <Ionicons name="book-outline" size={13} color={colors.accent} />
-                      <Text style={[styles.insightReadText, { color: colors.accent }]}>Read</Text>
-                    </Pressable>
-                  </View>
-                  <WrapText
-                    text={`"${passage.text}"`}
-                    style={[styles.insightPassageText, { color: colors.text }]}
-                  />
-                  <Text style={[styles.insightPassageNote, { color: colors.textSecondary }]}>
-                    {passage.relevanceNote}
-                  </Text>
-                </View>
-              ))}
-            </ScrollView>
-          )}
-
-          {viewInsight && (
-            <Pressable
-              onPress={() => { deleteInsight(viewInsight.id); setViewInsight(null); }}
-              style={[styles.deleteBtn, { borderTopColor: colors.tabBarBorder }]}
-            >
-              <Ionicons name="trash-outline" size={17} color="#D4929A" />
-              <Text style={styles.deleteBtnText}>Delete insight</Text>
-            </Pressable>
-          )}
-        </View>
-      </Modal>
+      {/* ── Saved explanation — the same sheet the Bible reader shows ── */}
+      <ExplanationSheet
+        visible={viewExplanation !== null}
+        onClose={() => setViewExplanation(null)}
+        colors={colors}
+        kind={viewExplanation?.question.includes(':') ? 'verse' : 'chapter'}
+        reference={viewExplanation?.question ?? ''}
+        preview={
+          viewExplanation
+            ? viewExplanation.question.includes(':') && viewExplanation.passages.length > 1
+              ? `${viewExplanation.passages.length} verses selected`
+              : viewExplanation.passages[0]?.text ?? ''
+            : ''
+        }
+        reading={viewExplanation?.answer ?? ''}
+        saved={viewExplanationSaved}
+        onToggleSave={toggleViewExplanationSaved}
+        passageText={viewExplanation?.passages.map(p => `${p.verse}. ${p.text}`).join('\n') ?? ''}
+        translation={(viewExplanation?.translation ?? 'esv') as Translation}
+        readerName={readerName}
+        initialChat={viewExplanation?.chat}
+        onChatUpdate={handleViewExplanationChatUpdate}
+      />
     </View>
   );
 }
@@ -935,17 +964,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 18,
     gap: 7,
-  },
-
-  typeFilterWrap: {
-    position: 'relative',
-  },
-  typeFilterFade: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    width: 48,
   },
 
   // Filter By Type chips — outlined style
@@ -1034,6 +1052,12 @@ const styles = StyleSheet.create({
     fontFamily: 'SourceSerif4_400Regular',
   },
   cardScriptureText: {
+    fontFamily: 'SourceSerif4_400Regular',
+  },
+  // Insight card: the answer preview sits under the question as quiet subtext.
+  cardSubText: {
+    fontSize: 13,
+    lineHeight: 19,
     fontFamily: 'SourceSerif4_400Regular',
   },
   cardNoteRow: {
@@ -1238,69 +1262,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
     fontFamily: 'SourceSerif4_400Regular',
-  },
-  insightBody: {
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 28,
-    gap: 12,
-  },
-  insightKicker: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1.1,
-    textAlign: 'center',
-  },
-  insightQuestion: {
-    fontSize: 20,
-    lineHeight: 27,
-    fontFamily: 'SourceSerif4_600SemiBold',
-  },
-  insightAnswer: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontFamily: 'SourceSerif4_400Regular',
-  },
-  insightSectionLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 1.1,
-    marginTop: 8,
-    textTransform: 'uppercase',
-  },
-  insightPassageCard: {
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 14,
-    gap: 6,
-  },
-  insightPassageHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  insightPassageRef: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  insightReadBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  insightReadText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  insightPassageText: {
-    fontSize: 15,
-    lineHeight: 22,
-    fontFamily: 'SourceSerif4_400Regular',
-  },
-  insightPassageNote: {
-    fontSize: 13,
-    lineHeight: 19,
   },
   deleteBtn: {
     flexDirection: 'row',

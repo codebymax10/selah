@@ -28,7 +28,9 @@ import { askBibleFollowUp, askBibleQuestion, type AskAnswerResult, type AskPassa
 import { parseScriptureRefs, type ScriptureRef } from '@/lib/scriptureRefs';
 import { useAskHistory, type AskHistoryItem } from '@/lib/useAskHistory';
 import { useOnboardingProfile, type CurrentNeed } from '@/lib/useOnboardingProfile';
-import { APP_TRANSLATIONS } from '@/constants/BibleBooks';
+import { APP_TRANSLATIONS, type Translation } from '@/constants/BibleBooks';
+import { consumeAskTarget } from '@/lib/askTarget';
+import type { SavedInsight } from '@/lib/useLibrary';
 
 const DEFAULT_ASK_TRANSLATION = APP_TRANSLATIONS[0];
 
@@ -194,6 +196,9 @@ export default function AskScreen() {
     if (Platform.OS === 'ios') NativeTabBar.setVisible(true, true);
     refreshHistory();
     refreshLibrary();
+    // A Library insight handed off for viewing (see lib/askTarget).
+    const target = consumeAskTarget();
+    if (target) openSavedInsightRef.current(target);
   }, [refreshHistory, refreshLibrary]));
 
   const savedInsightByKey = useMemo(() => {
@@ -306,8 +311,19 @@ export default function AskScreen() {
         experience: profile?.experience,
         readerName,
       });
-      const followUp = addFollowUp(current.id, question, answer, newPassages);
-      setCurrent({ ...current, followUps: [...current.followUps, followUp] });
+      // A thread reopened from a saved insight may no longer exist in recent
+      // history (pruned or deleted) — re-enter it so the follow-up persists.
+      let threadId = current.id;
+      if (!items.some(i => i.id === current.id)) {
+        threadId = saveResult({
+          question: current.question,
+          answer: current.answer,
+          passages: current.passages,
+          translation: current.translation,
+        }).id;
+      }
+      const followUp = addFollowUp(threadId, question, answer, newPassages);
+      setCurrent({ ...current, id: threadId, followUps: [...current.followUps, followUp] });
       setSelectedAnswerId(followUp.id);
       setExpandedAnswerId(followUp.id);
       setFollowUpText('');
@@ -331,12 +347,47 @@ export default function AskScreen() {
     setExpandedAnswerId(null);
   }
 
+  // A saved insight tapped in the Library reopens here as its answered
+  // question. When its thread still exists in recent history, open that one
+  // (follow-ups intact); otherwise present the insight as a standalone thread.
+  function openSavedInsight(insight: SavedInsight) {
+    cancelPendingAsk();
+    const existing = items.find(i => i.question === insight.question && i.answer === insight.answer);
+    const item: AskHistoryItem = existing ?? {
+      id: insight.id,
+      question: insight.question,
+      answer: insight.answer,
+      passages: insight.passages,
+      translation: insight.translation as Translation,
+      createdAt: insight.savedAt,
+      followUps: [],
+    };
+    setCurrent(item);
+    setQuery('');
+    setError(null);
+    setFollowUpText('');
+    setFollowUpError(null);
+    setSelectedAnswerId(item.id);
+    setExpandedAnswerId(item.id);
+  }
+  // The focus effect below consumes the target through this ref so it always
+  // calls the latest closure without widening the effect's deps.
+  const openSavedInsightRef = useRef(openSavedInsight);
+  openSavedInsightRef.current = openSavedInsight;
+
   function confirmDeleteRecent(item: AskHistoryItem) {
     // Long-press summons this — a firmer impact confirms the deliberate gesture landed.
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    // History and the Library are independent — when any answer in this thread
+    // is saved as an insight, say so, so deleting here doesn't feel risky.
+    const hasSavedInsight = getAnswerEntries(item).some(
+      entry => savedInsightByKey.has(insightKey(entry.question, entry.answer)),
+    );
     Alert.alert(
       'Delete question?',
-      'This will remove it from recent questions.',
+      hasSavedInsight
+        ? 'This will remove it from recent questions. Your saved insight in the Library is kept.'
+        : 'This will remove it from recent questions.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
