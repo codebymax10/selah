@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import SelahSpinner from '@/components/SelahSpinner';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import {
@@ -223,7 +224,7 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
             style={({ pressed }) => [styles.link, { opacity: pressed ? 0.5 : 1 }]}
           >
             {prayerLoading ? (
-              <ActivityIndicator size="small" color={c.accent} />
+              <SelahSpinner size={20} color={c.accent} />
             ) : (
               <Text style={[styles.linkText, { color: c.accent }]}>{prayer ? 'Pray again' : 'Pray with this'}</Text>
             )}

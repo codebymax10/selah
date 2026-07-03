@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -10,6 +9,7 @@ import {
   useColorScheme,
   View,
 } from 'react-native';
+import SelahSpinner from '@/components/SelahSpinner';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -463,7 +463,7 @@ export default function HomeScreen() {
                     ]}
                   >
                     {devotionalLoading ? (
-                      <ActivityIndicator size="small" color={p.accent} />
+                      <SelahSpinner size={20} color={p.accent} />
                     ) : (
                       <>
                         <Text style={[styles.threadCtaText, { color: p.accent }]}>Reflect on this</Text>

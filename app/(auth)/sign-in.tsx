@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Platform,
   Pressable,
   StyleSheet,
@@ -8,6 +7,7 @@ import {
   useColorScheme,
   View,
 } from 'react-native';
+import SelahSpinner from '@/components/SelahSpinner';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
@@ -161,7 +161,7 @@ export default function SignInScreen() {
             style={({ pressed }) => [styles.guestLink, { opacity: authDisabled ? 0.4 : pressed ? 0.55 : 1 }]}
           >
             {pending === 'guest' ? (
-              <ActivityIndicator size="small" color={p.ink4} />
+              <SelahSpinner size={20} color={p.ink4} />
             ) : (
               <Text style={[styles.guestText, { color: p.ink4 }]}>Continue as guest</Text>
             )}
@@ -223,7 +223,7 @@ function AuthButton({
       ]}
     >
       {loading ? (
-        <ActivityIndicator size="small" color={p.accent} />
+        <SelahSpinner size={20} color={p.accent} />
       ) : (
         <>
           <Ionicons name={icon} size={18} color={featured ? p.accent : p.ink2} />

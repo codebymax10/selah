@@ -10,7 +10,6 @@ import {
   SectionList,
   Share,
   TextInput,
-  ActivityIndicator,
   Platform,
   Keyboard,
   KeyboardAvoidingView,
@@ -19,6 +18,7 @@ import {
   type NativeScrollEvent,
   type LayoutChangeEvent,
 } from 'react-native';
+import SelahSpinner from '@/components/SelahSpinner';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import ReAnimated, {
   useSharedValue,
@@ -688,6 +688,10 @@ export default function BibleScreen() {
   const [aiRequest, setAiRequest] = useState<AiExplainRequest | null>(null);
   const [aiText, setAiText] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
+  // The finished explanation waits here while the progress ring sweeps closed;
+  // the ring's onDone applies it (see SelahSpinner fill mode).
+  const [aiDone, setAiDone] = useState(false);
+  const pendingAiTextRef = useRef('');
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiChatOpen, setAiChatOpen] = useState(false);
   const [aiChatMessages, setAiChatMessages] = useState<BibleChatMessage[]>([]);
@@ -707,6 +711,10 @@ export default function BibleScreen() {
   // closing screen.
   const [reflectTakeaway, setReflectTakeaway] = useState<string | null>(null);
   const [reflectLoading, setReflectLoading] = useState(false); // full-screen: fetching the first question
+  // Same closing-ring handshake as the explain sheet: the opening question
+  // waits here until the ring finishes its sweep.
+  const [reflectDone, setReflectDone] = useState(false);
+  const pendingReflectQuestionRef = useRef('');
   const [reflectAdvancing, setReflectAdvancing] = useState(false); // inline: fetching the next question / takeaway
   const [reflectError, setReflectError] = useState<string | null>(null); // initial-load failure (restarts the pause)
   const [reflectStepError, setReflectStepError] = useState<string | null>(null); // a single failed step; retryable in place
@@ -935,6 +943,8 @@ export default function BibleScreen() {
     setAiText('');
     setAiError(null);
     setAiLoading(true);
+    setAiDone(false);
+    pendingAiTextRef.current = '';
     setAiChatOpen(false);
     setAiChatMessages([]);
     setAiChatInput('');
@@ -949,16 +959,19 @@ export default function BibleScreen() {
         translation,
         readerName,
       });
-      if (aiRequestId.current === requestId) setAiText(result);
+      if (aiRequestId.current === requestId) {
+        // Held back until the ring sweeps shut; its onDone reveals the text.
+        pendingAiTextRef.current = result;
+        setAiDone(true);
+      }
     } catch (e: unknown) {
       if (aiRequestId.current === requestId) {
         // GuestLimitError carries an empty message → no inline text shows; the
         // global pop-up is the surface. (Backstop only — the guard above stops it
         // before the panel opens in the common case.)
         setAiError(e instanceof Error ? e.message : 'Explanation failed - please try again');
+        setAiLoading(false);
       }
-    } finally {
-      if (aiRequestId.current === requestId) setAiLoading(false);
     }
   }
 
@@ -1006,6 +1019,8 @@ export default function BibleScreen() {
     setReflectStepError(null);
     setReflectVersePopup(null);
     setReflectLoading(true);
+    setReflectDone(false);
+    pendingReflectQuestionRef.current = '';
 
     if (Platform.OS === 'ios' && tabBarShown.current) {
       tabBarShown.current = false;
@@ -1024,14 +1039,14 @@ export default function BibleScreen() {
       });
       if (reflectRequestId.current !== requestId) return;
       if (!turn.question) throw new Error('Reflection request failed: the response was not usable. Please try again.');
-      setReflectQuestions([turn.question]);
-      setReflectAnswers(['']);
+      // Held back until the ring sweeps shut; its onDone reveals the question.
+      pendingReflectQuestionRef.current = turn.question;
+      setReflectDone(true);
     } catch (e: unknown) {
       if (reflectRequestId.current === requestId) {
         setReflectError(e instanceof Error ? e.message : 'Reflection failed - please try again');
+        setReflectLoading(false);
       }
-    } finally {
-      if (reflectRequestId.current === requestId) setReflectLoading(false);
     }
   }
 
@@ -1160,6 +1175,8 @@ export default function BibleScreen() {
     reflectRequestId.current += 1;
     setReflectVisible(false);
     setReflectLoading(false);
+    setReflectDone(false);
+    pendingReflectQuestionRef.current = '';
     setReflectAdvancing(false);
     setReflectError(null);
     setReflectStepError(null);
@@ -1199,6 +1216,8 @@ export default function BibleScreen() {
     aiRequestId.current += 1;
     setAiVisible(false);
     setAiLoading(false);
+    setAiDone(false);
+    pendingAiTextRef.current = '';
     setAiError(null);
     setAiChatLoading(false);
     setAiChatError(null);
@@ -1491,7 +1510,7 @@ export default function BibleScreen() {
       <ReAnimated.View style={[{ flex: 1 }, swipeStyle]}>
       {loading ? (
         <View style={[styles.centered, { paddingTop: headerH }]}>
-          <ActivityIndicator size="large" color={colors.accent} />
+          <SelahSpinner size={34} color={colors.accent} />
         </View>
       ) : error ? (
         <View style={[styles.centered, { paddingTop: headerH }]}>
@@ -1785,7 +1804,7 @@ export default function BibleScreen() {
           {/* Body */}
           {searchLoading ? (
             <View style={styles.centered}>
-              <ActivityIndicator size="large" color={colors.accent} />
+              <SelahSpinner size={34} color={colors.accent} />
               <Text style={[styles.searchHint, { color: colors.textSecondary }]}>Finding verses…</Text>
             </View>
           ) : searchError ? (
@@ -1883,7 +1902,18 @@ export default function BibleScreen() {
 
             {aiLoading ? (
               <View style={styles.aiState}>
-                <ActivityIndicator size="large" color={colors.accent} />
+                <SelahSpinner
+                  size={34}
+                  color={colors.accent}
+                  fill
+                  done={aiDone}
+                  onDone={() => {
+                    setAiText(pendingAiTextRef.current);
+                    pendingAiTextRef.current = '';
+                    setAiLoading(false);
+                    setAiDone(false);
+                  }}
+                />
                 <Text style={[styles.aiStateText, { color: colors.textSecondary }]}>Preparing explanation...</Text>
               </View>
             ) : aiError ? (
@@ -1984,7 +2014,7 @@ export default function BibleScreen() {
                         ]}
                       >
                         {aiChatLoading ? (
-                          <ActivityIndicator size="small" color={colors.accent} />
+                          <SelahSpinner size={20} color={colors.accent} />
                         ) : (
                           <Ionicons name="arrow-forward" size={19} color={colors.accent} />
                         )}
@@ -2389,7 +2419,22 @@ export default function BibleScreen() {
 
           {reflectLoading ? (
             <View style={styles.aiState}>
-              <ActivityIndicator size="large" color={colors.accent} />
+              <SelahSpinner
+                size={34}
+                color={colors.accent}
+                fill
+                done={reflectDone}
+                onDone={() => {
+                  const question = pendingReflectQuestionRef.current;
+                  pendingReflectQuestionRef.current = '';
+                  if (question) {
+                    setReflectQuestions([question]);
+                    setReflectAnswers(['']);
+                  }
+                  setReflectLoading(false);
+                  setReflectDone(false);
+                }}
+              />
               <Text style={[styles.aiStateText, { color: colors.textSecondary }]}>Preparing reflection...</Text>
             </View>
           ) : reflectError ? (
@@ -2502,7 +2547,7 @@ export default function BibleScreen() {
                   ]}
                 >
                   {reflectAdvancing ? (
-                    <ActivityIndicator size="small" color={colors.accent} />
+                    <SelahSpinner size={20} color={colors.accent} />
                   ) : (
                     <>
                       <Text style={[styles.reflectPrimaryText, { color: colors.accent }]}>

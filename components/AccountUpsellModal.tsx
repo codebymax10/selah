@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Modal,
   Platform,
@@ -9,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import SelahSpinner from '@/components/SelahSpinner';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/lib/AuthContext';
@@ -141,7 +141,7 @@ export function AccountUpsellModal() {
                 ]}
               >
                 {pending === 'apple' ? (
-                  <ActivityIndicator size="small" color="#B5622E" />
+                  <SelahSpinner size={20} color="#B5622E" />
                 ) : (
                   <>
                     <Ionicons name="logo-apple" size={18} color="#B5622E" />
@@ -159,7 +159,7 @@ export function AccountUpsellModal() {
               ]}
             >
               {pending === 'google' ? (
-                <ActivityIndicator size="small" color="#5A4B3B" />
+                <SelahSpinner size={20} color="#5A4B3B" />
               ) : (
                 <>
                   <Ionicons name="logo-google" size={18} color="#5A4B3B" />

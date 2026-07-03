@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Platform,
   Pressable,
@@ -11,6 +10,7 @@ import {
   useColorScheme,
   View,
 } from 'react-native';
+import SelahSpinner from '@/components/SelahSpinner';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
@@ -208,6 +208,13 @@ export default function JourneyDayScreen() {
 
   const [explaining, setExplaining] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
+  // A finished explanation parks here while the fill-ring sweeps closed; the
+  // ring's onDone (or a day/translation switch) applies it to the plan. The seq
+  // guards the in-flight request against those switches — this screen swaps days
+  // in place rather than remounting.
+  const [explainDone, setExplainDone] = useState(false);
+  const pendingExplanationRef = useRef<{ dayIndex: number; text: string } | null>(null);
+  const explainSeqRef = useRef(0);
 
   const reference = day ? dayReference(day) : '';
   const passageText = useMemo(
@@ -347,8 +354,10 @@ export default function JourneyDayScreen() {
 
   const runExplain = useCallback(async () => {
     if (!day || !journey || !passageText || explaining) return;
+    const seq = (explainSeqRef.current += 1);
     setExplainError(null);
     setExplaining(true);
+    setExplainDone(false);
     try {
       const text = await explainBiblePassage({
         kind: day.verseEnd == null && day.verseStart <= 1 ? 'chapter' : 'verse',
@@ -357,13 +366,37 @@ export default function JourneyDayScreen() {
         translation,
         style: 'devotional',
       });
-      setDayExplanation(dayIndex, text);
+      if (seq !== explainSeqRef.current) {
+        // Reader moved on mid-request — persist quietly so this day is ready later.
+        setDayExplanation(dayIndex, text);
+        return;
+      }
+      // Held back until the ring sweeps shut; its onDone reveals the text.
+      pendingExplanationRef.current = { dayIndex, text };
+      setExplainDone(true);
     } catch (e) {
+      if (seq !== explainSeqRef.current) return;
       setExplainError(e instanceof Error ? e.message : 'Couldn’t write the explanation. Please try again.');
-    } finally {
       setExplaining(false);
     }
   }, [day, journey, passageText, explaining, reference, setDayExplanation, dayIndex, translation]);
+
+  // Day or translation switched while an explanation was mid-handshake: apply a
+  // finished-but-unrevealed text and reset the ring state so `explaining` can't
+  // strand `true` after its spinner unmounted.
+  const prevExplainKeyRef = useRef(passageKey);
+  useEffect(() => {
+    if (prevExplainKeyRef.current === passageKey) return;
+    prevExplainKeyRef.current = passageKey;
+    explainSeqRef.current += 1;
+    const pending = pendingExplanationRef.current;
+    if (pending) {
+      pendingExplanationRef.current = null;
+      setDayExplanation(pending.dayIndex, pending.text);
+    }
+    setExplaining(false);
+    setExplainDone(false);
+  }, [passageKey, setDayExplanation]);
 
   // Generate the explanation automatically the first time the passage is ready.
   useEffect(() => {
@@ -465,7 +498,7 @@ export default function JourneyDayScreen() {
       <View style={[styles.root, styles.center, { backgroundColor: p.bgFlat }]}>
         <StatusBar style={p.statusBar} />
         <Ground />
-        <ActivityIndicator size="small" color={p.gilt} />
+        <SelahSpinner size={20} color={p.gilt} />
       </View>
     );
   }
@@ -545,7 +578,7 @@ export default function JourneyDayScreen() {
             {passageError ? (
               <WrapText text={passageError} style={[styles.passageError, { color: p.bone2 }]} />
             ) : !verses ? (
-              <ActivityIndicator size="small" color={p.gilt} style={{ marginVertical: 36 }} />
+              <SelahSpinner size={20} color={p.gilt} style={{ marginVertical: 36 }} />
             ) : (
               <>
                 {/* The big initial, lifted out of the flow so it can't stretch the
@@ -587,7 +620,21 @@ export default function JourneyDayScreen() {
           {/* ── The apparatus, read by the same lamp: meaning, reflection, prayer. ── */}
           <View style={styles.section}>
             <View style={[styles.sectionRule, { backgroundColor: p.giltLine }]} />
-            <ExplanationBlock p={p} loading={explaining} text={day.explanation} error={explainError} onRetry={runExplain} />
+            <ExplanationBlock
+              p={p}
+              loading={explaining}
+              done={explainDone}
+              onDone={() => {
+                const pending = pendingExplanationRef.current;
+                pendingExplanationRef.current = null;
+                if (pending) setDayExplanation(pending.dayIndex, pending.text);
+                setExplaining(false);
+                setExplainDone(false);
+              }}
+              text={day.explanation}
+              error={explainError}
+              onRetry={runExplain}
+            />
           </View>
 
           <View style={styles.section}>
@@ -747,12 +794,16 @@ function SectionLabel({ p, label }: { p: Pal; label: string }) {
 function ExplanationBlock({
   p,
   loading,
+  done,
+  onDone,
   text,
   error,
   onRetry,
 }: {
   p: Pal;
   loading: boolean;
+  done: boolean;
+  onDone: () => void;
   text?: string;
   error: string | null;
   onRetry: () => void;
@@ -764,7 +815,7 @@ function ExplanationBlock({
         <WrapText text={text} style={[styles.explanation, { color: p.bone }]} />
       ) : loading ? (
         <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color={p.gilt} />
+          <SelahSpinner size={20} color={p.gilt} fill done={done} onDone={onDone} />
           <Text style={[styles.loadingText, { color: p.bone3 }]}>Reading it closely…</Text>
         </View>
       ) : error ? (
@@ -808,12 +859,16 @@ function ReflectBlock({
   // re-open into an empty input.
   const [submitted, setSubmitted] = useState(!!existing?.response || (!!existing && !!existing.answers[0]?.trim()));
   const [loadingQuestion, setLoadingQuestion] = useState(false);
+  // The generated question parks here while the fill-ring sweeps closed.
+  const [questionDone, setQuestionDone] = useState(false);
+  const pendingQuestionRef = useRef<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   async function loadQuestion() {
     setLoadingQuestion(true);
+    setQuestionDone(false);
     setError(null);
     try {
       const q = await generateJourneyReflectionQuestion({
@@ -821,10 +876,10 @@ function ReflectBlock({
         passageText,
         translation: translation as never,
       });
-      setQuestion(q);
+      pendingQuestionRef.current = q;
+      setQuestionDone(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t shape a question. Please try again.');
-    } finally {
       setLoadingQuestion(false);
     }
   }
@@ -877,7 +932,18 @@ function ReflectBlock({
       <SectionLabel p={p} label="REFLECT" />
       {loadingQuestion ? (
         <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color={p.gilt} />
+          <SelahSpinner
+            size={20}
+            color={p.gilt}
+            fill
+            done={questionDone}
+            onDone={() => {
+              setQuestion(pendingQuestionRef.current);
+              pendingQuestionRef.current = null;
+              setLoadingQuestion(false);
+              setQuestionDone(false);
+            }}
+          />
           <Text style={[styles.loadingText, { color: p.bone3 }]}>Shaping a question…</Text>
         </View>
       ) : error ? (
@@ -914,7 +980,7 @@ function ReflectBlock({
 
           {submitted ? null : submitting ? (
             <View style={[styles.loadingRow, styles.reflectItem]}>
-              <ActivityIndicator size="small" color={p.gilt} />
+              <SelahSpinner size={20} color={p.gilt} />
               <Text style={[styles.loadingText, { color: p.bone3 }]}>Reflecting with you…</Text>
             </View>
           ) : (
@@ -954,6 +1020,11 @@ function PrayBlock({
   const [open, setOpen] = useState(!!existing);
   const [prayer, setPrayer] = useState<string | null>(existing ?? null);
   const [loading, setLoading] = useState(false);
+  // The written prayer parks here while the fill-ring sweeps closed. It is
+  // saved to the plan immediately (so a day switch mid-sweep can't lose it);
+  // only the on-screen reveal waits for the ring.
+  const [prayerDone, setPrayerDone] = useState(false);
+  const pendingPrayerRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function pray() {
@@ -961,15 +1032,16 @@ function PrayBlock({
     setOpen(true);
     if (prayer || loading) return;
     setLoading(true);
+    setPrayerDone(false);
     setError(null);
     try {
       const result = await generateQuickPrayer(`Help me take this to heart: ${theme} (${reference}).`);
-      setPrayer(result);
       onSaved(result);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      pendingPrayerRef.current = result;
+      setPrayerDone(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t write a prayer right now. Please try again.');
-    } finally {
       setLoading(false);
     }
   }
@@ -983,7 +1055,18 @@ function PrayBlock({
       <SectionLabel p={p} label="A PRAYER" />
       {loading ? (
         <View style={styles.loadingRow}>
-          <ActivityIndicator size="small" color={p.gilt} />
+          <SelahSpinner
+            size={20}
+            color={p.gilt}
+            fill
+            done={prayerDone}
+            onDone={() => {
+              setPrayer(pendingPrayerRef.current);
+              pendingPrayerRef.current = null;
+              setLoading(false);
+              setPrayerDone(false);
+            }}
+          />
           <Text style={[styles.loadingText, { color: p.bone3 }]}>Writing a prayer…</Text>
         </View>
       ) : error ? (

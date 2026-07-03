@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Keyboard,
   KeyboardAvoidingView,
@@ -19,6 +18,7 @@ import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
 import WrapText, { type WrapSegment } from '@/components/WrapText';
+import SelahSpinner from '@/components/SelahSpinner';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { useTranslation } from '@/lib/useTranslation';
 import { useLibrary } from '@/lib/useLibrary';
@@ -137,6 +137,19 @@ export default function AskScreen() {
   const [query, setQuery] = useState('');
   const [current, setCurrent] = useState<AskHistoryItem | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingDone, setLoadingDone] = useState(false);
+  // Holds a finished answer while the progress ring sweeps closed; applied in onDone.
+  const pendingResultRef = useRef<AskHistoryItem | null>(null);
+  // Bumped whenever an in-flight ask is abandoned (new ask, opening a recent
+  // question) so the stale continuation doesn't resurrect the loader.
+  const askSeqRef = useRef(0);
+
+  function cancelPendingAsk() {
+    askSeqRef.current += 1;
+    pendingResultRef.current = null;
+    setLoading(false);
+    setLoadingDone(false);
+  }
   const [loadingLabel, setLoadingLabel] = useState('Finding relevant passages...');
   const [error, setError] = useState<string | null>(null);
   const [followUpText, setFollowUpText] = useState('');
@@ -230,9 +243,11 @@ export default function AskScreen() {
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     Keyboard.dismiss();
+    const seq = (askSeqRef.current += 1);
     setQuery(question);
     setError(null);
     setLoading(true);
+    setLoadingDone(false);
     setLoadingLabel('Finding relevant passages...');
     setFollowUpText('');
     setFollowUpError(null);
@@ -241,13 +256,14 @@ export default function AskScreen() {
       setLoadingLabel('Reviewing the references...');
       const result = await askBibleQuestion(question, translation, profile?.experience, readerName);
       const item = saveResult(result);
-      setCurrent(item);
-      setSelectedAnswerId(null);
-      setExpandedAnswerId(item.id);
+      if (seq !== askSeqRef.current) return;
       setQuery('');
+      // The result stays hidden while the ring sweeps shut; onDone applies it.
+      pendingResultRef.current = item;
+      setLoadingDone(true);
     } catch (e: unknown) {
+      if (seq !== askSeqRef.current) return;
       setError(e instanceof Error ? e.message : 'Ask failed - please try again');
-    } finally {
       setLoading(false);
     }
   }
@@ -295,6 +311,7 @@ export default function AskScreen() {
   }
 
   function startNewQuestion() {
+    cancelPendingAsk();
     setCurrent(null);
     setQuery('');
     setError(null);
@@ -459,11 +476,7 @@ export default function AskScreen() {
                   },
                 ]}
               >
-                {loading ? (
-                  <ActivityIndicator size="small" color={colors.accent} />
-                ) : (
-                  <Ionicons name="arrow-forward" size={19} color={colors.accent} />
-                )}
+                <Ionicons name="arrow-forward" size={19} color={colors.accent} />
               </Pressable>
             </View>
 
@@ -475,7 +488,24 @@ export default function AskScreen() {
 
             {loading && (
               <View style={styles.stateBox}>
-                <ActivityIndicator size="large" color={colors.accent} />
+                <SelahSpinner
+                  size={34}
+                  color={colors.accent}
+                  trackColor={colors.accentSubtle}
+                  fill
+                  done={loadingDone}
+                  onDone={() => {
+                    const item = pendingResultRef.current;
+                    pendingResultRef.current = null;
+                    if (item) {
+                      setCurrent(item);
+                      setSelectedAnswerId(null);
+                      setExpandedAnswerId(item.id);
+                    }
+                    setLoading(false);
+                    setLoadingDone(false);
+                  }}
+                />
                 <Text style={[styles.stateText, { color: colors.textSecondary }]}>{loadingLabel}</Text>
               </View>
             )}
@@ -530,6 +560,7 @@ export default function AskScreen() {
                   <Pressable
                     key={item.id}
                     onPress={() => {
+                      cancelPendingAsk();
                       setCurrent(item);
                       setError(null);
                       setFollowUpText('');
@@ -619,7 +650,7 @@ export default function AskScreen() {
                 ]}
               >
                 {followUpLoading ? (
-                  <ActivityIndicator size="small" color={colors.accent} />
+                  <SelahSpinner size={18} strokeWidth={2} color={colors.accent} trackColor={colors.tabBarBorder} />
                 ) : (
                   <Ionicons name="arrow-forward" size={19} color={colors.accent} />
                 )}

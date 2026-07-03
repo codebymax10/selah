@@ -8,13 +8,13 @@ import {
   TextInput,
   ScrollView,
   Alert,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Linking,
   Platform,
   Share,
   useColorScheme,
 } from 'react-native';
+import SelahSpinner from '@/components/SelahSpinner';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
@@ -508,7 +508,7 @@ export default function AccountScreen() {
                   ]}
                 >
                   {pendingAuth === 'apple' ? (
-                    <ActivityIndicator size="small" color={p.accent} />
+                    <SelahSpinner size={20} color={p.accent} />
                   ) : (
                     <>
                       <Ionicons name="logo-apple" size={18} color={p.accent} />
@@ -527,7 +527,7 @@ export default function AccountScreen() {
                 ]}
               >
                 {pendingAuth === 'google' ? (
-                  <ActivityIndicator size="small" color={p.accent} />
+                  <SelahSpinner size={20} color={p.accent} />
                 ) : (
                   <>
                     <Ionicons name="logo-google" size={18} color={p.ink2} />
@@ -751,7 +751,7 @@ export default function AccountScreen() {
                 </Pressable>
                 <Pressable onPress={submitSupport} hitSlop={8} disabled={sendingSupport || supportDraft.trim() === ''} style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
                   {sendingSupport ? (
-                    <ActivityIndicator size="small" color={p.accent} />
+                    <SelahSpinner size={20} color={p.accent} />
                   ) : (
                     <Text style={[styles.nameSave, { color: supportDraft.trim() === '' ? p.ink4 : p.accent }]}>Send</Text>
                   )}
