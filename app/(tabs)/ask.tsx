@@ -23,7 +23,7 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 import { useTranslation } from '@/lib/useTranslation';
 import { useLibrary } from '@/lib/useLibrary';
 import { useLastRead } from '@/lib/useLastRead';
-import { setVerseTarget } from '@/lib/verseTarget';
+import { clearVerseTarget, setVerseTarget } from '@/lib/verseTarget';
 import { askBibleFollowUp, askBibleQuestion, type AskPassage } from '@/lib/bibleAsk';
 import { parseScriptureRefs, type ScriptureRef } from '@/lib/scriptureRefs';
 import { useAskHistory, type AskHistoryItem } from '@/lib/useAskHistory';
@@ -195,10 +195,12 @@ export default function AskScreen() {
   }
 
   // Tapping a reference woven into an answer ("1 Corinthians 2:1") opens it in
-  // the reader, just like the passage cards below the answer.
+  // the reader, just like the passage cards below the answer. Chapter-only
+  // references ("Psalm 23") open the chapter with no verse highlight.
   function openScriptureRef(ref: ScriptureRef) {
     Haptics.selectionAsync();
-    setVerseTarget(ref.verse, ref.verseEnd);
+    if (ref.verse !== undefined) setVerseTarget(ref.verse, ref.verseEnd);
+    else clearVerseTarget();
     setLastRead({ bookId: ref.bookId, chapter: ref.chapter });
     router.navigate('/(tabs)/bible');
   }

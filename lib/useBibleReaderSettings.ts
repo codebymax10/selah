@@ -25,17 +25,31 @@ export const DEFAULT_BIBLE_READER_SETTINGS: BibleReaderSettings = {
   lineSpacing: 12,
 };
 
+// Synchronous snapshot of the persisted settings, primed at boot (see
+// LocalDataPrimeGate). Without it a reader with customized typography or the
+// dark theme first sees the chapter paint with the defaults, then restyle a
+// tick later when AsyncStorage resolves — a visible flash on the Bible tab's
+// first open.
+let snapshot: BibleReaderSettings | null = null;
+
+export async function primeReaderSettingsSnapshot(): Promise<void> {
+  snapshot = await readReaderSettingsData();
+}
+
 export function useBibleReaderSettings(): [
   BibleReaderSettings,
   (updates: Partial<BibleReaderSettings>) => void,
   () => void,
 ] {
   const { user, isSignedIn } = useAuth();
-  const [settings, setSettingsState] = useState<BibleReaderSettings>(DEFAULT_BIBLE_READER_SETTINGS);
+  const [settings, setSettingsState] = useState<BibleReaderSettings>(
+    () => snapshot ?? DEFAULT_BIBLE_READER_SETTINGS,
+  );
 
   const updateSettings = useCallback((updates: Partial<BibleReaderSettings>) => {
     setSettingsState(current => {
       const next = normalizeReaderSettings({ ...current, ...updates });
+      snapshot = next;
       writeReaderSettingsData(next, false).catch(() => {});
       if (user && isSignedIn) syncLocalPreferences(user.id);
       return next;
@@ -43,6 +57,7 @@ export function useBibleReaderSettings(): [
   }, [user, isSignedIn]);
 
   const resetSettings = useCallback(() => {
+    snapshot = DEFAULT_BIBLE_READER_SETTINGS;
     writeReaderSettingsData(DEFAULT_BIBLE_READER_SETTINGS, false).catch(() => {});
     setSettingsState(DEFAULT_BIBLE_READER_SETTINGS);
     if (user && isSignedIn) syncLocalPreferences(user.id);
@@ -52,6 +67,7 @@ export function useBibleReaderSettings(): [
     let mounted = true;
     const refresh = async () => {
       const next = await readReaderSettingsData();
+      snapshot = next;
       if (mounted) setSettingsState(next);
     };
     refresh();

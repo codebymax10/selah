@@ -66,15 +66,27 @@ export interface SavedInsight {
   savedAt: number;
 }
 
+// Synchronous snapshot of the persisted library, primed at boot (see
+// LocalDataPrimeGate). Without it every consumer first paints with an empty
+// library and repaints a tick later when AsyncStorage resolves — highlights
+// pop into the open chapter, saved marks flick on in Ask, the Library tab
+// flashes its empty state.
+let snapshot: LibraryData | null = null;
+
+export async function primeLibrarySnapshot(): Promise<void> {
+  snapshot = await readLibraryData();
+}
+
 export function useLibrary() {
   const { user, isSignedIn } = useAuth();
-  const dataRef = useRef<LibraryData>({ highlights: [], notes: [], reflections: [], insights: [] });
-  const [highlights, setHighlights] = useState<SavedHighlight[]>([]);
-  const [notes, setNotes] = useState<SavedNote[]>([]);
-  const [reflections, setReflections] = useState<SavedReflection[]>([]);
-  const [insights, setInsights] = useState<SavedInsight[]>([]);
+  const dataRef = useRef<LibraryData>(snapshot ?? { highlights: [], notes: [], reflections: [], insights: [] });
+  const [highlights, setHighlights] = useState<SavedHighlight[]>(() => snapshot?.highlights ?? []);
+  const [notes, setNotes] = useState<SavedNote[]>(() => snapshot?.notes ?? []);
+  const [reflections, setReflections] = useState<SavedReflection[]>(() => snapshot?.reflections ?? []);
+  const [insights, setInsights] = useState<SavedInsight[]>(() => snapshot?.insights ?? []);
 
   const applyData = useCallback((data: LibraryData) => {
+    snapshot = data;
     dataRef.current = data;
     setHighlights(data.highlights);
     setNotes(data.notes);

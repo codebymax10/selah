@@ -27,12 +27,23 @@ export type AskHistoryItem = {
 
 const MAX_RECENT_ASK_ITEMS = 20;
 
+// Synchronous snapshot of the persisted history, primed at boot (see
+// LocalDataPrimeGate). Without it the Ask landing first paints its empty-state
+// ("Try asking" rows), then swaps to the recent-questions list a tick later
+// when AsyncStorage resolves — a visible flash on the tab's first open.
+let snapshot: AskHistoryItem[] | null = null;
+
+export async function primeAskHistorySnapshot(): Promise<void> {
+  snapshot = await readAskHistoryData();
+}
+
 export function useAskHistory() {
   const { user, isSignedIn } = useAuth();
-  const itemsRef = useRef<AskHistoryItem[]>([]);
-  const [items, setItems] = useState<AskHistoryItem[]>([]);
+  const itemsRef = useRef<AskHistoryItem[]>(snapshot ?? []);
+  const [items, setItems] = useState<AskHistoryItem[]>(() => snapshot ?? []);
 
   const persist = useCallback((next: AskHistoryItem[], sync = true) => {
+    snapshot = next;
     itemsRef.current = next;
     setItems(next);
     writeAskHistoryData(next, false).catch(() => {});
@@ -76,6 +87,7 @@ export function useAskHistory() {
   }, [persist, user, isSignedIn]);
 
   const clearAll = useCallback(() => {
+    snapshot = [];
     itemsRef.current = [];
     setItems([]);
     clearAskHistoryData().catch(() => {});
@@ -84,6 +96,7 @@ export function useAskHistory() {
 
   const refresh = useCallback(async () => {
     const next = await readAskHistoryData();
+    snapshot = next;
     itemsRef.current = next;
     setItems(next);
   }, []);

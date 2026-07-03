@@ -167,14 +167,28 @@ export async function updateOnboardingProfile(
   return saveOnboardingProfile({ ...current, ...patch });
 }
 
+// Synchronous snapshot of the persisted profile, primed at boot (see
+// LocalDataPrimeGate). `undefined` = not primed yet; `null` = primed, no
+// profile. Without it consumers first paint without the profile (default Ask
+// suggestions, no curated Home verse) and repaint a tick later when
+// AsyncStorage resolves.
+let snapshot: OnboardingProfile | null | undefined;
+
+export async function primeOnboardingProfileSnapshot(): Promise<void> {
+  snapshot = await readOnboardingProfile();
+}
+
 export function useOnboardingProfile() {
   const { user, isSignedIn } = useAuth();
-  const [profile, setProfile] = useState<OnboardingProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<OnboardingProfile | null>(() => snapshot ?? null);
+  const [loading, setLoading] = useState(snapshot === undefined);
 
+  // Never raises `loading` — with a primed snapshot the profile is already on
+  // screen, and flipping the flag back would blank consumers (e.g. Home's
+  // curated card) for the length of a disk read.
   const refresh = useCallback(async () => {
-    setLoading(true);
     const next = await readOnboardingProfile();
+    snapshot = next;
     setProfile(next);
     setLoading(false);
     return next;
