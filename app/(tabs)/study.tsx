@@ -266,6 +266,7 @@ export default function LibraryScreen() {
         bookName: editNote.bookName,
         chapter: editNote.chapter,
         verse: editNote.verse,
+        verseEnd: editNote.verseEnd,
         verseText: editNote.verseText,
         noteText: editDraft.trim(),
         translation: editNote.translation,
@@ -383,7 +384,7 @@ export default function LibraryScreen() {
         ? isExplanation(item)
           ? item.question
           : firstPassage ? `${firstPassage.bookName} ${firstPassage.chapter}:${firstPassage.verse}` : 'Insight'
-        : item.kind === 'highlight' && item.verseEnd && item.verseEnd > item.verse
+        : item.verseEnd && item.verseEnd > item.verse
           ? `${item.bookName} ${item.chapter}:${item.verse}-${item.verseEnd}`
           : `${item.bookName} ${item.chapter}:${item.verse}`;
     const color = itemColor(item);
@@ -447,7 +448,8 @@ export default function LibraryScreen() {
                 <WrapText
                   text={asQuestion((item as SavedInsight).question)}
                   style={[styles.cardText, { color: colors.text }]}
-                  maxLines={2}
+                  maxLines={3}
+                  ellipsis
                 />
               )}
               <WrapText
@@ -456,6 +458,7 @@ export default function LibraryScreen() {
                   ? [styles.cardText, { color: colors.text }]
                   : [styles.cardSubText, { color: colors.textSecondary }]}
                 maxLines={isExplain ? 3 : 2}
+                ellipsis
               />
             </>
           ) : isReflection ? (
@@ -470,6 +473,7 @@ export default function LibraryScreen() {
                 text={reflectionPreview?.answer ?? 'No answer saved'}
                 style={[styles.cardText, { color: colors.text }]}
                 maxLines={3}
+                ellipsis
               />
             </>
           ) : isNote ? (
@@ -478,18 +482,20 @@ export default function LibraryScreen() {
                 text={`"${verseText}"`}
                 style={[styles.cardText, styles.cardScriptureText, { color: colors.text }]}
                 maxLines={3}
+                ellipsis
               />
-              <View style={styles.cardNoteRow}>
-                <Ionicons name="pencil-outline" size={11} color={colors.textSecondary} style={{ marginTop: 2 }} />
-                <Text style={[styles.cardNoteBody, { color: colors.textSecondary }]} numberOfLines={2}>
-                  {(item as SavedNote).noteText}
-                </Text>
-              </View>
+              <Text style={[styles.cardNoteBody, { color: colors.textSecondary }]} numberOfLines={2}>
+                {(item as SavedNote).noteText}
+              </Text>
             </>
           ) : (
+            // A multi-verse highlight can run long — cap the card at roughly
+            // two full verses and let the "…" say there's more.
             <WrapText
               text={`"${verseText}"`}
               style={[styles.cardText, styles.cardScriptureText, { color: colors.text }]}
+              maxLines={7}
+              ellipsis
             />
           )}
 
@@ -532,6 +538,7 @@ export default function LibraryScreen() {
             style={[styles.searchInput, { color: colors.text }]}
             placeholder="Search library..."
             placeholderTextColor={colors.textSecondary}
+            selectionColor={colors.accent}
             value={searchQuery}
             onChangeText={setSearchQuery}
             returnKeyType="search"
@@ -766,7 +773,9 @@ export default function LibraryScreen() {
               <Text style={[styles.modalDone, { color: colors.textSecondary, fontWeight: '400' }]}>Cancel</Text>
             </Pressable>
             <Text style={[styles.modalTitle, { color: colors.text }]}>
-              {editNote ? `${editNote.bookName} ${editNote.chapter}:${editNote.verse}` : ''}
+              {editNote
+                ? `${editNote.bookName} ${editNote.chapter}:${editNote.verseEnd && editNote.verseEnd > editNote.verse ? `${editNote.verse}-${editNote.verseEnd}` : editNote.verse}`
+                : ''}
             </Text>
             <Pressable onPress={saveEditNote} hitSlop={12} style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}>
               <Text style={[styles.modalDone, { color: colors.accent }]}>Save</Text>
@@ -784,6 +793,7 @@ export default function LibraryScreen() {
             style={[styles.noteInput, { color: colors.text }]}
             placeholder="Write your note…"
             placeholderTextColor={colors.textSecondary}
+            selectionColor={colors.accent}
             value={editDraft}
             onChangeText={setEditDraft}
             multiline
@@ -848,6 +858,7 @@ export default function LibraryScreen() {
                     ]}
                     placeholder="Write your response..."
                     placeholderTextColor={colors.textSecondary}
+                    selectionColor={colors.accent}
                     value={editReflectionAnswers[index] ?? ''}
                     onChangeText={(text) => updateEditReflectionAnswer(index, text)}
                     multiline

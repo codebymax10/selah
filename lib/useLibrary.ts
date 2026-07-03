@@ -38,6 +38,9 @@ export interface SavedNote {
   bookName: string;
   chapter: number;
   verse: number;
+  /** Inclusive end verse when the note covers a range (e.g. 8:1-3).
+   *  Absent for a single-verse note. The item is keyed by the start `verse`. */
+  verseEnd?: number;
   verseText: string;
   noteText: string;
   translation: string;

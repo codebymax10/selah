@@ -100,6 +100,7 @@ type RemoteNote = {
   book_name: string;
   chapter: number;
   verse: number;
+  verse_end: number | null;
   verse_text: string;
   note_text: string;
   translation: string;
@@ -584,6 +585,7 @@ async function fetchRemoteData(userId: string) {
       bookName: row.book_name,
       chapter: row.chapter,
       verse: row.verse,
+      verseEnd: row.verse_end ?? undefined,
       verseText: row.verse_text,
       noteText: row.note_text,
       translation: row.translation,
@@ -745,6 +747,7 @@ async function pushLibrary(userId: string, data: LibraryData) {
               book_name: item.bookName,
               chapter: item.chapter,
               verse: item.verse,
+              verse_end: item.verseEnd ?? null,
               verse_text: item.verseText,
               note_text: item.noteText,
               translation: item.translation,

@@ -520,10 +520,13 @@ export default function AskScreen() {
                 style={[styles.askInput, { color: colors.text }]}
                 placeholder="Ask anything…"
                 placeholderTextColor={colors.textSecondary}
+                selectionColor={colors.accent}
                 value={query}
                 onChangeText={setQuery}
                 onSubmitEditing={() => submitQuestion()}
                 returnKeyType="search"
+                multiline
+                submitBehavior="blurAndSubmit"
               />
               <Pressable
                 onPress={() => submitQuestion()}
@@ -696,10 +699,13 @@ export default function AskScreen() {
                 style={[styles.askInput, styles.followUpAskInput, { color: colors.text }]}
                 placeholder="Say more…"
                 placeholderTextColor={colors.textSecondary}
+                selectionColor={colors.accent}
                 value={followUpText}
                 onChangeText={setFollowUpText}
                 onSubmitEditing={() => submitFollowUp()}
                 returnKeyType="search"
+                multiline
+                submitBehavior="blurAndSubmit"
               />
               <Pressable
                 onPress={() => submitFollowUp()}
@@ -891,16 +897,19 @@ const styles = StyleSheet.create({
   followUpSearchBox: {
     minHeight: 58,
   },
+  // Multiline composer: grows with the question up to ~4 lines, then scrolls
+  // inside. Vertical padding (not minHeight alone) keeps a single line
+  // optically centered — iOS top-aligns multiline text within extra height.
   askInput: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 41,
+    maxHeight: 104,
     fontSize: 16,
     lineHeight: 21,
     fontFamily: 'SourceSerif4_400Regular',
-    paddingVertical: 0,
+    paddingVertical: 10,
   },
   followUpAskInput: {
-    minHeight: 38,
     fontSize: 15,
   },
   askSubmit: {

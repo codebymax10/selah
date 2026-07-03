@@ -23,7 +23,6 @@ import Animated, {
   useSharedValue,
   withDelay,
   withRepeat,
-  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -470,13 +469,11 @@ export default function JourneyDayScreen() {
     // check markDayComplete uses to graduate.
     const graduates = journey.days.every(d => d.completed || d.index === dayIndex);
     setCompletingJourney(graduates);
-    // dim in, hold the candlelight — a beat longer when the whole journey
-    // closes — then fade the moment out
-    const hold = graduates ? 2160 : 1180;
-    scrimV.value = withSequence(
-      withTiming(1, { duration: 240, easing: EASE }),
-      withDelay(hold, withTiming(0, { duration: graduates ? 420 : 380, easing: EASE })),
-    );
+    // dim in and hold the candlelight — a beat longer when the whole journey
+    // closes. The scrim never fades back to the page: we navigate home while it
+    // is still opaque, so the pop transition carries the reader straight out of
+    // the ceremony instead of re-showing the day beneath it first.
+    scrimV.value = withTiming(1, { duration: 240, easing: EASE });
     glowV.value = withTiming(1, { duration: 760, easing: Easing.out(Easing.cubic) });
     sealV.value = withDelay(90, withSpring(1, { damping: 11, stiffness: 150, mass: 0.55 }));
     ring1V.value = withDelay(200, withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) }));
@@ -495,7 +492,7 @@ export default function JourneyDayScreen() {
         pendingCompleteRef.current = null;
         markDayComplete(dayIndex);
         router.back();
-      }, graduates ? 2860 : 1820),
+      }, graduates ? 2600 : 1600),
     );
   }
 

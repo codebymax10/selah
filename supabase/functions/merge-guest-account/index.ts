@@ -354,6 +354,7 @@ async function mergeNotes(
       book_name: stringValue(item.bookName, ''),
       chapter: numberValue(item.chapter, 1),
       verse: numberValue(item.verse, 1),
+      verse_end: nullableNumber(item.verseEnd),
       verse_text: stringValue(item.verseText, ''),
       note_text: stringValue(item.noteText, ''),
       translation: stringValue(item.translation, 'kjv'),

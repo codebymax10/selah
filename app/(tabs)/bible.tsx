@@ -591,6 +591,9 @@ export default function BibleScreen() {
   const [highlights, setHighlights] = useState<Record<number, string>>({});
   const [noteModalVisible, setNoteModalVisible] = useState(false);
   const [noteVerseNum, setNoteVerseNum] = useState<number>(0);
+  // Inclusive end of the range the open note covers; equals noteVerseNum for a
+  // single-verse note.
+  const [noteVerseEnd, setNoteVerseEnd] = useState<number>(0);
   const [noteDraftText, setNoteDraftText] = useState('');
   const [focusRange, setFocusRange] = useState<{ start: number; end: number } | null>(null);
   const [popupOpen, setPopupOpen] = useState(false);
@@ -840,9 +843,30 @@ export default function BibleScreen() {
     [libraryNotes, bookId, chapter, noteVerseNum, translation],
   );
 
+  // The full text of the range the open note covers, shown in the modal's
+  // preview and stored on the saved note.
+  // Poetry passages carry the translation's own line breaks — flatten them so
+  // the preview (and the saved snapshot) reads as running text.
+  const noteVerseText = useMemo(
+    () => verses
+      .filter(v => v.verse >= noteVerseNum && v.verse <= Math.max(noteVerseEnd, noteVerseNum))
+      .map(v => v.text.trim().replace(/\s*\n\s*/g, ' '))
+      .join(' '),
+    [verses, noteVerseNum, noteVerseEnd],
+  );
+  const noteRefLabel = noteVerseEnd > noteVerseNum
+    ? `${noteVerseNum}-${noteVerseEnd}`
+    : `${noteVerseNum}`;
+
   // The draft differs from what's saved — only then is the confirm (✓) actionable.
   // Just opening a note leaves it unchanged, so ✓ stays disabled and only ✕ acts.
-  const noteDirty = noteDraftText.trim() !== (existingNoteForVerse?.noteText ?? '');
+  // A changed span (an existing note reopened over a wider selection) is a
+  // save-worthy change too, as long as there's text to keep.
+  const noteDirty =
+    noteDraftText.trim() !== (existingNoteForVerse?.noteText ?? '') ||
+    (!!existingNoteForVerse &&
+      noteDraftText.trim().length > 0 &&
+      (existingNoteForVerse.verseEnd ?? existingNoteForVerse.verse) !== noteVerseEnd);
 
   async function executeSearch(query: string) {
     if (!query.trim()) return;
@@ -884,13 +908,26 @@ export default function BibleScreen() {
     return text.trim().replace(/\s*\n\s*/g, ' ');
   }
 
+  // Compress a sorted selection into range notation: [1,2,3] → "1-3",
+  // [1,2,3,5] → "1-3, 5" — reads as a reference, not a list.
+  function formatVerseRuns(sorted: number[]): string {
+    const runs: string[] = [];
+    let start = sorted[0];
+    let prev = sorted[0];
+    for (const n of sorted.slice(1)) {
+      if (n === prev + 1) { prev = n; continue; }
+      runs.push(start === prev ? `${start}` : `${start}-${prev}`);
+      start = prev = n;
+    }
+    runs.push(start === prev ? `${start}` : `${start}-${prev}`);
+    return runs.join(', ');
+  }
+
   function buildSelectedAiRequest(): AiExplainRequest | null {
     const selected = [...selectedVersesRef.current].sort((a, b) => a - b);
     if (selected.length === 0) return null;
 
-    const reference = selected.length === 1
-      ? `${bookName} ${chapter}:${selected[0]}`
-      : `${bookName} ${chapter}:${selected.join(', ')}`;
+    const reference = `${bookName} ${chapter}:${formatVerseRuns(selected)}`;
     const selectedVerseText = selected
       .map(num => {
         const verse = verses.find(v => v.verse === num);
@@ -1293,17 +1330,29 @@ export default function BibleScreen() {
     }
   }
 
-  // Pull up the note for a verse, pre-filled with whatever was last saved. Used
-  // by both the selection popup's "Note" action and the inline note glyph.
+  // Pull up the note covering start..end, pre-filled with whatever was last
+  // saved for the note starting on that verse (notes are keyed by start verse,
+  // like highlights). Used by the selection popup's "Note" action, which spans
+  // the whole selection.
+  function openNoteForRange(start: number, end: number) {
+    if (!start) return;
+    const existing = libraryNotes.find(
+      n => n.bookId === bookId && n.chapter === chapter && n.verse === start && n.translation === translation,
+    );
+    setNoteVerseNum(start);
+    setNoteVerseEnd(Math.max(end, start));
+    setNoteDraftText(existing?.noteText ?? '');
+    closePopup(false);
+    setNoteModalVisible(true);
+  }
+
+  // The inline note glyph: reopen the saved note with its own span.
   function openNoteForVerse(verseNum: number) {
     if (!verseNum) return;
     const existing = libraryNotes.find(
       n => n.bookId === bookId && n.chapter === chapter && n.verse === verseNum && n.translation === translation,
     );
-    setNoteVerseNum(verseNum);
-    setNoteDraftText(existing?.noteText ?? '');
-    closePopup(false);
-    setNoteModalVisible(true);
+    openNoteForRange(verseNum, existing?.verseEnd ?? verseNum);
   }
 
   function closeNoteModal() {
@@ -1773,7 +1822,10 @@ export default function BibleScreen() {
             <Text style={[styles.popupActionLabel, { color: colors.text }]}>Explain</Text>
           </Pressable>
           <Pressable
-            onPress={() => openNoteForVerse([...selectedVersesRef.current].sort((a, b) => a - b)[0])}
+            onPress={() => {
+              const sel = [...selectedVersesRef.current].sort((a, b) => a - b);
+              openNoteForRange(sel[0], sel[sel.length - 1]);
+            }}
             style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}
           >
             <Ionicons name="create-outline" size={21} color={colors.accent} />
@@ -1816,6 +1868,7 @@ export default function BibleScreen() {
               style={[styles.searchInput, { color: colors.text }]}
               placeholder="e.g. verses about anxiety at school"
               placeholderTextColor={colors.textSecondary}
+              selectionColor={colors.accent}
               value={searchQuery}
               onChangeText={setSearchQuery}
               onSubmitEditing={() => executeSearch(searchQuery)}
@@ -2198,19 +2251,19 @@ export default function BibleScreen() {
               <Ionicons name="close" size={22} color={colors.accent} />
             </Pressable>
             <Text style={[styles.modalTitle, { color: colors.text, fontFamily: 'SourceSerif4_600SemiBold', fontSize: 18 }]} numberOfLines={1}>
-              {bookName} {chapter}:{noteVerseNum}
+              {bookName} {chapter}:{noteRefLabel}
             </Text>
             <Pressable
               onPress={() => {
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 if (noteDraftText.trim()) {
-                  const verseText = verses.find(v => v.verse === noteVerseNum)?.text.trim() ?? '';
                   saveNote({
                     bookId,
                     bookName,
                     chapter,
                     verse: noteVerseNum,
-                    verseText,
+                    verseEnd: noteVerseEnd > noteVerseNum ? noteVerseEnd : undefined,
+                    verseText: noteVerseText,
                     noteText: noteDraftText.trim(),
                     translation,
                   });
@@ -2231,28 +2284,40 @@ export default function BibleScreen() {
             </Pressable>
           </View>
 
-          {/* Verse */}
-          <Text style={[styles.noteSectionLabel, { color: colors.accent }]}>Verse</Text>
-          <WrapText
-            text={verses.find(v => v.verse === noteVerseNum)?.text.trim() ?? ''}
-            style={[styles.noteVerseText, { color: colors.text }]}
-            maxLines={5}
-          />
-
-          {/* Note input — elevated writing card (the focal object) */}
-          <Text style={[styles.noteSectionLabel, { color: colors.accent }]}>Your note</Text>
-          <View style={[styles.noteInputCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder, shadowColor: colors.text }]}>
-            <TextInput
-              style={[styles.noteInput, { color: colors.text }]}
-              placeholder="Write your reflection…"
-              placeholderTextColor={colors.textSecondary}
-              value={noteDraftText}
-              onChangeText={setNoteDraftText}
-              multiline
-              autoFocus
-              textAlignVertical="top"
+          {/* The body scrolls: a long verse range can outgrow the screen, and
+              the writing card must stay reachable below it. */}
+          <ScrollView
+            style={styles.noteModalBody}
+            contentContainerStyle={styles.noteModalContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+          >
+            {/* Verse */}
+            <Text style={[styles.noteSectionLabel, { color: colors.accent }]}>
+              {noteVerseEnd > noteVerseNum ? 'Verses' : 'Verse'}
+            </Text>
+            <WrapText
+              text={noteVerseText}
+              style={[styles.noteVerseText, { color: colors.text }]}
             />
-          </View>
+
+            {/* Note input — elevated writing card (the focal object) */}
+            <Text style={[styles.noteSectionLabel, { color: colors.accent }]}>Your note</Text>
+            <View style={[styles.noteInputCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder, shadowColor: colors.text }]}>
+              <TextInput
+                style={[styles.noteInput, { color: colors.text }]}
+                placeholder="Write your reflection…"
+                placeholderTextColor={colors.textSecondary}
+                selectionColor={colors.accent}
+                value={noteDraftText}
+                onChangeText={setNoteDraftText}
+                multiline
+                autoFocus
+                textAlignVertical="top"
+              />
+            </View>
+          </ScrollView>
         </View>
       </Modal>
 
@@ -2394,6 +2459,7 @@ export default function BibleScreen() {
                 ]}
                 placeholder="Write what comes to mind..."
                 placeholderTextColor={colors.textSecondary}
+                selectionColor={colors.accent}
                 value={currentReflectAnswer}
                 onChangeText={updateReflectAnswer}
                 multiline
@@ -3380,8 +3446,13 @@ const styles = StyleSheet.create({
     fontFamily: 'SourceSerif4_400Regular',
     fontStyle: 'italic',
   },
-  noteInputCard: {
+  noteModalBody: {
     flex: 1,
+  },
+  noteModalContent: {
+    paddingBottom: 24,
+  },
+  noteInputCard: {
     marginHorizontal: 20,
     marginBottom: 20,
     borderRadius: 16,
@@ -3392,7 +3463,10 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   noteInput: {
-    flex: 1,
+    // Inside the scrollable body the card can't flex-fill the screen — a
+    // generous minimum keeps it an inviting writing area, and it grows with
+    // the text from there.
+    minHeight: 180,
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 16,

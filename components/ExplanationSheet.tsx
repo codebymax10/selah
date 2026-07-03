@@ -288,6 +288,7 @@ export default function ExplanationSheet({
                       style={[styles.chatInput, { color: colors.text }]}
                       placeholder="Ask a follow-up..."
                       placeholderTextColor={colors.textSecondary}
+                      selectionColor={colors.accent}
                       value={chatInput}
                       onChangeText={setChatInput}
                       multiline
