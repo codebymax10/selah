@@ -231,12 +231,13 @@ export default function HomeScreen() {
     translation,
   );
 
-  // Pre-truncate so a very long verse doesn't dominate the card.
-  const returnQuote = useMemo(() => {
-    const t = effectiveVerseText.trim().replace(/\s+/g, ' ');
-    if (!t) return '';
-    return t.length > 150 ? `${t.slice(0, 150).trimEnd()}…` : t;
-  }, [effectiveVerseText]);
+  // Shown in full, never "…"-truncated: pickReturnVerse only ever returns
+  // single verses (multi-verse saves are filtered out there), so the quote
+  // stays card-sized on its own.
+  const returnQuote = useMemo(
+    () => effectiveVerseText.trim().replace(/\s+/g, ' '),
+    [effectiveVerseText],
+  );
 
   // ── Entrance choreography — one pass, no loops ─────────────────────────────
   const initial = entrancePlayed ? 1 : 0;

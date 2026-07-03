@@ -38,7 +38,8 @@ export type ReturnVerse = {
 // curated verse keyed to why they came (their first onboarding need), so there
 // is always something to sit with — and a natural first verse to highlight,
 // which then replaces it with the real thing. KJV to match the default
-// translation; surfaces truncate long ones the same way they do a highlight.
+// translation. SINGLE verses only: the Home card shows the quote in full
+// (no "…"), so a multi-verse passage would dominate the card.
 export const STARTER_VERSES: Record<CurrentNeed, ReturnVerse> = {
   explanations: {
     bookId: 'psalms', bookName: 'Psalms', chapter: 119, verse: 105,
@@ -49,20 +50,20 @@ export const STARTER_VERSES: Record<CurrentNeed, ReturnVerse> = {
     verseText: 'Fear thou not; for I am with thee: be not dismayed; for I am thy God: I will strengthen thee; yea, I will help thee; yea, I will uphold thee with the right hand of my righteousness.',
   },
   reading_path: {
-    bookId: 'lamentations', bookName: 'Lamentations', chapter: 3, verse: 22, verseEnd: 23,
-    verseText: "It is of the LORD's mercies that we are not consumed, because his compassions fail not. They are new every morning: great is thy faithfulness.",
+    bookId: 'lamentations', bookName: 'Lamentations', chapter: 3, verse: 22,
+    verseText: "It is of the LORD's mercies that we are not consumed, because his compassions fail not.",
   },
   reflection: {
     bookId: 'psalms', bookName: 'Psalms', chapter: 46, verse: 10,
     verseText: 'Be still, and know that I am God: I will be exalted among the heathen, I will be exalted in the earth.',
   },
   prayer: {
-    bookId: 'philippians', bookName: 'Philippians', chapter: 4, verse: 6, verseEnd: 7,
-    verseText: 'Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God. And the peace of God, which passeth all understanding, shall keep your hearts and minds through Christ Jesus.',
+    bookId: 'philippians', bookName: 'Philippians', chapter: 4, verse: 6,
+    verseText: 'Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God.',
   },
   answers: {
-    bookId: 'proverbs', bookName: 'Proverbs', chapter: 3, verse: 5, verseEnd: 6,
-    verseText: 'Trust in the LORD with all thine heart; and lean not unto thine own understanding. In all thy ways acknowledge him, and he shall direct thy paths.',
+    bookId: 'proverbs', bookName: 'Proverbs', chapter: 3, verse: 5,
+    verseText: 'Trust in the LORD with all thine heart; and lean not unto thine own understanding.',
   },
   other: {
     bookId: 'psalms', bookName: 'Psalms', chapter: 23, verse: 1,
@@ -105,8 +106,10 @@ export function pickReturnVerse(
   // (verseText === '') would render a blank quote on the Home card and a literal
   // `"" — ref` notification body — and the notification scheduler is offline-pure,
   // so it can never fetch the missing text back.
+  // Single verses only: the Home card shows the quote in full (no "…"), and a
+  // multi-verse range (e.g. Philippians 4:8-12) runs far too long for it.
   const usable = highlights
-    .filter(h => h.verseText.trim() !== '')
+    .filter(h => h.verseText.trim() !== '' && !(h.verseEnd && h.verseEnd > h.verse))
     .sort((a, b) => a.savedAt - b.savedAt);
 
   // Enough of their own to stay fresh unaided — rotate strictly through them, a
