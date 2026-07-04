@@ -19,6 +19,7 @@
       }
     },
     "production": {
+      "autoIncrement": true,
       "env": {
         "SENTRY_DISABLE_AUTO_UPLOAD": "true",
         "EXPO_PUBLIC_SUPABASE_URL": "https://swzmhefuyoenphwpipmz.supabase.co",
