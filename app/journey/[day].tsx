@@ -591,7 +591,7 @@ export default function JourneyDayScreen() {
             {passageError ? (
               <WrapText text={passageError} style={[styles.passageError, { color: p.bone2 }]} />
             ) : !verses ? (
-              <SelahSpinner size={20} color={p.gilt} style={{ marginVertical: 36 }} />
+              <SelahSpinner size={20} color={p.gilt} style={{ marginVertical: 36, alignSelf: 'center' }} />
             ) : (
               <>
                 {/* The big initial, lifted out of the flow so it can't stretch the

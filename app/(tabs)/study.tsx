@@ -27,6 +27,7 @@ import ExplanationSheet from '@/components/ExplanationSheet';
 import type { Translation } from '@/constants/BibleBooks';
 import type { BibleChatMessage } from '@/lib/bibleExplain';
 import { useLastRead } from '@/lib/useLastRead';
+import { useTranslation } from '@/lib/useTranslation';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { setAskTarget } from '@/lib/askTarget';
 import { NativeTabBar } from '@/modules/liquid-glass';
@@ -130,6 +131,7 @@ export default function LibraryScreen() {
   } = useLibrary();
   const { profile } = useOnboardingProfile();
   const readerName = profile?.name?.trim().split(' ')[0] || null;
+  const [translation] = useTranslation();
 
   // A top-level tab always shows the tab bar when focused, so a full-screen route
   // that hid it (journeys, sign-in) can never leave it stuck hidden on Library.
@@ -413,6 +415,14 @@ export default function LibraryScreen() {
           {/* Ref row */}
           <View style={styles.cardRefRow}>
             <Text style={[styles.cardRef, { color }]}>{ref}</Text>
+            {/* Saved text is a snapshot of its translation; the tag appears only
+                when that differs from the app's current one, so an all-ESV
+                library in ESV mode stays unlabeled. */}
+            {!!item.translation && item.translation.toLowerCase() !== translation.toLowerCase() && (
+              <Text style={[styles.cardTranslation, { color: colors.textSecondary }]}>
+                {item.translation.toUpperCase()}
+              </Text>
+            )}
           {isInsight ? (
             <View style={[styles.noteTag, { backgroundColor: (isExplain ? EXPLANATION_COLOR : INSIGHT_COLOR) + '20' }]}>
               <Ionicons name={isExplain ? 'book-outline' : 'bookmark-outline'} size={10} color={isExplain ? EXPLANATION_COLOR : INSIGHT_COLOR} />
@@ -1043,6 +1053,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     letterSpacing: 0.2,
+  },
+  cardTranslation: {
+    fontSize: 10,
+    fontWeight: '600',
+    letterSpacing: 0.8,
+    opacity: 0.8,
   },
   noteTag: {
     flexDirection: 'row',

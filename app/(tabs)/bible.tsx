@@ -3041,12 +3041,18 @@ const styles = StyleSheet.create({
   },
 
   // ── Nav bar ──
+  // Attribution colophon between the last verse and the Prev/Next bar. The
+  // list container is full-bleed (rows self-inset), so the inset must live
+  // here; centered so the required legalese reads as quiet furniture, not a
+  // stray paragraph.
   copyrightLine: {
     fontFamily: 'SourceSerif4_400Regular',
     fontSize: 11.5,
     lineHeight: 17,
-    marginTop: 18,
-    marginBottom: 4,
+    textAlign: 'center',
+    marginHorizontal: 40,
+    marginTop: 22,
+    opacity: 0.75,
   },
   navBar: {
     flexDirection: 'row',

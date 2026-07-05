@@ -1,18 +1,18 @@
 export const BIBLE_TRANSLATIONS = [
-  { label: 'WEB', value: 'web', name: 'World English Bible', description: 'Recommended clear reading', scope: 'all', featured: true },
+  { label: 'WEB', value: 'web', name: 'World English Bible', description: 'Recommended, clear modern English', scope: 'all', featured: true },
   // NIV and NLT are licensed texts served by api.bible through the bible-chapter
   // edge function (see lib/bibleApi.ts), not by the keyless bible-api.com.
-  { label: 'NIV', value: 'niv', name: 'New International Version', description: 'Most-read modern translation', scope: 'all', featured: true },
-  { label: 'NLT', value: 'nlt', name: 'New Living Translation', description: 'Natural, easy-to-read wording', scope: 'all', featured: true },
-  { label: 'KJV', value: 'kjv', name: 'King James Version', description: 'Classic traditional wording', scope: 'all', featured: true },
-  { label: 'ASV', value: 'asv', name: 'American Standard Version', description: 'Formal study translation', scope: 'all', featured: true },
-  { label: 'WEBBE', value: 'webbe', name: 'World English Bible, British Edition', description: 'British English WEB edition', scope: 'all', featured: false },
-  { label: 'BBE', value: 'bbe', name: 'Bible in Basic English', description: 'Simple English wording', scope: 'all', featured: false },
-  { label: 'Darby', value: 'darby', name: 'Darby Bible', description: 'Literal classic translation', scope: 'all', featured: false },
-  { label: 'DRA', value: 'dra', name: 'Douay-Rheims 1899 American Edition', description: 'Catholic classic translation', scope: 'all', featured: false },
-  { label: 'OEB-US', value: 'oeb-us', name: 'Open English Bible, US Edition', description: 'Modern open English, US spelling', scope: 'all', featured: false },
-  { label: 'OEB-CW', value: 'oeb-cw', name: 'Open English Bible, Commonwealth Edition', description: 'Modern open English, Commonwealth spelling', scope: 'all', featured: false },
-  { label: 'YLT', value: 'ylt', name: "Young's Literal Translation", description: 'Very literal New Testament wording', scope: 'new', featured: false },
+  { label: 'NIV', value: 'niv', name: 'New International Version', description: 'The world’s most read modern Bible', scope: 'all', featured: true },
+  { label: 'NLT', value: 'nlt', name: 'New Living Translation', description: 'Everyday language, warm and natural', scope: 'all', featured: true },
+  { label: 'KJV', value: 'kjv', name: 'King James Version', description: 'The timeless classic, poetic and grand', scope: 'all', featured: true },
+  { label: 'ASV', value: 'asv', name: 'American Standard Version', description: 'Word for word precision for study', scope: 'all', featured: false },
+  { label: 'WEBBE', value: 'webbe', name: 'World English Bible, British Edition', description: 'The WEB in British spelling', scope: 'all', featured: false },
+  { label: 'BBE', value: 'bbe', name: 'Bible in Basic English', description: 'Very simple English, easy to follow', scope: 'all', featured: false },
+  { label: 'Darby', value: 'darby', name: 'Darby Bible', description: 'A literal classic for close comparison', scope: 'all', featured: false },
+  { label: 'DRA', value: 'dra', name: 'Douay-Rheims 1899 American Edition', description: 'The classic Catholic translation', scope: 'all', featured: false },
+  { label: 'OEB-US', value: 'oeb-us', name: 'Open English Bible, US Edition', description: 'Modern open translation, US spelling', scope: 'all', featured: false },
+  { label: 'OEB-CW', value: 'oeb-cw', name: 'Open English Bible, Commonwealth Edition', description: 'Modern open translation, British spelling', scope: 'all', featured: false },
+  { label: 'YLT', value: 'ylt', name: "Young's Literal Translation", description: 'Strictly word for word rendering', scope: 'new', featured: false },
 ] as const;
 
 export const APP_TRANSLATIONS = BIBLE_TRANSLATIONS.filter(t => t.scope === 'all');
