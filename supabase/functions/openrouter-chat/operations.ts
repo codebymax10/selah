@@ -297,6 +297,8 @@ Rules:
 ${SAFETY_POLICY}`;
 
 const TRANSLATIONS = new Set([
+  "niv",
+  "nlt",
   "web",
   "kjv",
   "asv",
