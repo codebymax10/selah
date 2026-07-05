@@ -1,5 +1,9 @@
 export const BIBLE_TRANSLATIONS = [
   { label: 'WEB', value: 'web', name: 'World English Bible', description: 'Recommended clear reading', scope: 'all', featured: true },
+  // NIV and NLT are licensed texts served by api.bible through the bible-chapter
+  // edge function (see lib/bibleApi.ts), not by the keyless bible-api.com.
+  { label: 'NIV', value: 'niv', name: 'New International Version', description: 'Most-read modern translation', scope: 'all', featured: true },
+  { label: 'NLT', value: 'nlt', name: 'New Living Translation', description: 'Natural, easy-to-read wording', scope: 'all', featured: true },
   { label: 'KJV', value: 'kjv', name: 'King James Version', description: 'Classic traditional wording', scope: 'all', featured: true },
   { label: 'ASV', value: 'asv', name: 'American Standard Version', description: 'Formal study translation', scope: 'all', featured: true },
   { label: 'WEBBE', value: 'webbe', name: 'World English Bible, British Edition', description: 'British English WEB edition', scope: 'all', featured: false },

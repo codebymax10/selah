@@ -1,0 +1,170 @@
+// Supabase Edge Function: bible-chapter
+//
+// Proxy + permanent cache for licensed api.bible translations (NIV / NLT).
+// The client sends its own bookId/chapter/translation; this function owns the
+// api.bible key, the bibleId/OSIS mapping, and the parse. Every chapter is
+// fetched upstream once ever, cached in bible_chapters, and served from
+// Postgres after that — the Starter key's 5,000 calls/month quota is shared
+// across all users, so caching must live server-side.
+
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { API_BIBLE_IDS, BOOKS } from './books.ts';
+import { parseChapterContent, type BibleVerse } from './parse.ts';
+
+const UPSTREAM_TIMEOUT_MS = 10_000;
+const MAX_BODY_BYTES = 2_000;
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req) });
+  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405);
+
+  const authHeader = req.headers.get('Authorization');
+  if (!authHeader) return json(req, { error: 'Missing Authorization header' }, 401);
+
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const apiBibleKey = Deno.env.get('API_BIBLE_KEY');
+  if (!supabaseUrl || !anonKey || !serviceRoleKey || !apiBibleKey) {
+    return json(req, { error: 'Server is missing required credentials' }, 500);
+  }
+
+  // Any valid session may read scripture — guests are real anonymous sessions.
+  // The auth bar exists so the proxy (and the licensed text behind it) is never
+  // an open public endpoint.
+  const supabase = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: authHeader } },
+  });
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) return json(req, { error: 'Invalid or expired session' }, 401);
+
+  let body: { translation?: unknown; bookId?: unknown; chapter?: unknown };
+  try {
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+      return json(req, { error: 'Request too large' }, 413);
+    }
+    body = JSON.parse(rawBody);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return json(req, { error: 'Invalid request body' }, 400);
+    }
+  } catch {
+    return json(req, { error: 'Invalid JSON body' }, 400);
+  }
+
+  const translation = typeof body.translation === 'string' ? body.translation : '';
+  const bookId = typeof body.bookId === 'string' ? body.bookId : '';
+  const chapter = typeof body.chapter === 'number' ? body.chapter : NaN;
+
+  const bibleId = API_BIBLE_IDS[translation];
+  if (!bibleId) return json(req, { error: 'Unsupported translation' }, 400);
+  const book = BOOKS[bookId];
+  if (!book) return json(req, { error: 'Unknown book' }, 400);
+  if (!Number.isInteger(chapter) || chapter < 1 || chapter > book.chapters) {
+    return json(req, { error: 'Invalid chapter' }, 400);
+  }
+
+  const admin = createClient(supabaseUrl, serviceRoleKey);
+
+  const { data: cached, error: cacheError } = await admin
+    .from('bible_chapters')
+    .select('verses, copyright')
+    .eq('translation', translation)
+    .eq('book_id', bookId)
+    .eq('chapter', chapter)
+    .maybeSingle();
+  if (cacheError) {
+    console.error(`[bible-chapter] cache read failed: ${cacheError.message}`);
+  }
+  if (cached) {
+    return json(req, {
+      verses: cached.verses,
+      translation_id: translation,
+      copyright: cached.copyright ?? undefined,
+    }, 200);
+  }
+
+  // Cache miss — fetch from api.bible. Notes, titles, and chapter numbers are
+  // stripped upstream; verse numbers are excluded because the parser derives
+  // them from each text node's verseId.
+  const upstreamUrl =
+    `https://rest.api.bible/v1/bibles/${bibleId}/chapters/${book.osis}.${chapter}` +
+    '?content-type=json&include-notes=false&include-titles=false' +
+    '&include-chapter-numbers=false&include-verse-numbers=false&include-verse-spans=false';
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(upstreamUrl, {
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      headers: { 'api-key': apiBibleKey },
+    });
+  } catch (error) {
+    console.error(`[bible-chapter] upstream fetch failed: ${error instanceof Error ? error.message : String(error)}`);
+    return json(req, { error: 'Could not reach the scripture provider. Please try again.' }, 502);
+  }
+  if (!upstream.ok) {
+    const detail = await upstream.text().catch(() => upstream.statusText);
+    console.error(`[bible-chapter] upstream ${upstream.status}: ${detail.slice(0, 300)}`);
+    return json(req, { error: 'Could not load this chapter. Please try again.' }, 502);
+  }
+
+  let verses: BibleVerse[];
+  let copyright: string | null = null;
+  let fumsToken: string | null = null;
+  try {
+    const payload = await upstream.json() as {
+      data?: { content?: unknown; copyright?: unknown };
+      meta?: { fumsToken?: unknown };
+    };
+    verses = parseChapterContent(payload.data?.content, book.name, chapter);
+    copyright = typeof payload.data?.copyright === 'string' ? payload.data.copyright.trim() : null;
+    fumsToken = typeof payload.meta?.fumsToken === 'string' ? payload.meta.fumsToken : null;
+  } catch {
+    return json(req, { error: 'Malformed response from the scripture provider.' }, 502);
+  }
+  if (verses.length === 0) {
+    console.error(`[bible-chapter] parsed zero verses for ${translation} ${bookId} ${chapter}`);
+    return json(req, { error: 'Could not load this chapter. Please try again.' }, 502);
+  }
+
+  // FUMS usage beacon (api.bible compliance) — fire-and-forget; a failure must
+  // never block the reader.
+  if (fumsToken) {
+    fetch(`https://fums.api.bible/f3?t=${encodeURIComponent(fumsToken)}`).catch(() => {});
+  }
+
+  // A lost upsert race just means two identical writes; last one wins harmlessly.
+  const { error: writeError } = await admin
+    .from('bible_chapters')
+    .upsert({ translation, book_id: bookId, chapter, verses, copyright });
+  if (writeError) {
+    console.error(`[bible-chapter] cache write failed: ${writeError.message}`);
+  }
+
+  return json(req, {
+    verses,
+    translation_id: translation,
+    copyright: copyright ?? undefined,
+  }, 200);
+});
+
+function corsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('origin');
+  const configured = (Deno.env.get('AI_ALLOWED_ORIGINS') ?? '')
+    .split(',')
+    .map(value => value.trim())
+    .filter(Boolean);
+  const allowedOrigin = origin && configured.includes(origin) ? origin : '';
+  return {
+    ...(allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin, Vary: 'Origin' } : {}),
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  };
+}
+
+function json(req: Request, body: unknown, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...corsHeaders(req) },
+  });
+}

@@ -584,6 +584,11 @@ export default function BibleScreen() {
   const [verses, setVerses] = useState<BibleVerse[]>(
     () => getCachedChapter(bookId, chapter, translation)?.verses ?? [],
   );
+  // Publisher notice for licensed translations (NIV / NLT) — shown under the
+  // chapter. Public-domain chapters carry none.
+  const [chapterCopyright, setChapterCopyright] = useState<string | null>(
+    () => getCachedChapter(bookId, chapter, translation)?.copyright ?? null,
+  );
   const [loading, setLoading] = useState(() => !hasCachedChapter(bookId, chapter, translation));
   const [error, setError] = useState(false);
   const [headerH, setHeaderH] = useState(0);
@@ -768,7 +773,10 @@ export default function BibleScreen() {
     setError(false);
     try {
       const data = await fetchChapter(bId, ch, tr);
-      if (loadRequestId.current === requestId) setVerses(data.verses);
+      if (loadRequestId.current === requestId) {
+        setVerses(data.verses);
+        setChapterCopyright(data.copyright ?? null);
+      }
     } catch {
       if (loadRequestId.current === requestId) setError(true);
     } finally {
@@ -1685,7 +1693,14 @@ export default function BibleScreen() {
           initialNumToRender={12}
           maxToRenderPerBatch={8}
           ListFooterComponent={
-            <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
+            <>
+              {chapterCopyright != null && (
+                <WrapText
+                  text={chapterCopyright}
+                  style={[styles.copyrightLine, { color: colors.textSecondary }]}
+                />
+              )}
+              <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
               <Pressable
                 onPress={() => goChapter(-1)}
                 disabled={chapter <= 1}
@@ -1721,7 +1736,8 @@ export default function BibleScreen() {
                 <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Next</Text>
                 <Ionicons name="chevron-forward" size={19} color={colors.accent} />
               </Pressable>
-            </View>
+              </View>
+            </>
           }
         />
       )}
@@ -3025,6 +3041,13 @@ const styles = StyleSheet.create({
   },
 
   // ── Nav bar ──
+  copyrightLine: {
+    fontFamily: 'SourceSerif4_400Regular',
+    fontSize: 11.5,
+    lineHeight: 17,
+    marginTop: 18,
+    marginBottom: 4,
+  },
   navBar: {
     flexDirection: 'row',
     alignItems: 'center',

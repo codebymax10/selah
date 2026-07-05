@@ -15,7 +15,15 @@ export type BibleVerse = {
 export type ChapterResponse = {
   verses: BibleVerse[];
   translation_id: string;
+  // Publisher notice for licensed translations (NIV / NLT via api.bible); the
+  // reader must display it with the chapter. Absent for public-domain texts.
+  copyright?: string;
 };
+
+// Licensed translations served by the bible-chapter edge function (which owns
+// the api.bible key and a permanent server-side chapter cache). Everything
+// else fetches straight from the keyless bible-api.com.
+const PROXY_TRANSLATIONS: ReadonlySet<Translation> = new Set(['niv', 'nlt']);
 
 const cache = new Map<string, ChapterResponse>();
 // Coalesce concurrent requests for the same chapter (e.g. a background prefetch
@@ -101,6 +109,13 @@ async function fetchChapterFromNetwork(
   chapter: number,
   translation: Translation,
 ): Promise<ChapterResponse> {
+  if (PROXY_TRANSLATIONS.has(translation)) {
+    // Lazy import: the proxy pulls in lib/supabase (and through it
+    // react-native), which the node test runner that imports this file
+    // cannot resolve. Only the niv/nlt path ever loads it.
+    const { fetchProxyChapter } = await import('./bibleChapterProxy.ts');
+    return fetchProxyChapter(bookId, chapter, translation);
+  }
   const url = `https://bible-api.com/${bookId}+${chapter}?translation=${translation}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
