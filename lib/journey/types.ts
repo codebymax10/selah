@@ -101,3 +101,25 @@ export function completedCount(journey: Journey): number {
 export function isJourneyComplete(journey: Journey): boolean {
   return journey.days.length > 0 && journey.days.every(d => d.completed);
 }
+
+/** The day sealed on today's local calendar date (latest, if several), or null.
+ *  Drives the home card's rest state: sealed today → "done for today", and at
+ *  local midnight the card flips back to inviting the next day — derived purely
+ *  from completedAt, so it needs no stored schedule and stays right across
+ *  devices via sync. */
+export function daySealedToday(journey: Journey, now: Date = new Date()): JourneyDay | null {
+  let latest: JourneyDay | null = null;
+  for (const d of journey.days) {
+    if (!d.completed || d.completedAt == null) continue;
+    const when = new Date(d.completedAt);
+    if (
+      when.getFullYear() === now.getFullYear() &&
+      when.getMonth() === now.getMonth() &&
+      when.getDate() === now.getDate() &&
+      (latest?.completedAt ?? 0) < d.completedAt
+    ) {
+      latest = d;
+    }
+  }
+  return latest;
+}

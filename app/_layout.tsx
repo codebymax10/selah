@@ -312,6 +312,29 @@ const errorStyles = StyleSheet.create({
   },
 });
 
+// Route paths → stable human screen names. Dynamic segments collapse to one
+// name (every /journey/<n> is "Journey Day") so dashboards don't splinter a
+// screen into per-parameter entries.
+const SCREEN_NAMES: Record<string, string> = {
+  '/': 'Home',
+  '/bible': 'Bible',
+  '/ask': 'Ask',
+  '/study': 'Library',
+  '/account': 'Account',
+  '/onboarding': 'Onboarding',
+  '/sign-in': 'Sign In',
+  '/journey/new': 'Journey Chooser',
+  '/journey/custom': 'Journey Custom',
+};
+
+function screenNameFor(pathname: string): string {
+  const named = SCREEN_NAMES[pathname];
+  if (named) return named;
+  if (/^\/journey\/\d+$/.test(pathname)) return 'Journey Day';
+  if (pathname.startsWith('/legal/')) return 'Legal';
+  return pathname;
+}
+
 function ScreenTracker() {
   const pathname = usePathname();
   const params = useGlobalSearchParams();
@@ -319,7 +342,10 @@ function ScreenTracker() {
 
   useEffect(() => {
     if (previousPathname.current !== pathname) {
-      posthog.screen(pathname, { previous_screen: previousPathname.current ?? null });
+      posthog.screen(screenNameFor(pathname), {
+        pathname,
+        previous_screen: previousPathname.current ? screenNameFor(previousPathname.current) : null,
+      });
       previousPathname.current = pathname;
     }
   }, [pathname, params]);

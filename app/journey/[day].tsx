@@ -53,6 +53,22 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 // ─────────────────────────────────────────────────────────────────────────────
 const EASE = Easing.out(Easing.cubic);
 
+// The completed pill carries the date the day was actually read — the journey's
+// only calendar: completion history, never a schedule to fall behind on.
+function completedLabel(completedAt?: number): string {
+  if (!completedAt) return 'COMPLETED';
+  const when = new Date(completedAt);
+  const now = new Date();
+  const today =
+    when.getFullYear() === now.getFullYear() &&
+    when.getMonth() === now.getMonth() &&
+    when.getDate() === now.getDate();
+  if (today) return 'COMPLETED TODAY';
+  return `COMPLETED · ${when
+    .toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+    .toUpperCase()}`;
+}
+
 // The day index: every day is a serif numeral you can read and tap. The current
 // day is lit gilt and underlined; days behind are dim gilt, days ahead faint.
 
@@ -703,7 +719,7 @@ export default function JourneyDayScreen() {
           >
             <Ionicons name="checkmark" size={15} color={p.gilt} />
             <Text style={[styles.completeText, { color: p.gilt }]}>
-              {day.completed ? 'COMPLETED' : 'MARK DAY COMPLETE'}
+              {day.completed ? completedLabel(day.completedAt) : 'MARK DAY COMPLETE'}
             </Text>
           </Pressable>
         </Animated.View>

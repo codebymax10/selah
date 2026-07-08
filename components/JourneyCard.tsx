@@ -9,11 +9,13 @@ import * as Haptics from 'expo-haptics';
 import {
   completedCount,
   currentDayIndex,
+  daySealedToday,
   dayReference,
   type Journey,
 } from '@/lib/journey/types';
 import { type NextJourneySuggestion } from '@/constants/StarterJourneys';
 import WrapText from '@/components/WrapText';
+import { track } from '@/lib/analytics';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The journey is the home's hero, composed as the title page of a fine edition —
@@ -91,7 +93,11 @@ export default function JourneyCard({
         {loading && showInvite ? (
           <BusyBody label="Your journey" />
         ) : active ? (
-          <ActiveBody journey={active} onContinue={onContinue} />
+          daySealedToday(active) ? (
+            <RestBody journey={active} onReadAhead={onContinue} />
+          ) : (
+            <ActiveBody journey={active} onContinue={onContinue} />
+          )
         ) : showNext ? (
           <NextBody
             suggestion={suggestion}
@@ -179,6 +185,49 @@ function ActiveBody({
         label={dayLabel}
         onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onContinue(idx); }}
       />
+    </>
+  );
+}
+
+// The rest state — today's reading is done, so the card sets itself at rest:
+// the hero turns italic (the card's quiet voice) and simply signs off until
+// tomorrow, the meta states the fact, and the solid CTA withdraws — its absence
+// is the "you're done" signal. One gilt line stays for eager readers; tomorrow's
+// theme keeps its reveal for tomorrow.
+function RestBody({
+  journey,
+  onReadAhead,
+}: {
+  journey: Journey;
+  onReadAhead: (dayIndex: number) => void;
+}) {
+  const total = journey.days.length;
+  const done = daySealedToday(journey);
+  const nextIdx = currentDayIndex(journey);
+  const next = journey.days[nextIdx];
+  if (!done || !next) return null;
+
+  return (
+    <>
+      <WrapText text="Until tomorrow" style={[styles.restHero, { color: C.ink }]} maxLines={2} />
+
+      <Text style={styles.metaLine} numberOfLines={1}>
+        <Text style={{ color: C.ink4 }}>{`DAY ${done.index + 1} OF ${total}`}</Text>
+        <Text style={{ color: C.giltSoft }}>{'   ·   '}</Text>
+        <Text style={{ color: C.gilt }}>COMPLETE</Text>
+      </Text>
+
+      <Pressable
+        onPress={() => {
+          Haptics.selectionAsync();
+          track('journey_read_ahead', { day_index: nextIdx, day_count: total });
+          onReadAhead(nextIdx);
+        }}
+        hitSlop={10}
+        style={({ pressed }) => [styles.restLink, { opacity: pressed ? 0.5 : 1 }]}
+      >
+        <Text style={[styles.altLinkText, { color: C.gilt }]}>Read ahead →</Text>
+      </Pressable>
     </>
   );
 }
@@ -328,6 +377,24 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 14,
     includeFontPadding: false,
+  },
+  // Rest state — the sealed day's quiet voice: the same title-page scale as the
+  // day theme, but italic, so "at rest" reads instantly against "act".
+  restHero: {
+    fontFamily: 'Newsreader_300Light_Italic',
+    fontSize: 36,
+    lineHeight: 45,
+    letterSpacing: -0.4,
+    textAlign: 'center',
+    marginTop: 14,
+    includeFontPadding: false,
+  },
+  // The rest state's one action — a quiet gilt line where the solid CTA would
+  // sit, with enough air above it that the card keeps its title-page calm.
+  restLink: {
+    marginTop: 46,
+    paddingVertical: 6,
+    alignItems: 'center',
   },
   // Day position + reference on one centered line; color is set per span.
   metaLine: {

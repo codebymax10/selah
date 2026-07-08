@@ -12,6 +12,7 @@ import { posthog } from '@/lib/posthog';
 
 type EventProps = {
   // Activation + conversion
+  onboarding_step_viewed: { step: string; step_index: number };
   onboarding_completed: { auth_method: 'apple' | 'google' | 'guest'; join_reason: string; experience: string };
   user_signed_in: { provider: 'apple' | 'google' };
   guest_session_started: { screen: 'sign_in' | 'onboarding' };
@@ -34,6 +35,8 @@ type EventProps = {
   custom_journey_tapped: { signed_in: boolean };
   journey_day_completed: { day_index: number; day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };
   journey_completed: { day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };
+  /** Reader pushed past the "sealed for today" rest state into the next day. */
+  journey_read_ahead: { day_index: number; day_count: number };
 };
 
 export function track<E extends keyof EventProps>(event: E, props: EventProps[E]): void {

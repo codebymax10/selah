@@ -176,6 +176,11 @@ export default function OnboardingScreen() {
   const pulse = useSharedValue(0.35);
 
   // Steps: 0 welcome · 1 reason · 2 needs · 3 name · 4 familiarity · 5 personalize · 6 ready
+  useEffect(() => {
+    const STEP_NAMES = ['welcome', 'reason', 'needs', 'name', 'familiarity', 'personalize', 'ready'];
+    track('onboarding_step_viewed', { step: STEP_NAMES[step] ?? String(step), step_index: step });
+  }, [step]);
+
   const centered = step === 0 || step === 3 || step === 5 || step === 6;
   const footerStep =
     step === 0 ||
