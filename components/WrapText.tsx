@@ -22,6 +22,12 @@ import {
 // newlines become row breaks and a blank line becomes an empty row, so
 // paragraph text renders faithfully.
 //
+// CAUTION: the wrapping row needs a DEFINITE width. Inside a chain of
+// content-sized parents (alignItems:'center' columns), Yoga measures the row
+// single-line, then wraps it at the clamped width without growing its height —
+// the wrapped lines paint over whatever follows (onboarding "FIRST HELP" bug).
+// Give the style (or a parent) alignSelf:'stretch' and center via textAlign.
+//
 // For text with inline spans (tappable refs, italic words), pass `segments`
 // instead of `text`. Adjacent segments not separated by whitespace stay inside
 // ONE word <Text> (as nested spans), so a style boundary can never introduce a

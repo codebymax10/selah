@@ -310,9 +310,13 @@ export default function OnboardingScreen() {
     setSaving(true);
     setPendingAuth(provider);
     try {
-      await savePath();
+      // Sign in BEFORE saving the profile (same ordering as handleGuest below).
+      // Saving flips the gate's `onboarded` flag, and with no session yet the
+      // router replaces this screen with /(auth)/sign-in behind the OAuth
+      // browser/sheet — a cancelled sign-in then strands the user there.
       const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
       if (!signedIn) return;
+      await savePath();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       track('onboarding_completed', { auth_method: provider, join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
       completeOnboarding();
@@ -1087,6 +1091,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   focusItem: {
+    // Stretch (not content-size): a centered content-width chain leaves the
+    // value's wrap row with an indefinite width, and Yoga then reserves only
+    // one line of height for a value that wraps — the next item overlaps it.
+    alignSelf: 'stretch',
     alignItems: 'center',
     marginTop: 22,
   },
@@ -1102,6 +1110,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 7,
     paddingHorizontal: 12,
+    alignSelf: 'stretch',
   },
 
   // Path ready
