@@ -4,7 +4,7 @@
 
 import { type LegalBlock } from '@/constants/privacyPolicy';
 
-export const TERMS_LAST_UPDATED = 'June 19, 2026';
+export const TERMS_LAST_UPDATED = 'July 8, 2026';
 
 export const TERMS_OF_USE: LegalBlock[] = [
   { k: 'h1', t: 'Agreement to Our Legal Terms' },
@@ -88,7 +88,7 @@ export const TERMS_OF_USE: LegalBlock[] = [
   { k: 'h1', t: '7. Third-Party Services' },
   {
     k: 'p',
-    t: 'The Services rely on and integrate with third-party providers, including Google and Apple (for sign-in), and OpenRouter and Google (for AI Features), as well as infrastructure and error-monitoring providers as described in our Privacy Policy. Your use of the Services may also be subject to the terms of the app store from which you downloaded the App (the Apple App Store or Google Play). We are not responsible for the practices, content, or availability of third-party services, and your dealings with them are governed by their own terms and policies.',
+    t: 'The Services rely on and integrate with third-party providers, including Google and Apple (for sign-in), and OpenRouter and Google (for AI Features), as well as infrastructure, analytics, and error-monitoring providers as described in our Privacy Policy. Your use of the Services may also be subject to the terms of the app store from which you downloaded the App (the Apple App Store or Google Play). We are not responsible for the practices, content, or availability of third-party services, and your dealings with them are governed by their own terms and policies.',
   },
 
   { k: 'h1', t: '8. Availability and Changes to the Services' },

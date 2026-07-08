@@ -10,7 +10,7 @@ export type LegalBlock =
   | { k: 'p'; t: string } // body paragraph
   | { k: 'li'; t: string }; // bullet item
 
-export const PRIVACY_LAST_UPDATED = 'June 24, 2026';
+export const PRIVACY_LAST_UPDATED = 'July 8, 2026';
 
 export const PRIVACY_POLICY: LegalBlock[] = [
   {
@@ -137,6 +137,11 @@ export const PRIVACY_POLICY: LegalBlock[] = [
     k: 'li',
     t: 'Device Data. We collect device data such as information about your computer, phone, tablet, or other device you use to access the Services. Depending on the device used, this device data may include information such as your IP address (or proxy server), device and application identification numbers, location, browser type, hardware model, Internet service provider and/or mobile carrier, operating system, and system configuration information.',
   },
+  { k: 'h2', t: 'Product analytics' },
+  {
+    k: 'p',
+    t: "We use PostHog, a product analytics provider, to understand how our Services are used so we can improve them. PostHog receives usage events from the app — such as the screens you visit and the features you use (for example, completing onboarding, starting a reading journey, or requesting an explanation) — together with device information and a pseudonymous identifier (your authentication identifier, including in guest mode). These events describe your actions at a coarse level only: we do not send PostHog the content of your prayers, reflections, questions, notes, highlights, or AI conversations, nor verse-level detail about your reading. This information is processed on PostHog's servers in the United States. You may object to this processing or request deletion of this data at any time by contacting us at selahsupport.app@gmail.com.",
+  },
   { k: 'h2', t: 'Google API' },
   {
     k: 'p',
@@ -233,6 +238,7 @@ export const PRIVACY_POLICY: LegalBlock[] = [
   { k: 'li', t: 'Cloud Computing Services' },
   { k: 'li', t: 'Data Storage Service Providers' },
   { k: 'li', t: 'Performance Monitoring Tools' },
+  { k: 'li', t: 'Product Analytics Services' },
   { k: 'li', t: 'User Account Registration & Authentication Services' },
   { k: 'p', t: 'We also may need to share your personal information in the following situations:' },
   {
