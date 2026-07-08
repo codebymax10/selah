@@ -541,6 +541,9 @@ export default function BibleScreen() {
   const scheme = readerSettings.theme;
   const colors = Colors[scheme];
   const insets = useSafeAreaInsets();
+  // Android ignores presentationStyle="pageSheet" — modals render full-screen
+  // edge-to-edge, so their content must clear the status bar/camera itself.
+  const modalTopInset = Platform.OS === 'android' ? { paddingTop: insets.top } : null;
   const [translation, setTranslation] = useTranslation();
   const { profile } = useOnboardingProfile();
   // First name woven into AI explanations/chat so they speak to the reader.
@@ -1864,7 +1867,7 @@ export default function BibleScreen() {
         presentationStyle="pageSheet"
         onRequestClose={closeSearch}
       >
-        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+        <View style={[styles.modalContainer, modalTopInset, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
             <View style={styles.pickerIconBtn} />
             <Text style={[styles.modalTitle, { color: colors.text, fontFamily: 'SourceSerif4_600SemiBold', fontSize: 18 }]} numberOfLines={1}>Search</Text>
@@ -1990,7 +1993,7 @@ export default function BibleScreen() {
         presentationStyle="pageSheet"
         onRequestClose={closeBookPicker}
       >
-        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+        <View style={[styles.modalContainer, modalTopInset, { backgroundColor: colors.background }]}>
           {/* Modal header */}
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
             {pickerBook || pickerHistory ? (
@@ -2193,12 +2196,20 @@ export default function BibleScreen() {
         visible={moreMenuVisible}
         transparent
         animationType="fade"
+        statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => setMoreMenuVisible(false)}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setMoreMenuVisible(false)}>
           <Pressable
             onPress={() => {}}
-            style={[styles.moreMenuContainer, { top: headerH - 4, right: 14 }]}
+            style={[
+              styles.moreMenuContainer,
+              { top: headerH - 4, right: 14 },
+              // BlurView can't blur through a Modal window on Android, so the
+              // menu needs an opaque backing (also lets elevation cast).
+              Platform.OS === 'android' && { backgroundColor: colors.surface },
+            ]}
           >
             <BlurView
               intensity={80}
@@ -2256,7 +2267,7 @@ export default function BibleScreen() {
         presentationStyle="pageSheet"
         onRequestClose={closeNoteModal}
       >
-        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+        <View style={[styles.modalContainer, modalTopInset, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
             <Pressable
               onPress={closeNoteModal}
@@ -2346,7 +2357,7 @@ export default function BibleScreen() {
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={[styles.modalContainer, { backgroundColor: colors.background }]}
+          style={[styles.modalContainer, modalTopInset, { backgroundColor: colors.background }]}
         >
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
             <Pressable

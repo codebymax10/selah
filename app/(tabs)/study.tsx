@@ -112,6 +112,9 @@ export default function LibraryScreen() {
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const insets = useSafeAreaInsets();
+  // Android ignores presentationStyle="pageSheet" — modals render full-screen
+  // edge-to-edge, so their content must clear the status bar/camera itself.
+  const modalTopInset = Platform.OS === 'android' ? { paddingTop: insets.top } : null;
   const [, setLastRead] = useLastRead();
 
   const {
@@ -653,7 +656,7 @@ export default function LibraryScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setBookPickerVisible(false)}
       >
-        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+        <View style={[styles.modalContainer, modalTopInset, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
             <View style={styles.pickerIconBtn} />
             <Text
@@ -777,7 +780,7 @@ export default function LibraryScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setEditNote(null)}
       >
-        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+        <View style={[styles.modalContainer, modalTopInset, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
             <Pressable onPress={() => setEditNote(null)} hitSlop={12} style={styles.modalSideBtn}>
               <Text style={[styles.modalDone, { color: colors.textSecondary, fontWeight: '400' }]}>Cancel</Text>
@@ -829,7 +832,7 @@ export default function LibraryScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setEditReflection(null)}
       >
-        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+        <View style={[styles.modalContainer, modalTopInset, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
             <Pressable onPress={() => setEditReflection(null)} hitSlop={12} style={styles.modalSideBtn}>
               <Text style={[styles.modalDone, { color: colors.textSecondary, fontWeight: '400' }]}>Cancel</Text>

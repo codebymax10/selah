@@ -153,7 +153,13 @@ export default function ExplanationSheet({
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.container, { backgroundColor: colors.background }]}
+        style={[
+          styles.container,
+          // Android ignores presentationStyle="pageSheet" — the modal renders
+          // full-screen edge-to-edge, so clear the status bar/camera ourselves.
+          Platform.OS === 'android' && { paddingTop: insets.top },
+          { backgroundColor: colors.background },
+        ]}
       >
         <View style={[styles.header, { borderBottomColor: colors.tabBarBorder }]}>
           {/* Save lives top-left, mirroring the close checkmark; the slot
