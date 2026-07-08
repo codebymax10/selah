@@ -587,6 +587,7 @@ export default function JourneyDayScreen() {
             <Text style={[styles.dayButtonText, { color: p.gilt }]}>
               {`DAY ${dayIndex + 1} OF ${journey.days.length}`}
             </Text>
+            {day.completed && <Feather name="check" size={12} color={p.gilt} />}
             <Animated.View style={dayChevronStyle}>
               <Feather name="chevron-down" size={13} color={p.gilt} />
             </Animated.View>
@@ -726,8 +727,10 @@ export default function JourneyDayScreen() {
       </ScrollView>
 
       {/* The day picker — a small card that drops from the day button. Each day
-          is a serif numeral pinned to a fine rule: current lit gilt with a bold
-          node, days behind keep a small node, days ahead sit faint and open. */}
+          is a serif numeral pinned to a fine rule: the day being read lit gilt
+          with a bold node, sealed days keep a small filled node, unfinished
+          days sit faint and open — by true completion, not position, so a
+          read-ahead day shows sealed and skipped days stay open. */}
       <Animated.View
         pointerEvents={dayMenuOpen ? 'auto' : 'none'}
         style={[styles.menuBackdrop, menuBackdropStyle]}
@@ -747,7 +750,7 @@ export default function JourneyDayScreen() {
           <View style={[styles.measureRule, { backgroundColor: p.giltLine }]} pointerEvents="none" />
           {journey.days.map((d, i) => {
             const isCurrent = i === dayIndex;
-            const past = i < dayIndex;
+            const sealed = d.completed;
             return (
               <Pressable key={d.index} onPress={() => goToDay(i)} style={styles.dayCell} hitSlop={6}>
                 <View style={styles.dayNumWrap}>
@@ -755,8 +758,8 @@ export default function JourneyDayScreen() {
                     style={[
                       isCurrent ? styles.dayNumCurrent : styles.dayNum,
                       {
-                        color: isCurrent ? p.gilt : past ? p.giltDim : p.bone3,
-                        opacity: isCurrent ? 1 : past ? 0.95 : 0.85,
+                        color: isCurrent ? p.gilt : sealed ? p.giltDim : p.bone3,
+                        opacity: isCurrent ? 1 : sealed ? 0.95 : 0.85,
                       },
                     ]}
                   >
@@ -768,7 +771,7 @@ export default function JourneyDayScreen() {
                     styles.node,
                     isCurrent
                       ? { backgroundColor: p.gilt, borderColor: p.gilt, transform: [{ scale: 1.5 }] }
-                      : past
+                      : sealed
                         ? { backgroundColor: p.giltDim, borderColor: p.giltDim }
                         : { backgroundColor: p.card, borderColor: p.giltSoft },
                   ]}
@@ -1067,11 +1070,6 @@ function PrayBlock({
   const [open, setOpen] = useState(!!existing);
   const [prayer, setPrayer] = useState<string | null>(existing ?? null);
   const [loading, setLoading] = useState(false);
-  // The written prayer parks here while the fill-ring sweeps closed. It is
-  // saved to the plan immediately (so a day switch mid-sweep can't lose it);
-  // only the on-screen reveal waits for the ring.
-  const [prayerDone, setPrayerDone] = useState(false);
-  const pendingPrayerRef = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function pray() {
@@ -1079,16 +1077,15 @@ function PrayBlock({
     setOpen(true);
     if (prayer || loading) return;
     setLoading(true);
-    setPrayerDone(false);
     setError(null);
     try {
       const result = await generateQuickPrayer(`Help me take this to heart: ${theme} (${reference}).`);
       onSaved(result);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      pendingPrayerRef.current = result;
-      setPrayerDone(true);
+      setPrayer(result);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t write a prayer right now. Please try again.');
+    } finally {
       setLoading(false);
     }
   }
@@ -1102,18 +1099,6 @@ function PrayBlock({
       <SectionLabel p={p} label="A PRAYER" />
       {loading ? (
         <View style={styles.loadingRow}>
-          <SelahSpinner
-            size={20}
-            color={p.gilt}
-            fill
-            done={prayerDone}
-            onDone={() => {
-              setPrayer(pendingPrayerRef.current);
-              pendingPrayerRef.current = null;
-              setLoading(false);
-              setPrayerDone(false);
-            }}
-          />
           <Text style={[styles.loadingText, { color: p.bone3 }]}>Writing a prayer…</Text>
         </View>
       ) : error ? (
