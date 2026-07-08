@@ -190,8 +190,8 @@ function ActiveBody({
 }
 
 // The rest state — today's reading is done, so the card sets itself at rest:
-// the hero turns italic (the card's quiet voice) and simply signs off until
-// tomorrow, the meta states the fact, and the solid CTA withdraws — its absence
+// the hero simply signs off until tomorrow in the same title voice as the day
+// theme, the meta states the fact, and the solid CTA withdraws — its absence
 // is the "you're done" signal. One gilt line stays for eager readers; tomorrow's
 // theme keeps its reveal for tomorrow.
 function RestBody({
@@ -209,7 +209,7 @@ function RestBody({
 
   return (
     <>
-      <WrapText text="Until tomorrow" style={[styles.restHero, { color: C.ink }]} maxLines={2} />
+      <WrapText text="Until tomorrow" style={[styles.theme, { color: C.ink }]} maxLines={2} />
 
       <Text style={styles.metaLine} numberOfLines={1}>
         <Text style={{ color: C.ink4 }}>{`DAY ${done.index + 1} OF ${total}`}</Text>
@@ -374,17 +374,6 @@ const styles = StyleSheet.create({
     fontSize: 39,
     lineHeight: 47,
     letterSpacing: -0.5,
-    textAlign: 'center',
-    marginTop: 14,
-    includeFontPadding: false,
-  },
-  // Rest state — the sealed day's quiet voice: the same title-page scale as the
-  // day theme, but italic, so "at rest" reads instantly against "act".
-  restHero: {
-    fontFamily: 'Newsreader_300Light_Italic',
-    fontSize: 36,
-    lineHeight: 45,
-    letterSpacing: -0.4,
     textAlign: 'center',
     marginTop: 14,
     includeFontPadding: false,

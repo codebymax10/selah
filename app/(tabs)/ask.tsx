@@ -27,7 +27,8 @@ import { useLastRead } from '@/lib/useLastRead';
 import { clearVerseTarget, setVerseTarget } from '@/lib/verseTarget';
 import { askBibleFollowUp, askBibleQuestion, type AskAnswerResult, type AskPassage } from '@/lib/bibleAsk';
 import { parseScriptureRefs, type ScriptureRef } from '@/lib/scriptureRefs';
-import { useAskHistory, type AskHistoryItem } from '@/lib/useAskHistory';
+import { useAskHistory, type AskFollowUp, type AskHistoryItem } from '@/lib/useAskHistory';
+import type { BibleChatMessage } from '@/lib/bibleExplain';
 import { useOnboardingProfile, type CurrentNeed } from '@/lib/useOnboardingProfile';
 import { APP_TRANSLATIONS, type Translation } from '@/constants/BibleBooks';
 import { consumeAskTarget } from '@/lib/askTarget';
@@ -131,7 +132,7 @@ export default function AskScreen() {
   const router = useRouter();
   const [translation, setTranslation] = useTranslation();
   const [, setLastRead] = useLastRead();
-  const { insights, saveInsight, deleteInsight, refresh: refreshLibrary } = useLibrary();
+  const { insights, saveInsight, deleteInsight, updateInsightChat, refresh: refreshLibrary } = useLibrary();
   const { items, saveResult, addFollowUp, deleteItem, refresh: refreshHistory } = useAskHistory();
   const { profile } = useOnboardingProfile();
   // First name woven into answers so Ask speaks to the reader, not at them.
@@ -235,8 +236,17 @@ export default function AskScreen() {
     router.navigate('/(tabs)/bible');
   }
 
-  function toggleInsight(question: string, answer: string, passages: AskPassage[]) {
-    const existing = savedInsightByKey.get(insightKey(question, answer));
+  // The whole thread as chat messages — the root Q/A stays in question/answer
+  // (same convention as Explain: `chat` holds the exchanges that followed).
+  function followUpsToChat(followUps: AskFollowUp[]): BibleChatMessage[] {
+    return followUps.flatMap(f => [
+      { role: 'user' as const, content: f.question },
+      { role: 'assistant' as const, content: f.answer },
+    ]);
+  }
+
+  function toggleInsight(item: AskHistoryItem) {
+    const existing = savedInsightByKey.get(insightKey(item.question, item.answer));
     if (existing) {
       Haptics.selectionAsync();
       deleteInsight(existing.id);
@@ -244,14 +254,19 @@ export default function AskScreen() {
     }
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    track('insight_saved', { passage_count: passages.length, translation });
+    track('insight_saved', { passage_count: item.passages.length, translation });
+    // Save the FULL conversation, not just one answer: follow-ups ride along in
+    // `chat` so the insight reopens as the whole thread even after the recent-
+    // questions entry is pruned.
+    const chat = followUpsToChat(item.followUps);
     saveInsight({
-      question,
-      answer,
-      passages,
+      question: item.question,
+      answer: item.answer,
+      passages: item.passages,
       // Stamp the translation the answer was generated under, not whatever the
-      // preference is now — `current` may be an older history item.
-      translation: current?.translation ?? translation,
+      // preference is now — `item` may be an older history item.
+      translation: item.translation,
+      chat: chat.length > 0 ? chat : undefined,
     });
   }
 
@@ -332,6 +347,12 @@ export default function AskScreen() {
         }).id;
       }
       const followUp = addFollowUp(threadId, question, answer, newPassages);
+      // A thread already saved to the Library keeps its conversation current —
+      // same live-sync the Explain sheet does via onChatUpdate.
+      const savedThread = savedInsightByKey.get(insightKey(current.question, current.answer));
+      if (savedThread) {
+        updateInsightChat(savedThread.id, followUpsToChat([...current.followUps, followUp]));
+      }
       setCurrent({ ...current, id: threadId, followUps: [...current.followUps, followUp] });
       setSelectedAnswerId(followUp.id);
       setExpandedAnswerId(followUp.id);
@@ -362,6 +383,21 @@ export default function AskScreen() {
   function openSavedInsight(insight: SavedInsight) {
     cancelPendingAsk();
     const existing = items.find(i => i.question === insight.question && i.answer === insight.answer);
+    // No live thread to reopen — rebuild the follow-ups from the saved chat so
+    // the whole conversation comes back, not just the first answer. Passages
+    // aren't stored per-exchange; those cards return only via the live thread.
+    const savedFollowUps: AskFollowUp[] = [];
+    const chat = insight.chat ?? [];
+    for (let i = 0; i + 1 < chat.length; i += 2) {
+      if (chat[i].role !== 'user' || chat[i + 1].role !== 'assistant') break;
+      savedFollowUps.push({
+        id: `${insight.id}-chat-${i}`,
+        question: chat[i].content,
+        answer: chat[i + 1].content,
+        passages: [],
+        createdAt: insight.savedAt,
+      });
+    }
     const item: AskHistoryItem = existing ?? {
       id: insight.id,
       question: insight.question,
@@ -369,7 +405,7 @@ export default function AskScreen() {
       passages: insight.passages,
       translation: insight.translation as Translation,
       createdAt: insight.savedAt,
-      followUps: [],
+      followUps: savedFollowUps,
     };
     setCurrent(item);
     setQuery('');
@@ -496,7 +532,9 @@ export default function AskScreen() {
   const result = current;
   const answerEntries = result ? getAnswerEntries(result) : [];
   const activeAnswer = answerEntries.find(entry => entry.id === selectedAnswerId) ?? answerEntries[answerEntries.length - 1] ?? null;
-  const mainSaved = activeAnswer ? savedInsightByKey.has(insightKey(activeAnswer.question, activeAnswer.answer)) : false;
+  // Saved-ness is per THREAD (keyed on the root Q/A): the bookmark covers the
+  // whole conversation, whichever answer is active.
+  const mainSaved = result ? savedInsightByKey.has(insightKey(result.question, result.answer)) : false;
   const translationMeta = APP_TRANSLATIONS.find(t => t.value === translation) ?? DEFAULT_ASK_TRANSLATION;
 
   return (
@@ -672,7 +710,7 @@ export default function AskScreen() {
               <Text style={[styles.title, { color: colors.text }]}>Ask Selah</Text>
               <View style={styles.resultTopActions}>
                 <Pressable
-                  onPress={() => activeAnswer && toggleInsight(activeAnswer.question, activeAnswer.answer, activeAnswer.passages)}
+                  onPress={() => result && toggleInsight(result)}
                   accessibilityLabel={mainSaved ? 'Unsave insight' : 'Save insight'}
                   style={({ pressed }) => [
                     styles.headerActionPill,

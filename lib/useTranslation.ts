@@ -9,12 +9,12 @@ import {
 import { syncLocalPreferences } from '@/lib/userDataSync';
 import { useAuth } from '@/lib/AuthContext';
 
-const DEFAULT: Translation = 'web';
+const DEFAULT: Translation = 'nlt';
 const listeners = new Set<(translation: Translation) => void>();
 
 // Synchronous snapshot of the persisted translation, primed at boot. Mirrors
 // useLastRead's snapshot so the Bible reader's first render uses the reader's
-// actual translation — the cache key depends on it, so a stale 'web' default
+// actual translation — the cache key depends on it, so a stale 'nlt' default
 // would miss the cache and show a spinner for a reader on, say, KJV.
 let snapshot: Translation | null = null;
 

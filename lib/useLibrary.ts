@@ -72,8 +72,9 @@ export interface SavedInsight {
   // Explain sheet ('explain'). Same record shape either way; the Library
   // presents them as separate categories (Insights vs Explanations).
   source?: 'ask' | 'explain';
-  // Ask-anything follow-ups exchanged on the explanation sheet, so a saved
-  // explanation reopens with its conversation intact.
+  // The conversation that followed the root question/answer — Ask follow-ups
+  // or the explanation sheet's ask-anything exchanges — so a saved item
+  // reopens with its full chat intact.
   chat?: BibleChatMessage[];
 }
 
