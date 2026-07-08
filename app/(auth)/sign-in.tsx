@@ -75,9 +75,9 @@ export default function SignInScreen() {
     setError(null);
     setPending(provider);
     try {
-      if (provider === 'apple') await signInWithApple();
-      else await signInWithGoogle();
-      track('user_signed_in', { provider });
+      const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
+      // false = the user dismissed the sheet/browser — not a sign-in.
+      if (signedIn) track('user_signed_in', { provider });
       // On success the gate routes to the tabs as this screen unmounts.
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
@@ -126,7 +126,7 @@ export default function SignInScreen() {
             <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />
             <Text style={[styles.dateline, { color: p.ink4 }]}>SELAH</Text>
           </View>
-          <Text style={[styles.title, { color: p.ink }]}>Welcome back.</Text>
+          <WrapText text="Welcome back." style={[styles.title, { color: p.ink }]} />
           <WrapText
             text="Sign in to pick up your readings, highlights, and reflections — right where you left off."
             style={[styles.lead, { color: p.ink2 }]}
@@ -293,6 +293,8 @@ const styles = StyleSheet.create({
     lineHeight: 50,
     letterSpacing: -0.8,
     includeFontPadding: false,
+    // Definite width for the WrapText row (see WrapText caution).
+    alignSelf: 'stretch',
   },
   lead: {
     fontFamily: 'Newsreader_400Regular',

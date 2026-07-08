@@ -30,6 +30,17 @@ type EventProps = {
   explain_saved: { kind: string; translation: string };
   reflect_started: { translation: string };
 
+  // Reading + library. chapter_read = the chapter stayed open ≥30s with the
+  // reader focused — "actually read", not a bounce. Deliberately no book or
+  // chapter number: WHAT people read isn't the question, THAT they read is.
+  chapter_read: { translation: string };
+  highlight_created: { verse_count: number };
+  note_created: { verse_count: number };
+
+  // Notifications
+  notification_optin: { granted: boolean; source: 'pre_prime' | 'account' };
+  notification_opened: { kind: string };
+
   // Journeys
   journey_started: { starter_key: string; day_count: number };
   custom_journey_tapped: { signed_in: boolean };

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { track } from '@/lib/analytics';
 import { useLibrary } from '@/lib/useLibrary';
 import { useJourney } from '@/lib/useJourney';
 import { useNotificationPreference } from '@/lib/useNotificationPreference';
@@ -41,6 +42,7 @@ export default function NotificationPrePrime() {
     setVisible(false);
     if (!enable) return;
     requestNotificationPermission().then(granted => {
+      track('notification_optin', { granted, source: 'pre_prime' });
       if (granted) setPreference('daily');
     });
   }

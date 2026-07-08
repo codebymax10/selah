@@ -765,6 +765,16 @@ export default function BibleScreen() {
     if (bookMeta) recordReadingHistory(bookId, chapter);
   }, [bookId, chapter, bookMeta, recordReadingHistory]);
 
+  // A chapter counts as read once it has stayed open for 30s with the tab
+  // focused — flipping through chapters or bouncing off the tab never fires.
+  // One event per (book, chapter) arrival; the timer resets on navigation.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (isFocusedRef.current) track('chapter_read', { translation });
+    }, 30_000);
+    return () => clearTimeout(timer);
+  }, [bookId, chapter, translation]);
+
   const load = useCallback(async (bId: string, ch: number, tr: Translation) => {
     // Discard a stale response if the reader changed book, chapter, or
     // translation while this fetch was in flight (matches the requestId idiom
@@ -1821,6 +1831,7 @@ export default function BibleScreen() {
                       translation,
                     });
                   });
+                  track('highlight_created', { verse_count: sel.length });
                 }
                 closePopup();
               }}
@@ -2298,6 +2309,10 @@ export default function BibleScreen() {
                     noteText: noteDraftText.trim(),
                     translation,
                   });
+                  // Creation only — edits to an existing note aren't the signal.
+                  if (!existingNoteForVerse) {
+                    track('note_created', { verse_count: Math.max(1, noteVerseEnd - noteVerseNum + 1) });
+                  }
                 } else if (existingNoteForVerse) {
                   // Cleared an existing note → deleting it is the change being confirmed.
                   deleteNote(existingNoteForVerse.id);

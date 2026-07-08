@@ -3,6 +3,7 @@ import { Appearance, AppState, Pressable, StyleSheet, Text, View } from 'react-n
 import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { PostHogProvider } from 'posthog-react-native';
 import { posthog } from '@/lib/posthog';
+import { track } from '@/lib/analytics';
 import * as Notifications from 'expo-notifications';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -103,12 +104,15 @@ function useProtectedRoute() {
     const seg0 = segments[0];
     const inOnboarding = seg0 === 'onboarding';
     const inAuth = seg0 === '(auth)';
+    // Terms/Privacy are linked from onboarding and sign-in — reading them must
+    // not count as leaving those gates, or the redirect bounces the page away.
+    const inLegal = seg0 === 'legal';
     const authed = !!session || guest;
 
     if (!onboarded) {
-      if (!inOnboarding) router.replace('/onboarding');
+      if (!inOnboarding && !inLegal) router.replace('/onboarding');
     } else if (!authed) {
-      if (!inAuth) router.replace('/(auth)/sign-in');
+      if (!inAuth && !inLegal) router.replace('/(auth)/sign-in');
     } else if (inOnboarding || inAuth || seg0 === undefined) {
       router.replace('/(tabs)');
     }
@@ -227,6 +231,8 @@ function NotificationGate() {
     handledResponseId.current = id;
 
     const route = lastResponse.notification.request.content.data?.route;
+    const kind = lastResponse.notification.request.content.data?.kind;
+    track('notification_opened', { kind: typeof kind === 'string' ? kind : 'unknown' });
     // Only deep-link genuine targets (journey days). Verse pings carry the Home
     // route — tapping them just opens the app, no forced tab switch.
     if (typeof route === 'string' && route.startsWith('/journey/')) {

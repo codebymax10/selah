@@ -798,7 +798,9 @@ export default function AccountScreen() {
           // the schedule stays empty until they allow it in Settings). The save
           // triggers a reschedule via NotificationGate.
           if (next === 'daily') {
-            requestNotificationPermission().finally(() => setNotificationPreference('daily'));
+            requestNotificationPermission()
+              .then(granted => track('notification_optin', { granted, source: 'account' }))
+              .finally(() => setNotificationPreference('daily'));
           } else {
             setNotificationPreference('off');
           }

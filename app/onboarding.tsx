@@ -613,7 +613,7 @@ export default function OnboardingScreen() {
           {/* 5 — Personalization moment */}
           {step === 5 && building && (
             <View style={styles.center}>
-              <Text style={[styles.buildingText, { color: p.ink2 }]}>Shaping your path…</Text>
+              <WrapText text="Shaping your path…" style={[styles.buildingText, { color: p.ink2 }]} />
               <Animated.View style={[styles.buildingRule, { backgroundColor: p.accent }, pulseStyle]} />
             </View>
           )}
@@ -636,7 +636,7 @@ export default function OnboardingScreen() {
           {/* 6 — Path ready */}
           {step === 6 && (
             <View style={styles.center}>
-              <Text style={[styles.readyTitle, { color: p.ink }]}>Your path is ready.</Text>
+              <WrapText text="Your path is ready." style={[styles.readyTitle, { color: p.ink }]} />
               <WrapText
                 text="Sign in so your readings, highlights, and reflections are always here — on any device, whenever you return."
                 style={[styles.lead, styles.centerText, { color: p.ink2 }]}
@@ -1082,6 +1082,10 @@ const styles = StyleSheet.create({
     fontFamily: 'Newsreader_300Light_Italic',
     fontSize: 27,
     letterSpacing: -0.2,
+    // WrapText inside a content-sized centered column needs a definite width
+    // (see WrapText caution) — stretch and center via textAlign instead.
+    alignSelf: 'stretch',
+    textAlign: 'center',
   },
   buildingRule: {
     width: 48,
@@ -1145,6 +1149,8 @@ const styles = StyleSheet.create({
     lineHeight: 50,
     letterSpacing: -0.8,
     includeFontPadding: false,
+    // Definite width for the WrapText row (see WrapText caution).
+    alignSelf: 'stretch',
   },
   authActions: {
     alignSelf: 'stretch',

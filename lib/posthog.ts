@@ -26,3 +26,10 @@ export const posthog = new PostHog(apiKey || 'placeholder_key', {
   fetchRetryCount: 3,
   fetchRetryDelay: 3000,
 });
+
+// Every event carries the EAS build profile ("production" / "preview", or
+// "development" for local builds) so tester sessions can be filtered out of
+// dashboards with a single `build_profile = production` condition.
+posthog.register({
+  build_profile: process.env.EXPO_PUBLIC_BUILD_PROFILE || 'development',
+});
