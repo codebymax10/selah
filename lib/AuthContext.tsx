@@ -24,6 +24,7 @@ import { writeJourneyData } from '@/lib/localDataStore';
 import { clearLocalDataScope } from '@/lib/localDataScope';
 import { oauthProviderQueryParams } from '@/lib/oauthOptions';
 import type { JourneyState } from '@/lib/journey/types';
+import { identifyUser, resetAnalytics } from '@/lib/analytics';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -178,6 +179,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setSession(next);
       syncGuestQuotaCache(next);
+
+      // Guests included: the Supabase user id survives the guest→account
+      // upgrade, so identifying everyone gives one lifetime per person.
+      if (next?.user) {
+        identifyUser(next.user.id, !!next.user.is_anonymous);
+      } else {
+        resetAnalytics();
+      }
     });
 
     return () => {

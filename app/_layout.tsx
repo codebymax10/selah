@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { Appearance, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Stack, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
+import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
+import { PostHogProvider } from 'posthog-react-native';
+import { posthog } from '@/lib/posthog';
 import * as Notifications from 'expo-notifications';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -310,6 +312,21 @@ const errorStyles = StyleSheet.create({
   },
 });
 
+function ScreenTracker() {
+  const pathname = usePathname();
+  const params = useGlobalSearchParams();
+  const previousPathname = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (previousPathname.current !== pathname) {
+      posthog.screen(pathname, { previous_screen: previousPathname.current ?? null });
+      previousPathname.current = pathname;
+    }
+  }, [pathname, params]);
+
+  return null;
+}
+
 function RootLayout() {
   const [fontsLoaded] = useFonts({
     SourceSerif4_400Regular,
@@ -333,17 +350,26 @@ function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <StatusBar style="auto" />
-        <AuthProvider>
-          <LocalDataScopeGate>
-            <GateProvider>
-              <GuestDataPrivacyGate />
-              <LocalDataPrimeGate />
-              <NotificationGate />
-              <RootNavigator />
-              <AccountUpsellModal />
-            </GateProvider>
-          </LocalDataScopeGate>
-        </AuthProvider>
+        <PostHogProvider
+          client={posthog}
+          autocapture={{
+            captureScreens: false,
+            captureTouches: false,
+          }}
+        >
+          <ScreenTracker />
+          <AuthProvider>
+            <LocalDataScopeGate>
+              <GateProvider>
+                <GuestDataPrivacyGate />
+                <LocalDataPrimeGate />
+                <NotificationGate />
+                <RootNavigator />
+                <AccountUpsellModal />
+              </GateProvider>
+            </LocalDataScopeGate>
+          </AuthProvider>
+        </PostHogProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

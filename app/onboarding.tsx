@@ -35,6 +35,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { NativeTabBar } from '@/modules/liquid-glass';
+import { track } from '@/lib/analytics';
 
 const BACKGROUND_TEXTURE = require('../assets/images/home-parchment-bg.png');
 const EASE = { duration: 520, easing: Easing.out(Easing.cubic) };
@@ -308,6 +309,7 @@ export default function OnboardingScreen() {
       const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
       if (!signedIn) return;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      track('onboarding_completed', { auth_method: provider, join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
       completeOnboarding();
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
@@ -330,6 +332,8 @@ export default function OnboardingScreen() {
       await continueAsGuest();
       await savePath();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      track('onboarding_completed', { auth_method: 'guest', join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
+      track('guest_session_started', { screen: 'onboarding' });
       completeOnboarding();
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');

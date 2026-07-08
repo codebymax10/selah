@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { track } from '@/lib/analytics';
 import {
   Alert,
   Keyboard,
@@ -213,6 +214,11 @@ export default function AskScreen() {
   );
 
   function openPassage(passage: AskPassage) {
+    // Book/chapter only — verse-level detail stays out of analytics.
+    track('passage_opened_from_ask', {
+      book_name: passage.bookName,
+      chapter: passage.chapter,
+    });
     setVerseTarget(passage.verse);
     setLastRead({ bookId: passage.bookId, chapter: passage.chapter });
     router.navigate('/(tabs)/bible');
@@ -238,6 +244,7 @@ export default function AskScreen() {
     }
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    track('insight_saved', { passage_count: passages.length, translation });
     saveInsight({
       question,
       answer,
@@ -252,6 +259,7 @@ export default function AskScreen() {
     const question = text.trim();
     if (!question || loading) return;
 
+    track('question_asked', { query_length: question.length, translation });
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     Keyboard.dismiss();
     const seq = (askSeqRef.current += 1);
@@ -290,6 +298,7 @@ export default function AskScreen() {
     const activeAnswer = answerEntries.find(entry => entry.id === selectedAnswerId) ?? answerEntries[answerEntries.length - 1];
     if (!activeAnswer) return;
 
+    track('follow_up_asked', { thread_length: answerEntries.length, query_length: question.length });
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     Keyboard.dismiss();
     setFollowUpLoading(true);

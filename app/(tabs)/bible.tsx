@@ -60,6 +60,7 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 import { searchVerses } from '@/lib/bibleSearch';
 import type { SearchResult } from '@/lib/bibleSearch';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
+import { track } from '@/lib/analytics';
 import { explainBiblePassage, generateReflectionTurn, type BibleChatMessage, type ReflectionExchange } from '@/lib/bibleExplain';
 import ExplanationSheet from '@/components/ExplanationSheet';
 import { EXPLANATION_STUDY_MARKER } from '@/lib/aiConstants';
@@ -1020,6 +1021,7 @@ export default function BibleScreen() {
       NativeTabBar.setVisible(false, true);
     }
 
+    track('explain_opened', { kind: request.kind, translation });
     setAiVisible(true);
     setAiRequest(request);
     setAiText('');
@@ -1081,6 +1083,7 @@ export default function BibleScreen() {
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    track('explain_saved', { kind: aiRequest.kind, translation });
     saveInsight({
       question: aiRequest.reference,
       answer: aiReading,
@@ -1121,6 +1124,7 @@ export default function BibleScreen() {
     }
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    track('reflect_started', { translation });
     const requestId = reflectRequestId.current + 1;
     reflectRequestId.current = requestId;
     reflectTabBarWasShown.current = tabBarShown.current;

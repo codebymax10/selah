@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { track } from '@/lib/analytics';
 import {
   Alert,
   Platform,
@@ -468,6 +469,17 @@ export default function JourneyDayScreen() {
     // of order via the day picker, so "last index" isn't the test) — the same
     // check markDayComplete uses to graduate.
     const graduates = journey.days.every(d => d.completed || d.index === dayIndex);
+    // No journey.title here — a custom journey's title derives from what the
+    // user typed, which never leaves the device (see lib/analytics.ts).
+    const journeyProps = {
+      day_count: journey.days.length,
+      journey_type: (journey.starterKey ? 'starter' : 'custom') as 'starter' | 'custom',
+      starter_key: journey.starterKey ?? null,
+    };
+    track('journey_day_completed', { day_index: dayIndex, ...journeyProps });
+    if (graduates) {
+      track('journey_completed', journeyProps);
+    }
     setCompletingJourney(graduates);
     // dim in and hold the candlelight — a beat longer when the whole journey
     // closes. The scrim never fades back to the page: we navigate home while it

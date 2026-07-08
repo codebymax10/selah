@@ -1,4 +1,5 @@
 import { useCallback, useEffect } from 'react';
+import { track } from '@/lib/analytics';
 import {
   Alert,
   Platform,
@@ -108,6 +109,11 @@ export default function NewJourneyScreen() {
     withReplaceGuard(async () => {
       try {
         await startStarter(key);
+        const starter = STARTER_JOURNEYS.find(s => s.key === key);
+        track('journey_started', {
+          starter_key: key,
+          day_count: starter?.days.length ?? 0,
+        });
         openDayOne();
       } catch {
         Alert.alert('Could not start that journey', 'Please try again.');
@@ -135,6 +141,7 @@ export default function NewJourneyScreen() {
   // Open the custom composer — or send guests to sign in first.
   function onCustom() {
     Haptics.selectionAsync();
+    track('custom_journey_tapped', { signed_in: !!user });
     if (user) router.push('/journey/custom');
     else exitGuest();
   }

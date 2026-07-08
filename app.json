@@ -59,7 +59,8 @@
         }
       ],
       "./plugins/withSigning",
-      "./plugins/withIosIconFallback"
+      "./plugins/withIosIconFallback",
+      "expo-localization"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { track } from '@/lib/analytics';
 import {
   View,
   Text,
@@ -219,7 +220,9 @@ export default function AccountScreen() {
     setPendingAuth(provider);
     try {
       const result = await createAccount(provider);
-      if (result.status === 'existing-account') {
+      if (result.status === 'success') {
+        track('account_upgraded', { provider });
+      } else if (result.status === 'existing-account') {
         confirmExistingAccountMerge(result.provider);
       }
     } catch (e) {

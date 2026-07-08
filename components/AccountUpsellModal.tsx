@@ -13,6 +13,7 @@ import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/lib/AuthContext';
 import { subscribeAccountUpsell } from '@/lib/accountUpsell';
+import { track } from '@/lib/analytics';
 import WrapText from '@/components/WrapText';
 
 // The single, app-wide "create a free account" prompt. It listens on the
@@ -29,9 +30,10 @@ export function AccountUpsellModal() {
 
   useEffect(
     () =>
-      subscribeAccountUpsell(() => {
+      subscribeAccountUpsell(feature => {
         // A soft tap-on-the-shoulder as the gate rises — marks the moment without alarm.
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        track('upsell_shown', { feature });
         setError(null);
         setVisible(true);
       }),
