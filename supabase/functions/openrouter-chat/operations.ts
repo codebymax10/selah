@@ -536,16 +536,6 @@ function formatPassages(items: Dict[]): string {
     .join("\n\n");
 }
 
-function experienceGuidance(value: unknown): string {
-  if (value == null || value === "") return "";
-  const experience = enumText(value, "experience", EXPERIENCES);
-  if (experience === "new")
-    return "The reader is new to the Bible. Use everyday language and define church terms.";
-  if (experience === "some")
-    return "The reader knows a little. Explain clearly with brief context.";
-  return "The reader knows the basics. Be concise and go slightly deeper.";
-}
-
 function profile(value: unknown): { description: string; screened: string[] } {
   const p = object(
     value,
@@ -825,6 +815,9 @@ export function buildOperation(
   }
 
   if (operation === "bible_ask" || operation === "bible_ask_followup") {
+    // "experience" stays in the allowed keys so payloads from older app builds
+    // still validate, but it no longer shapes the prompt — Ask speaks with one
+    // voice for every reader.
     const allowed =
       operation === "bible_ask"
         ? ["question", "translation", "passages", "experience", "readerName"]
@@ -840,7 +833,6 @@ export function buildOperation(
     const p = object(payloadValue, allowed);
     const tx = translation(p.translation);
     const name = optionalName(p.readerName);
-    const guidance = experienceGuidance(p.experience);
     if (operation === "bible_ask") {
       const items = passages(p.passages, 4);
       const question = text(p.question, "question", 500);
@@ -852,10 +844,7 @@ export function buildOperation(
         800,
         0.35,
         [
-          {
-            role: "system",
-            content: `${BIBLE_ASK_PROMPT}${guidance ? `\n\n${guidance}` : ""}`,
-          },
+          { role: "system", content: BIBLE_ASK_PROMPT },
           {
             role: "user",
             content: `<reader-question>\n${question}\n</reader-question>\nTranslation: ${tx}\n\n<passages>\n${formatPassages(items)}\n</passages>${readerLine(name)}`,
@@ -878,10 +867,7 @@ export function buildOperation(
       700,
       0.35,
       [
-        {
-          role: "system",
-          content: `${BIBLE_ASK_FOLLOWUP_PROMPT}${guidance ? `\n\n${guidance}` : ""}`,
-        },
+        { role: "system", content: BIBLE_ASK_FOLLOWUP_PROMPT },
         {
           role: "user",
           content: `<original-question>\n${original}\n</original-question>\n<previous-answer>\n${previous}\n</previous-answer>\n<follow-up>\n${followUp}\n</follow-up>\nTranslation: ${tx}\n\n<passages>\n${formatPassages(items)}\n</passages>${readerLine(name)}`,

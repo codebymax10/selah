@@ -2,7 +2,6 @@ import type { Translation } from '@/constants/BibleBooks';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { searchVerses, type SearchResult } from '@/lib/bibleSearch';
 import { callOpenRouterProxy, ensureGuestHasQuota, GuestLimitError } from '@/lib/openRouterProxy';
-import type { ExperienceLevel } from '@/lib/useOnboardingProfile';
 
 // Shown when a question doesn't connect to Scripture — usually because it's
 // off-topic ("how do I make a pizza"). Thrown (not returned) so it surfaces as a
@@ -43,7 +42,6 @@ const passageKey = (p: AskPassage) => `${p.bookId}-${p.chapter}-${p.verse}`;
 export async function askBibleQuestion(
   question: string,
   translation: Translation,
-  experience?: ExperienceLevel | null,
   readerName?: string | null,
 ): Promise<AskAnswerResult> {
   const trimmed = question.trim();
@@ -62,7 +60,6 @@ export async function askBibleQuestion(
     question: trimmed,
     translation,
     passages: toProxyPassages(passages),
-    experience,
     readerName,
   }, 'Ask request failed');
 
@@ -75,7 +72,6 @@ export async function askBibleFollowUp({
   passages,
   followUpQuestion,
   translation,
-  experience,
   readerName,
 }: {
   originalQuestion: string;
@@ -83,7 +79,6 @@ export async function askBibleFollowUp({
   passages: AskPassage[];
   followUpQuestion: string;
   translation: Translation;
-  experience?: ExperienceLevel | null;
   readerName?: string | null;
 }): Promise<AskFollowUpResult> {
   const trimmed = followUpQuestion.trim();
@@ -118,7 +113,6 @@ export async function askBibleFollowUp({
     followUpQuestion: trimmed,
     translation,
     passages: toProxyPassages(grounding),
-    experience,
     readerName,
   }, 'Follow-up request failed');
 

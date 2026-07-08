@@ -288,7 +288,7 @@ export default function AskScreen() {
 
     try {
       setLoadingLabel('Reviewing the references...');
-      const result = await askBibleQuestion(question, translation, profile?.experience, readerName);
+      const result = await askBibleQuestion(question, translation, readerName);
       if (seq !== askSeqRef.current) {
         // Abandoned mid-flight — keep the fetched answer in history anyway.
         saveResult(result);
@@ -332,7 +332,6 @@ export default function AskScreen() {
         passages: threadPassages,
         followUpQuestion: question,
         translation: current.translation,
-        experience: profile?.experience,
         readerName,
       });
       // A thread reopened from a saved insight may no longer exist in recent

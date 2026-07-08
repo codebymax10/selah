@@ -92,17 +92,27 @@ const REASON_FOCUS: Record<Exclude<JoinReason, 'other'>, string> = {
   closer: 'Feeling closer to God',
   habit: 'A steady reading rhythm',
   guidance: 'Wisdom for daily life',
-  deeper: 'Clearer meaning and context',
+  deeper: 'A deeper walk with God',
 };
 
-const NEED_GUIDANCE: Record<CurrentNeed, string> = {
-  explanations: 'explain confusing passages in normal words',
-  verses: 'find verses for what you are facing',
-  reading_path: 'give you a small next reading',
-  reflection: 'help Scripture sink in with simple questions',
-  prayer: 'turn what you read into simple prayer',
-  answers: 'make room for honest questions',
-  other: 'focus on what you named',
+// Verb phrases that read after "Selah …" in the overview body.
+const NEED_PROMISE: Record<Exclude<CurrentNeed, 'other'>, string> = {
+  explanations: 'makes every passage plain',
+  verses: 'brings you verses for exactly what you’re facing',
+  reading_path: 'gives you one small reading a day',
+  reflection: 'asks the question that makes it stick',
+  prayer: 'turns what you read into prayer',
+  answers: 'takes your hardest questions seriously',
+};
+
+// Compact labels for the "WHAT YOU ASKED FOR" line — every selected need shows.
+const NEED_SHORT: Record<Exclude<CurrentNeed, 'other'>, string> = {
+  explanations: 'Plain-word explanations',
+  verses: 'Verses for your situation',
+  reading_path: 'One small reading a day',
+  reflection: 'Room to reflect',
+  prayer: 'Words for prayer',
+  answers: 'Honest answers',
 };
 
 const palette = {
@@ -148,6 +158,12 @@ type Pal = (typeof palette)[keyof typeof palette];
 
 function capFirst(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+}
+
+// Free-text answers land in styled copy — trim and drop trailing punctuation
+// so a sentence like "I want peace." doesn't render as `"I want peace.".`
+function tidyCustom(s: string): string {
+  return capFirst(s.trim().replace(/[.!?…\s]+$/u, ''));
 }
 
 export default function OnboardingScreen() {
@@ -354,25 +370,33 @@ export default function OnboardingScreen() {
 
   const overview = useMemo(() => {
     if (!reason || !experience || needs.length === 0) return null;
-    const customReasonText = customReason.trim();
-    const customNeedText = customNeed.trim();
-    const reasonInsight =
-      reason === 'other' && customReasonText
-        ? `You named what you need: "${customReasonText}".`
-        : reason === 'other'
-          ? 'You named something personal.'
-          : REASON_INSIGHT[reason];
-    const reasonFocus = reason === 'other' ? customReasonText || 'What you named' : REASON_FOCUS[reason];
-    const primaryNeed = needs[0];
-    const primaryGuidance =
-      primaryNeed === 'other' && customNeedText ? `focus on ${customNeedText}` : NEED_GUIDANCE[primaryNeed];
-    const primaryHelp = capFirst(primaryGuidance);
+    const customReasonText = tidyCustom(customReason);
+    const customNeedText = tidyCustom(customNeed);
+
+    // Their own words become the focus itself — shown once, never spliced
+    // into a sentence where free text breaks the grammar.
+    const reasonInsight = reason === 'other' ? 'What you named matters.' : REASON_INSIGHT[reason];
+    const reasonFocus =
+      reason === 'other' ? customReasonText || 'What you named' : REASON_FOCUS[reason];
+
+    // Promise back what they picked, in the order they picked it. Two reads
+    // as one confident sentence; a third would turn it into a list, so the
+    // "asked for" line below carries the full set.
+    const promised = needs.filter(n => n !== 'other').map(n => NEED_PROMISE[n]).slice(0, 2);
+    const promise = promised.length
+      ? `Selah ${promised.join(' and ')}.`
+      : 'Selah stays close to what you named.';
+
+    const asked = needs.map(n =>
+      n === 'other' ? customNeedText || 'What you named' : NEED_SHORT[n],
+    );
+
     return {
       title: `${name.trim()}, this is where Selah helps.`,
-      body: `${reasonInsight} Selah will ${primaryGuidance}, without making the Bible feel overwhelming.`,
+      body: `${reasonInsight} ${promise}`,
       focus: [
         { label: 'YOUR FOCUS', value: reasonFocus },
-        { label: 'FIRST HELP', value: primaryHelp },
+        { label: 'WHAT YOU ASKED FOR', value: asked.join('  ·  ') },
         { label: 'BUILT FOR', value: EXPERIENCE_LABELS[experience] },
       ],
     };
