@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { showAccountUpsell } from '@/lib/accountUpsell';
 import { bumpGuestUsage, guestFeatureExhausted, markGuestExhausted } from '@/lib/guestQuotaCache';
+import { track } from '@/lib/analytics';
 
 // The AI features a guest (anonymous session) may sample before being asked to
 // create a free account. The client derives this only for instant UX; the edge
@@ -245,6 +246,7 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
   }
   const accessToken = session?.access_token;
   if (!accessToken) {
+    track('ai_request_failed', { operation, reason: 'auth' });
     throw new Error(`${errorLabel}: Sign in to continue.`);
   }
   const isGuest = session?.user?.is_anonymous === true;
@@ -275,6 +277,7 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
   if (error) {
     // Connectivity failure — give a calm prompt to try again, not the SDK string.
     if (isTransientFetchError(error)) {
+      track('ai_request_failed', { operation, reason: 'network' });
       throw new Error("Couldn't reach the server. Check your connection and try again.");
     }
     const info = await parseFunctionError(error);
@@ -283,14 +286,17 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
       // Remember so the next attempt of this feature is blocked instantly.
       markGuestExhausted(limited);
       showAccountUpsell(limited);
+      track('ai_request_failed', { operation, reason: 'guest_limit' });
       throw new GuestLimitError(limited);
     }
+    track('ai_request_failed', { operation, reason: 'server' });
     throw new Error(`${errorLabel}: ${info.message}`);
   }
 
   const content = typeof data?.content === 'string' ? data.content.trim() : '';
   if (!content) {
     const message = typeof data?.error === 'string' ? data.error : 'No response returned - please try again';
+    track('ai_request_failed', { operation, reason: 'empty' });
     throw new Error(`${errorLabel}: ${message}`);
   }
 

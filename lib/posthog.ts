@@ -1,5 +1,20 @@
 import PostHog from 'posthog-react-native';
 
+// expo-updates throws at import time when the running binary predates the
+// native module (built before expo-updates was installed). This file loads on
+// boot via the root layout, so guard it — analytics stamping must never be
+// able to blank the app.
+let otaUpdateId = 'embedded';
+let otaRuntimeVersion = 'unknown';
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Updates = require('expo-updates') as typeof import('expo-updates');
+  otaUpdateId = Updates.updateId ?? 'embedded';
+  otaRuntimeVersion = Updates.runtimeVersion ?? 'unknown';
+} catch {
+  // Binary without the module — keep the defaults.
+}
+
 const apiKey = process.env.EXPO_PUBLIC_POSTHOG_TOKEN;
 const host = process.env.EXPO_PUBLIC_POSTHOG_HOST || 'https://us.i.posthog.com';
 const isConfigured = !!apiKey && apiKey !== 'phc_your_project_token_here';
@@ -30,6 +45,13 @@ export const posthog = new PostHog(apiKey || 'placeholder_key', {
 // Every event carries the EAS build profile ("production" / "preview", or
 // "development" for local builds) so tester sessions can be filtered out of
 // dashboards with a single `build_profile = production` condition.
+//
+// With EAS Update, the binary version alone no longer identifies the code a
+// user runs, so events also carry the OTA update id ("embedded" = the bundle
+// the binary shipped with) and runtime version — when a metric moves, these
+// say which update it correlates with.
 posthog.register({
   build_profile: process.env.EXPO_PUBLIC_BUILD_PROFILE || 'development',
+  ota_update_id: otaUpdateId,
+  runtime_version: otaRuntimeVersion,
 });

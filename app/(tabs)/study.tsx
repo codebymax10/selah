@@ -31,6 +31,7 @@ import { useTranslation } from '@/lib/useTranslation';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { setAskTarget } from '@/lib/askTarget';
 import { NativeTabBar } from '@/modules/liquid-glass';
+import { track } from '@/lib/analytics';
 
 type TypeFilter = 'all' | 'highlight' | 'note' | 'reflection' | 'insight' | 'explanation';
 type SortOrder = 'newest' | 'oldest' | 'canonical';
@@ -136,11 +137,17 @@ export default function LibraryScreen() {
   const readerName = profile?.name?.trim().split(' ')[0] || null;
   const [translation] = useTranslation();
 
+  // Read through a ref so the focus effect's deps stay stable — counts as a dep
+  // would re-fire library_opened on every data refresh, not just on focus.
+  const itemCountRef = useRef(0);
+  itemCountRef.current = highlights.length + notes.length + reflections.length + insights.length;
+
   // A top-level tab always shows the tab bar when focused, so a full-screen route
   // that hid it (journeys, sign-in) can never leave it stuck hidden on Library.
   useFocusEffect(useCallback(() => {
     if (Platform.OS === 'ios') NativeTabBar.setVisible(true, true);
     refresh();
+    track('library_opened', { item_count: itemCountRef.current });
   }, [refresh]));
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -236,6 +243,9 @@ export default function LibraryScreen() {
   };
 
   function openItem(item: LibraryItem) {
+    track('saved_item_opened', {
+      kind: item.kind === 'insight' ? (isExplanation(item) ? 'explanation' : 'insight') : item.kind,
+    });
     if (item.kind === 'insight') {
       // Explanations reopen in the same sheet the reader saw in the Bible tab;
       // Ask insights reopen in the Ask tab as their answered question.
@@ -258,6 +268,7 @@ export default function LibraryScreen() {
   }
 
   function openEditNote(note: SavedNote) {
+    track('saved_item_opened', { kind: 'note' });
     setEditNote(note);
     setEditDraft(note.noteText);
   }

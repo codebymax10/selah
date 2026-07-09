@@ -6,7 +6,8 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "channel": "development"
     },
     "preview": {
       "distribution": "internal",
@@ -19,7 +20,8 @@
         "EXPO_PUBLIC_POSTHOG_TOKEN": "phc_s4945L5ftVZCProuNZp6ChjLp6EcMNfWSabk3quzCiwU",
         "EXPO_PUBLIC_POSTHOG_HOST": "https://us.i.posthog.com",
         "EXPO_PUBLIC_BUILD_PROFILE": "preview"
-      }
+      },
+      "channel": "preview"
     },
     "production": {
       "autoIncrement": true,
@@ -30,7 +32,8 @@
         "EXPO_PUBLIC_POSTHOG_TOKEN": "phc_s4945L5ftVZCProuNZp6ChjLp6EcMNfWSabk3quzCiwU",
         "EXPO_PUBLIC_POSTHOG_HOST": "https://us.i.posthog.com",
         "EXPO_PUBLIC_BUILD_PROFILE": "production"
-      }
+      },
+      "channel": "production"
     }
   },
   "submit": {

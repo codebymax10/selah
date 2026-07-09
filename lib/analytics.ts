@@ -48,17 +48,55 @@ type EventProps = {
   journey_completed: { day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };
   /** Reader pushed past the "sealed for today" rest state into the next day. */
   journey_read_ahead: { day_index: number; day_count: number };
+
+  // Library. saved_item_opened = a saved thing was revisited — the signal that
+  // saving is a retention feature, not a write-only drawer.
+  library_opened: { item_count: number };
+  saved_item_opened: { kind: 'highlight' | 'note' | 'reflection' | 'insight' | 'explanation' };
+
+  // AI health. Graceful in-app failures never reach Sentry, so this is the only
+  // signal that an edge function/model is degrading. `operation` is the AI op
+  // name (explain, ask, reflect_question, ...), never user content.
+  ai_request_failed: { operation: string; reason: 'network' | 'auth' | 'guest_limit' | 'server' | 'empty' };
 };
 
 export function track<E extends keyof EventProps>(event: E, props: EventProps[E]): void {
-  posthog.capture(event, props);
+  // `translation` doubles as a person property so any insight can be filtered
+  // by what the person currently reads — events keep it fresh automatically.
+  const translation = (props as Record<string, unknown>).translation;
+  posthog.capture(event, typeof translation === 'string' ? { ...props, $set: { translation } } : props);
+}
+
+// Traits that make people segmentable in PostHog (filter any chart by who the
+// person is). Same privacy ceiling as events: coarse enum-ish values only.
+type PersonProps = {
+  join_reason: string;
+  experience: string;
+  auth_provider: 'apple' | 'google';
+  translation: string;
+};
+
+export function setPersonProperties(props: Partial<PersonProps>): void {
+  posthog.capture('$set', { $set: props });
 }
 
 // Identity follows the Supabase user id for everyone, guests included — the id
 // survives the guest→account upgrade (linkIdentity), so one person = one
 // lifetime in PostHog with no merge dance.
-export function identifyUser(userId: string, isGuest: boolean): void {
-  posthog.identify(userId, { $set: { is_guest: isGuest } });
+export function identifyUser(
+  userId: string,
+  isGuest: boolean,
+  person?: { name?: string | null; email?: string | null },
+): void {
+  posthog.identify(userId, {
+    $set: {
+      is_guest: isGuest,
+      // `name`/`email` are PostHog's default person display-name properties —
+      // they make people readable in the UI instead of raw Supabase ids.
+      ...(person?.name ? { name: person.name } : {}),
+      ...(person?.email ? { email: person.email } : {}),
+    },
+  });
 }
 
 export function resetAnalytics(): void {

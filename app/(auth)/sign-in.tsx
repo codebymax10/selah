@@ -25,7 +25,7 @@ import WrapText from '@/components/WrapText';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { NativeTabBar } from '@/modules/liquid-glass';
-import { track } from '@/lib/analytics';
+import { setPersonProperties, track } from '@/lib/analytics';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = { duration: 560, easing: Easing.out(Easing.cubic) };
@@ -77,7 +77,10 @@ export default function SignInScreen() {
     try {
       const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
       // false = the user dismissed the sheet/browser — not a sign-in.
-      if (signedIn) track('user_signed_in', { provider });
+      if (signedIn) {
+        track('user_signed_in', { provider });
+        setPersonProperties({ auth_provider: provider });
+      }
       // On success the gate routes to the tabs as this screen unmounts.
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');

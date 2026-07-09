@@ -183,7 +183,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Guests included: the Supabase user id survives the guest→account
       // upgrade, so identifying everyone gives one lifetime per person.
       if (next?.user) {
-        identifyUser(next.user.id, !!next.user.is_anonymous);
+        identifyUser(next.user.id, !!next.user.is_anonymous, {
+          name: deriveDisplayName(next.user),
+          email: next.user.email ?? null,
+        });
       } else {
         resetAnalytics();
       }

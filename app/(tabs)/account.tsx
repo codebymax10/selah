@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { track } from '@/lib/analytics';
+import { setPersonProperties, track } from '@/lib/analytics';
 import {
   View,
   Text,
@@ -222,6 +222,7 @@ export default function AccountScreen() {
       const result = await createAccount(provider);
       if (result.status === 'success') {
         track('account_upgraded', { provider });
+        setPersonProperties({ auth_provider: provider });
       } else if (result.status === 'existing-account') {
         confirmExistingAccountMerge(result.provider);
       }

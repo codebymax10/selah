@@ -12,7 +12,7 @@
       "icon": "./assets/images/AppIcon.icon",
       "supportsTablet": false,
       "bundleIdentifier": "com.selahbible.reader",
-      "buildNumber": "13",
+      "buildNumber": "14",
       "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -72,6 +72,12 @@
         "projectId": "122b1cb2-04c1-4d66-a592-fdc04bbf0b9f"
       }
     },
-    "owner": "codebymax10"
+    "owner": "codebymax10",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/122b1cb2-04c1-4d66-a592-fdc04bbf0b9f"
+    }
   }
 }
