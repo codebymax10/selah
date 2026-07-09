@@ -168,7 +168,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       syncGuestQuotaCache(data.session);
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
       // Existing-account guest migration temporarily changes Supabase's global
       // session before the server-side merge is complete. Keep React on the
       // guest identity so sync gates cannot hydrate or overwrite either account
@@ -187,7 +187,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           name: deriveDisplayName(next.user),
           email: next.user.email ?? null,
         });
-      } else {
+      } else if (event === 'SIGNED_OUT') {
+        // Only a real sign-out clears the analytics identity. INITIAL_SESSION
+        // with no session (every pre-onboarding launch) must NOT reset, or each
+        // launch mints a new anonymous person in PostHog.
         resetAnalytics();
       }
     });
