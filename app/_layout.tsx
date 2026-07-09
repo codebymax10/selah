@@ -92,6 +92,26 @@ configureNotificationHandler();
 //   onboarded, no session/guest → /(auth)/sign-in
 //   onboarded + session/guest   → /(tabs)
 // Centralizing every redirect here avoids navigation races between screens.
+// The gate's routing decision for the current location — null when the user is
+// allowed to stay. Shared with ScreenTracker, so analytics never records the
+// transient pre-redirect route (cold start lands on "/" for a frame before the
+// gate sends a new user to /onboarding — that must not become a "Home" view).
+function routeRedirectTarget(
+  seg0: string | undefined,
+  onboarded: boolean,
+  authed: boolean,
+): '/onboarding' | '/(auth)/sign-in' | '/(tabs)' | null {
+  const inOnboarding = seg0 === 'onboarding';
+  const inAuth = seg0 === '(auth)';
+  // Terms/Privacy are linked from onboarding and sign-in — reading them must
+  // not count as leaving those gates, or the redirect bounces the page away.
+  const inLegal = seg0 === 'legal';
+
+  if (!onboarded) return inOnboarding || inLegal ? null : '/onboarding';
+  if (!authed) return inAuth || inLegal ? null : '/(auth)/sign-in';
+  return inOnboarding || inAuth || seg0 === undefined ? '/(tabs)' : null;
+}
+
 function useProtectedRoute() {
   const { session, loading: authLoading } = useAuth();
   const { onboarded, guest, loading: gateLoading } = useGate();
@@ -101,21 +121,8 @@ function useProtectedRoute() {
   useEffect(() => {
     if (authLoading || gateLoading || onboarded === null) return;
 
-    const seg0 = segments[0];
-    const inOnboarding = seg0 === 'onboarding';
-    const inAuth = seg0 === '(auth)';
-    // Terms/Privacy are linked from onboarding and sign-in — reading them must
-    // not count as leaving those gates, or the redirect bounces the page away.
-    const inLegal = seg0 === 'legal';
-    const authed = !!session || guest;
-
-    if (!onboarded) {
-      if (!inOnboarding && !inLegal) router.replace('/onboarding');
-    } else if (!authed) {
-      if (!inAuth && !inLegal) router.replace('/(auth)/sign-in');
-    } else if (inOnboarding || inAuth || seg0 === undefined) {
-      router.replace('/(tabs)');
-    }
+    const target = routeRedirectTarget(segments[0], onboarded, !!session || guest);
+    if (target) router.replace(target);
   }, [session, guest, onboarded, authLoading, gateLoading, segments, router]);
 }
 
@@ -342,11 +349,24 @@ function screenNameFor(pathname: string): string {
 }
 
 function ScreenTracker() {
+  const { session, loading: authLoading } = useAuth();
+  const { onboarded, guest, loading: gateLoading } = useGate();
+  const segments = useSegments();
   const pathname = usePathname();
   const params = useGlobalSearchParams();
   const previousPathname = useRef<string | undefined>(undefined);
 
+  // Only record routes the gate lets the user stay on. While auth/gate state is
+  // resolving, or a redirect is pending, the current pathname is a transient
+  // artifact of navigation settling — not a screen anyone saw.
+  const settled =
+    !authLoading &&
+    !gateLoading &&
+    onboarded !== null &&
+    routeRedirectTarget(segments[0], onboarded, !!session || guest) === null;
+
   useEffect(() => {
+    if (!settled) return;
     if (previousPathname.current !== pathname) {
       posthog.screen(screenNameFor(pathname), {
         pathname,
@@ -354,7 +374,7 @@ function ScreenTracker() {
       });
       previousPathname.current = pathname;
     }
-  }, [pathname, params]);
+  }, [settled, pathname, params]);
 
   return null;
 }
@@ -389,10 +409,10 @@ function RootLayout() {
             captureTouches: false,
           }}
         >
-          <ScreenTracker />
           <AuthProvider>
             <LocalDataScopeGate>
               <GateProvider>
+                <ScreenTracker />
                 <GuestDataPrivacyGate />
                 <LocalDataPrimeGate />
                 <NotificationGate />

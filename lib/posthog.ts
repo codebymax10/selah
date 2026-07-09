@@ -32,6 +32,13 @@ export const posthog = new PostHog(apiKey || 'placeholder_key', {
   host,
   disabled,
   captureAppLifecycleEvents: true,
+  // Lifecycle capture is kept for Application Installed/Opened (install and
+  // launch funnels); the foreground/background chatter it also emits would
+  // drown the activity feed, so drop those two on-device.
+  before_send: event =>
+    event && (event.event === 'Application Became Active' || event.event === 'Application Backgrounded')
+      ? null
+      : event,
   flushAt: 20,
   flushInterval: 10000,
   maxBatchSize: 100,
@@ -50,8 +57,15 @@ export const posthog = new PostHog(apiKey || 'placeholder_key', {
 // user runs, so events also carry the OTA update id ("embedded" = the bundle
 // the binary shipped with) and runtime version — when a metric moves, these
 // say which update it correlates with.
-posthog.register({
-  build_profile: process.env.EXPO_PUBLIC_BUILD_PROFILE || 'development',
-  ota_update_id: otaUpdateId,
-  runtime_version: otaRuntimeVersion,
-});
+// Exported because posthog.reset() wipes registered super properties along
+// with the identity — resetAnalytics() re-runs this so post-sign-out events
+// keep their build/OTA stamps.
+export function registerSuperProperties(): void {
+  posthog.register({
+    build_profile: process.env.EXPO_PUBLIC_BUILD_PROFILE || 'development',
+    ota_update_id: otaUpdateId,
+    runtime_version: otaRuntimeVersion,
+  });
+}
+
+registerSuperProperties();

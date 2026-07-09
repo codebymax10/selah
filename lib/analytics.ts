@@ -1,4 +1,4 @@
-import { posthog } from '@/lib/posthog';
+import { posthog, registerSuperProperties } from '@/lib/posthog';
 
 // The single choke point for product analytics. Every event the app sends
 // lives in EventProps below — screens call track(), never posthog.capture().
@@ -101,4 +101,7 @@ export function identifyUser(
 
 export function resetAnalytics(): void {
   posthog.reset();
+  // reset() clears registered super properties too — restore the build/OTA
+  // stamps so events after a sign-out stay attributable to a bundle.
+  registerSuperProperties();
 }
