@@ -15,13 +15,15 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Colors } from '@/constants/Colors';
+import { useAndroidTabBarVisible } from '@/lib/androidTabBarVisibility';
 
 // Android's counterpart to the native iOS tab bar: a warm translucent vessel
-// over real backdrop blur. Selection is terracotta ink, without extra chrome.
+// over real backdrop blur, with a clear moving lens and terracotta tint.
 const SPRING = { damping: 24, stiffness: 280, mass: 0.72 };
 const PILL_HEIGHT = 66;
 const PILL_PADDING = 6;
 const ICON_SIZE = 21;
+const ACTIVE_PILL_INSET = 4;
 const GLYPH_STROKE = 1.55;
 
 type AppColors = typeof Colors[keyof typeof Colors];
@@ -191,23 +193,56 @@ export default function LamplightTabBar({ state, descriptors, navigation }: Bott
   const insets = useSafeAreaInsets();
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
+  const visible = useAndroidTabBarVisible();
   const activeIndex = useSharedValue(state.index);
+  const visibilityProgress = useSharedValue(visible ? 1 : 0);
+  const [railWidth, setRailWidth] = React.useState(0);
   const visibleRoutes = state.routes.filter(route => route.name !== 'account');
+  const tabWidth = railWidth / Math.max(visibleRoutes.length, 1);
 
   React.useEffect(() => {
     activeIndex.value = withSpring(state.index, SPRING);
   }, [activeIndex, state.index]);
 
+  React.useEffect(() => {
+    visibilityProgress.value = withSpring(visible ? 1 : 0, {
+      damping: 22,
+      stiffness: 210,
+      mass: 0.9,
+    });
+  }, [visibilityProgress, visible]);
+
+  const visibilityStyle = useAnimatedStyle(() => ({
+    transform: [{
+      translateY: (1 - visibilityProgress.value)
+        * (PILL_HEIGHT + Math.max(insets.bottom, 10) + 24),
+    }],
+  }), [insets.bottom]);
+
+  const indicatorStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(
+      activeIndex.value,
+      [visibleRoutes.length - 1, visibleRoutes.length - 0.45],
+      [1, 0],
+      'clamp',
+    ),
+    transform: [{ translateX: activeIndex.value * tabWidth }],
+  }), [tabWidth, visibleRoutes.length]);
+
   return (
-    <View
-      pointerEvents="box-none"
+    <Animated.View
+      pointerEvents={visible ? 'box-none' : 'none'}
       style={[
         styles.outerContainer,
         { bottom: Math.max(insets.bottom, 10) + 10 },
+        visibilityStyle,
       ]}
     >
       <View style={[styles.shadowShell, { backgroundColor: colors.glassShadowSurface, shadowColor: colors.text }]}>
         <View
+          onLayout={(event) => {
+            setRailWidth(event.nativeEvent.layout.width - PILL_PADDING * 2);
+          }}
           style={[
             styles.pill,
             {
@@ -231,6 +266,34 @@ export default function LamplightTabBar({ state, descriptors, navigation }: Bott
             pointerEvents="none"
             style={[styles.topHighlight, { backgroundColor: colors.glassHighlight }]}
           />
+
+          {tabWidth > 0 && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.indicator,
+                {
+                  left: PILL_PADDING + ACTIVE_PILL_INSET,
+                  width: tabWidth - ACTIVE_PILL_INSET * 2,
+                  borderColor: colors.glassSelectionBorder,
+                },
+                indicatorStyle,
+              ]}
+            >
+              <BlurView
+                intensity={58}
+                blurReductionFactor={2}
+                tint={scheme === 'light' ? 'default' : 'systemUltraThinMaterialDark'}
+                experimentalBlurMethod="dimezisBlurView"
+                style={StyleSheet.absoluteFill}
+              />
+              <LinearGradient
+                colors={[colors.glassSelectionTop, colors.glassSelectionBottom]}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={[styles.lensHighlight, { backgroundColor: colors.glassHighlight }]} />
+            </Animated.View>
+          )}
 
           {visibleRoutes.map((route, index) => {
             const focused = state.index === index;
@@ -266,7 +329,7 @@ export default function LamplightTabBar({ state, descriptors, navigation }: Bott
           })}
         </View>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -297,11 +360,28 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     paddingHorizontal: PILL_PADDING,
   },
+  indicator: {
+    position: 'absolute',
+    top: 5,
+    bottom: 5,
+    borderRadius: (PILL_HEIGHT - 10) / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+    elevation: 2,
+  },
   topHighlight: {
     position: 'absolute',
     top: 1,
     left: 18,
     right: 18,
+    height: StyleSheet.hairlineWidth,
+    borderRadius: 1,
+  },
+  lensHighlight: {
+    position: 'absolute',
+    top: 1,
+    left: 10,
+    right: 10,
     height: StyleSheet.hairlineWidth,
     borderRadius: 1,
   },

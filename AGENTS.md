@@ -144,7 +144,7 @@ The `UITabBarController` is overlaid on the full screen. A `PassthroughView` (a 
 
 ### Android Tab Bar (`LamplightTabBar`)
 
-Floating pill for Android built with Reanimated + expo-blur. It has 4 equal-width slots inside a responsive rail. Each tab is a `TabItem` component (hooks can't be called inside `.map()`). The active tab uses terracotta icon/label ink with no selection capsule; presses animate and trigger haptic feedback.
+Floating pill for Android built with Reanimated + expo-blur. It has 4 equal-width slots inside a responsive rail. Each tab is a `TabItem` component (hooks can't be called inside `.map()`). The active tab uses terracotta icon/label ink over a moving frosted-glass lens; presses animate and trigger haptic feedback. In the Bible reader it springs below the screen on downward scroll or while the verse-action popup is open, then returns on upward scroll or popup close.
 
 ### LiquidGlass Native View
 

@@ -68,6 +68,7 @@ import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
 import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
+import { setAndroidTabBarVisible } from '@/lib/androidTabBarVisibility';
 
 const BOOK_SECTIONS = [
   { title: 'OLD TESTAMENT', data: OLD_TESTAMENT },
@@ -627,6 +628,11 @@ export default function BibleScreen() {
   const scrollRef = useRef<FlatList<BibleVerse>>(null);
   const lastScrollY = useRef(0);
   const tabBarShown = useRef(true);
+  const setTabBarVisible = useCallback((visible: boolean, animated: boolean) => {
+    tabBarShown.current = visible;
+    if (Platform.OS === 'ios') NativeTabBar.setVisible(visible, animated);
+    else setAndroidTabBarVisible(visible);
+  }, []);
   // True only while this screen is the focused tab. The ScrollView keeps firing
   // momentum onScroll events after you flick-scroll and switch tabs (the screen
   // stays mounted), and those late events must NOT touch the shared native tab
@@ -668,10 +674,7 @@ export default function BibleScreen() {
   // Restore tab bar and header buttons whenever this screen comes into focus
   useFocusEffect(useCallback(() => {
     isFocusedRef.current = true;
-    if (Platform.OS === 'ios') {
-      NativeTabBar.setVisible(true, false);
-      tabBarShown.current = true;
-    }
+    setTabBarVisible(true, false);
     headerCollapsedRef.current = false;
     headerCollapsed.value = withTiming(0, { duration: 200 });
 
@@ -684,12 +687,9 @@ export default function BibleScreen() {
       // Mark unfocused FIRST so any in-flight momentum scroll events bail out of
       // the tab-bar logic below instead of re-hiding the bar on the next tab.
       isFocusedRef.current = false;
-      if (Platform.OS === 'ios') {
-        NativeTabBar.setVisible(true, false);
-        tabBarShown.current = true;
-      }
+      setTabBarVisible(true, false);
     };
-  }, [headerCollapsed, refreshLibrary]));
+  }, [headerCollapsed, refreshLibrary, setTabBarVisible]));
 
   const [bookPickerVisible, setBookPickerVisible] = useState(false);
   const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
@@ -800,10 +800,7 @@ export default function BibleScreen() {
 
   useEffect(() => {
     // Restore tab bar if the popup was hiding it when the chapter changed
-    if (Platform.OS === 'ios' && !tabBarShown.current) {
-      tabBarShown.current = true;
-      NativeTabBar.setVisible(true, false);
-    }
+    if (!tabBarShown.current) setTabBarVisible(true, false);
     tabBarWasShown.current = false;
 
     const target = consumeVerseTarget();
@@ -831,7 +828,7 @@ export default function BibleScreen() {
       if (chapter > 1) fetchChapter(bookId, chapter - 1, translation).catch(() => {});
       if (chapter < totalChapters) fetchChapter(bookId, chapter + 1, translation).catch(() => {});
     });
-  }, [bookId, chapter, translation, load, popupAnim, totalChapters, translationAvailable]);
+  }, [bookId, chapter, translation, load, popupAnim, setTabBarVisible, totalChapters, translationAvailable]);
 
   // Re-sync highlight map whenever the library changes (e.g. deleted from the Library screen)
   useEffect(() => {
@@ -1026,10 +1023,7 @@ export default function BibleScreen() {
     aiRequestId.current = requestId;
     aiTabBarWasShown.current = restoreTabBar;
 
-    if (restoreTabBar && Platform.OS === 'ios') {
-      tabBarShown.current = false;
-      NativeTabBar.setVisible(false, true);
-    }
+    if (restoreTabBar) setTabBarVisible(false, true);
 
     track('explain_opened', { kind: request.kind, translation });
     setAiVisible(true);
@@ -1152,10 +1146,7 @@ export default function BibleScreen() {
     setReflectDone(false);
     pendingReflectQuestionRef.current = '';
 
-    if (Platform.OS === 'ios' && tabBarShown.current) {
-      tabBarShown.current = false;
-      NativeTabBar.setVisible(false, true);
-    }
+    if (tabBarShown.current) setTabBarVisible(false, true);
 
     try {
       // The opening question, grounded in the chapter (no answers yet).
@@ -1311,10 +1302,7 @@ export default function BibleScreen() {
     setReflectError(null);
     setReflectStepError(null);
     setReflectVersePopup(null);
-    if (reflectTabBarWasShown.current && Platform.OS === 'ios') {
-      tabBarShown.current = true;
-      NativeTabBar.setVisible(true, true);
-    }
+    if (reflectTabBarWasShown.current) setTabBarVisible(true, true);
   }
 
   function updateReflectAnswer(text: string) {
@@ -1349,10 +1337,7 @@ export default function BibleScreen() {
     setAiDone(false);
     pendingAiTextRef.current = '';
     setAiError(null);
-    if (aiTabBarWasShown.current && Platform.OS === 'ios') {
-      tabBarShown.current = true;
-      NativeTabBar.setVisible(true, true);
-    }
+    if (aiTabBarWasShown.current) setTabBarVisible(true, true);
   }
 
   // Pull up the note covering start..end, pre-filled with whatever was last
@@ -1382,10 +1367,7 @@ export default function BibleScreen() {
 
   function closeNoteModal() {
     setNoteModalVisible(false);
-    if (tabBarWasShown.current && Platform.OS === 'ios') {
-      tabBarShown.current = true;
-      NativeTabBar.setVisible(true, true);
-    }
+    if (tabBarWasShown.current) setTabBarVisible(true, true);
   }
 
   function goChapter(delta: number) {
@@ -1412,29 +1394,20 @@ export default function BibleScreen() {
   function openCustomizeSheet() {
     setMoreMenuVisible(false);
     customizeTabBarWasShown.current = tabBarShown.current;
-    if (tabBarShown.current && Platform.OS === 'ios') {
-      tabBarShown.current = false;
-      NativeTabBar.setVisible(false, true);
-    }
+    if (tabBarShown.current) setTabBarVisible(false, true);
     setCustomizeVisible(true);
   }
 
   function closeCustomizeSheet() {
     setCustomizeVisible(false);
-    if (customizeTabBarWasShown.current && Platform.OS === 'ios') {
-      tabBarShown.current = true;
-      NativeTabBar.setVisible(true, true);
-    }
+    if (customizeTabBarWasShown.current) setTabBarVisible(true, true);
   }
 
   function showPopup() {
     popupOpenRef.current = true;
     setPopupOpen(true);
     tabBarWasShown.current = tabBarShown.current;
-    if (tabBarShown.current && Platform.OS === 'ios') {
-      tabBarShown.current = false;
-      NativeTabBar.setVisible(false, true);
-    }
+    if (tabBarShown.current) setTabBarVisible(false, true);
     popupAnim.value = withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) });
   }
 
@@ -1444,10 +1417,7 @@ export default function BibleScreen() {
     setPopupOpen(false);
     selectedVersesRef.current = new Set();
     setSelectedVerses([]);
-    if (restoreTabBar && tabBarWasShown.current && Platform.OS === 'ios') {
-      tabBarShown.current = true;
-      NativeTabBar.setVisible(true, true);
-    }
+    if (restoreTabBar && tabBarWasShown.current) setTabBarVisible(true, true);
     popupAnim.value = withTiming(0, { duration: 240, easing: Easing.in(Easing.quad) });
   }
 
@@ -1498,7 +1468,7 @@ export default function BibleScreen() {
     }
   }
 
-  // Collapse/expand the header and hide/show the native tab bar on scroll
+  // Collapse/expand the header and hide/show the platform tab bar on scroll
   // direction. A JS onScroll handler (not a worklet) because FlatList needs the
   // JS scroll event to drive its own virtualization; this rides along on it. The
   // mounted tree is now small (virtualized), so the per-frame cost is cheap.
@@ -1512,21 +1482,17 @@ export default function BibleScreen() {
         headerCollapsedRef.current = true;
         headerCollapsed.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.quad) });
       }
-      // Only the focused tab may drive the shared native bar. A blurred Bible
+      // Only the focused tab may drive the shared bar. A blurred Bible
       // screen still emits momentum scroll events after a fast flick + tab
       // switch; without this guard a late event hides the bar on the new tab.
-      if (Platform.OS === 'ios' && isFocusedRef.current && tabBarShown.current) {
-        tabBarShown.current = false;
-        NativeTabBar.setVisible(false, true);
-      }
+      if (isFocusedRef.current && tabBarShown.current) setTabBarVisible(false, true);
     } else if (dy < -8) {
       if (headerCollapsedRef.current && !popupOpenRef.current) {
         headerCollapsedRef.current = false;
         headerCollapsed.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.quad) });
       }
-      if (Platform.OS === 'ios' && isFocusedRef.current && !tabBarShown.current && !popupOpenRef.current) {
-        tabBarShown.current = true;
-        NativeTabBar.setVisible(true, true);
+      if (isFocusedRef.current && !tabBarShown.current && !popupOpenRef.current) {
+        setTabBarVisible(true, true);
       }
     }
   }

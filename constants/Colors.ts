@@ -17,6 +17,9 @@ export const Colors = {
     glassTintBottom: 'rgba(248, 234, 215, 0.10)',
     glassBorder: 'rgba(255, 255, 255, 0.58)',
     glassHighlight: 'rgba(255, 255, 255, 0.90)',
+    glassSelectionTop: 'rgba(255, 255, 255, 0.22)',
+    glassSelectionBottom: 'rgba(255, 255, 255, 0.05)',
+    glassSelectionBorder: 'rgba(255, 255, 255, 0.74)',
   },
   dark: {
     background: '#141210',
@@ -36,6 +39,9 @@ export const Colors = {
     glassTintBottom: 'rgba(25, 22, 19, 0.10)',
     glassBorder: 'rgba(255, 255, 255, 0.18)',
     glassHighlight: 'rgba(255, 255, 255, 0.30)',
+    glassSelectionTop: 'rgba(255, 255, 255, 0.14)',
+    glassSelectionBottom: 'rgba(255, 255, 255, 0.03)',
+    glassSelectionBorder: 'rgba(255, 255, 255, 0.24)',
   },
 } as const;
 
