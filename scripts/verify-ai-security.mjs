@@ -88,11 +88,18 @@ const samples = {
 };
 
 assert.deepEqual([...KNOWN_OPERATIONS].sort(), Object.keys(samples).sort(), 'every operation needs a verification sample');
+const maxOutputTokens = {
+  // A complete multi-day JSON plan plus Gemini's counted thinking tokens needs
+  // more room than prose operations. It remains explicitly capped server-side.
+  journey_generate: 4_000,
+  journey_revise: 4_000,
+};
 for (const [operation, payload] of Object.entries(samples)) {
   const result = buildOperation(operation, payload);
   assert.equal(result.operation, operation);
   assert.equal(result.messages[0].role, 'system', `${operation} must use a server-owned system prompt`);
-  assert.ok(result.maxTokens > 0 && result.maxTokens <= 2_600, `${operation} output must be capped`);
+  const outputCap = maxOutputTokens[operation] ?? 2_600;
+  assert.ok(result.maxTokens > 0 && result.maxTokens <= outputCap, `${operation} output must be capped`);
   assert.ok(result.costUnits > 0, `${operation} must have a cost weight`);
   assert.ok(result.guestLimit > 0, `${operation} must have a guest limit`);
   assert.ok(result.messages.reduce((sum, message) => sum + message.content.length, 0) <= 34_000);

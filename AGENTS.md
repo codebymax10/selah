@@ -30,7 +30,7 @@ app/
     _layout.tsx        — Stack for the signed-out gate
     sign-in.tsx        — Apple / Google OAuth + "Continue as guest" (editorial style)
   (tabs)/
-    _layout.tsx        — Tab layout: native tab bar on iOS, LiquidGlassTabBar on Android
+    _layout.tsx        — Tab layout: native tab bar on iOS, LamplightTabBar on Android
     index.tsx          — Home screen
     bible.tsx          — Main Bible reading screen (most complex file)
     study.tsx          — Library screen (saved highlights/notes/reflections/insights)
@@ -40,7 +40,7 @@ app/
     [chapter].tsx      — Read-only chapter view (not navigated to from the main app)
 
 components/ui/
-  LiquidGlassTabBar.tsx — Android floating-pill tab bar
+  LamplightTabBar.tsx — Android floating-pill tab bar
 
 constants/
   Colors.ts            — Light/dark color tokens
@@ -69,7 +69,7 @@ modules/liquid-glass/
 ### Navigation
 
 - **Expo Router v6** file-based routing. Root layout renders a `<Stack>`; `app/index.tsx` is a splash that, **once a session exists**, redirects to `/(tabs)` (onboarded) or `/onboarding`.
-- Tab layout installs the native tab bar on iOS; falls back to `LiquidGlassTabBar` on Android.
+- Tab layout installs the native tab bar on iOS; falls back to `LamplightTabBar` on Android.
 
 ### Authentication (Supabase) + routing state machine
 
@@ -142,9 +142,9 @@ func tabBarController(_ tabBarController: UITabBarController, didSelect viewCont
 
 The `UITabBarController` is overlaid on the full screen. A `PassthroughView` (a `UIView` subclass that returns `nil` from `hitTest` for itself but passes through hits on its subviews) is used as the container so that touches on the content area fall through to React Native instead of being swallowed by the overlay.
 
-### Android Tab Bar (`LiquidGlassTabBar`)
+### Android Tab Bar (`LamplightTabBar`)
 
-Floating pill for Android built with Reanimated + expo-blur. Fixed `PILL_WIDTH = 340`, 4 equal `TAB_WIDTH` slots. Each tab is a `TabItem` component (hooks can't be called inside `.map()`). Animated opacity + scale on active tab, outline/filled icon swap, haptic feedback on press.
+Floating pill for Android built with Reanimated + expo-blur. It has 4 equal-width slots inside a responsive rail. Each tab is a `TabItem` component (hooks can't be called inside `.map()`). The active tab uses terracotta icon/label ink with no selection capsule; presses animate and trigger haptic feedback.
 
 ### LiquidGlass Native View
 

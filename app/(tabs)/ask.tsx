@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { track } from '@/lib/analytics';
 import {
   Alert,
+  AppState,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -14,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
@@ -33,6 +35,10 @@ import { useOnboardingProfile, type CurrentNeed } from '@/lib/useOnboardingProfi
 import { APP_TRANSLATIONS, type Translation } from '@/constants/BibleBooks';
 import { consumeAskTarget } from '@/lib/askTarget';
 import type { SavedInsight } from '@/lib/useLibrary';
+import {
+  PendingAnswerViewTracker,
+  type PendingAnswerView,
+} from '@/lib/pendingAnswerViews';
 
 const DEFAULT_ASK_TRANSLATION = APP_TRANSLATIONS[0];
 
@@ -130,6 +136,11 @@ export default function AskScreen() {
   const colors = Colors[scheme];
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const isFocused = useIsFocused();
+  const [appIsActive, setAppIsActive] = useState(
+    AppState.currentState === null || AppState.currentState === 'active',
+  );
+  const answerIsVisible = isFocused && appIsActive;
   const [translation, setTranslation] = useTranslation();
   const [, setLastRead] = useLastRead();
   const { insights, saveInsight, deleteInsight, updateInsightChat, refresh: refreshLibrary } = useLibrary();
@@ -151,11 +162,31 @@ export default function AskScreen() {
   // question) so the stale continuation doesn't resurrect the loader.
   const askSeqRef = useRef(0);
 
+  const [pendingAnswerViews] = useState(() => new PendingAnswerViewTracker());
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      setAppIsActive(state === 'active');
+    });
+    return () => subscription.remove();
+  }, []);
+
+  function rememberGeneratedAnswer(item: AskHistoryItem) {
+    pendingAnswerViews.remember({
+      answerId: item.id,
+      passageCount: item.passages.length,
+      translation: item.translation,
+    });
+  }
+
   function cancelPendingAsk() {
     askSeqRef.current += 1;
     // An answer that already arrived still belongs in history — it just never
     // becomes the visible page, because the reader moved on mid-sweep.
-    if (pendingResultRef.current) saveResult(pendingResultRef.current);
+    if (pendingResultRef.current) {
+      const item = saveResult(pendingResultRef.current);
+      rememberGeneratedAnswer(item);
+    }
     pendingResultRef.current = null;
     setLoading(false);
     setLoadingDone(false);
@@ -174,6 +205,14 @@ export default function AskScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const threadYRef = useRef(0);
   const pendingScrollRef = useRef(false);
+  // A successful response is not necessarily viewed: the reader can leave while
+  // it is loading. Layout makes the answer viewable; focus makes it viewed.
+  const captureAnswerView = useCallback((view: PendingAnswerView) => {
+    track('answer_viewed', {
+      passage_count: view.passageCount,
+      translation: view.translation,
+    });
+  }, []);
   const handleThreadLayout = useCallback((e: { nativeEvent: { layout: { y: number } } }) => {
     threadYRef.current = e.nativeEvent.layout.y;
   }, []);
@@ -183,6 +222,25 @@ export default function AskScreen() {
     const y = Math.max(0, threadYRef.current + e.nativeEvent.layout.y - 12);
     requestAnimationFrame(() => scrollRef.current?.scrollTo({ y, animated: true }));
   }, []);
+  const handleAnswerCardLayout = useCallback((
+    answerId: string,
+    e: { nativeEvent: { layout: { y: number } } },
+  ) => {
+    handleActiveCardLayout(e);
+    const view = pendingAnswerViews.markLaidOut(answerId, answerIsVisible);
+    if (view) captureAnswerView(view);
+  }, [answerIsVisible, captureAnswerView, handleActiveCardLayout, pendingAnswerViews]);
+
+  useEffect(() => {
+    if (!answerIsVisible || !expandedAnswerId) return;
+    // Let other focus effects (such as a Library insight handoff) settle first,
+    // so an answer being replaced during navigation is never counted as seen.
+    const frame = requestAnimationFrame(() => {
+      const view = pendingAnswerViews.consumeLaidOut(expandedAnswerId);
+      if (view) captureAnswerView(view);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [answerIsVisible, captureAnswerView, expandedAnswerId, pendingAnswerViews]);
 
   useEffect(() => {
     if (!APP_TRANSLATIONS.some(t => t.value === translation)) {
@@ -289,9 +347,14 @@ export default function AskScreen() {
     try {
       setLoadingLabel('Reviewing the references...');
       const result = await askBibleQuestion(question, translation, readerName);
+      track('question_answered', {
+        passage_count: result.passages.length,
+        translation: result.translation,
+      });
       if (seq !== askSeqRef.current) {
         // Abandoned mid-flight — keep the fetched answer in history anyway.
-        saveResult(result);
+        const item = saveResult(result);
+        rememberGeneratedAnswer(item);
         return;
       }
       setQuery('');
@@ -498,7 +561,11 @@ export default function AskScreen() {
     }
 
     return (
-      <View key={entry.id} onLayout={handleActiveCardLayout} style={styles.activeBlock}>
+      <View
+        key={entry.id}
+        onLayout={(e) => handleAnswerCardLayout(entry.id, e)}
+        style={styles.activeBlock}
+      >
         <View style={[styles.answerCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
           <WrapText text={entry.question} style={[styles.cardQuestion, { color: colors.text }]} />
           <View style={[styles.cardDivider, { backgroundColor: colors.tabBarBorder }]} />
@@ -610,6 +677,7 @@ export default function AskScreen() {
                       // Save and show in one commit: the recent-questions row
                       // must never render while the landing is still on screen.
                       const item = saveResult(result);
+                      rememberGeneratedAnswer(item);
                       setCurrent(item);
                       setSelectedAnswerId(null);
                       setExpandedAnswerId(item.id);

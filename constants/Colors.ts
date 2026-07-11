@@ -12,6 +12,11 @@ export const Colors = {
     indicator: 'rgba(196, 131, 74, 0.18)',
     iconActive: '#C4834A',
     iconInactive: '#B0A99F',
+    glassShadowSurface: 'rgba(250, 248, 245, 0.03)',
+    glassTintTop: 'rgba(255, 255, 252, 0.26)',
+    glassTintBottom: 'rgba(248, 234, 215, 0.10)',
+    glassBorder: 'rgba(255, 255, 255, 0.58)',
+    glassHighlight: 'rgba(255, 255, 255, 0.90)',
   },
   dark: {
     background: '#141210',
@@ -26,6 +31,11 @@ export const Colors = {
     indicator: 'rgba(212, 149, 106, 0.18)',
     iconActive: '#D4956A',
     iconInactive: '#5C554F',
+    glassShadowSurface: 'rgba(20, 18, 16, 0.03)',
+    glassTintTop: 'rgba(47, 42, 37, 0.28)',
+    glassTintBottom: 'rgba(25, 22, 19, 0.10)',
+    glassBorder: 'rgba(255, 255, 255, 0.18)',
+    glassHighlight: 'rgba(255, 255, 255, 0.30)',
   },
 } as const;
 

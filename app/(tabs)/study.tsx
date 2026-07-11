@@ -137,17 +137,11 @@ export default function LibraryScreen() {
   const readerName = profile?.name?.trim().split(' ')[0] || null;
   const [translation] = useTranslation();
 
-  // Read through a ref so the focus effect's deps stay stable — counts as a dep
-  // would re-fire library_opened on every data refresh, not just on focus.
-  const itemCountRef = useRef(0);
-  itemCountRef.current = highlights.length + notes.length + reflections.length + insights.length;
-
   // A top-level tab always shows the tab bar when focused, so a full-screen route
   // that hid it (journeys, sign-in) can never leave it stuck hidden on Library.
   useFocusEffect(useCallback(() => {
     if (Platform.OS === 'ios') NativeTabBar.setVisible(true, true);
     refresh();
-    track('library_opened', { item_count: itemCountRef.current });
   }, [refresh]));
 
   const [searchQuery, setSearchQuery] = useState('');

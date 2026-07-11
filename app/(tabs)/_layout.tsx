@@ -3,7 +3,7 @@ import { InteractionManager, Platform } from 'react-native';
 import { useEffect, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
 import { NativeTabBar } from '@/modules/liquid-glass';
-import LiquidGlassTabBar from '@/components/ui/LiquidGlassTabBar';
+import LamplightTabBar from '@/components/ui/LamplightTabBar';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 
 const TABS = [
@@ -50,7 +50,7 @@ let _routes: string[] = [];
 let _currentIndex = 0;
 
 // Rendered as the tabBar prop so it receives the tab navigator's navigation
-// directly — same object LiquidGlassTabBar uses to switch tabs (proven to work).
+// directly — same object LamplightTabBar uses to switch tabs (proven to work).
 function IOSNativeTabBar({ navigation, state }: BottomTabBarProps) {
   const installed = useRef(false);
   usePreloadTabs(navigation);
@@ -91,7 +91,7 @@ function IOSNativeTabBar({ navigation, state }: BottomTabBarProps) {
 
 function AndroidTabBar(props: BottomTabBarProps) {
   usePreloadTabs(props.navigation);
-  return <LiquidGlassTabBar {...props} />;
+  return <LamplightTabBar {...props} />;
 }
 
 export default function TabLayout() {

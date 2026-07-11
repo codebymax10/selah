@@ -21,6 +21,8 @@ type EventProps = {
 
   // Ask
   question_asked: { query_length: number; translation: string };
+  question_answered: { passage_count: number; translation: string };
+  answer_viewed: { passage_count: number; translation: string };
   follow_up_asked: { thread_length: number; query_length: number };
   insight_saved: { passage_count: number; translation: string };
   passage_opened_from_ask: { book_name: string; chapter: number };
@@ -50,8 +52,8 @@ type EventProps = {
   journey_read_ahead: { day_index: number; day_count: number };
 
   // Library. saved_item_opened = a saved thing was revisited — the signal that
-  // saving is a retention feature, not a write-only drawer.
-  library_opened: { item_count: number };
+  // saving is a retention feature, not a write-only drawer. Opening the Library
+  // itself is already covered by the global Screen event.
   saved_item_opened: { kind: 'highlight' | 'note' | 'reflection' | 'insight' | 'explanation' };
 
   // AI health. Graceful in-app failures never reach Sentry, so this is the only
