@@ -23,6 +23,7 @@ import {
 import { writeJourneyData } from '@/lib/localDataStore';
 import { clearLocalDataScope } from '@/lib/localDataScope';
 import { oauthProviderQueryParams } from '@/lib/oauthOptions';
+import { waitForOAuthCallback } from '@/lib/oauthCallback';
 import type { JourneyState } from '@/lib/journey/types';
 import { identifyUser, resetAnalytics } from '@/lib/analytics';
 import { ACCOUNT_DELETION_URL } from '@/constants/legalUrls';
@@ -138,6 +139,51 @@ function oauthCallbackError(queryParams: Linking.QueryParams | null | undefined)
   };
 }
 
+// Android's WebBrowser auth session is a JS polyfill that races the app becoming
+// active against the callback deep link. On some devices the AppState branch
+// wins first and reports "dismiss", even though the callback arrives a moment
+// later. Keep our own listener alive briefly so a valid OAuth result is never
+// mistaken for the user cancelling the browser.
+async function openOAuthSession(startUrl: string, redirectTo: string): Promise<string | null> {
+  let redirectedUrl: string | null = null;
+  let resolveRedirect: ((url: string) => void) | null = null;
+  const redirectPromise = new Promise<string>(resolve => {
+    resolveRedirect = resolve;
+  });
+
+  const subscription = Platform.OS === 'android'
+    ? Linking.addEventListener('url', event => {
+        if (!event.url.startsWith(redirectTo)) return;
+        redirectedUrl = event.url;
+        resolveRedirect?.(event.url);
+      })
+    : null;
+  const routeCallback = Platform.OS === 'android'
+    ? waitForOAuthCallback(redirectTo)
+    : null;
+
+  try {
+    const result = await WebBrowser.openAuthSessionAsync(startUrl, redirectTo);
+    if (result.type === 'success') return result.url;
+
+    if (Platform.OS === 'android' && (result.type === 'cancel' || result.type === 'dismiss')) {
+      if (redirectedUrl) return redirectedUrl;
+      const lateRedirect = await Promise.race([
+        redirectPromise,
+        routeCallback!.promise,
+        new Promise<null>(resolve => setTimeout(() => resolve(null), 1500)),
+      ]);
+      if (lateRedirect) return lateRedirect;
+    }
+
+    if (result.type === 'cancel' || result.type === 'dismiss') return null;
+    throw new Error('Sign-in was interrupted.');
+  } finally {
+    subscription?.remove();
+    routeCallback?.cancel();
+  }
+}
+
 async function readFunctionError(error: unknown): Promise<DeleteAccountResponse | null> {
   const context = (error as { context?: unknown } | null)?.context;
   if (!context || typeof context !== 'object') return null;
@@ -216,14 +262,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (error) throw error;
     if (!data?.url) throw new Error('Could not start sign-in.');
 
-    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-    if (result.type !== 'success') {
-      // User dismissed the browser — not an error worth surfacing.
-      if (result.type === 'cancel' || result.type === 'dismiss') return false;
-      throw new Error('Sign-in was interrupted.');
-    }
+    const callbackUrl = await openOAuthSession(data.url, redirectTo);
+    // User dismissed the browser — not an error worth surfacing.
+    if (!callbackUrl) return false;
 
-    const { queryParams } = Linking.parse(result.url);
+    const { queryParams } = Linking.parse(callbackUrl);
     const code = queryParams?.code;
     if (queryParams?.error || typeof code !== 'string') {
       const description = queryParams?.error_description;
@@ -349,13 +392,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     if (!data?.url) throw new Error('Could not start account creation.');
 
-    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-    if (result.type !== 'success') {
-      if (result.type === 'cancel' || result.type === 'dismiss') return { status: 'cancelled' };
-      throw new Error('Account creation was interrupted.');
-    }
+    const callbackUrl = await openOAuthSession(data.url, redirectTo);
+    if (!callbackUrl) return { status: 'cancelled' };
 
-    const { queryParams } = Linking.parse(result.url);
+    const { queryParams } = Linking.parse(callbackUrl);
     const callbackError = oauthCallbackError(queryParams);
     if (callbackError.code === 'identity_already_exists') {
       return { status: 'existing-account', provider };

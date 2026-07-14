@@ -363,6 +363,7 @@ function ScreenTracker() {
     !authLoading &&
     !gateLoading &&
     onboarded !== null &&
+    pathname !== '/auth/callback' &&
     routeRedirectTarget(segments[0], onboarded, !!session || guest) === null;
 
   useEffect(() => {
