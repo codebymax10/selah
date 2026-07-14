@@ -27,9 +27,16 @@ export function useNotificationPreference(): [
   }, []);
 
   const setPreference = useCallback((next: NotificationPreference) => {
-    writeNotificationPreferenceData(next, false).catch(() => {});
+    // Keep hook consumers responsive immediately, then notify the shared local
+    // data bus after the write commits. NotificationGate listens to that event
+    // and rebuilds (or clears) the native alarm queue without waiting for the
+    // next foreground transition.
+    writeNotificationPreferenceData(next, true)
+      .then(() => {
+        if (user && isSignedIn) syncLocalPreferences(user.id);
+      })
+      .catch(() => {});
     listeners.forEach(listener => listener(next));
-    if (user && isSignedIn) syncLocalPreferences(user.id);
   }, [user, isSignedIn]);
 
   useEffect(() => {

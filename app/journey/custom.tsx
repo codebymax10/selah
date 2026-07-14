@@ -30,6 +30,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { dayReference, type Journey } from '@/lib/journey/types';
 import { NativeTabBar } from '@/modules/liquid-glass';
+import ReportAiResponseButton from '@/components/ReportAiResponseButton';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shape your own path — a dedicated composer reached from the catalogue. Tell
@@ -189,6 +190,7 @@ export default function CustomJourneyScreen() {
       ) : mode.kind === 'reveal' ? (
         <Reveal
           journey={mode.journey}
+          prompt={focus}
           insets={insets}
           reviseError={mode.reviseError}
           onBegin={() => onBeginRevealed(mode.journey)}
@@ -307,12 +309,14 @@ function Generating() {
 
 function Reveal({
   journey,
+  prompt,
   insets,
   reviseError,
   onBegin,
   onRevise,
 }: {
   journey: Journey;
+  prompt: string;
   insets: { bottom: number };
   reviseError?: string;
   onBegin: () => void;
@@ -353,6 +357,19 @@ function Reveal({
             </View>
           ))}
         </View>
+
+        <ReportAiResponseButton
+          feature="custom_journey"
+          prompt={prompt}
+          response={[
+            journey.title,
+            journey.subtitle,
+            ...journey.days.map((day, index) => `Day ${index + 1}: ${day.theme} — ${dayReference(day)}`),
+          ].join('\n')}
+          color={C.ink3}
+          label="Report journey"
+          style={styles.reportJourney}
+        />
 
         <Pressable
           onPress={onBegin}
@@ -489,6 +506,7 @@ const styles = StyleSheet.create({
   dayNum: { fontFamily: 'Newsreader_500Medium_Italic', fontSize: 16, width: 18, textAlign: 'center' },
   dayTheme: { fontFamily: 'Newsreader_400Regular', fontSize: 18, lineHeight: 24 },
   dayRef: { fontFamily: 'Newsreader_500Medium', fontSize: 11, letterSpacing: 1, marginTop: 3, textTransform: 'uppercase' },
+  reportJourney: { alignSelf: 'center', marginTop: 14 },
 
   beginShadow: { borderRadius: 28, marginTop: 30, shadowOpacity: 0.3, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } },
   beginPressed: { opacity: 0.92, transform: [{ scale: 0.99 }] },

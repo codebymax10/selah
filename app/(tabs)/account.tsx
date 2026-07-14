@@ -55,6 +55,7 @@ import {
   hasHiddenTranslations,
   type Translation,
 } from '@/constants/BibleBooks';
+import { ACCOUNT_DELETION_URL } from '@/constants/legalUrls';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
@@ -330,6 +331,24 @@ export default function AccountScreen() {
 
   function confirmDeleteAccount() {
     if (deletingAccount) return;
+    if (hasAppleIdentity && Platform.OS !== 'ios') {
+      Alert.alert(
+        'Delete account online?',
+        'Apple-linked accounts on Android are deleted through Selah’s secure public request page.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Open deletion page',
+            onPress: () => {
+              Linking.openURL(ACCOUNT_DELETION_URL).catch(() => {
+                Alert.alert('Could not open page', ACCOUNT_DELETION_URL);
+              });
+            },
+          },
+        ],
+      );
+      return;
+    }
     // Two-step confirm — this is permanent and server-side.
     Alert.alert(
       'Delete account?',
@@ -672,7 +691,17 @@ export default function AccountScreen() {
           <SectionHeader label="Legal" p={p} />
           <Section p={p}>
             <Row label="Privacy Policy" onPress={() => router.push('/legal/privacy')} p={p} />
-            <Row label="Terms of Use" onPress={() => router.push('/legal/terms')} p={p} last />
+            <Row label="Terms of Use" onPress={() => router.push('/legal/terms')} p={p} />
+            <Row
+              label="Account deletion website"
+              onPress={() => {
+                Linking.openURL(ACCOUNT_DELETION_URL).catch(() => {
+                  Alert.alert('Could not open page', ACCOUNT_DELETION_URL);
+                });
+              }}
+              p={p}
+              last
+            />
           </Section>
 
           {/* DEV ONLY — remove before production. */}

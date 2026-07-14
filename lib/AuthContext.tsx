@@ -25,6 +25,7 @@ import { clearLocalDataScope } from '@/lib/localDataScope';
 import { oauthProviderQueryParams } from '@/lib/oauthOptions';
 import type { JourneyState } from '@/lib/journey/types';
 import { identifyUser, resetAnalytics } from '@/lib/analytics';
+import { ACCOUNT_DELETION_URL } from '@/constants/legalUrls';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -183,10 +184,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Guests included: the Supabase user id survives the guest→account
       // upgrade, so identifying everyone gives one lifetime per person.
       if (next?.user) {
-        identifyUser(next.user.id, !!next.user.is_anonymous, {
-          name: deriveDisplayName(next.user),
-          email: next.user.email ?? null,
-        });
+        // Analytics stays pseudonymous: names and email addresses remain in
+        // Supabase and are never copied into PostHog person properties.
+        identifyUser(next.user.id, !!next.user.is_anonymous);
       } else if (event === 'SIGNED_OUT') {
         // Only a real sign-out clears the analytics identity. INITIAL_SESSION
         // with no session (every pre-onboarding launch) must NOT reset, or each
@@ -553,9 +553,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let body: Record<string, string> | undefined;
     if (hasAppleIdentity(currentUser)) {
       if (Platform.OS !== 'ios' || !(await AppleAuthentication.isAvailableAsync())) {
-        throw new Error(
-          'Delete this Apple-linked account from Selah on an iPhone or iPad so Apple access can be revoked.',
-        );
+        // Android cannot obtain Apple's one-time revocation code. Hand off to
+        // the public deletion resource instead of sending the reader to another
+        // device; support verifies ownership and completes the request there.
+        await Linking.openURL(ACCOUNT_DELETION_URL);
+        return false;
       }
 
       const rawNonce = Crypto.randomUUID();

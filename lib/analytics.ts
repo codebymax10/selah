@@ -88,15 +88,10 @@ export function setPersonProperties(props: Partial<PersonProps>): void {
 export function identifyUser(
   userId: string,
   isGuest: boolean,
-  person?: { name?: string | null; email?: string | null },
 ): void {
   posthog.identify(userId, {
     $set: {
       is_guest: isGuest,
-      // `name`/`email` are PostHog's default person display-name properties —
-      // they make people readable in the UI instead of raw Supabase ids.
-      ...(person?.name ? { name: person.name } : {}),
-      ...(person?.email ? { email: person.email } : {}),
     },
   });
 }

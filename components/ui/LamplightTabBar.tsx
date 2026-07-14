@@ -194,15 +194,22 @@ export default function LamplightTabBar({ state, descriptors, navigation }: Bott
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const visible = useAndroidTabBarVisible();
-  const activeIndex = useSharedValue(state.index);
+  const visibleRoutes = state.routes.filter(route => route.name !== 'account');
+  const activeRoute = state.routes[state.index];
+  const visibleActiveIndex = visibleRoutes.findIndex(route => route.key === activeRoute?.key);
+  const activeIndex = useSharedValue(visibleActiveIndex >= 0 ? visibleActiveIndex : 0);
   const visibilityProgress = useSharedValue(visible ? 1 : 0);
   const [railWidth, setRailWidth] = React.useState(0);
-  const visibleRoutes = state.routes.filter(route => route.name !== 'account');
   const tabWidth = railWidth / Math.max(visibleRoutes.length, 1);
 
   React.useEffect(() => {
-    activeIndex.value = withSpring(state.index, SPRING);
-  }, [activeIndex, state.index]);
+    // Account is a navigator route but intentionally has no tab-bar button.
+    // Keep the lens on the last visible tab instead of animating it to the
+    // hidden route's index beyond the edge of the rail.
+    if (visibleActiveIndex >= 0) {
+      activeIndex.value = withSpring(visibleActiveIndex, SPRING);
+    }
+  }, [activeIndex, visibleActiveIndex]);
 
   React.useEffect(() => {
     visibilityProgress.value = withSpring(visible ? 1 : 0, {
@@ -296,7 +303,7 @@ export default function LamplightTabBar({ state, descriptors, navigation }: Bott
           )}
 
           {visibleRoutes.map((route, index) => {
-            const focused = state.index === index;
+            const focused = route.key === activeRoute?.key;
             const options = descriptors[route.key]?.options;
 
             return (

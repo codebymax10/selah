@@ -28,7 +28,9 @@ export function useNotificationRhythm(): [
   }, []);
 
   const setRhythm = useCallback((next: NotificationRhythm) => {
-    writeNotificationRhythmData(next, false).catch(() => {});
+    // NotificationGate subscribes to this write event and immediately rebuilds
+    // the queued alarms at the newly selected time of day.
+    writeNotificationRhythmData(next, true).catch(() => {});
     listeners.forEach(listener => listener(next));
   }, []);
 

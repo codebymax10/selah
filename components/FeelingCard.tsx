@@ -14,6 +14,7 @@ import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { useTranslation } from '@/lib/useTranslation';
 import { usePassageText } from '@/lib/usePassageText';
 import WrapText from '@/components/WrapText';
+import ReportAiResponseButton from '@/components/ReportAiResponseButton';
 
 // The subset of the Home palette this card paints with. The Home palette is a
 // superset, so it can be passed straight through as `colors`.
@@ -202,7 +203,19 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
         <View style={[styles.rule, { backgroundColor: c.divider }]} />
         <WrapText text={passage.context} style={[styles.context, { color: c.ink2 }]} />
 
-        {prayer && <WrapText text={prayer} style={[styles.prayer, { color: c.ink2 }]} />}
+        {prayer && (
+          <>
+            <WrapText text={prayer} style={[styles.prayer, { color: c.ink2 }]} />
+            <ReportAiResponseButton
+              feature="feeling_prayer"
+              prompt={`I'm feeling ${selected.label.toLowerCase()}.`}
+              response={prayer}
+              reference={refOf(passage)}
+              color={c.ink3}
+              style={styles.reportResponse}
+            />
+          </>
+        )}
         {prayerError && <WrapText text={prayerError} style={[styles.prayerError, { color: c.accent }]} />}
 
         <Pressable
@@ -350,6 +363,9 @@ const styles = StyleSheet.create({
     fontSize: 16.5,
     lineHeight: 27,
     marginTop: 16,
+  },
+  reportResponse: {
+    marginTop: 6,
   },
   prayerError: {
     fontFamily: 'Newsreader_400Regular_Italic',

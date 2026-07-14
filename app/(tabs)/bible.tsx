@@ -69,6 +69,7 @@ import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
 import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
 import { setAndroidTabBarVisible } from '@/lib/androidTabBarVisibility';
+import ReportAiResponseButton from '@/components/ReportAiResponseButton';
 
 const BOOK_SECTIONS = [
   { title: 'OLD TESTAMENT', data: OLD_TESTAMENT },
@@ -2421,6 +2422,14 @@ export default function BibleScreen() {
             >
               <Text style={[styles.reflectReference, { color: colors.accent }]}>REFLECTION</Text>
               <WrapText text={reflectTakeaway ?? ''} style={[styles.reflectTakeawayText, { color: colors.text }]} />
+              <ReportAiResponseButton
+                feature="bible_reflection_takeaway"
+                prompt={buildReflectExchanges().map(exchange => `${exchange.question}\n${exchange.answer}`).join('\n\n')}
+                response={reflectTakeaway ?? ''}
+                reference={`${bookName} ${chapter}`}
+                color={colors.textSecondary}
+                style={styles.reportResponse}
+              />
 
               <View style={styles.reflectFooter}>
                 <Pressable
@@ -2458,6 +2467,13 @@ export default function BibleScreen() {
               <WrapText
                 segments={reflectQuestionSegments(currentReflectQuestion)}
                 style={[styles.reflectQuestion, { color: colors.text }]}
+              />
+              <ReportAiResponseButton
+                feature="bible_reflection_question"
+                response={currentReflectQuestion}
+                reference={`${bookName} ${chapter}`}
+                color={colors.textSecondary}
+                style={styles.reportResponse}
               />
 
               <TextInput
@@ -3225,6 +3241,11 @@ const styles = StyleSheet.create({
     lineHeight: 31,
     textAlign: 'center',
     fontFamily: 'SourceSerif4_400Regular',
+  },
+  reportResponse: {
+    alignSelf: 'center',
+    marginTop: -8,
+    marginBottom: 10,
   },
   reflectInput: {
     minHeight: 180,
