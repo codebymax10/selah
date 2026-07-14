@@ -779,6 +779,8 @@ function OptionRow({
   return (
     <Pressable
       onPress={onPress}
+      needsOffscreenAlphaCompositing={Platform.OS === 'android'}
+      renderToHardwareTextureAndroid={Platform.OS === 'android'}
       style={({ pressed }) => [
         styles.optionCard,
         {

@@ -18,7 +18,6 @@ import SelahSpinner from '@/components/SelahSpinner';
 import type { Colors } from '@/constants/Colors';
 import type { Translation } from '@/constants/BibleBooks';
 import { chatAboutBiblePassage, type BibleChatMessage } from '@/lib/bibleExplain';
-import ReportAiResponseButton from '@/components/ReportAiResponseButton';
 
 type SheetColors = (typeof Colors)[keyof typeof Colors];
 
@@ -238,14 +237,6 @@ export default function ExplanationSheet({
                   />
                 ))}
               </View>
-              <ReportAiResponseButton
-                feature="bible_explanation"
-                response={reading}
-                reference={reference}
-                color={colors.textSecondary}
-                style={styles.reportAction}
-              />
-
               {!chatOpen && (
                 <Pressable
                   onPress={() => setChatOpen(true)}
@@ -287,16 +278,6 @@ export default function ExplanationSheet({
                               text={message.content}
                               style={[styles.chatBubbleText, { color: isUser ? '#fff' : colors.text }]}
                             />
-                            {!isUser && (
-                              <ReportAiResponseButton
-                                feature="explanation_follow_up"
-                                prompt={chatMessages[index - 1]?.role === 'user' ? chatMessages[index - 1].content : null}
-                                response={message.content}
-                                reference={reference}
-                                color={colors.textSecondary}
-                                style={styles.chatReportAction}
-                              />
-                            )}
                           </View>
                         );
                       })}
@@ -457,10 +438,6 @@ const styles = StyleSheet.create({
   readingSpacer: {
     marginTop: 12,
   },
-  reportAction: {
-    marginTop: -6,
-    marginLeft: 4,
-  },
   askButton: {
     marginTop: 6,
     borderRadius: 999,
@@ -508,11 +485,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
     fontFamily: 'SourceSerif4_400Regular',
-  },
-  chatReportAction: {
-    marginTop: 4,
-    paddingHorizontal: 0,
-    paddingBottom: 0,
   },
   chatError: {
     fontSize: 13,

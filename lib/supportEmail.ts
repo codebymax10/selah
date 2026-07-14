@@ -12,13 +12,6 @@ type SupportContext = {
   fromName?: string | null;
 };
 
-export type AiResponseReport = {
-  feature: string;
-  response: string;
-  reference?: string | null;
-  prompt?: string | null;
-};
-
 /**
  * Records an in-app support message (feedback or problem report) into the
  * `support_messages` table. Read submissions in the Supabase dashboard.
@@ -45,29 +38,4 @@ export async function sendSupportMessage(
   });
 
   if (error) throw error;
-}
-
-/**
- * Submit a structured safety report through the existing write-only support
- * inbox. The reader explicitly confirms before this is called; the report then
- * carries the selected output and enough nearby context to investigate it.
- */
-export async function sendAiResponseReport(
-  report: AiResponseReport,
-  ctx: SupportContext = {},
-): Promise<void> {
-  const response = report.response.trim();
-  if (!response) throw new Error('Response is empty');
-
-  const lines = [
-    'AI RESPONSE REPORT',
-    `Feature: ${report.feature}`,
-    report.reference?.trim() ? `Reference: ${report.reference.trim().slice(0, 500)}` : null,
-    report.prompt?.trim() ? `Related prompt: ${report.prompt.trim().slice(0, 1000)}` : null,
-    '',
-    'Generated response:',
-    response.slice(0, 3400),
-  ].filter((line): line is string => line !== null);
-
-  await sendSupportMessage('problem', lines.join('\n'), ctx);
 }

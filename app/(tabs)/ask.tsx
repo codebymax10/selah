@@ -39,7 +39,6 @@ import {
   PendingAnswerViewTracker,
   type PendingAnswerView,
 } from '@/lib/pendingAnswerViews';
-import ReportAiResponseButton from '@/components/ReportAiResponseButton';
 
 const DEFAULT_ASK_TRANSLATION = APP_TRANSLATIONS[0];
 
@@ -584,15 +583,6 @@ export default function AskScreen() {
           />
         </View>
 
-        <ReportAiResponseButton
-          feature="ask_answer"
-          prompt={entry.question}
-          response={entry.answer}
-          reference={entry.passages.map(passage => `${passage.bookName} ${passage.chapter}:${passage.verse}`).join(', ')}
-          color={colors.textSecondary}
-          style={styles.reportAction}
-        />
-
         {entry.passages.length > 0 && (
           <View style={styles.passagesBlock}>
             <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Open in the Bible</Text>
@@ -956,10 +946,6 @@ const styles = StyleSheet.create({
   // passages fan out as their own lighter cards — depth instead of one slab.
   activeBlock: {
     gap: 16,
-  },
-  reportAction: {
-    marginTop: -10,
-    marginLeft: 4,
   },
   answerCard: {
     borderRadius: 20,

@@ -142,10 +142,10 @@ export const PRIVACY_POLICY: LegalBlock[] = [
     k: 'p',
     t: "We use PostHog, a product analytics provider, to understand how our Services are used so we can improve them. PostHog receives usage events from the app — such as the screens you visit and the features you use (for example, completing onboarding, starting a reading journey, or requesting an explanation) — together with device information and a pseudonymous identifier (your authentication identifier, including in guest mode). These events describe your actions at a coarse level only: we do not send PostHog your name, email address, the content of your prayers, reflections, questions, notes, highlights, or AI conversations, or verse-level detail about your reading. This information is processed on PostHog's servers in the United States. You may object to this processing or request deletion of this data at any time by contacting us at selahsupport.app@gmail.com.",
   },
-  { k: 'h2', t: 'Support and AI safety reports' },
+  { k: 'h2', t: 'Support messages' },
   {
     k: 'p',
-    t: "When you deliberately submit feedback, a problem report, or use a 'Report response' action, we send the information needed to review that report to our support database. An AI response report includes the generated output you selected, its feature and Scripture reference, and the related prompt when applicable. It may also include your account identifier, name and email address if available, app version, and device platform. We use this information only to investigate the report, improve safety, respond to you when needed, and meet our legal obligations.",
+    t: 'When you deliberately submit feedback or a problem report, we send your message and the information needed to review it to our support database. It may also include your account identifier, name and email address if available, app version, and device platform. We use this information only to investigate the report, improve the Services, respond to you when needed, and meet our legal obligations.',
   },
   { k: 'h2', t: 'Google API' },
   {

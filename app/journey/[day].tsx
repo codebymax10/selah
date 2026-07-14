@@ -38,7 +38,6 @@ import { dayReference, type JourneyDay } from '@/lib/journey/types';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { useLastRead } from '@/lib/useLastRead';
 import { NativeTabBar } from '@/modules/liquid-glass';
-import ReportAiResponseButton from '@/components/ReportAiResponseButton';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // By Lamplight.
@@ -866,16 +865,7 @@ function ExplanationBlock({
     <View>
       <SectionLabel p={p} label="WHAT THIS MEANS" />
       {text ? (
-        <>
-          <WrapText text={text} style={[styles.explanation, { color: p.bone }]} />
-          <ReportAiResponseButton
-            feature="journey_day_explanation"
-            response={text}
-            reference={reference}
-            color={p.bone3}
-            style={styles.reportResponse}
-          />
-        </>
+        <WrapText text={text} style={[styles.explanation, { color: p.bone }]} />
       ) : loading ? (
         <View style={styles.loadingRow}>
           <SelahSpinner size={20} color={p.gilt} fill done={done} onDone={onDone} />
@@ -1038,17 +1028,7 @@ function ReflectBlock({
 
           {/* The companion's one line back — same type and ink as the question. */}
           {response && (
-            <>
-              <WrapText text={response} style={[styles.reflectResponse, { color: p.bone }]} containerStyle={styles.reflectResponseRow} />
-              <ReportAiResponseButton
-                feature="journey_reflection_response"
-                prompt={`${question}\nReader response: ${answer.trim()}`}
-                response={response}
-                reference={reference}
-                color={p.bone3}
-                style={styles.reportResponse}
-              />
-            </>
+            <WrapText text={response} style={[styles.reflectResponse, { color: p.bone }]} containerStyle={styles.reflectResponseRow} />
           )}
 
           {submitted ? null : submitting ? (
@@ -1132,16 +1112,7 @@ function PrayBlock({
           </Pressable>
         </View>
       ) : prayer ? (
-        <>
-          <WrapText text={prayer} style={[styles.prayer, { color: p.bone }]} />
-          <ReportAiResponseButton
-            feature="journey_prayer"
-            response={prayer}
-            reference={reference}
-            color={p.bone3}
-            style={styles.reportResponse}
-          />
-        </>
+        <WrapText text={prayer} style={[styles.prayer, { color: p.bone }]} />
       ) : null}
     </View>
   );
@@ -1303,7 +1274,6 @@ const styles = StyleSheet.create({
   tick: { width: 16, height: 1.5, borderRadius: 1 },
   eyebrow: { fontFamily: 'Newsreader_500Medium', fontSize: 10.5, letterSpacing: 2.4 },
   explanation: { fontFamily: 'Newsreader_400Regular', fontSize: 17.5, lineHeight: 29, marginTop: 16 },
-  reportResponse: { marginTop: 8 },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16 },
   loadingText: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15 },
   blockError: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, lineHeight: 22, marginTop: 14 },

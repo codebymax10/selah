@@ -691,17 +691,7 @@ export default function AccountScreen() {
           <SectionHeader label="Legal" p={p} />
           <Section p={p}>
             <Row label="Privacy Policy" onPress={() => router.push('/legal/privacy')} p={p} />
-            <Row label="Terms of Use" onPress={() => router.push('/legal/terms')} p={p} />
-            <Row
-              label="Account deletion website"
-              onPress={() => {
-                Linking.openURL(ACCOUNT_DELETION_URL).catch(() => {
-                  Alert.alert('Could not open page', ACCOUNT_DELETION_URL);
-                });
-              }}
-              p={p}
-              last
-            />
+            <Row label="Terms of Use" onPress={() => router.push('/legal/terms')} p={p} last />
           </Section>
 
           {/* DEV ONLY — remove before production. */}

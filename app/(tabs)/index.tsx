@@ -39,7 +39,6 @@ import JourneyCard from '@/components/JourneyCard';
 import FeelingCard from '@/components/FeelingCard';
 import StreakModal from '@/components/StreakModal';
 import NotificationPrePrime from '@/components/NotificationPrePrime';
-import ReportAiResponseButton from '@/components/ReportAiResponseButton';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { generateDevotional } from '@/lib/quickDevotional';
 import { useTranslation } from '@/lib/useTranslation';
@@ -480,13 +479,6 @@ export default function HomeScreen() {
                 <>
                   <View style={[styles.threadDivider, { backgroundColor: p.divider }]} />
                   <WrapText text={devotional} style={[styles.devotionalText, { color: p.ink2 }]} />
-                  <ReportAiResponseButton
-                    feature="saved_verse_devotional"
-                    response={devotional}
-                    reference={`${returnVerse.bookName} ${returnVerse.chapter}:${returnVerse.verse}`}
-                    color={p.ink3}
-                    style={styles.reportResponse}
-                  />
                   <Pressable onPress={() => openPlace(returnVerse)} hitSlop={8} style={styles.prayerAgain}>
                     <Text style={[styles.prayerAgainText, { color: p.accent }]}>
                       Open {returnVerse.bookName} {returnVerse.chapter} &rarr;
@@ -713,9 +705,6 @@ const styles = StyleSheet.create({
     fontSize: 16.5,
     lineHeight: 27,
     marginTop: 14,
-  },
-  reportResponse: {
-    marginTop: 6,
   },
   threadCta: {
     alignSelf: 'stretch',

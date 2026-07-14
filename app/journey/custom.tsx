@@ -30,7 +30,6 @@ import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { dayReference, type Journey } from '@/lib/journey/types';
 import { NativeTabBar } from '@/modules/liquid-glass';
-import ReportAiResponseButton from '@/components/ReportAiResponseButton';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shape your own path — a dedicated composer reached from the catalogue. Tell
@@ -358,19 +357,6 @@ function Reveal({
           ))}
         </View>
 
-        <ReportAiResponseButton
-          feature="custom_journey"
-          prompt={prompt}
-          response={[
-            journey.title,
-            journey.subtitle,
-            ...journey.days.map((day, index) => `Day ${index + 1}: ${day.theme} — ${dayReference(day)}`),
-          ].join('\n')}
-          color={C.ink3}
-          label="Report journey"
-          style={styles.reportJourney}
-        />
-
         <Pressable
           onPress={onBegin}
           style={({ pressed }) => [styles.beginShadow, { shadowColor: C.accent }, pressed && styles.beginPressed]}
@@ -506,8 +492,6 @@ const styles = StyleSheet.create({
   dayNum: { fontFamily: 'Newsreader_500Medium_Italic', fontSize: 16, width: 18, textAlign: 'center' },
   dayTheme: { fontFamily: 'Newsreader_400Regular', fontSize: 18, lineHeight: 24 },
   dayRef: { fontFamily: 'Newsreader_500Medium', fontSize: 11, letterSpacing: 1, marginTop: 3, textTransform: 'uppercase' },
-  reportJourney: { alignSelf: 'center', marginTop: 14 },
-
   beginShadow: { borderRadius: 28, marginTop: 30, shadowOpacity: 0.3, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } },
   beginPressed: { opacity: 0.92, transform: [{ scale: 0.99 }] },
   begin: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, height: 56, borderRadius: 28, overflow: 'hidden' },
