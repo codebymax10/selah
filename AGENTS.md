@@ -1,3 +1,7 @@
+## Product Overview
+
+Read [`APP_OVERVIEW.md`](./APP_OVERVIEW.md) for the current product-level description of Selah, including its purpose, audience, screens, user flows, features, personalization, AI behavior, accounts, data handling, and current product boundaries.
+
 ## Commands
 
 ```bash
