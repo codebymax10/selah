@@ -732,7 +732,6 @@ export default function JourneyDayScreen() {
               reference={reference}
               passageText={passageText}
               translation={translation}
-              prompts={day.reflectionPrompts}
               existing={day.reflection}
               onInputFocus={focusReflectionInput}
               onInputBlur={blurReflectionInput}
@@ -937,7 +936,6 @@ function ReflectBlock({
   reference,
   passageText,
   translation,
-  prompts,
   existing,
   onInputFocus,
   onInputBlur,
@@ -947,7 +945,6 @@ function ReflectBlock({
   reference: string;
   passageText: string;
   translation: string;
-  prompts?: string[];
   existing?: { questions: string[]; answers: string[]; response?: string };
   onInputFocus: () => void;
   onInputBlur: () => void;
@@ -962,16 +959,12 @@ function ReflectBlock({
   // re-open into an empty input.
   const [submitted, setSubmitted] = useState(!!existing?.response || (!!existing && !!existing.answers[0]?.trim()));
   const [loadingQuestion, setLoadingQuestion] = useState(false);
-  // The generated question parks here while the fill-ring sweeps closed.
-  const [questionDone, setQuestionDone] = useState(false);
-  const pendingQuestionRef = useRef<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   async function loadQuestion() {
     setLoadingQuestion(true);
-    setQuestionDone(false);
     setError(null);
     try {
       const q = await generateJourneyReflectionQuestion({
@@ -979,8 +972,8 @@ function ReflectBlock({
         passageText,
         translation: translation as never,
       });
-      pendingQuestionRef.current = q;
-      setQuestionDone(true);
+      setQuestion(q);
+      setLoadingQuestion(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t shape a question. Please try again.');
       setLoadingQuestion(false);
@@ -991,12 +984,6 @@ function ReflectBlock({
     Haptics.selectionAsync();
     setOpen(true);
     if (question) return;
-    // Flagship plans carry a hand-authored prompt — use the first instantly,
-    // offline, rather than asking the model.
-    if (prompts && prompts.length) {
-      setQuestion(prompts[0]);
-      return;
-    }
     loadQuestion();
   }
 
@@ -1035,18 +1022,6 @@ function ReflectBlock({
       <SectionLabel p={p} label="REFLECT" />
       {loadingQuestion ? (
         <View style={styles.loadingRow}>
-          <SelahSpinner
-            size={20}
-            color={p.gilt}
-            fill
-            done={questionDone}
-            onDone={() => {
-              setQuestion(pendingQuestionRef.current);
-              pendingQuestionRef.current = null;
-              setLoadingQuestion(false);
-              setQuestionDone(false);
-            }}
-          />
           <Text style={[styles.loadingText, { color: p.bone3 }]}>Shaping a question…</Text>
         </View>
       ) : error ? (
