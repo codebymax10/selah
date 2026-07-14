@@ -12,9 +12,9 @@ export type LiquidGlassViewProps = ViewProps & {
   interactive?: boolean;
 };
 
-const LiquidGlassView = Platform.OS === 'web'
-  ? View
-  : requireNativeViewManager<LiquidGlassViewProps>('LiquidGlass');
+const LiquidGlassView = Platform.OS === 'ios'
+  ? requireNativeViewManager<LiquidGlassViewProps>('LiquidGlass')
+  : View;
 
 export default LiquidGlassView;
 
@@ -30,9 +30,9 @@ export type TabConfig = {
 // exposes the event subscription methods that EventEmitter depends on.
 // NativeModulesProxy (the old pattern) returns an RN bridge proxy that
 // silently drops Expo event subscriptions.
-const _module = (() => {
+const _module = Platform.OS === 'ios' ? (() => {
   try { return requireNativeModule('NativeTabBar'); } catch { return null; }
-})();
+})() : null;
 
 const _emitter = _module ? new EventEmitter(_module as any) : null;
 

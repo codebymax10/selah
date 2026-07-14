@@ -58,7 +58,11 @@ import {
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
-const SHARE_URL = 'https://apps.apple.com/app/selah';
+const SHARE_URL = Platform.select({
+  ios: 'https://apps.apple.com/app/selah',
+  android: 'https://play.google.com/store/apps/details?id=app.selah.bible',
+  default: 'https://play.google.com/store/apps/details?id=app.selah.bible',
+});
 
 const EXPERIENCE_OPTIONS = Object.keys(EXPERIENCE_LABELS) as ExperienceLevel[];
 const NOTIFICATION_RHYTHM_OPTIONS: { value: NotificationRhythm; label: string }[] = [
