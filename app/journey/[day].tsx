@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '@/lib/analytics';
 import {
   Alert,
+  Keyboard,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -428,6 +430,38 @@ export default function JourneyDayScreen() {
   }, [passageText, day?.explanation]);
 
   const mainRef = useRef<ScrollView>(null);
+  const reflectionSectionYRef = useRef(0);
+  const reflectionInputFocusedRef = useRef(false);
+
+  const scrollReflectionIntoView = useCallback(() => {
+    // Anchor the whole reflection block near the top of the reading area. If we
+    // scroll the input itself to the keyboard, a longer generated question can
+    // be pushed above the screen even though its answer field is visible.
+    requestAnimationFrame(() => {
+      mainRef.current?.scrollTo({
+        y: Math.max(0, reflectionSectionYRef.current - 14),
+        animated: true,
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener('keyboardDidShow', () => {
+      if (reflectionInputFocusedRef.current) scrollReflectionIntoView();
+    });
+    return () => subscription.remove();
+  }, [scrollReflectionIntoView]);
+
+  const focusReflectionInput = useCallback(() => {
+    reflectionInputFocusedRef.current = true;
+    // `keyboardDidShow` handles a newly opened keyboard after the avoiding view
+    // has resized. This path covers returning to the field while it is open.
+    if (Keyboard.isVisible()) scrollReflectionIntoView();
+  }, [scrollReflectionIntoView]);
+
+  const blurReflectionInput = useCallback(() => {
+    reflectionInputFocusedRef.current = false;
+  }, []);
 
   function goToDay(i: number) {
     closeDayMenu();
@@ -558,7 +592,10 @@ export default function JourneyDayScreen() {
   }
 
   return (
-    <View style={[styles.root, { backgroundColor: p.bgFlat }]}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[styles.root, { backgroundColor: p.bgFlat }]}
+    >
       <StatusBar style={p.statusBar} />
       <Ground />
 
@@ -605,9 +642,11 @@ export default function JourneyDayScreen() {
 
       <ScrollView
         ref={mainRef}
+        style={styles.scrollArea}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
       >
         <Animated.View style={enterStyle}>
           {/* ── The lit opening ── */}
@@ -680,7 +719,12 @@ export default function JourneyDayScreen() {
             />
           </View>
 
-          <View style={styles.section}>
+          <View
+            style={styles.section}
+            onLayout={(event) => {
+              reflectionSectionYRef.current = event.nativeEvent.layout.y;
+            }}
+          >
             <View style={[styles.sectionRule, { backgroundColor: p.giltLine }]} />
             <ReflectBlock
               key={dayIndex}
@@ -690,6 +734,8 @@ export default function JourneyDayScreen() {
               translation={translation}
               prompts={day.reflectionPrompts}
               existing={day.reflection}
+              onInputFocus={focusReflectionInput}
+              onInputBlur={blurReflectionInput}
               onSave={(question, answer, response) => {
                 // Saved to the plan/day only — journey reflections are not mirrored
                 // into the Library.
@@ -818,7 +864,7 @@ export default function JourneyDayScreen() {
           </View>
         </Animated.View>
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -893,6 +939,8 @@ function ReflectBlock({
   translation,
   prompts,
   existing,
+  onInputFocus,
+  onInputBlur,
   onSave,
 }: {
   p: Pal;
@@ -901,6 +949,8 @@ function ReflectBlock({
   translation: string;
   prompts?: string[];
   existing?: { questions: string[]; answers: string[]; response?: string };
+  onInputFocus: () => void;
+  onInputBlur: () => void;
   onSave: (question: string, answer: string, response: string) => void;
 }) {
   const [open, setOpen] = useState(!!existing);
@@ -1016,6 +1066,8 @@ function ReflectBlock({
             <TextInput
               value={answer}
               onChangeText={setAnswer}
+              onFocus={onInputFocus}
+              onBlur={onInputBlur}
               placeholder="Write your response…"
               placeholderTextColor={p.placeholder}
               selectionColor={p.gilt}
@@ -1033,7 +1085,6 @@ function ReflectBlock({
 
           {submitted ? null : submitting ? (
             <View style={[styles.loadingRow, styles.reflectItem]}>
-              <SelahSpinner size={20} color={p.gilt} />
               <Text style={[styles.loadingText, { color: p.bone3 }]}>Reflecting with you…</Text>
             </View>
           ) : (
@@ -1130,6 +1181,7 @@ function OptionRow({ p, icon, label, onPress }: { p: Pal; icon: keyof typeof Ion
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  scrollArea: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center', gap: 14 },
   missing: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 18 },
   missingBack: { fontFamily: 'Newsreader_500Medium', fontSize: 16 },
