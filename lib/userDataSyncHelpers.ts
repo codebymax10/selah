@@ -73,6 +73,39 @@ export function hasDirtyVersions(versions: DirtyVersions): boolean {
   return Object.keys(versions).length > 0;
 }
 
+export type ScalarSyncAction = {
+  applyRemote: boolean;
+  pushLocal: boolean;
+};
+
+/**
+ * Decide the direction for a single-row, last-write-wins area such as profile,
+ * preferences, or reading progress.
+ *
+ * A clean local copy is only a cache of the server row, so a background sync
+ * may hydrate it but must never upload it. A dirty-at-start copy is the local
+ * mutation this pass is responsible for uploading. A mutation made after the
+ * pass took its snapshot blocks hydration and remains dirty for the follow-up
+ * pass, preventing the fetched remote value from clobbering an in-flight edit.
+ */
+export function resolveScalarSyncAction(args: {
+  remoteExists: boolean;
+  bootstrapLocal: boolean;
+  dirtyAtStart: number | undefined;
+  dirtyNow: number | undefined;
+}): ScalarSyncAction {
+  const wasDirtyAtStart = args.dirtyAtStart !== undefined;
+  const isDirtyNow = args.dirtyNow !== undefined;
+  return {
+    applyRemote:
+      args.remoteExists &&
+      !args.bootstrapLocal &&
+      !wasDirtyAtStart &&
+      !isDirtyNow,
+    pushLocal: args.bootstrapLocal || !args.remoteExists || wasDirtyAtStart,
+  };
+}
+
 export type PendingRemoteDelete =
   | {
       id: string;

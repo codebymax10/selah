@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  clearJourneyData,
   readJourneyData,
   readTranslationData,
   subscribeLocalData,
   writeJourneyData,
 } from '@/lib/localDataStore';
 import { readOnboardingProfile } from '@/lib/useOnboardingProfile';
-import { clearRemoteJourney, pullRemoteJourney, scheduleJourneySync } from '@/lib/journeySync';
+import {
+  clearJourneyForSync,
+  persistJourneyChange,
+  reconcileJourney,
+} from '@/lib/journeySync';
+import { nextJourneyUpdatedAt } from '@/lib/journeySyncHelpers';
 import { generateJourney } from '@/lib/journey/generateJourney';
 import { reviseJourney } from '@/lib/journey/reviseJourney';
 import { buildJourneyFromStarter } from '@/constants/StarterJourneys';
@@ -34,14 +38,16 @@ export function useJourney() {
       ...stateRef.current,
       ...patch,
       version: 1,
-      updatedAt: Date.now(),
+      updatedAt: nextJourneyUpdatedAt(stateRef.current.updatedAt),
     };
     apply(next);
     // notify=true so any other mounted useJourney (e.g. Home while the day
     // screen mutates) re-reads and stays in sync. Subscribers only read, so
     // there's no write loop.
-    writeJourneyData(next, true).catch(() => {});
-    if (sync && user && isSignedIn) scheduleJourneySync(user.id, next);
+    const write = sync && user && isSignedIn
+      ? persistJourneyChange(user.id, next)
+      : writeJourneyData(next, true);
+    write.catch(error => console.warn('[journey] local persistence failed', error));
     return next;
   }, [apply, user, isSignedIn]);
 
@@ -59,18 +65,16 @@ export function useJourney() {
       apply(local);
       setLoading(false);
       if (user && isSignedIn) {
-        const remote = await pullRemoteJourney(user.id);
-        // Compare against the CURRENT local state, not the `local` captured
-        // before this await. If the user mutated the journey while the pull was
-        // in flight (e.g. tapped "Mark day complete" right after launch), that
-        // change went through persist() and bumped stateRef.current.updatedAt;
-        // comparing to the stale `local` could let an older remote overwrite it.
-        // The effect also re-runs on every `user` identity change (token
-        // refresh, ~hourly), so this window re-opens periodically, not just at
-        // launch — which makes the stale comparison worth closing.
-        if (!cancelled && remote && remote.updatedAt > stateRef.current.updatedAt) {
-          apply(remote);
-          writeJourneyData(remote, false).catch(() => {});
+        try {
+          const reconciled = await reconcileJourney(user.id);
+          // Reconciliation reads storage again after its network work. A mutation
+          // made after that still has a strictly newer revision and must stay on
+          // screen until the durable follow-up pass merges it.
+          if (!cancelled && reconciled.updatedAt >= stateRef.current.updatedAt) {
+            apply(reconciled);
+          }
+        } catch (error) {
+          console.warn('[journey] reconciliation failed', error);
         }
       }
     })();
@@ -182,9 +186,17 @@ export function useJourney() {
   );
 
   const clearAll = useCallback(() => {
-    apply({ version: 1, active: null, history: [], updatedAt: Date.now() });
-    clearJourneyData().catch(() => {});
-    if (user && isSignedIn) clearRemoteJourney(user.id);
+    const cleared: JourneyState = {
+      version: 1,
+      active: null,
+      history: [],
+      updatedAt: nextJourneyUpdatedAt(stateRef.current.updatedAt),
+    };
+    apply(cleared);
+    const write = user && isSignedIn
+      ? clearJourneyForSync(user.id, cleared)
+      : writeJourneyData(cleared, true);
+    write.catch(error => console.warn('[journey] clear persistence failed', error));
   }, [apply, user, isSignedIn]);
 
   return {

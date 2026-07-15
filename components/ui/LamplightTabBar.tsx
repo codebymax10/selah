@@ -289,7 +289,9 @@ export default function LamplightTabBar({ state, descriptors, navigation }: Bott
             >
               <BlurView
                 intensity={58}
-                blurReductionFactor={2}
+                // Android 11's RenderScript blur caps the native radius at 25.
+                // 58 / 2.5 = 23.2, safely below that limit.
+                blurReductionFactor={2.5}
                 tint={scheme === 'light' ? 'default' : 'systemUltraThinMaterialDark'}
                 experimentalBlurMethod="dimezisBlurView"
                 style={StyleSheet.absoluteFill}

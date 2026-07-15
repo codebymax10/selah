@@ -6,6 +6,7 @@ import {
   applyPendingDeletes,
   clearMatchingDirtyVersions,
   requireSupabaseData,
+  resolveScalarSyncAction,
   retryDelayMs,
   toSyncErrorInfo,
 } from '../lib/userDataSyncHelpers.ts';
@@ -51,6 +52,51 @@ test('clearing a completed dirty snapshot preserves edits made during the sync',
       { profile: 10, preferences: 20, library: 30 },
     ),
     { preferences: 22 },
+  );
+});
+
+test('a clean scalar hydrates from remote without uploading its stale cache', () => {
+  assert.deepEqual(
+    resolveScalarSyncAction({
+      remoteExists: true,
+      bootstrapLocal: false,
+      dirtyAtStart: undefined,
+      dirtyNow: undefined,
+    }),
+    { applyRemote: true, pushLocal: false },
+  );
+});
+
+test('an edit made during scalar hydration blocks the fetched remote snapshot', () => {
+  assert.deepEqual(
+    resolveScalarSyncAction({
+      remoteExists: true,
+      bootstrapLocal: false,
+      dirtyAtStart: undefined,
+      dirtyNow: 42,
+    }),
+    { applyRemote: false, pushLocal: false },
+  );
+});
+
+test('dirty and bootstrap scalar values upload without being remotely hydrated', () => {
+  assert.deepEqual(
+    resolveScalarSyncAction({
+      remoteExists: true,
+      bootstrapLocal: false,
+      dirtyAtStart: 41,
+      dirtyNow: 41,
+    }),
+    { applyRemote: false, pushLocal: true },
+  );
+  assert.deepEqual(
+    resolveScalarSyncAction({
+      remoteExists: true,
+      bootstrapLocal: true,
+      dirtyAtStart: undefined,
+      dirtyNow: undefined,
+    }),
+    { applyRemote: false, pushLocal: true },
   );
 });
 

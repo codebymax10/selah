@@ -48,7 +48,7 @@ const LAST_READ_KEY = 'bible_last_read_v1';
 const READER_SETTINGS_KEY = 'bible_reader_settings_v1';
 const NOTIFICATION_KEY = 'selah_notification_preference';
 const NOTIFICATION_RHYTHM_KEY = 'selah_notification_rhythm';
-const JOURNEY_KEY = 'selah_journey_v1';
+export const JOURNEY_STORAGE_KEY = 'selah_journey_v1';
 
 const DEFAULT_TRANSLATION: Translation = 'nlt';
 const DEFAULT_LAST_READ: LastRead = { bookId: 'genesis', chapter: 1 };
@@ -274,11 +274,11 @@ export function normalizeJourneyState(value: unknown): JourneyState {
 }
 
 export async function readJourneyData(): Promise<JourneyState> {
-  return normalizeJourneyState(await readJson<unknown>(JOURNEY_KEY));
+  return normalizeJourneyState(await readJson<unknown>(JOURNEY_STORAGE_KEY));
 }
 
 export async function writeJourneyData(state: JourneyState, notify = true) {
-  await writeJson(JOURNEY_KEY, state);
+  await writeJson(JOURNEY_STORAGE_KEY, state);
   if (notify) notifyLocalData('journey');
 }
 

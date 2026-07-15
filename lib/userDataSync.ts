@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '@/lib/supabase';
 import { isTranslation } from '@/constants/BibleBooks';
 import {
-  notifyLocalData,
   readAskHistoryData,
   readLastReadData,
   readLibraryData,
@@ -34,6 +33,7 @@ import {
   clearMatchingDirtyVersions,
   hasDirtyVersions,
   requireSupabaseData,
+  resolveScalarSyncAction,
   retryDelayMs,
   toSyncErrorInfo,
   type DirtyArea,
@@ -49,6 +49,7 @@ import {
   scopedUserStorageKey,
   setOnboardingCompleted,
 } from '@/lib/localDataScope';
+import { prepareJourneySyncForScope } from '@/lib/journeySync';
 
 type RemoteProfile = {
   id: string;
@@ -230,6 +231,7 @@ async function readLocalActiveDays(userId: string): Promise<string[]> {
  * the active local-data scope.
  */
 export async function prepareUserDataSyncForScope(userId: string | null) {
+  await prepareJourneySyncForScope();
   for (const timer of pendingTimers.values()) clearTimeout(timer);
   for (const timer of retryTimers.values()) clearTimeout(timer);
   pendingTimers.clear();
@@ -512,6 +514,22 @@ function remoteProfileToLocal(row: RemoteProfile | null): OnboardingProfile | nu
   };
 }
 
+function profilesHaveSameContent(
+  left: OnboardingProfile | null,
+  right: OnboardingProfile | null,
+): boolean {
+  if (!left || !right) return left === right;
+  return (
+    left.name === right.name &&
+    left.reason === right.reason &&
+    left.experience === right.experience &&
+    left.customReason === right.customReason &&
+    left.customNeed === right.customNeed &&
+    left.needs.length === right.needs.length &&
+    left.needs.every((need, index) => need === right.needs[index])
+  );
+}
+
 async function fetchRemoteData(userId: string) {
   const [
     profile,
@@ -631,7 +649,6 @@ async function fetchRemoteData(userId: string) {
 
   return {
     profile: remoteProfileToLocal(profile as RemoteProfile | null),
-    profileUpdatedAt: toMs((profile as RemoteProfile | null)?.updated_at),
     preferences: preferences as RemotePreferences | null,
     progress: progress as RemoteProgress | null,
     library: remoteLibrary,
@@ -917,7 +934,7 @@ async function executePendingDelete(userId: string, deletion: PendingRemoteDelet
   }
 }
 
-async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
+async function syncUserDataInner(userId: string) {
   const [
     storedProfile,
     storedLibrary,
@@ -935,7 +952,6 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
     readPendingDeletes(userId),
     readLocalActiveDays(userId),
   ]);
-  const shouldHydrateRemoteState = hydrateAccountState;
   const localProfile = storedProfile;
   const localLibrary = storedLibrary;
   const localAskHistory = storedAskHistory;
@@ -955,15 +971,16 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
     allDeletes,
   );
 
-  const shouldUseNewerRemoteProfile =
-    shouldHydrateRemoteState &&
-    !dirtySnapshot.profile &&
-    localProfile &&
-    remote.profile &&
-    remote.profile.completedAt > localProfile.completedAt;
-  const mergedProfile = shouldUseNewerRemoteProfile
-    ? remote.profile
-    : localProfile ?? remote.profile;
+  // A complete local profile paired with an incomplete/missing cloud profile is
+  // the new-account bootstrap case. The auth trigger creates placeholder profile
+  // and preference rows, so those local onboarding values must seed both rows.
+  // In every established account, however, a clean local scalar is only a cache:
+  // the fetched cloud row wins even during a library-triggered background pass.
+  const bootstrapLocalScalars = !!localProfile && !remote.profile;
+  const mergedProfile =
+    remote.profile && !dirtySnapshot.profile && !bootstrapLocalScalars
+      ? remote.profile
+      : localProfile ?? remote.profile;
   const mergedLibrary = mergeLibrary(filteredLocal.library, filteredRemote.library);
   const mergedAskHistory = mergeAskHistory(filteredLocal.askHistory, filteredRemote.askHistory);
   // The streak day-log is a grow-only set: union local and remote and keep the
@@ -973,18 +990,6 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
     .sort()
     .slice(-ACTIVE_DAYS_CAP);
   const activeDaysChanged = mergedActiveDays.length !== new Set(localActiveDays).size;
-
-  if (mergedProfile && (!localProfile || localProfile !== mergedProfile)) {
-    await saveOnboardingProfile({
-      name: mergedProfile.name,
-      reason: mergedProfile.reason,
-      experience: mergedProfile.experience,
-      needs: mergedProfile.needs,
-      customReason: mergedProfile.customReason,
-      customNeed: mergedProfile.customNeed,
-    });
-    notifyLocalData('onboardingProfile');
-  }
 
   // Re-read local state immediately before writing back. Anything the user did
   // WHILE this pass was in flight is invisible to the snapshots read at the top,
@@ -1000,10 +1005,11 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
   // and the writes below. Used for both the local write and the push so local
   // and remote stay consistent. Mid-sync deletes stay queued (only the top-of-
   // pass snapshot ids are cleared), so the follow-up pass still deletes remotely.
-  const [latestLibrary, latestAskHistory, latestDeletes] = await Promise.all([
+  const [latestLibrary, latestAskHistory, latestDeletes, latestDirty] = await Promise.all([
     readLibraryData(),
     readAskHistoryData(),
     readPendingDeletes(userId),
+    readDirtyVersions(userId),
   ]);
   const freshDeletes = [...latestDeletes, ...remote.tombstones];
   const reconciled = applyPendingDeletes(
@@ -1014,19 +1020,55 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
   const reconciledLibrary = reconciled.library;
   const reconciledAskHistory = reconciled.askHistory;
 
+  const profileAction = resolveScalarSyncAction({
+    remoteExists: !!remote.profile,
+    bootstrapLocal: bootstrapLocalScalars,
+    dirtyAtStart: dirtySnapshot.profile,
+    dirtyNow: latestDirty.profile,
+  });
+  const preferencesAction = resolveScalarSyncAction({
+    remoteExists: !!remote.preferences,
+    bootstrapLocal: bootstrapLocalScalars,
+    dirtyAtStart: dirtySnapshot.preferences,
+    dirtyNow: latestDirty.preferences,
+  });
+  const progressAction = resolveScalarSyncAction({
+    remoteExists: !!remote.progress,
+    bootstrapLocal: false,
+    dirtyAtStart: dirtySnapshot.progress,
+    dirtyNow: latestDirty.progress,
+  });
+
+  // Profile hydration is delayed until after the second dirty read for the same
+  // reason as preferences/progress below: a profile edit can land while the
+  // remote fetch is in flight. Content comparison avoids re-saving (and
+  // re-notifying) an identical remote profile on every library sync.
+  if (
+    profileAction.applyRemote &&
+    remote.profile &&
+    !profilesHaveSameContent(localProfile, remote.profile)
+  ) {
+    await saveOnboardingProfile({
+      name: remote.profile.name,
+      reason: remote.profile.reason,
+      experience: remote.profile.experience,
+      needs: remote.profile.needs,
+      customReason: remote.profile.customReason,
+      customNeed: remote.profile.customNeed,
+    });
+  }
+
   await Promise.all([
     writeLibraryData(reconciledLibrary),
     writeAskHistoryData(reconciledAskHistory),
     activeDaysChanged
       ? AsyncStorage.setItem(activeDaysKey(userId), JSON.stringify(mergedActiveDays))
       : Promise.resolve(),
-    shouldHydrateRemoteState &&
-    !dirtySnapshot.preferences &&
+    preferencesAction.applyRemote &&
     isTranslation(remote.preferences?.bible_translation)
       ? writeTranslationData(remote.preferences.bible_translation)
       : Promise.resolve(),
-    shouldHydrateRemoteState &&
-    !dirtySnapshot.preferences &&
+    preferencesAction.applyRemote &&
     (remote.preferences?.notification_preference === 'off' ||
     remote.preferences?.notification_preference === 'daily' ||
     remote.preferences?.notification_preference === 'weekly')
@@ -1035,7 +1077,7 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
           remote.preferences.notification_preference === 'off' ? 'off' : 'daily',
         )
       : Promise.resolve(),
-    shouldHydrateRemoteState && !dirtySnapshot.preferences && remote.preferences
+    preferencesAction.applyRemote && remote.preferences
       ? writeReaderSettingsData({
           theme: remote.preferences.reader_theme === 'dark' ? 'dark' : 'light',
           font:
@@ -1047,7 +1089,7 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
           lineSpacing: remote.preferences.reader_line_spacing ?? 12,
         })
       : Promise.resolve(),
-    shouldHydrateRemoteState && !dirtySnapshot.progress && remote.progress
+    progressAction.applyRemote && remote.progress
       ? writeLastReadData({ bookId: remote.progress.book_id, chapter: remote.progress.chapter })
       : Promise.resolve(),
   ]);
@@ -1063,9 +1105,11 @@ async function syncUserDataInner(userId: string, hydrateAccountState: boolean) {
   ]);
 
   await Promise.all([
-    pushProfile(userId, mergedProfile),
-    pushPreferences(userId),
-    pushProgress(userId),
+    profileAction.pushLocal
+      ? readOnboardingProfile().then(profile => pushProfile(userId, profile ?? mergedProfile))
+      : Promise.resolve(),
+    preferencesAction.pushLocal ? pushPreferences(userId) : Promise.resolve(),
+    progressAction.pushLocal ? pushProgress(userId) : Promise.resolve(),
     pushLibrary(userId, reconciledLibrary),
     pushAskHistory(userId, reconciledAskHistory),
     pushActiveDays(userId, mergedActiveDays),
@@ -1094,7 +1138,7 @@ export function syncUserData(userId: string, hydrateAccountState = true): Promis
 
   setSyncState({ status: 'syncing', lastError: null });
 
-  const next = syncUserDataInner(userId, hydrateAccountState)
+  const next = syncUserDataInner(userId)
     .then(async fullyClean => {
       if (!fullyClean) {
         scheduleUserSync(userId, 0);

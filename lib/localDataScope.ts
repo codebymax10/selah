@@ -28,6 +28,7 @@ export const ACCOUNT_SCOPED_STORAGE_KEYS = [
   'selah_notification_preference',
   'selah_notification_rhythm',
   'selah_journey_v1',
+  'selah_journey_sync_v1',
   'selah_onboarding_profile_v2',
   'selah_active_days_v1',
 ] as const;
