@@ -11,6 +11,7 @@
 //             the response was lost after the anonymous account was deleted.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { buildInsightMergeRow } from './insightRow.ts';
 
 type Mode = 'linked' | 'existing' | 'recovery';
 type JsonObject = Record<string, unknown>;
@@ -250,7 +251,7 @@ async function mergeSnapshot(args: {
     guestUserId,
     asObjects(library.insights),
     (targetInsightsResult.data ?? []) as JsonObject[],
-    insightRow,
+    buildInsightMergeRow,
   );
   await mergeAskHistory(
     admin,
@@ -511,18 +512,6 @@ function reflectionRow(item: JsonObject, clientId: string, userId: string): Json
     chapter_text: stringValue(item.chapterText, ''),
     questions: stringArray(item.questions),
     answers: stringArray(item.answers),
-    translation: stringValue(item.translation, 'kjv'),
-    saved_at: isoDate(item.savedAt),
-  };
-}
-
-function insightRow(item: JsonObject, clientId: string, userId: string): JsonObject {
-  return {
-    client_id: clientId,
-    user_id: userId,
-    question: stringValue(item.question, ''),
-    answer: stringValue(item.answer, ''),
-    passages: Array.isArray(item.passages) ? item.passages : [],
     translation: stringValue(item.translation, 'kjv'),
     saved_at: isoDate(item.savedAt),
   };
