@@ -79,29 +79,33 @@ export async function searchVerses(
     throw new Error('Could not parse search results — please try again');
   }
 
-  const results = await Promise.all(
+  const settled = await Promise.allSettled(
     refs.map(async (ref): Promise<SearchResult | null> => {
       const book = findBook(ref.book);
       if (!book) return null;
-      try {
-        const chapterData = await fetchChapter(book.id, ref.chapter, translation);
-        const verseData = chapterData.verses.find(v => v.verse === ref.verse);
-        if (!verseData) return null;
-        return {
-          bookId: book.id,
-          bookName: book.name,
-          chapter: ref.chapter,
-          verse: ref.verse,
-          text: verseData.text.trim().replace(/\s*\n\s*/g, ' '),
-          relevanceNote: ref.relevanceNote,
-        };
-      } catch {
-        return null;
-      }
+      const chapterData = await fetchChapter(book.id, ref.chapter, translation);
+      const verseData = chapterData.verses.find(v => v.verse === ref.verse);
+      if (!verseData) return null;
+      return {
+        bookId: book.id,
+        bookName: book.name,
+        chapter: ref.chapter,
+        verse: ref.verse,
+        text: verseData.text.trim().replace(/\s*\n\s*/g, ' '),
+        relevanceNote: ref.relevanceNote,
+      };
     }),
   );
 
+  const results = settled.flatMap(result =>
+    result.status === 'fulfilled' && result.value ? [result.value] : [],
+  );
+  if (results.length === 0) {
+    const failed = settled.find(result => result.status === 'rejected');
+    if (failed?.status === 'rejected') throw failed.reason;
+  }
+
   // May be empty — e.g. an off-topic query the model declined to map to verses
   // (it returns {"results":[]}). Callers decide how to handle a gentle redirect.
-  return results.filter(Boolean) as SearchResult[];
+  return results;
 }

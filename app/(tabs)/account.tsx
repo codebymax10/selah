@@ -9,6 +9,7 @@ import {
   TextInput,
   ScrollView,
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -41,8 +42,14 @@ import { sendSupportMessage, SUPPORT_EMAIL, type SupportKind } from '@/lib/suppo
 import { useTranslation } from '@/lib/useTranslation';
 import { useNotificationPreference, type NotificationPreference } from '@/lib/useNotificationPreference';
 import { useNotificationRhythm, type NotificationRhythm } from '@/lib/useNotificationRhythm';
-import { requestNotificationPermission } from '@/lib/notifications/scheduler';
-import { enableNotificationsIfPermitted } from '@/lib/notifications/optIn';
+import {
+  hasNotificationPermission,
+  requestNotificationPermission,
+} from '@/lib/notifications/scheduler';
+import {
+  disableNotificationsIfPermissionMissing,
+  enableNotificationsIfPermitted,
+} from '@/lib/notifications/optIn';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import WrapText from '@/components/WrapText';
 import {
@@ -138,13 +145,29 @@ export default function AccountScreen() {
   const quota = useGuestAiUsage();
   const refreshQuota = quota.refresh;
 
+  const reconcileNotificationPermission = useCallback(async () => {
+    await disableNotificationsIfPermissionMissing(
+      notificationPreference !== 'off',
+      hasNotificationPermission,
+      enabled => setNotificationPreference(enabled ? 'daily' : 'off'),
+    );
+  }, [notificationPreference, setNotificationPreference]);
+
   // A top-level tab always shows the tab bar when focused, so a full-screen route
   // that hid it (sign-in, journeys) can never leave it stuck hidden on Account.
   useFocusEffect(useCallback(() => {
     if (Platform.OS === 'ios') NativeTabBar.setVisible(true, true);
     refresh();
     refreshQuota();
-  }, [refresh, refreshQuota]));
+    void reconcileNotificationPermission();
+  }, [reconcileNotificationPermission, refresh, refreshQuota]));
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void reconcileNotificationPermission();
+    });
+    return () => subscription.remove();
+  }, [reconcileNotificationPermission]);
 
   const name = profile?.name ?? displayName ?? 'Friend';
   const email = user?.email ?? null;

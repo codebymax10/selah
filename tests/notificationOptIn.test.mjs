@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { enableNotificationsIfPermitted } from '../lib/notifications/optIn.ts';
+import {
+  disableNotificationsIfPermissionMissing,
+  enableNotificationsIfPermitted,
+} from '../lib/notifications/optIn.ts';
 
 test('enables notifications only after permission is granted', async () => {
   let enabled = false;
@@ -36,5 +39,17 @@ test('keeps notifications off when the permission request fails', async () => {
   );
 
   assert.equal(outcome, 'error');
+  assert.equal(enabled, false);
+});
+
+test('turns an enabled preference off when OS permission is missing', async () => {
+  let enabled = true;
+  const outcome = await disableNotificationsIfPermissionMissing(
+    enabled,
+    async () => false,
+    (next) => { enabled = next; },
+  );
+
+  assert.equal(outcome, 'disabled');
   assert.equal(enabled, false);
 });
