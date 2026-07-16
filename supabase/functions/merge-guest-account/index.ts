@@ -356,6 +356,7 @@ async function mergeNotes(
       chapter: numberValue(item.chapter, 1),
       verse: numberValue(item.verse, 1),
       verse_end: nullableNumber(item.verseEnd),
+      verse_numbers: positiveIntegerArray(item.verseNumbers),
       verse_text: stringValue(item.verseText, ''),
       note_text: stringValue(item.noteText, ''),
       translation: stringValue(item.translation, 'kjv'),
@@ -636,6 +637,14 @@ function nullableString(value: unknown): string | null {
 
 function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];
+}
+
+function positiveIntegerArray(value: unknown): number[] | null {
+  if (!Array.isArray(value)) return null;
+  const numbers = [...new Set(value)]
+    .filter((item): item is number => typeof item === 'number' && Number.isInteger(item) && item > 0)
+    .sort((a, b) => a - b);
+  return numbers.length > 0 ? numbers : null;
 }
 
 function numberValue(value: unknown, fallback: number): number {

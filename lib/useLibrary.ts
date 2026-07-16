@@ -38,8 +38,12 @@ export interface SavedNote {
   bookName: string;
   chapter: number;
   verse: number;
+  /** Exact selected verses. Older notes omit this and fall back to the
+   *  inclusive `verse`/`verseEnd` range. */
+  verseNumbers?: number[];
   /** Inclusive end verse when the note covers a range (e.g. 8:1-3).
-   *  Absent for a single-verse note. The item is keyed by the start `verse`. */
+   *  Also stores the last selected verse for a noncontiguous note. Absent for
+   *  a single-verse note. The item is keyed by the start `verse`. */
   verseEnd?: number;
   verseText: string;
   noteText: string;

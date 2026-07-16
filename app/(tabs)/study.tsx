@@ -32,6 +32,7 @@ import { setVerseTarget } from '@/lib/verseTarget';
 import { setAskTarget } from '@/lib/askTarget';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { track } from '@/lib/analytics';
+import { formatNoteVerseSelection, noteVerseNumbers } from '@/lib/noteVerseSelection';
 
 type TypeFilter = 'all' | 'highlight' | 'note' | 'reflection' | 'insight' | 'explanation';
 type SortOrder = 'newest' | 'oldest' | 'canonical';
@@ -277,6 +278,7 @@ export default function LibraryScreen() {
         chapter: editNote.chapter,
         verse: editNote.verse,
         verseEnd: editNote.verseEnd,
+        verseNumbers: editNote.verseNumbers,
         verseText: editNote.verseText,
         noteText: editDraft.trim(),
         translation: editNote.translation,
@@ -385,6 +387,7 @@ export default function LibraryScreen() {
 
   function renderItem({ item }: { item: LibraryItem }) {
     const firstPassage = item.kind === 'insight' ? item.passages[0] : null;
+    const noteVerses = item.kind === 'note' ? noteVerseNumbers(item) : [];
     const ref = item.kind === 'reflection'
       ? `${item.bookName} ${item.chapter}`
       : item.kind === 'insight'
@@ -394,6 +397,8 @@ export default function LibraryScreen() {
         ? isExplanation(item)
           ? item.question
           : firstPassage ? `${firstPassage.bookName} ${firstPassage.chapter}:${firstPassage.verse}` : 'Insight'
+        : item.kind === 'note'
+          ? `${item.bookName} ${item.chapter}:${formatNoteVerseSelection(noteVerses)}`
         : item.verseEnd && item.verseEnd > item.verse
           ? `${item.bookName} ${item.chapter}:${item.verse}-${item.verseEnd}`
           : `${item.bookName} ${item.chapter}:${item.verse}`;
@@ -792,7 +797,7 @@ export default function LibraryScreen() {
             </Pressable>
             <Text style={[styles.modalTitle, { color: colors.text }]}>
               {editNote
-                ? `${editNote.bookName} ${editNote.chapter}:${editNote.verseEnd && editNote.verseEnd > editNote.verse ? `${editNote.verse}-${editNote.verseEnd}` : editNote.verse}`
+                ? `${editNote.bookName} ${editNote.chapter}:${formatNoteVerseSelection(noteVerseNumbers(editNote))}`
                 : ''}
             </Text>
             <Pressable onPress={saveEditNote} hitSlop={12} style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}>

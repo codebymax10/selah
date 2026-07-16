@@ -69,6 +69,11 @@ import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
 import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
 import { setAndroidTabBarVisible } from '@/lib/androidTabBarVisibility';
+import {
+  buildNoteVerseText,
+  formatNoteVerseSelection,
+  noteVerseNumbers,
+} from '@/lib/noteVerseSelection';
 
 const BOOK_SECTIONS = [
   { title: 'OLD TESTAMENT', data: OLD_TESTAMENT },
@@ -604,6 +609,7 @@ export default function BibleScreen() {
   // Inclusive end of the range the open note covers; equals noteVerseNum for a
   // single-verse note.
   const [noteVerseEnd, setNoteVerseEnd] = useState<number>(0);
+  const [noteSelectedVerses, setNoteSelectedVerses] = useState<number[]>([]);
   const [noteDraftText, setNoteDraftText] = useState('');
   const [focusRange, setFocusRange] = useState<{ start: number; end: number } | null>(null);
   const [popupOpen, setPopupOpen] = useState(false);
@@ -862,20 +868,19 @@ export default function BibleScreen() {
     [libraryNotes, bookId, chapter, noteVerseNum, translation],
   );
 
-  // The full text of the range the open note covers, shown in the modal's
-  // preview and stored on the saved note.
+  const existingNoteVerseNumbers = existingNoteForVerse
+    ? noteVerseNumbers(existingNoteForVerse)
+    : [];
+
+  // The exact selected Scripture shown in the modal preview and stored on the
+  // saved note. Noncontiguous selections deliberately skip verses in the gaps.
   // Poetry passages carry the translation's own line breaks — flatten them so
   // the preview (and the saved snapshot) reads as running text.
   const noteVerseText = useMemo(
-    () => verses
-      .filter(v => v.verse >= noteVerseNum && v.verse <= Math.max(noteVerseEnd, noteVerseNum))
-      .map(v => v.text.trim().replace(/\s*\n\s*/g, ' '))
-      .join(' '),
-    [verses, noteVerseNum, noteVerseEnd],
+    () => buildNoteVerseText(verses, noteSelectedVerses),
+    [verses, noteSelectedVerses],
   );
-  const noteRefLabel = noteVerseEnd > noteVerseNum
-    ? `${noteVerseNum}-${noteVerseEnd}`
-    : `${noteVerseNum}`;
+  const noteRefLabel = formatNoteVerseSelection(noteSelectedVerses);
 
   // The draft differs from what's saved — only then is the confirm (✓) actionable.
   // Just opening a note leaves it unchanged, so ✓ stays disabled and only ✕ acts.
@@ -885,7 +890,7 @@ export default function BibleScreen() {
     noteDraftText.trim() !== (existingNoteForVerse?.noteText ?? '') ||
     (!!existingNoteForVerse &&
       noteDraftText.trim().length > 0 &&
-      (existingNoteForVerse.verseEnd ?? existingNoteForVerse.verse) !== noteVerseEnd);
+      existingNoteVerseNumbers.join(',') !== noteSelectedVerses.join(','));
 
   async function executeSearch(query: string) {
     if (!query.trim()) return;
@@ -1340,29 +1345,36 @@ export default function BibleScreen() {
     if (aiTabBarWasShown.current) setTabBarVisible(true, true);
   }
 
-  // Pull up the note covering start..end, pre-filled with whatever was last
-  // saved for the note starting on that verse (notes are keyed by start verse,
-  // like highlights). Used by the selection popup's "Note" action, which spans
-  // the whole selection.
-  function openNoteForRange(start: number, end: number) {
+  // Pull up the note for the exact selected verses, pre-filled with whatever
+  // was last saved for the note starting on the first verse. Notes stay keyed
+  // by that first verse while preserving gaps in the selection separately.
+  function openNoteForSelection(selection: number[]) {
+    const normalized = noteVerseNumbers({
+      verse: selection[0] ?? 0,
+      verseEnd: selection[selection.length - 1],
+      verseNumbers: selection,
+    });
+    const start = normalized[0];
     if (!start) return;
+    const end = normalized[normalized.length - 1];
     const existing = libraryNotes.find(
       n => n.bookId === bookId && n.chapter === chapter && n.verse === start && n.translation === translation,
     );
     setNoteVerseNum(start);
-    setNoteVerseEnd(Math.max(end, start));
+    setNoteVerseEnd(end);
+    setNoteSelectedVerses(normalized);
     setNoteDraftText(existing?.noteText ?? '');
     closePopup(false);
     setNoteModalVisible(true);
   }
 
-  // The inline note glyph: reopen the saved note with its own span.
+  // The inline note glyph: reopen the saved note with its exact selection.
   function openNoteForVerse(verseNum: number) {
     if (!verseNum) return;
     const existing = libraryNotes.find(
       n => n.bookId === bookId && n.chapter === chapter && n.verse === verseNum && n.translation === translation,
     );
-    openNoteForRange(verseNum, existing?.verseEnd ?? verseNum);
+    openNoteForSelection(existing ? noteVerseNumbers(existing) : [verseNum]);
   }
 
   function closeNoteModal() {
@@ -1824,7 +1836,7 @@ export default function BibleScreen() {
           <Pressable
             onPress={() => {
               const sel = [...selectedVersesRef.current].sort((a, b) => a - b);
-              openNoteForRange(sel[0], sel[sel.length - 1]);
+              openNoteForSelection(sel);
             }}
             style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}
           >
@@ -2271,13 +2283,14 @@ export default function BibleScreen() {
                     chapter,
                     verse: noteVerseNum,
                     verseEnd: noteVerseEnd > noteVerseNum ? noteVerseEnd : undefined,
+                    verseNumbers: noteSelectedVerses,
                     verseText: noteVerseText,
                     noteText: noteDraftText.trim(),
                     translation,
                   });
                   // Creation only — edits to an existing note aren't the signal.
                   if (!existingNoteForVerse) {
-                    track('note_created', { verse_count: Math.max(1, noteVerseEnd - noteVerseNum + 1) });
+                    track('note_created', { verse_count: noteSelectedVerses.length });
                   }
                 } else if (existingNoteForVerse) {
                   // Cleared an existing note → deleting it is the change being confirmed.
@@ -2307,7 +2320,7 @@ export default function BibleScreen() {
           >
             {/* Verse */}
             <Text style={[styles.noteSectionLabel, { color: colors.accent }]}>
-              {noteVerseEnd > noteVerseNum ? 'Verses' : 'Verse'}
+              {noteSelectedVerses.length > 1 ? 'Verses' : 'Verse'}
             </Text>
             <WrapText
               text={noteVerseText}

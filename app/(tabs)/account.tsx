@@ -42,6 +42,7 @@ import { useTranslation } from '@/lib/useTranslation';
 import { useNotificationPreference, type NotificationPreference } from '@/lib/useNotificationPreference';
 import { useNotificationRhythm, type NotificationRhythm } from '@/lib/useNotificationRhythm';
 import { requestNotificationPermission } from '@/lib/notifications/scheduler';
+import { enableNotificationsIfPermitted } from '@/lib/notifications/optIn';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import WrapText from '@/components/WrapText';
 import {
@@ -252,6 +253,45 @@ export default function AccountScreen() {
   function closeTranslationSheet() {
     setTranslationSheet(false);
     setShowMoreTranslations(false);
+  }
+
+  function showNotificationSettingsPrompt() {
+    Alert.alert(
+      'Notifications are off',
+      'Selah cannot send reminders until notifications are allowed in your device settings. After allowing them, return here and choose On again.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Open Settings',
+          onPress: () => {
+            Linking.openSettings().catch(() => {
+              Alert.alert('Could not open Settings', 'Please open your device settings and allow notifications for Selah.');
+            });
+          },
+        },
+      ],
+    );
+  }
+
+  async function setNotificationPreferenceWithPermission(next: NotificationPreference) {
+    if (next === 'off') {
+      setNotificationPreference('off');
+      return;
+    }
+
+    const outcome = await enableNotificationsIfPermitted(
+      requestNotificationPermission,
+      enabled => setNotificationPreference(enabled ? 'daily' : 'off'),
+    );
+
+    if (outcome !== 'error') {
+      track('notification_optin', { granted: outcome === 'enabled', source: 'account' });
+    }
+    if (outcome === 'denied') {
+      showNotificationSettingsPrompt();
+    } else if (outcome === 'error') {
+      Alert.alert('Could not enable notifications', 'Please try again.');
+    }
   }
 
   function openEditName() {
@@ -810,18 +850,7 @@ export default function AccountScreen() {
         visible={notificationSheet}
         preference={notificationPreference}
         rhythm={notificationRhythm}
-        onSetPreference={(next) => {
-          // Turning on needs OS permission; ask, then save either way (if denied,
-          // the schedule stays empty until they allow it in Settings). The save
-          // triggers a reschedule via NotificationGate.
-          if (next === 'daily') {
-            requestNotificationPermission()
-              .then(granted => track('notification_optin', { granted, source: 'account' }))
-              .finally(() => setNotificationPreference('daily'));
-          } else {
-            setNotificationPreference('off');
-          }
-        }}
+        onSetPreference={(next) => { void setNotificationPreferenceWithPermission(next); }}
         onSetRhythm={setNotificationRhythm}
         onClose={() => setNotificationSheet(false)}
         p={p}
