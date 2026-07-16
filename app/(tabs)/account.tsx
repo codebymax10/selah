@@ -56,14 +56,10 @@ import {
   type Translation,
 } from '@/constants/BibleBooks';
 import { ACCOUNT_DELETION_URL } from '@/constants/legalUrls';
+import { getStoreSharePayload } from '@/lib/storeShare';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
-const SHARE_URL = Platform.select({
-  ios: 'https://apps.apple.com/app/selah',
-  android: 'https://play.google.com/store/apps/details?id=app.selah.bible',
-  default: 'https://play.google.com/store/apps/details?id=app.selah.bible',
-});
 
 const EXPERIENCE_OPTIONS = Object.keys(EXPERIENCE_LABELS) as ExperienceLevel[];
 const NOTIFICATION_RHYTHM_OPTIONS: { value: NotificationRhythm; label: string }[] = [
@@ -410,10 +406,7 @@ export default function AccountScreen() {
 
   async function shareSelah() {
     try {
-      await Share.share({
-        message: `Selah — a quiet place to read and return to Scripture. ${SHARE_URL}`,
-        url: SHARE_URL,
-      });
+      await Share.share(getStoreSharePayload(Platform.OS));
     } catch {
       /* user dismissed the share sheet */
     }
