@@ -132,8 +132,8 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
     setPrayerError(null);
     setPrayerLoading(true);
     try {
-      const heart = `I'm feeling ${selected.label.toLowerCase()}. I'm sitting with ${refOf(passage)} — "${verseText}"`;
-      const result = await generateQuickPrayer(heart);
+      const heart = `I'm feeling ${selected.label.toLowerCase()}. Help me respond honestly to what I just read.`;
+      const result = await generateQuickPrayer(heart, verseText);
       setPrayer(result);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {

@@ -1,0 +1,394 @@
+export type VerifiedScripturePassage = {
+  id: string;
+  reference: string;
+  text: string;
+};
+
+type StructuredPart =
+  | { type: "text"; text: string }
+  | { type: "citation"; passageId: string }
+  | { type: "scripture"; passageId: string; quote: string };
+
+const BOOK_NAMES = [
+  "Genesis",
+  "Exodus",
+  "Leviticus",
+  "Numbers",
+  "Deuteronomy",
+  "Joshua",
+  "Judges",
+  "Ruth",
+  "1 Samuel",
+  "2 Samuel",
+  "1 Kings",
+  "2 Kings",
+  "1 Chronicles",
+  "2 Chronicles",
+  "Ezra",
+  "Nehemiah",
+  "Esther",
+  "Job",
+  "Psalm",
+  "Psalms",
+  "Proverbs",
+  "Ecclesiastes",
+  "Song of Solomon",
+  "Isaiah",
+  "Jeremiah",
+  "Lamentations",
+  "Ezekiel",
+  "Daniel",
+  "Hosea",
+  "Joel",
+  "Amos",
+  "Obadiah",
+  "Jonah",
+  "Micah",
+  "Nahum",
+  "Habakkuk",
+  "Zephaniah",
+  "Haggai",
+  "Zechariah",
+  "Malachi",
+  "Matthew",
+  "Mark",
+  "Luke",
+  "John",
+  "Acts",
+  "Romans",
+  "1 Corinthians",
+  "2 Corinthians",
+  "Galatians",
+  "Ephesians",
+  "Philippians",
+  "Colossians",
+  "1 Thessalonians",
+  "2 Thessalonians",
+  "1 Timothy",
+  "2 Timothy",
+  "Titus",
+  "Philemon",
+  "Hebrews",
+  "James",
+  "1 Peter",
+  "2 Peter",
+  "1 John",
+  "2 John",
+  "3 John",
+  "Jude",
+  "Revelation",
+] as const;
+
+const escapeRegExp = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const BOOK_PATTERN = BOOK_NAMES
+  .slice()
+  .sort((a, b) => b.length - a.length)
+  .map(escapeRegExp)
+  .join("|");
+
+const NAMED_REFERENCE_RE = new RegExp(
+  `\\b(?:[123]\\s+)?(?:${BOOK_PATTERN})\\.?\\s+\\d+(?::\\d+(?:\\s*[-–—]\\s*\\d+)?)?`,
+  "i",
+);
+
+// Also catches malformed names that are not in the canonical list, such as
+// "1 Peters 5:7". False positives are acceptable inside model output: the
+// model can simply express the same interpretation without a reference.
+const GENERIC_CHAPTER_VERSE_RE =
+  /\b(?:[123]\s+)?[A-Z][A-Za-z]+(?:\s+(?:of|the|[A-Z][A-Za-z]+)){0,3}\.?\s+\d+\s*:\s*\d+\b/i;
+const GENERIC_VERSE_NUMBER_RE = /\b(?:chapter|verses?)\s+\d+\b/i;
+
+const DOUBLE_QUOTE_RE = /["“”]/;
+const CURLY_SINGLE_QUOTE_RE = /‘[^’\n]{2,}’/;
+const STRAIGHT_SINGLE_QUOTE_RE =
+  /(?:^|[\s([{])'[^\n]{2,}'(?=$|[\s)\]},.;:!?])/;
+const SCRIPTURE_ATTRIBUTION_RE =
+  /\b(?:(?:(?:the\s+)?(?:bible|scripture|passage|verse|text)|(?:your|god'?s)\s+word)\s+(?:says?|reads?|states?|teaches?|declares?|promises?|assures?|reminds?|tells?\s+us)|it\s+is\s+written)\b/i;
+const WORD_RE = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
+const SOURCE_COPY_MIN_WORDS = 5;
+
+function stripJsonFence(content: string): string {
+  return content
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/i, "")
+    .trim();
+}
+
+function hasOnlyKeys(
+  value: Record<string, unknown>,
+  keys: readonly string[],
+): boolean {
+  return Object.keys(value).every((key) => keys.includes(key));
+}
+
+export function referenceFreeText(content: string): boolean {
+  const clean = content.trim();
+  return (
+    clean.length > 0 &&
+    !hasUnverifiedScriptureSyntax(clean, false)
+  );
+}
+
+function hasUnverifiedScriptureSyntax(
+  content: string,
+  allowGenericVerseNumbers: boolean,
+): boolean {
+  return (
+    DOUBLE_QUOTE_RE.test(content) ||
+    CURLY_SINGLE_QUOTE_RE.test(content) ||
+    STRAIGHT_SINGLE_QUOTE_RE.test(content) ||
+    NAMED_REFERENCE_RE.test(content) ||
+    GENERIC_CHAPTER_VERSE_RE.test(content) ||
+    SCRIPTURE_ATTRIBUTION_RE.test(content) ||
+    (!allowGenericVerseNumbers && GENERIC_VERSE_NUMBER_RE.test(content))
+  );
+}
+
+type WordToken = {
+  normalized: string;
+  start: number;
+  end: number;
+};
+
+function wordTokens(value: string): WordToken[] {
+  const tokens: WordToken[] = [];
+  WORD_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = WORD_RE.exec(value)) !== null) {
+    tokens.push({
+      normalized: match[0].toLowerCase().replace(/’/g, "'"),
+      start: match.index,
+      end: match.index + match[0].length,
+    });
+  }
+  return tokens;
+}
+
+function copiesSourcePhrase(content: string, source: string): boolean {
+  const contentWords = wordTokens(content).map((word) => word.normalized);
+  const numberedLines = [
+    ...source.matchAll(/(?:^|\n)\s*\d+\.\s*([^\n]+)/g),
+  ].map((match) => match[1]);
+  const sourceSegments = numberedLines.length > 0 ? numberedLines : [source];
+
+  for (const segment of sourceSegments) {
+    const sourceWords = wordTokens(segment).map((word) => word.normalized);
+    const phraseWords = Math.min(SOURCE_COPY_MIN_WORDS, sourceWords.length);
+    if (phraseWords < 2 || contentWords.length < phraseWords) continue;
+
+    const sourcePhrases = new Set<string>();
+    for (
+      let index = 0;
+      index <= sourceWords.length - phraseWords;
+      index += 1
+    ) {
+      sourcePhrases.add(
+        sourceWords
+          .slice(index, index + phraseWords)
+          .join(" "),
+      );
+    }
+    for (
+      let index = 0;
+      index <= contentWords.length - phraseWords;
+      index += 1
+    ) {
+      const phrase = contentWords
+        .slice(index, index + phraseWords)
+        .join(" ");
+      if (sourcePhrases.has(phrase)) return true;
+    }
+  }
+  return false;
+}
+
+export function referenceFreeInterpretation(
+  content: string,
+  passageTexts: string[],
+): boolean {
+  return (
+    referenceFreeText(content) &&
+    !passageTexts.some((passageText) =>
+      copiesSourcePhrase(content, passageText)
+    )
+  );
+}
+
+function exactSourceQuote(source: string, requested: string): string | null {
+  const sourceWords = wordTokens(source);
+  const requestedWords = wordTokens(requested);
+  if (
+    requestedWords.length < 2 ||
+    requestedWords.map((word) => word.normalized).join(" ").length < 6
+  ) {
+    return null;
+  }
+
+  for (
+    let startIndex = 0;
+    startIndex <= sourceWords.length - requestedWords.length;
+    startIndex += 1
+  ) {
+    const matches = requestedWords.every(
+      (word, offset) =>
+        sourceWords[startIndex + offset]?.normalized === word.normalized,
+    );
+    if (!matches) continue;
+    const first = sourceWords[startIndex];
+    const last = sourceWords[startIndex + requestedWords.length - 1];
+    return source.slice(first.start, last.end);
+  }
+  return null;
+}
+
+function parseStructuredParts(content: string): StructuredPart[] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stripJsonFence(content));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const record = parsed as Record<string, unknown>;
+  if (!hasOnlyKeys(record, ["parts"]) || !Array.isArray(record.parts)) {
+    return null;
+  }
+  if (record.parts.length < 1 || record.parts.length > 30) return null;
+
+  const parts: StructuredPart[] = [];
+  for (const raw of record.parts) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const part = raw as Record<string, unknown>;
+    if (part.type === "text") {
+      if (
+        !hasOnlyKeys(part, ["type", "text"]) ||
+        typeof part.text !== "string" ||
+        !referenceFreeText(part.text) ||
+        part.text.length > 2_000
+      ) {
+        return null;
+      }
+      parts.push({ type: "text", text: part.text.trim() });
+      continue;
+    }
+    if (part.type === "citation") {
+      if (
+        !hasOnlyKeys(part, ["type", "passageId"]) ||
+        typeof part.passageId !== "string"
+      ) {
+        return null;
+      }
+      parts.push({ type: "citation", passageId: part.passageId });
+      continue;
+    }
+    if (part.type === "scripture") {
+      if (
+        !hasOnlyKeys(part, ["type", "passageId", "quote"]) ||
+        typeof part.passageId !== "string" ||
+        typeof part.quote !== "string"
+      ) {
+        return null;
+      }
+      parts.push({
+        type: "scripture",
+        passageId: part.passageId,
+        quote: part.quote,
+      });
+      continue;
+    }
+    return null;
+  }
+  return parts;
+}
+
+export function renderStructuredScriptureResponse(
+  content: string,
+  passages: VerifiedScripturePassage[],
+  requireScripture = true,
+): string | null {
+  const parts = parseStructuredParts(content);
+  if (!parts) return null;
+
+  const byId = new Map(passages.map((passage) => [passage.id, passage]));
+  const rendered: string[] = [];
+  let scriptureParts = 0;
+
+  for (const part of parts) {
+    if (part.type === "text") {
+      if (
+        passages.some((passage) =>
+          copiesSourcePhrase(part.text, passage.text)
+        )
+      ) {
+        return null;
+      }
+      rendered.push(part.text);
+      continue;
+    }
+    const passage = byId.get(part.passageId);
+    if (!passage) return null;
+    scriptureParts += 1;
+    if (part.type === "citation") {
+      rendered.push(passage.reference);
+      continue;
+    }
+    const exact = exactSourceQuote(passage.text, part.quote);
+    if (!exact) return null;
+    rendered.push(`“${exact}” ${passage.reference}`);
+  }
+
+  if (requireScripture && scriptureParts === 0) return null;
+  const answer = rendered
+    .join(" ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .trim();
+  return answer || null;
+}
+
+function passageVerseNumbers(passageText: string): Set<number> {
+  const numbers = new Set<number>();
+  const lineNumber = /(?:^|\n)\s*(\d+)\.\s+/g;
+  let match: RegExpExecArray | null;
+  while ((match = lineNumber.exec(passageText)) !== null) {
+    numbers.add(Number(match[1]));
+  }
+  return numbers;
+}
+
+export function reflectionVerseNumbersAreValid(
+  content: string,
+  passageText: string,
+): boolean {
+  let question = "";
+  try {
+    const parsed = JSON.parse(stripJsonFence(content)) as {
+      question?: unknown;
+    };
+    question =
+      typeof parsed.question === "string" ? parsed.question.trim() : "";
+  } catch {
+    return false;
+  }
+  if (!question) return false;
+  if (hasUnverifiedScriptureSyntax(question, true)) return false;
+  if (copiesSourcePhrase(question, passageText)) return false;
+
+  const allowed = passageVerseNumbers(passageText);
+  if (allowed.size === 0) return false;
+
+  const reference = /\bverses?\s+(\d+)(?:\s*[-–—]\s*(\d+))?/gi;
+  let found = false;
+  let match: RegExpExecArray | null;
+  while ((match = reference.exec(question)) !== null) {
+    found = true;
+    const start = Number(match[1]);
+    const end = match[2] ? Number(match[2]) : start;
+    if (end < start) return false;
+    for (let verse = start; verse <= end; verse += 1) {
+      if (!allowed.has(verse)) return false;
+    }
+  }
+  return found;
+}

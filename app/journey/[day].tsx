@@ -749,7 +749,7 @@ export default function JourneyDayScreen() {
               key={dayIndex}
               p={p}
               theme={day.theme}
-              reference={reference}
+              passageText={passageText}
               existing={day.prayer}
               onSaved={prayer => setDayPrayer(dayIndex, prayer)}
             />
@@ -1084,13 +1084,13 @@ function ReflectBlock({
 function PrayBlock({
   p,
   theme,
-  reference,
+  passageText,
   existing,
   onSaved,
 }: {
   p: Pal;
   theme: string;
-  reference: string;
+  passageText: string;
   existing?: string;
   onSaved: (prayer: string) => void;
 }) {
@@ -1108,7 +1108,10 @@ function PrayBlock({
     setLoading(true);
     setError(null);
     try {
-      const result = await generateQuickPrayer(`Help me take this to heart: ${theme} (${reference}).`);
+      const result = await generateQuickPrayer(
+        `Help me take this to heart: ${theme}.`,
+        passageText,
+      );
       onSaved(result);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setPrayer(result);

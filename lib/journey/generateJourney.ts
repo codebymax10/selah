@@ -1,6 +1,8 @@
 import { BIBLE_BOOKS, type BibleBook, type Translation } from '@/constants/BibleBooks';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
+import { fetchChapter } from '@/lib/bibleApi';
 import { callOpenRouterProxy } from '@/lib/openRouterProxy';
+import { verifyJourneyDayReferences } from '@/lib/journey/validateJourneyReferences';
 import {
   EXPERIENCE_LABELS,
   NEED_LABELS,
@@ -167,11 +169,18 @@ export async function generateJourney(args: {
  * generation and revision: every reference is checked against BibleBooks, invalid
  * days are dropped, and the result is bounded to the 5–14 day envelope.
  */
-export function finalizeJourney(
+export async function finalizeJourney(
   content: string,
   translation: Translation,
   profile: OnboardingProfile,
-): Journey {
+  loadChapter: (
+    bookId: string,
+    chapter: number,
+  ) => Promise<{ verses: { verse: number }[] }> = (
+    bookId,
+    chapter,
+  ) => fetchChapter(bookId, chapter, translation),
+): Promise<Journey> {
   let plan: RawPlan;
   try {
     plan = parsePlan(content);
@@ -185,7 +194,7 @@ export function finalizeJourney(
   // reader's path — splitting one chapter across days (different starts) is kept.
   const seenPassages = new Set<string>();
   const rawDays = Array.isArray(plan.days) ? (plan.days as RawDay[]) : [];
-  const days: JourneyDay[] = rawDays
+  const proposedDays: JourneyDay[] = rawDays
     .map(validateDay)
     .filter((d): d is Omit<JourneyDay, 'index' | 'completed'> => d !== null)
     .filter(d => {
@@ -197,8 +206,19 @@ export function finalizeJourney(
     .slice(0, MAX_DAYS)
     .map((d, index) => ({ ...d, index, completed: false }));
 
+  let days: JourneyDay[];
+  try {
+    days = await verifyJourneyDayReferences(proposedDays, loadChapter);
+  } catch {
+    throw new JourneyGenerationError(
+      'Could not verify every Scripture reading right now. Please try again.',
+    );
+  }
+
   if (days.length < MIN_DAYS) {
-    throw new JourneyGenerationError('Could not shape a full journey right now. Please try again.');
+    throw new JourneyGenerationError(
+      'Could not shape a full verified journey right now. Please try again.',
+    );
   }
 
   const title = typeof plan.title === 'string' && plan.title.trim()

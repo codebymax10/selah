@@ -128,7 +128,7 @@ export type AiOperationPayloads = {
       }[];
     };
   };
-  quick_prayer: { heart: string };
+  quick_prayer: { heart: string; passageText?: string };
   quick_devotional: { verseText: string; reference: string };
 };
 

@@ -10,6 +10,7 @@ import {
   OperationValidationError,
   type AiFeature,
 } from './operations.ts';
+import { processCandidate } from './responseValidation.ts';
 
 type RequestBody = {
   operation?: unknown;
@@ -20,7 +21,7 @@ const OPENROUTER_MODEL = 'google/gemini-3.1-flash-lite-20260507';
 const MAX_BODY_BYTES = 40_000;
 const MAX_RESPONSE_CHARS = 16_000;
 // How many times an operation with a content guard may call the model before
-// shipping the last attempt anyway. Only validated operations ever retry.
+// failing closed with a verification error.
 const VALIDATION_MAX_ATTEMPTS = 3;
 
 // Per-user persistent controls. Cost units are operation weights, not provider
@@ -144,15 +145,18 @@ Deno.serve(async (req) => {
     return json(req, { error: 'Selah is unusually busy right now. Please try again later.' }, 503);
   }
 
-  // Most operations call the model once. A validated operation (the grounded
-  // reflection) may retry: if the model's answer fails its guard — e.g. the
-  // scripture "anchor" wasn't really in the passage — we ask again rather than
-  // ship it. Quota is charged once above, so these retries don't re-charge.
+  // Most operations call the model once. A guarded operation may retry if the
+  // model's answer fails deterministic validation or structured rendering.
+  // Guarded content always fails closed; an invalid attempt is never returned.
+  // Quota is charged once above, so retries don't re-charge.
   // Even unvalidated operations get a second attempt: it covers a transient
   // upstream failure AND a capped generation (finish_reason "length"), so a
   // mid-sentence cut is retried rather than shipped.
-  const maxAttempts = operation.validate ? VALIDATION_MAX_ATTEMPTS : 2;
+  const maxAttempts = operation.validate || operation.transform
+    ? VALIDATION_MAX_ATTEMPTS
+    : 2;
   let content = '';
+  let rejectedCandidate = false;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let response: Response;
     try {
@@ -198,23 +202,29 @@ Deno.serve(async (req) => {
 
     if (!candidate) continue;
     if (candidate.length > MAX_RESPONSE_CHARS) candidate = candidate.slice(0, MAX_RESPONSE_CHARS);
-    // Keep the most recent usable answer as a graceful fallback even if it never
-    // passes the guard — a question without a verified anchor still beats an error.
-    content = candidate;
     if (finishReason === 'length') {
       // The model ran into max_tokens, so the text is cut mid-thought. Budgets
       // are sized so this should never happen — log it so a regression is
-      // visible, keep the truncated text only as a last-resort fallback, and
-      // spend a retry on a complete answer.
+      // visible and spend a retry on a complete answer.
       console.warn(`[openrouter-chat] ${operation.operation} hit max_tokens=${operation.maxTokens} (attempt ${attempt})`);
       continue;
     }
-    if (!operation.validate || operation.validate(content)) break;
+    const accepted = processCandidate(operation, candidate);
+    if (accepted !== null) {
+      content = accepted;
+      break;
+    }
+    rejectedCandidate = true;
+    console.warn(`[openrouter-chat] ${operation.operation} failed response verification (attempt ${attempt})`);
   }
 
   if (!content) {
     await refundFailedUpstream(admin, user.id, operation.feature, isAnonymous, today);
-    return json(req, { error: 'The assistant is unavailable right now. Please try again.' }, 502);
+    return json(req, {
+      error: rejectedCandidate
+        ? 'I couldn’t verify this answer. Please try again.'
+        : 'The assistant is unavailable right now. Please try again.',
+    }, 502);
   }
 
   return json(req, { content }, 200);
