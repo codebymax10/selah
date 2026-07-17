@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -18,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import Animated, {
   Easing,
+  FadeIn,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -39,7 +41,7 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 import { setPersonProperties, track } from '@/lib/analytics';
 
 const BACKGROUND_TEXTURE = require('../assets/images/home-parchment-bg.png');
-const EASE = { duration: 520, easing: Easing.out(Easing.cubic) };
+const STEP_ENTERING = FadeIn.duration(280).easing(Easing.out(Easing.cubic));
 const TOTAL_STEPS = 7;
 const BUILD_MS = 1500;
 
@@ -187,7 +189,6 @@ export default function OnboardingScreen() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [shapedPathKey, setShapedPathKey] = useState<string | null>(null);
 
-  const entry = useSharedValue(1);
   const reveal = useSharedValue(0);
   const pulse = useSharedValue(0.35);
 
@@ -239,11 +240,6 @@ export default function OnboardingScreen() {
     if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
   }, []);
 
-  useEffect(() => {
-    entry.value = 0;
-    entry.value = withTiming(1, EASE);
-  }, [entry, step]);
-
   // Step 5 — "build" the journey, then reveal the personalized overview.
   useEffect(() => {
     if (step !== 5) return;
@@ -260,10 +256,6 @@ export default function OnboardingScreen() {
     return () => clearTimeout(t);
   }, [currentPathKey, shapedPathKey, step, reveal, pulse]);
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    opacity: entry.value,
-    transform: [{ translateY: (1 - entry.value) * 14 }],
-  }));
   const revealStyle = useAnimatedStyle(() => ({
     opacity: reveal.value,
     transform: [{ translateY: (1 - reveal.value) * 12 }],
@@ -276,12 +268,14 @@ export default function OnboardingScreen() {
 
   function goNext() {
     if (!canContinue || saving) return;
+    Keyboard.dismiss();
     Haptics.selectionAsync();
     if (step < TOTAL_STEPS - 1) advance();
   }
 
   function goBack() {
     if (step === 0 || saving) return;
+    Keyboard.dismiss();
     Haptics.selectionAsync();
     setStep(s => s - 1);
   }
@@ -450,7 +444,7 @@ export default function OnboardingScreen() {
           { paddingBottom: insets.bottom + 40 },
         ]}
       >
-        <Animated.View style={animatedStyle}>
+        <Animated.View key={step} entering={STEP_ENTERING}>
           {(step === 5 || step === 6) && (
             <View style={[styles.datelineRow, centered && styles.datelineRowCentered]}>
               <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />

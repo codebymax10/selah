@@ -17,11 +17,13 @@ import SelahLoadingScreen from './SelahLoadingScreen';
 // through. The veil holds opaque cream over it, then cross-fades away to reveal
 // the destination (Home) already mounted beneath.
 //
-// It starts fully opaque (no fade-in on cold launch — it simply *is* the first
-// thing painted), so the only motion the reader sees is the gentle lift away.
+// When mounted for an active account transition it starts fully opaque, so the
+// only motion the reader sees is the gentle lift away. On cold launch this
+// component is mounted only after the first scope is ready and starts hidden;
+// the native "S" splash remains the sole startup surface.
 export default function ScopeTransitionVeil({ visible }: { visible: boolean }) {
-  const opacity = useSharedValue(1);
-  const [mounted, setMounted] = useState(true);
+  const opacity = useSharedValue(visible ? 1 : 0);
+  const [mounted, setMounted] = useState(visible);
 
   useEffect(() => {
     if (visible) {

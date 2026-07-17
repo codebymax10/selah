@@ -23,6 +23,7 @@ export function LocalDataScopeGate({ children }: { children: React.ReactNode }) 
       ? `${user.id}:${user.is_anonymous ? 'guest' : 'account'}`
       : 'signed-out';
   const [readyKey, setReadyKey] = useState<string | null>(null);
+  const [initialScopeReady, setInitialScopeReady] = useState(false);
 
   useEffect(() => {
     if (authLoading || targetKey === null) {
@@ -46,7 +47,10 @@ export function LocalDataScopeGate({ children }: { children: React.ReactNode }) 
     transitionQueue = transitionQueue.then(transition, transition);
     transitionQueue
       .then(() => {
-        if (!cancelled) setReadyKey(targetKey);
+        if (!cancelled) {
+          setReadyKey(targetKey);
+          setInitialScopeReady(true);
+        }
       })
       .catch(error => {
         console.warn('[local data] scope transition failed', error);
@@ -58,14 +62,15 @@ export function LocalDataScopeGate({ children }: { children: React.ReactNode }) 
     };
   }, [authLoading, targetKey, user?.id, user?.is_anonymous]);
 
-  // Atomic swap: descendants mount only once the namespace is ready. While the
-  // transition settles, a branded veil covers the gap (instead of the bare white
-  // window) and cross-fades away to reveal the destination beneath it.
+  // Atomic swap: descendants mount only once the namespace is ready. The native
+  // launch splash already covers the initial activation, so don't add a second
+  // branded loading surface before the first screen. Later account changes use
+  // the veil while the namespace swaps and remote data settles.
   const ready = targetKey !== null && readyKey === targetKey;
   return (
     <View style={styles.fill}>
       {ready ? children : null}
-      <ScopeTransitionVeil visible={!ready} />
+      {initialScopeReady ? <ScopeTransitionVeil visible={!ready} /> : null}
     </View>
   );
 }
