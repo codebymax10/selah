@@ -56,7 +56,7 @@ import * as Sentry from '@sentry/react-native';
 // and the onboarding gate, so keep Android's cream "S" surface above React
 // until that final route has actually settled.
 SplashScreen.preventAutoHideAsync().catch(() => {});
-SplashScreen.setOptions({ duration: 180, fade: true });
+SplashScreen.setOptions({ duration: 300, fade: true });
 
 Sentry.init({
   dsn: 'https://1c580c7e159ea88e06e01b1382d9c9fe@o4511590680625152.ingest.us.sentry.io/4511590689013760',
@@ -175,7 +175,13 @@ function RootNavigator() {
   // wins a frame on a particular Android device.
   if (authLoading || gateLoading) return <SelahLaunchScreen />;
 
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      {/* Startup should feel like the launch surface dissolves into Welcome,
+          not like the user navigated forward before touching anything. */}
+      <Stack.Screen name="onboarding" options={{ animation: 'none' }} />
+    </Stack>
+  );
 }
 
 function GuestDataPrivacyGate() {

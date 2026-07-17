@@ -16,7 +16,7 @@ class SelahLaunchScreenModule : Module() {
 
         overlay.animate()
           .alpha(0f)
-          .setDuration(180L)
+          .setDuration(300L)
           .withEndAction {
             (overlay.parent as? ViewGroup)?.removeView(overlay)
           }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Keyboard,
@@ -18,8 +18,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import Animated, {
+  cancelAnimation,
   Easing,
   FadeIn,
+  FadeInDown,
+  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -41,7 +44,25 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 import { setPersonProperties, track } from '@/lib/analytics';
 
 const BACKGROUND_TEXTURE = require('../assets/images/home-parchment-bg.png');
-const STEP_ENTERING = FadeIn.duration(280).easing(Easing.out(Easing.cubic));
+const STEP_EASING = Easing.out(Easing.cubic);
+const STEP_ENTERING = FadeIn.duration(200)
+  .easing(STEP_EASING)
+  .reduceMotion(ReduceMotion.System);
+const WELCOME_ENTERING = FadeInDown.delay(60)
+  .duration(520)
+  .easing(STEP_EASING)
+  .reduceMotion(ReduceMotion.System);
+const WELCOME_CTA_ENTERING = FadeIn.delay(180)
+  .duration(400)
+  .easing(STEP_EASING)
+  .reduceMotion(ReduceMotion.System);
+const PROGRESS_ENTERING = FadeIn.duration(240)
+  .easing(STEP_EASING)
+  .reduceMotion(ReduceMotion.System);
+const JOURNEY_CTA_ENTERING = FadeIn.delay(160)
+  .duration(320)
+  .easing(STEP_EASING)
+  .reduceMotion(ReduceMotion.System);
 const TOTAL_STEPS = 7;
 const BUILD_MS = 1500;
 
@@ -176,6 +197,7 @@ export default function OnboardingScreen() {
   const router = useRouter();
   const { signInWithApple, signInWithGoogle } = useAuth();
   const { completeOnboarding, continueAsGuest } = useGate();
+  const scrollRef = useRef<ScrollView>(null);
 
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
@@ -191,6 +213,7 @@ export default function OnboardingScreen() {
 
   const reveal = useSharedValue(0);
   const pulse = useSharedValue(0.35);
+  const progressValue = useSharedValue(1 / TOTAL_STEPS);
 
   // Steps: 0 welcome · 1 reason · 2 needs · 3 name · 4 familiarity · 5 personalize · 6 ready
   useEffect(() => {
@@ -240,6 +263,13 @@ export default function OnboardingScreen() {
     if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
   }, []);
 
+  useEffect(() => {
+    progressValue.value = withTiming((step + 1) / TOTAL_STEPS, {
+      duration: 340,
+      easing: STEP_EASING,
+    });
+  }, [progressValue, step]);
+
   // Step 5 — "build" the journey, then reveal the personalized overview.
   useEffect(() => {
     if (step !== 5) return;
@@ -249,20 +279,28 @@ export default function OnboardingScreen() {
     reveal.value = 0;
     pulse.value = withRepeat(withTiming(1, { duration: 720, easing: Easing.inOut(Easing.quad) }), -1, true);
     const t = setTimeout(() => {
+      cancelAnimation(pulse);
       setShapedPathKey(currentPathKey);
-      reveal.value = withTiming(1, { duration: 560, easing: Easing.out(Easing.cubic) });
+      reveal.value = withTiming(1, { duration: 480, easing: STEP_EASING });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }, BUILD_MS);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      cancelAnimation(pulse);
+    };
   }, [currentPathKey, shapedPathKey, step, reveal, pulse]);
 
   const revealStyle = useAnimatedStyle(() => ({
     opacity: reveal.value,
-    transform: [{ translateY: (1 - reveal.value) * 12 }],
+    transform: [{ translateY: (1 - reveal.value) * 8 }],
   }));
   const pulseStyle = useAnimatedStyle(() => ({ opacity: pulse.value }));
+  const progressStyle = useAnimatedStyle(() => ({
+    width: `${progressValue.value * 100}%`,
+  }));
 
   function advance() {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
     setStep(s => Math.min(s + 1, TOTAL_STEPS - 1));
   }
 
@@ -276,6 +314,7 @@ export default function OnboardingScreen() {
   function goBack() {
     if (step === 0 || saving) return;
     Keyboard.dismiss();
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
     Haptics.selectionAsync();
     setStep(s => s - 1);
   }
@@ -395,7 +434,6 @@ export default function OnboardingScreen() {
   }, [customNeed, customReason, experience, name, needs, reason]);
 
   const eyebrow = step === 5 ? (building ? 'CREATING YOUR PATH' : 'YOUR BIBLE JOURNEY') : 'ALMOST THERE';
-  const progress = (step + 1) / TOTAL_STEPS;
   const ctaLabel = step === 0 ? 'Begin' : step === 5 ? 'Begin Your Journey' : 'Continue';
 
   return (
@@ -426,9 +464,14 @@ export default function OnboardingScreen() {
           <Ionicons name="chevron-back" size={22} color={p.ink3} />
         </Pressable>
         {step > 0 ? (
-          <View style={[styles.progressTrack, { backgroundColor: p.rule }]}>
-            <View style={[styles.progressFill, { backgroundColor: p.accent, width: `${progress * 100}%` }]} />
-          </View>
+          <Animated.View
+            entering={PROGRESS_ENTERING}
+            style={[styles.progressTrack, { backgroundColor: p.rule }]}
+          >
+            <Animated.View
+              style={[styles.progressFill, { backgroundColor: p.accent }, progressStyle]}
+            />
+          </Animated.View>
         ) : (
           <View style={{ flex: 1 }} />
         )}
@@ -436,6 +479,7 @@ export default function OnboardingScreen() {
       </View>
 
       <ScrollView
+        ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
@@ -444,7 +488,7 @@ export default function OnboardingScreen() {
           { paddingBottom: insets.bottom + 40 },
         ]}
       >
-        <Animated.View key={step} entering={STEP_ENTERING}>
+        <Animated.View key={step} entering={step === 0 ? WELCOME_ENTERING : STEP_ENTERING}>
           {(step === 5 || step === 6) && (
             <View style={[styles.datelineRow, centered && styles.datelineRowCentered]}>
               <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />
@@ -676,34 +720,38 @@ export default function OnboardingScreen() {
       {footerStep && (
         <View style={[styles.footer, { paddingBottom: insets.bottom + 24 }]}>
           {step === 0 ? (
-            <Pressable
-              onPress={goNext}
-              style={({ pressed }) => [
-                styles.ctaButton,
-                { backgroundColor: p.ctaFill, borderColor: p.accentBorder, opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <Text style={[styles.ctaButtonText, { color: p.accent }]}>{ctaLabel}</Text>
-              <Ionicons name="arrow-forward" size={16} color={p.accent} />
-            </Pressable>
+            <Animated.View entering={WELCOME_CTA_ENTERING}>
+              <Pressable
+                onPress={goNext}
+                style={({ pressed }) => [
+                  styles.ctaButton,
+                  { backgroundColor: p.ctaFill, borderColor: p.accentBorder, opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <Text style={[styles.ctaButtonText, { color: p.accent }]}>{ctaLabel}</Text>
+                <Ionicons name="arrow-forward" size={16} color={p.accent} />
+              </Pressable>
+            </Animated.View>
           ) : step === 5 ? (
-            <Pressable
-              disabled={!canContinue || saving}
-              onPress={goNext}
-              hitSlop={14}
-              style={({ pressed }) => [
-                styles.ctaFilled,
-                {
-                  backgroundColor: p.accent,
-                  shadowColor: p.accent,
-                  opacity: !canContinue || saving ? 0.4 : 1,
-                  transform: [{ scale: pressed ? 0.97 : 1 }],
-                },
-              ]}
-            >
-              <Text style={[styles.ctaFilledText, { color: p.onAccent }]}>{ctaLabel}</Text>
-              <Text style={[styles.ctaFilledArrow, { color: p.onAccent }]}>→</Text>
-            </Pressable>
+            <Animated.View entering={JOURNEY_CTA_ENTERING}>
+              <Pressable
+                disabled={!canContinue || saving}
+                onPress={goNext}
+                hitSlop={14}
+                style={({ pressed }) => [
+                  styles.ctaFilled,
+                  {
+                    backgroundColor: p.accent,
+                    shadowColor: p.accent,
+                    opacity: !canContinue || saving ? 0.4 : 1,
+                    transform: [{ scale: pressed ? 0.97 : 1 }],
+                  },
+                ]}
+              >
+                <Text style={[styles.ctaFilledText, { color: p.onAccent }]}>{ctaLabel}</Text>
+                <Text style={[styles.ctaFilledArrow, { color: p.onAccent }]}>→</Text>
+              </Pressable>
+            </Animated.View>
           ) : (
             <Pressable
               disabled={!canContinue || saving}
