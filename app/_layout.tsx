@@ -1,6 +1,15 @@
 import { useEffect, useRef } from 'react';
-import { Appearance, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Appearance,
+  AppState,
+  InteractionManager,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { PostHogProvider } from 'posthog-react-native';
 import { posthog } from '@/lib/posthog';
 import { track } from '@/lib/analytics';
@@ -26,7 +35,8 @@ import {
   rescheduleNotifications,
 } from '@/lib/notifications/scheduler';
 import { AccountUpsellModal } from '@/components/AccountUpsellModal';
-import SelahLoadingScreen from '@/components/SelahLoadingScreen';
+import SelahLaunchScreen from '@/components/SelahLaunchScreen';
+import { NativeLaunchScreen } from '@/modules/liquid-glass';
 import WrapText from '@/components/WrapText';
 import { useFonts, SourceSerif4_400Regular, SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4';
 import {
@@ -40,6 +50,13 @@ import {
   Newsreader_600SemiBold_Italic,
 } from '@expo-google-fonts/newsreader';
 import * as Sentry from '@sentry/react-native';
+
+// Expo Router normally releases the native splash as soon as its navigation
+// container mounts. Our first real route depends on fonts, auth, local storage,
+// and the onboarding gate, so keep Android's cream "S" surface above React
+// until that final route has actually settled.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ duration: 180, fade: true });
 
 Sentry.init({
   dsn: 'https://1c580c7e159ea88e06e01b1382d9c9fe@o4511590680625152.ingest.us.sentry.io/4511590689013760',
@@ -107,15 +124,56 @@ function useProtectedRoute() {
   }, [session, guest, onboarded, authLoading, gateLoading, segments, router]);
 }
 
+function useHideLaunchSplashWhenReady() {
+  const { session, loading: authLoading } = useAuth();
+  const { onboarded, guest, loading: gateLoading } = useGate();
+  const segments = useSegments();
+  const segment = segments[0];
+  const hidden = useRef(false);
+
+  useEffect(() => {
+    if (hidden.current || authLoading || gateLoading || onboarded === null) return;
+
+    // A null target means the current route is the route the gate chose, rather
+    // than the temporary root screen Expo Router starts on.
+    const target = routeRedirectTarget(segment, onboarded, !!session || guest);
+    if (target !== null) return;
+
+    let cancelled = false;
+    let firstFrame: number | undefined;
+    let secondFrame: number | undefined;
+    const interaction = InteractionManager.runAfterInteractions(() => {
+      // Let the destination screen commit and paint before uncovering it. This
+      // also keeps the initial stack replacement animation behind the splash.
+      firstFrame = requestAnimationFrame(() => {
+        secondFrame = requestAnimationFrame(() => {
+          if (cancelled) return;
+          hidden.current = true;
+          NativeLaunchScreen.hide();
+          SplashScreen.hideAsync().catch(() => {});
+        });
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      interaction.cancel();
+      if (firstFrame !== undefined) cancelAnimationFrame(firstFrame);
+      if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
+    };
+  }, [session, guest, onboarded, authLoading, gateLoading, segment]);
+}
+
 function RootNavigator() {
   const { loading: authLoading } = useAuth();
   const { loading: gateLoading } = useGate();
   useProtectedRoute();
+  useHideLaunchSplashWhenReady();
 
-  // Hold the cream loading surface until auth + gate state resolve, so we never
-  // flash the wrong screen before the redirect lands. Matches the data-scope
-  // veil, so the whole "settling in" sequence reads as one screen.
-  if (authLoading || gateLoading) return <SelahLoadingScreen />;
+  // This is normally covered by the held native splash. Keeping an exact React
+  // twin here also prevents a different loading treatment if native teardown
+  // wins a frame on a particular Android device.
+  if (authLoading || gateLoading) return <SelahLaunchScreen />;
 
   return <Stack screenOptions={{ headerShown: false }} />;
 }
@@ -237,6 +295,9 @@ function NotificationGate() {
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useEffect(() => {
     Sentry.captureException(error);
+    // Do not leave the native launch screen above a useful recovery screen.
+    NativeLaunchScreen.hide();
+    SplashScreen.hideAsync().catch(() => {});
   }, [error]);
 
   return (
@@ -375,10 +436,9 @@ function RootLayout() {
     Newsreader_600SemiBold_Italic,
   });
 
-  // Hold the cream parchment (no wordmark) until custom fonts are ready —
-  // rendering the SELAH text now would fall back to the system font and break
-  // the serif design. The mark appears once fonts load and the gates below run.
-  if (!fontsLoaded) return <SelahLoadingScreen showMark={false} />;
+  // The native splash remains mounted while fonts load. Its exact React twin is
+  // a fallback for platforms/dev shells that release the native view early.
+  if (!fontsLoaded) return <SelahLaunchScreen />;
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

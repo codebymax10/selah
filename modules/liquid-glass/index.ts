@@ -36,6 +36,14 @@ const _module = Platform.OS === 'ios' ? (() => {
 
 const _emitter = _module ? new EventEmitter(_module as any) : null;
 
+const _launchScreenModule = Platform.OS === 'android' ? (() => {
+  try { return requireNativeModule('SelahLaunchScreen'); } catch { return null; }
+})() : null;
+
+export const NativeLaunchScreen = {
+  hide: () => _launchScreenModule?.hide(),
+};
+
 export const NativeTabBar = {
   install:          (tabs: TabConfig[]) => _module?.install(tabs),
   setSelectedIndex: (index: number)     => _module?.setSelectedIndex(index),

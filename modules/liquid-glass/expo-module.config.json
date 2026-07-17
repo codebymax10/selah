@@ -1,6 +1,9 @@
 {
-  "platforms": ["ios"],
+  "platforms": ["ios", "android"],
   "ios": {
     "modules": ["LiquidGlassModule", "NativeTabBarModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.liquidglass.SelahLaunchScreenModule"]
   }
 }

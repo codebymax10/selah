@@ -1,5 +1,6 @@
 export const Colors = {
   light: {
+    launchBackground: '#F5EFE5',
     background: '#FAF8F5',
     surface: '#FFFFFF',
     text: '#1A1814',
@@ -22,6 +23,7 @@ export const Colors = {
     glassSelectionBorder: 'rgba(255, 255, 255, 0.74)',
   },
   dark: {
+    launchBackground: '#F5EFE5',
     background: '#141210',
     surface: '#1E1B18',
     text: '#F0EDE8',
