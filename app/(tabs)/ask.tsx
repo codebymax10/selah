@@ -538,6 +538,12 @@ export default function AskScreen() {
   // card — question, answer, then the passages it leaned on.
   function renderAnswerEntry(entry: AnswerEntry) {
     const expanded = expandedAnswerId === entry.id;
+    const groundedPassages = current
+      ? [
+          ...current.passages,
+          ...current.followUps.flatMap(followUp => followUp.passages ?? []),
+        ]
+      : entry.passages;
 
     if (!expanded) {
       return (
@@ -571,7 +577,7 @@ export default function AskScreen() {
           <View style={[styles.cardDivider, { backgroundColor: colors.tabBarBorder }]} />
           <WrapText
             style={[styles.answerText, { color: colors.text }]}
-            segments={parseScriptureRefs(entry.answer).map((seg): WrapSegment =>
+            segments={parseScriptureRefs(entry.answer, groundedPassages).map((seg): WrapSegment =>
               seg.type === 'ref'
                 ? {
                     text: seg.text,

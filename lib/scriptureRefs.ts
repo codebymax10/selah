@@ -1,4 +1,4 @@
-import { BIBLE_BOOKS, type BibleBook } from '@/constants/BibleBooks';
+import { BIBLE_BOOKS, type BibleBook } from '../constants/BibleBooks.ts';
 
 // Splits a block of prose into plain text and the Scripture references woven
 // through it ("1 Corinthians 2:1", "Psalm 23:1-3", "Phil 4:6", "Psalm 23"), so
@@ -147,7 +147,37 @@ const REF_RE = new RegExp(
   'g',
 );
 
-export function parseScriptureRefs(text: string): AnswerSegment[] {
+type AllowedPassage = Pick<ScriptureRef, 'bookId' | 'chapter' | 'verse'>;
+
+function isAllowedReference(
+  reference: ScriptureRef,
+  allowedPassages: readonly AllowedPassage[],
+): boolean {
+  if (reference.verse == null) {
+    return allowedPassages.some((passage) =>
+      passage.bookId === reference.bookId &&
+      passage.chapter === reference.chapter &&
+      passage.verse == null
+    );
+  }
+  const end = reference.verseEnd ?? reference.verse;
+  if (end < reference.verse) return false;
+  for (let verse = reference.verse; verse <= end; verse += 1) {
+    if (!allowedPassages.some((passage) =>
+      passage.bookId === reference.bookId &&
+      passage.chapter === reference.chapter &&
+      passage.verse === verse
+    )) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function parseScriptureRefs(
+  text: string,
+  allowedPassages: readonly AllowedPassage[],
+): AnswerSegment[] {
   const segments: AnswerSegment[] = [];
   let last = 0;
   REF_RE.lastIndex = 0;
@@ -180,6 +210,11 @@ export function parseScriptureRefs(text: string): AnswerSegment[] {
     // Leave impossible references ("Genesis 99:1") as plain prose rather than
     // colouring a typo into a dead link.
     if (chapter < 1 || chapter > book.chapters || (verse !== undefined && verse < 1)) continue;
+    const reference = { bookId: book.id, bookName: book.name, chapter, verse, verseEnd };
+    // The gateway inserts only canonical citations tied to its supplied passage
+    // IDs. Keep old or tampered references visible as prose, but never turn one
+    // into navigation unless the answer's saved supporting passages back it.
+    if (!isAllowedReference(reference, allowedPassages)) continue;
 
     if (match.index > last) {
       segments.push({ type: 'text', text: text.slice(last, match.index) });
@@ -187,7 +222,7 @@ export function parseScriptureRefs(text: string): AnswerSegment[] {
     segments.push({
       type: 'ref',
       text: full,
-      ref: { bookId: book.id, bookName: book.name, chapter, verse, verseEnd },
+      ref: reference,
     });
     last = match.index + full.length;
   }

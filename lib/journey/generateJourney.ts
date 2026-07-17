@@ -108,8 +108,8 @@ function validateDay(raw: RawDay): Omit<JourneyDay, 'index' | 'completed'> | nul
   if (!chapter || chapter > book.chapters) return null;
 
   const verseStart = toPositiveInt(raw.verseStart) ?? 1;
-  let verseEnd = toPositiveInt(raw.verseEnd) ?? undefined;
-  if (verseEnd != null && verseEnd < verseStart) verseEnd = verseStart;
+  const verseEnd = toPositiveInt(raw.verseEnd) ?? undefined;
+  if (verseEnd != null && verseEnd < verseStart) return null;
 
   const theme = typeof raw.theme === 'string' ? raw.theme.trim() : '';
   if (!theme) return null;
@@ -159,6 +159,7 @@ export async function generateJourney(args: {
     profile: profileForAi(profile),
     focus,
     previousTitle,
+    translation,
   }, 'Journey request failed');
 
   return finalizeJourney(content, translation, profile);

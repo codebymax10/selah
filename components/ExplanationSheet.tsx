@@ -18,6 +18,7 @@ import SelahSpinner from '@/components/SelahSpinner';
 import type { Colors } from '@/constants/Colors';
 import type { Translation } from '@/constants/BibleBooks';
 import { chatAboutBiblePassage, type BibleChatMessage } from '@/lib/bibleExplain';
+import type { ScriptureSourcePayload } from '@/lib/openRouterProxy';
 
 type SheetColors = (typeof Colors)[keyof typeof Colors];
 
@@ -48,6 +49,7 @@ export type ExplanationSheetProps = {
   // Context sent with each Ask-anything follow-up.
   passageText: string;
   translation: Translation;
+  source?: ScriptureSourcePayload;
   readerName?: string | null;
   // Seeds the chat when reopening a saved explanation (the box starts open
   // when history exists).
@@ -74,6 +76,7 @@ export default function ExplanationSheet({
   onToggleSave,
   passageText,
   translation,
+  source,
   readerName,
   initialChat,
   onChatUpdate,
@@ -129,6 +132,7 @@ export default function ExplanationSheet({
         translation,
         messages: nextMessages,
         readerName,
+        source,
       });
       if (chatRequestId.current === requestId) {
         const finalMessages: BibleChatMessage[] = [...nextMessages, { role: 'assistant', content: answer }];

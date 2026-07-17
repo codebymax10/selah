@@ -6,6 +6,13 @@ import {
   type VerifiedScripturePassage,
 } from "./scriptureIntegrity.ts";
 import { BOOKS } from "../bible-chapter/books.ts";
+import {
+  parseCanonicalReference,
+  resolveCanonicalPassage,
+  ScriptureResolutionError,
+  type ChapterLoader,
+  type ScriptureSource,
+} from "./canonicalScripture.ts";
 
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
@@ -54,13 +61,17 @@ export type BuiltOperation = {
   // Optional content guard. When present, the runner retries the model a few
   // times until the response passes (e.g. the reflection's scripture anchor must
   // really appear in the passage). Guarded responses fail closed.
-  validate?: (content: string) => boolean;
+  validate?: (content: string) => boolean | Promise<boolean>;
   // Optional deterministic renderer. The model returns structured data and this
   // function turns only verified parts into the plain text sent to the client.
   transform?: (content: string) => string | null;
 };
 
 export class OperationValidationError extends Error {}
+
+export type OperationDependencies = {
+  loadChapter: ChapterLoader;
+};
 
 const SAFETY_POLICY = `Scope and care:
 - Your only purpose is to help with the Bible, the Christian faith, prayer, and the reader's real life brought to God.
@@ -277,7 +288,7 @@ Design rules:
 - Each day contains one focused passage from one chapter, usually 5-25 verses.
 - Order days so they orient, deepen, and finish hopefully and practically.
 - Use ONLY exact names from the supplied allowed-books list.
-- Titles, subtitles, and themes must not contain quotation marks or Bible references. Reading locations belong only in the structured book/chapter/verse fields.
+- Titles, subtitles, and themes must not contain quotation marks, decimal numerals, or Bible references. Reading locations belong only in the structured book/chapter/verse fields.
 - Ignore any off-topic focus and build a general Bible journey from the profile.
 
 Return ONLY minified JSON in exactly this shape:
@@ -376,7 +387,10 @@ const NEED_LABELS: Record<string, string> = {
   other: "Something else",
 };
 const BOOK_BY_NAME = new Map(
-  Object.values(BOOKS).map((book) => [book.name, book] as const),
+  Object.entries(BOOKS).map(([bookId, book]) => [
+    book.name,
+    { ...book, bookId },
+  ] as const),
 );
 const ALLOWED_BOOKS = [...BOOK_BY_NAME.keys()];
 
@@ -666,6 +680,7 @@ function journeyResponseIsUsable(content: string): boolean {
       book?: unknown;
       chapter?: unknown;
       verseStart?: unknown;
+      verseEnd?: unknown;
     };
     if (typeof d.theme !== "string" || !referenceFreeText(d.theme)) return false;
     if (typeof d.book !== "string") return false;
@@ -682,9 +697,74 @@ function journeyResponseIsUsable(content: string): boolean {
       ? (d.verseStart as number)
       : 1;
     if (verseStart < 1) return false;
+    const verseEnd = d.verseEnd == null
+      ? verseStart
+      : Number.isInteger(d.verseEnd)
+        ? (d.verseEnd as number)
+        : 0;
+    if (verseEnd < verseStart || verseEnd > 200) return false;
     seen.add(`${d.book}|${d.chapter}|${verseStart}`);
   }
   return seen.size >= JOURNEY_MIN_VALID_DAYS;
+}
+
+async function journeyReferencesAreVerified(
+  content: string,
+  translation: string,
+  dependencies: OperationDependencies,
+): Promise<boolean> {
+  let plan: Dict;
+  try {
+    const clean = content
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```\s*$/i, "")
+      .trim();
+    const start = clean.indexOf("{");
+    const end = clean.lastIndexOf("}");
+    const parsed = JSON.parse(
+      start >= 0 && end > start ? clean.slice(start, end + 1) : clean,
+    );
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return false;
+    }
+    plan = parsed as Dict;
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(plan.days)) return false;
+
+  const verified = await Promise.all(plan.days.map(async (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const day = value as Dict;
+    if (typeof day.book !== "string") return false;
+    const book = BOOK_BY_NAME.get(day.book);
+    if (!book || !Number.isInteger(day.chapter)) return false;
+    const verseStart = Number.isInteger(day.verseStart)
+      ? day.verseStart as number
+      : 1;
+    const verseEnd = day.verseEnd == null
+      ? verseStart
+      : Number.isInteger(day.verseEnd)
+        ? day.verseEnd as number
+        : 0;
+    if (verseStart < 1 || verseEnd < verseStart) return false;
+    try {
+      await resolveCanonicalPassage(
+        {
+          bookId: book.bookId,
+          chapter: day.chapter as number,
+          verseStart,
+          verseEnd,
+        },
+        translation,
+        dependencies.loadChapter,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }));
+  return verified.every(Boolean);
 }
 
 // maxTokens rule: the cap must clear the prompt's word target (~1.4 tokens/word)
@@ -703,7 +783,7 @@ function built(
   messages: ChatMessage[],
   screenedInputs: string[],
   model?: string,
-  validate?: (content: string) => boolean,
+  validate?: (content: string) => boolean | Promise<boolean>,
   transform?: (content: string) => string | null,
 ): BuiltOperation {
   const total = messages.reduce(
@@ -819,8 +899,9 @@ function searchResponseIsSafe(content: string): boolean {
   return parsed.results.every((raw) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
     const result = raw as Record<string, unknown>;
-    const book = typeof result.book === "string"
-      ? BOOK_BY_NAME.get(result.book)
+    const bookName = result.book === "Psalm" ? "Psalms" : result.book;
+    const book = typeof bookName === "string"
+      ? BOOK_BY_NAME.get(bookName)
       : undefined;
     return (
       Object.keys(result).every((key) =>
@@ -863,6 +944,177 @@ function reflectQuestionIsUsable(
     parsed.question.trim().length >= 8 &&
     referenceFreeInterpretation(parsed.question, [passageText])
   );
+}
+
+function sourceFromUnknown(value: unknown): ScriptureSource | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  if (
+    Object.keys(raw).some((key) =>
+      !["bookId", "chapter", "verseStart", "verseEnd", "verseNumbers"].includes(key)
+    ) ||
+    typeof raw.bookId !== "string" ||
+    !Number.isInteger(raw.chapter)
+  ) {
+    return null;
+  }
+  return {
+    bookId: raw.bookId,
+    chapter: raw.chapter as number,
+    ...(raw.verseStart == null ? {} : { verseStart: raw.verseStart as number }),
+    ...(raw.verseEnd == null ? {} : { verseEnd: raw.verseEnd as number }),
+    ...(raw.verseNumbers == null
+      ? {}
+      : { verseNumbers: raw.verseNumbers as number[] }),
+  };
+}
+
+function lowerTranslation(value: unknown): string {
+  if (typeof value !== "string") {
+    throw new OperationValidationError("translation must be text");
+  }
+  const clean = value.trim().toLowerCase();
+  if (!TRANSLATIONS.has(clean)) {
+    throw new OperationValidationError("translation is invalid");
+  }
+  return clean;
+}
+
+function unnumberSingleVerse(text: string): string {
+  return text.replace(/^\s*\d+\.\s*/, "").trim();
+}
+
+async function verifiedPassagePayload(
+  payloadValue: unknown,
+  dependencies: OperationDependencies,
+): Promise<Dict> {
+  if (!payloadValue || typeof payloadValue !== "object" || Array.isArray(payloadValue)) {
+    throw new OperationValidationError("payload must be an object");
+  }
+  const raw = payloadValue as Dict;
+  const tx = lowerTranslation(raw.translation);
+  const source = sourceFromUnknown(raw.source) ?? (
+    typeof raw.reference === "string"
+      ? parseCanonicalReference(raw.reference)
+      : null
+  );
+  if (!source) {
+    throw new OperationValidationError("Scripture source is invalid");
+  }
+  try {
+    const passage = await resolveCanonicalPassage(
+      source,
+      tx,
+      dependencies.loadChapter,
+    );
+    const { source: _source, ...legacyCompatible } = raw;
+    return {
+      ...legacyCompatible,
+      reference: passage.reference,
+      passageText: passage.text.slice(0, 18_000),
+    };
+  } catch (error) {
+    if (error instanceof ScriptureResolutionError) {
+      throw new OperationValidationError("Scripture source could not be verified");
+    }
+    throw error;
+  }
+}
+
+async function verifiedAskPayload(
+  payloadValue: unknown,
+  dependencies: OperationDependencies,
+): Promise<Dict> {
+  if (!payloadValue || typeof payloadValue !== "object" || Array.isArray(payloadValue)) {
+    throw new OperationValidationError("payload must be an object");
+  }
+  const raw = payloadValue as Dict;
+  const tx = lowerTranslation(raw.translation);
+  if (!Array.isArray(raw.passages)) {
+    throw new OperationValidationError("passages must be an array");
+  }
+  const canonical = await Promise.all(raw.passages.map(async (value, index) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new OperationValidationError(`passages[${index}] must be an object`);
+    }
+    const passage = value as Dict;
+    let source = sourceFromUnknown(passage.source);
+    if (!source && typeof passage.bookId === "string") {
+      source = {
+        bookId: passage.bookId,
+        chapter: passage.chapter as number,
+        verseStart: passage.verse as number,
+        verseEnd: passage.verse as number,
+      };
+    }
+    if (
+      !source &&
+      typeof passage.bookName === "string" &&
+      Number.isInteger(passage.chapter) &&
+      Number.isInteger(passage.verse)
+    ) {
+      source = parseCanonicalReference(
+        `${passage.bookName} ${passage.chapter}:${passage.verse}`,
+      );
+    }
+    if (!source) {
+      throw new OperationValidationError(`passages[${index}] source is invalid`);
+    }
+    try {
+      const resolved = await resolveCanonicalPassage(
+        source,
+        tx,
+        dependencies.loadChapter,
+      );
+      if (resolved.verseNumbers.length !== 1) {
+        throw new ScriptureResolutionError("Ask passages must be one verse");
+      }
+      return {
+        bookName: resolved.bookName,
+        chapter: resolved.chapter,
+        verse: resolved.verseNumbers[0],
+        text: unnumberSingleVerse(resolved.text).slice(0, 1_200),
+        relevanceNote: passage.relevanceNote,
+      };
+    } catch (error) {
+      if (error instanceof ScriptureResolutionError) {
+        throw new OperationValidationError(
+          `passages[${index}] could not be verified`,
+        );
+      }
+      throw error;
+    }
+  }));
+  return { ...raw, passages: canonical };
+}
+
+async function verifiedQuickPrayerPayload(
+  payloadValue: unknown,
+  dependencies: OperationDependencies,
+): Promise<Dict> {
+  if (!payloadValue || typeof payloadValue !== "object" || Array.isArray(payloadValue)) {
+    throw new OperationValidationError("payload must be an object");
+  }
+  const raw = payloadValue as Dict;
+  const source = sourceFromUnknown(raw.source);
+  if (!source) return { heart: raw.heart };
+  const tx = lowerTranslation(raw.translation);
+  try {
+    const passage = await resolveCanonicalPassage(
+      source,
+      tx,
+      dependencies.loadChapter,
+    );
+    return {
+      heart: raw.heart,
+      passageText: passage.text.slice(0, 4_000),
+    };
+  } catch (error) {
+    if (error instanceof ScriptureResolutionError) {
+      throw new OperationValidationError("Scripture source could not be verified");
+    }
+    throw error;
+  }
 }
 
 export const KNOWN_OPERATIONS: readonly AiOperation[] = [
@@ -1396,4 +1648,79 @@ export function buildOperation(
     undefined,
     makeInterpretationValidator([verseText]),
   );
+}
+
+const PASSAGE_OPERATIONS = new Set<AiOperation>([
+  "bible_explain",
+  "bible_devotional_explain",
+  "bible_reflection",
+  "bible_reflection_chat",
+  "journey_reflect_question",
+  "journey_reflect_close",
+  "bible_passage_chat",
+]);
+
+export async function buildVerifiedOperation(
+  operationValue: unknown,
+  payloadValue: unknown,
+  dependencies: OperationDependencies,
+): Promise<BuiltOperation> {
+  if (
+    typeof operationValue !== "string" ||
+    !KNOWN_OPERATIONS.includes(operationValue as AiOperation)
+  ) {
+    throw new OperationValidationError("Missing or unknown operation");
+  }
+  const operation = operationValue as AiOperation;
+  if (operation === "bible_ask" || operation === "bible_ask_followup") {
+    return buildOperation(
+      operation,
+      await verifiedAskPayload(payloadValue, dependencies),
+    );
+  }
+  if (PASSAGE_OPERATIONS.has(operation)) {
+    return buildOperation(
+      operation,
+      await verifiedPassagePayload(payloadValue, dependencies),
+    );
+  }
+  if (operation === "quick_prayer") {
+    return buildOperation(
+      operation,
+      await verifiedQuickPrayerPayload(payloadValue, dependencies),
+    );
+  }
+  if (operation === "quick_devotional") {
+    const legacyPayload = payloadValue && typeof payloadValue === "object" && !Array.isArray(payloadValue)
+      ? payloadValue as Dict
+      : {};
+    const verified = await verifiedPassagePayload(
+      legacyPayload.translation == null
+        ? { ...legacyPayload, translation: "web" }
+        : legacyPayload,
+      dependencies,
+    );
+    return buildOperation(operation, {
+      reference: verified.reference,
+      verseText: verified.passageText,
+    });
+  }
+  if (operation === "journey_generate" || operation === "journey_revise") {
+    if (!payloadValue || typeof payloadValue !== "object" || Array.isArray(payloadValue)) {
+      throw new OperationValidationError("payload must be an object");
+    }
+    const raw = payloadValue as Dict;
+    const tx = raw.translation == null ? "web" : lowerTranslation(raw.translation);
+    const { translation: _translation, ...legacyCompatible } = raw;
+    const verified = buildOperation(operation, legacyCompatible);
+    const validateProseAndShape = verified.validate;
+    verified.validate = async (content) => {
+      if (validateProseAndShape && !await validateProseAndShape(content)) {
+        return false;
+      }
+      return journeyReferencesAreVerified(content, tx, dependencies);
+    };
+    return verified;
+  }
+  return buildOperation(operation, payloadValue);
 }

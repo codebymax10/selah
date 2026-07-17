@@ -47,27 +47,27 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       {
         theme: 'Good news of great joy',
         bookId: 'luke', bookName: 'Luke', chapter: 2, verseStart: 8, verseEnd: 20,
-        explanation: `When God announced his Son's birth, he sent word first not to kings but to shepherds working the night shift — and the sign was a baby lying in a feeding trough. From the very start the good news is "for all people," reaching the ordinary and the overlooked before anyone else. You don't have to climb or qualify to share in this joy; it came down to where you already are. However ordinary your life feels, this announcement is still meant for you.`,
+        explanation: `When God announced his Son's birth, he sent word first not to kings but to shepherds working the night shift — and the sign was a baby lying in a feeding trough. From the very start the good news reaches all people, including the ordinary and the overlooked. You don't have to climb or qualify to share in this joy; it came down to where you already are. However ordinary your life feels, this announcement is still meant for you.`,
       },
       {
         theme: 'Come, follow me',
         bookId: 'mark', bookName: 'Mark', chapter: 1, verseStart: 14, verseEnd: 20,
-        explanation: `Jesus opens his ministry with a simple, weighty call: "Follow me." Ordinary fishermen leave their nets at once — not because they have everything figured out, but because his voice is worth answering. Following him was never about reaching some level of readiness; it is a step taken in trust. He still calls before we feel prepared, and his invitation carries the quiet promise that he will lead the way. You can begin to follow him today, just as you are.`,
+        explanation: `Jesus opens his ministry by calling ordinary fishermen to follow him. They leave their nets at once — not because they have everything figured out, but because his voice is worth answering. Following him was never about reaching some level of readiness; it is a step taken in trust. He still calls before we feel prepared, and his invitation carries the quiet promise that he will lead the way. You can begin to follow him today, just as you are.`,
       },
       {
         theme: 'The life he calls blessed',
         bookId: 'matthew', bookName: 'Matthew', chapter: 5, verseStart: 1, verseEnd: 12,
-        explanation: `Jesus turns our idea of a good life upside down. He calls the poor in spirit, the grieving, the gentle, and the merciful "blessed" — already held in God's favor. These opening words of the Sermon on the Mount show that God's kingdom belongs to people who know their need, not to those who have it all together. So you don't have to perform your way into his blessing. He meets you in your weakness and need, and calls you blessed right there.`,
+        explanation: `Jesus turns our idea of a good life upside down. He names the poor in spirit, the grieving, the gentle, and the merciful as people held in God's favor. These opening words of the Sermon on the Mount show that God's kingdom belongs to people who know their need, not to those who have it all together. So you don't have to perform your way into his blessing. He meets you in your weakness and need, and calls you blessed right there.`,
       },
       {
         theme: 'Even the wind obeys him',
         bookId: 'mark', bookName: 'Mark', chapter: 4, verseStart: 35, verseEnd: 41,
-        explanation: `A storm rises until the boat is nearly swamped, and Jesus is asleep. He wakes, speaks a word, and the wind and waves fall completely still, leaving the disciples to ask, "Who then is this?" The same Jesus who commands the sea is in the boat with you. His peace is not the promise that storms will never come, but the steadier truth that he is present in them — and that nothing you face is beyond his authority.`,
+        explanation: `A storm rises until the boat is nearly swamped, and Jesus is asleep. He wakes, speaks a word, and the wind and waves fall completely still, leaving the disciples to wonder who he truly is. The same Jesus who commands the sea is in the boat with you. His peace is not the promise that storms will never come, but the steadier truth that he is present in them — and that nothing you face is beyond his authority.`,
       },
       {
         theme: 'He laid down his life',
         bookId: 'luke', bookName: 'Luke', chapter: 23, verseStart: 32, verseEnd: 46,
-        explanation: `On the cross, in his own agony, Jesus prays for the people killing him — "Father, forgive them" — and promises paradise to a dying criminal beside him. Even here, his mercy never runs out. This is not defeat but love freely poured out to the very end. There is no failure too far, and no person too guilty, for mercy like this. The criminal had nothing to offer but a turning heart — and with Jesus, that was enough.`,
+        explanation: `On the cross, in his own agony, Jesus asks the Father to forgive the people killing him and promises paradise to a dying criminal beside him. Even here, his mercy never runs out. This is not defeat but love freely poured out to the very end. There is no failure too far, and no person too guilty, for mercy like this. The criminal had nothing to offer but a turning heart — and with Jesus, that was enough.`,
       },
       {
         theme: 'He is risen',
@@ -86,17 +86,17 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       {
         theme: 'Do not be anxious',
         bookId: 'philippians', bookName: 'Philippians', chapter: 4, verseStart: 4, verseEnd: 9,
-        explanation: `Paul invites us to trade anxiety for prayer — to bring everything to God with thanksgiving and receive in return a peace that "guards" the heart, deeper than we can explain. What makes this remarkable is that he writes it from prison, so his joy clearly doesn't depend on easy circumstances. Peace begins not by emptying your mind but by handing your worries to God, one at a time. You can start now, turning a single fear into a prayer and trusting him to keep your heart.`,
+        explanation: `Paul invites us to trade anxiety for prayer — to bring everything to God with thanksgiving and receive in return a peace that stands guard over the heart, deeper than we can explain. What makes this remarkable is that he writes it from prison, so his joy clearly doesn't depend on easy circumstances. Peace begins not by emptying your mind but by handing your worries to God, one at a time. You can start now, turning a single fear into a prayer and trusting him to keep your heart.`,
       },
       {
         theme: 'Cast your cares on him',
         bookId: '1+peter', bookName: '1 Peter', chapter: 5, verseStart: 6, verseEnd: 11,
-        explanation: `Peter tells us to throw our anxieties onto God — and gives the reason that changes everything: "because he cares for you." Humbling ourselves means trusting that he can carry what we cannot, even under real pressure. Casting a care is an act of trust: you name it honestly, then deliberately leave it with the One who loves you. Whatever weight you've been holding alone, you were never meant to carry it by yourself. He is strong enough, and he cares.`,
+        explanation: `Peter tells us to throw our anxieties onto God because God cares for us. Humbling ourselves means trusting that he can carry what we cannot, even under real pressure. Casting a care is an act of trust: you name it honestly, then deliberately leave it with the One who loves you. Whatever weight you've been holding alone, you were never meant to carry it by yourself. He is strong enough, and he cares.`,
       },
       {
         theme: 'Come to me, you who are weary',
         bookId: 'matthew', bookName: 'Matthew', chapter: 11, verseStart: 28, verseEnd: 30,
-        explanation: `To people worn out by demands and rules, Jesus offers not another task but himself: "Come to me… and I will give you rest." His yoke is gentle, and he is humble in heart, sharing the load rather than adding to it. Rest, it turns out, is found in a Person, not a technique. You can come to him tired and still tired — you don't have to fix yourself first. He simply asks you to come, and he meets you there.`,
+        explanation: `To people worn out by demands and rules, Jesus offers not another task but himself, promising rest to those who come to him. His yoke is gentle, and he is humble in heart, sharing the load rather than adding to it. Rest, it turns out, is found in a Person, not a technique. You can come to him tired and still tired — you don't have to fix yourself first. He simply asks you to come, and he meets you there.`,
       },
       {
         theme: 'The Lord is my shepherd',
@@ -106,17 +106,17 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       {
         theme: 'Be still and know',
         bookId: 'psalms', bookName: 'Psalms', chapter: 46, verseStart: 1, verseEnd: 11,
-        explanation: `Though the earth gives way and nations rage, God remains "our refuge and strength, a very present help in trouble." Into the chaos comes a startling invitation: "Be still, and know that I am God." This song was sung in times of crisis, anchoring frightened hearts in God's steadiness. Being still is not doing nothing; it's letting God be God while you stop straining to hold the world together. You can loosen your grip, because he has never loosened his.`,
+        explanation: `Though the earth gives way and nations rage, God remains a refuge and a present source of strength in trouble. Into the chaos comes an invitation to be still and recognize who God is. This song was sung in times of crisis, anchoring frightened hearts in God's steadiness. Being still is not doing nothing; it's letting God be God while you stop straining to hold the world together. You can loosen your grip, because he has never loosened his.`,
       },
       {
         theme: 'Consider the lilies',
         bookId: 'matthew', bookName: 'Matthew', chapter: 6, verseStart: 25, verseEnd: 34,
-        explanation: `Jesus points to birds that don't store up and flowers that don't worry, and shows how completely your Father provides. Worry adds nothing to your life; instead he invites you to "seek first the kingdom" and trust him with tomorrow. Anxiety shrinks when we lift our eyes from ourselves to a caring Father who knows exactly what we need. Today has enough in it, and tomorrow is already in his hands. Seek him first, and let the rest follow.`,
+        explanation: `Jesus points to birds that don't store up and flowers that don't worry, and shows how completely your Father provides. Worry adds nothing to your life; instead he tells you to put God's kingdom first and trust him with tomorrow. Anxiety shrinks when we lift our eyes from ourselves to a caring Father who knows exactly what we need. Today has enough in it, and tomorrow is already in his hands. Seek him first, and let the rest follow.`,
       },
       {
         theme: 'Peace I leave with you',
         bookId: 'john', bookName: 'John', chapter: 14, verseStart: 25, verseEnd: 27,
-        explanation: `On the night before he died, Jesus gives his followers peace — "not as the world gives" — and tells their troubled hearts not to be afraid. He promises the Holy Spirit will remain with them, so this peace would outlast even his physical absence. His peace doesn't depend on everything going right; it's a gift he deliberately leaves with those he loves. You can receive it even now, in the middle of what's unfinished, because the Giver is still with you.`,
+        explanation: `On the night before he died, Jesus gives his followers a peace unlike anything the world can offer and tells their troubled hearts not to be afraid. He promises the Holy Spirit will remain with them, so this peace would outlast even his physical absence. His peace doesn't depend on everything going right; it's a gift he deliberately leaves with those he loves. You can receive it even now, in the middle of what's unfinished, because the Giver is still with you.`,
       },
     ],
   },
@@ -130,27 +130,27 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       {
         theme: 'Near to the brokenhearted',
         bookId: 'psalms', bookName: 'Psalms', chapter: 34, verseStart: 15, verseEnd: 19,
-        explanation: `The Lord's eyes and ears are turned toward those who hurt; he is "near to the brokenhearted" and "saves the crushed in spirit." David wrote this after his own season of fear and rescue, so he speaks from experience, not theory. Your tears are not hidden from God, and they do not push him away — nearness is his response to a broken heart. Whatever you are carrying, you can bring it to him honestly, knowing he is already close.`,
+        explanation: `The Lord's eyes and ears are turned toward those who hurt; he comes near to broken hearts and helps those whose spirits are crushed. David wrote this after his own season of fear and rescue, so he speaks from experience, not theory. Your tears are not hidden from God, and they do not push him away — nearness is his response to a broken heart. Whatever you are carrying, you can bring it to him honestly, knowing he is already close.`,
       },
       {
         theme: 'Joy comes in the morning',
         bookId: 'psalms', bookName: 'Psalms', chapter: 30, verseStart: 4, verseEnd: 12,
-        explanation: `Weeping may stay for the night, the psalm says, "but joy comes in the morning." God turns mourning into dancing — not by pretending the night away, but by promising a dawn beyond it. David sings this after surviving a brush with death, remembering that God's favor outlasts the hardship. If you are in the night now, the morning is still coming. Your grief is real, and so is the God who meets you on the other side of it.`,
+        explanation: `Weeping may stay for the night, the psalm says, yet joy returns with the morning. God turns mourning into dancing — not by pretending the night away, but by promising a dawn beyond it. David sings this after surviving a brush with death, remembering that God's favor outlasts the hardship. If you are in the night now, the morning is still coming. Your grief is real, and so is the God who meets you on the other side of it.`,
       },
       {
         theme: 'I lift my eyes to the hills',
         bookId: 'psalms', bookName: 'Psalms', chapter: 121, verseStart: 1, verseEnd: 8,
-        explanation: `When help feels far off, the psalmist lifts his eyes and remembers that his help comes from the Lord, "who made heaven and earth." This God watches over his people and never sleeps. It was a song for travelers on a hard road, a reminder that God guards every step of the journey. You don't have to keep watch alone — the One who keeps you never dozes off. He is with you in your coming and going, today and always.`,
+        explanation: `When help feels far off, the psalmist lifts his eyes and remembers that his help comes from the Lord, the maker of heaven and earth. This God watches over his people and never sleeps. It was a song for travelers on a hard road, a reminder that God guards every step of the journey. You don't have to keep watch alone — the One who keeps you never dozes off. He is with you in your coming and going, today and always.`,
       },
       {
         theme: 'Hope that does not disappoint',
         bookId: 'romans', bookName: 'Romans', chapter: 5, verseStart: 1, verseEnd: 5,
-        explanation: `Through Jesus we have peace with God, and in his hands even suffering is not wasted: it can produce endurance, then character, then hope. And this hope "does not put us to shame," because God's love has been poured into our hearts. Your pain is not pointless when it is held within his love. He can grow something in you through the hard road that the easy one never could — and the hope it forms will not let you down.`,
+        explanation: `Through Jesus we have peace with God, and in his hands even suffering is not wasted: it can produce endurance, then character, then hope. This hope does not leave us ashamed, because God's love has been poured into our hearts. Your pain is not pointless when it is held within his love. He can grow something in you through the hard road that the easy one never could — and the hope it forms will not let you down.`,
       },
       {
         theme: 'Light, momentary affliction',
         bookId: '2+corinthians', bookName: '2 Corinthians', chapter: 4, verseStart: 16, verseEnd: 18,
-        explanation: `Paul, who suffered greatly, calls his troubles "light and momentary" — not because they were small, but because he weighs them against an eternal weight of glory. He keeps his eyes fixed not on what is seen, but on what is unseen and lasting. Your struggle is real, yet it is not the whole story or the final word. When the present feels crushing, you can lift your eyes to what endures, and let eternity put today's weight in its true proportion.`,
+        explanation: `Paul, who suffered greatly, sees his troubles as light and temporary beside the eternal glory ahead — not because they were small, but because of what he weighs them against. He keeps his eyes fixed not on what is seen, but on what is unseen and lasting. Your struggle is real, yet it is not the whole story or the final word. When the present feels crushing, you can lift your eyes to what endures, and let eternity put today's weight in its true proportion.`,
       },
       {
         theme: 'Nothing can separate us',
@@ -160,7 +160,7 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       {
         theme: 'He will wipe every tear',
         bookId: 'revelation', bookName: 'Revelation', chapter: 21, verseStart: 1, verseEnd: 7,
-        explanation: `John is shown a new heaven and a new earth where God dwells with his people and wipes away every tear — where death, mourning, and pain are no more. This vision was given to suffering Christians so they could see how the whole story ends: not in despair, but in God making "all things new." The hardness you carry now has an expiration date. Let the promised ending steady you in the present and give your hope something solid to stand on.`,
+        explanation: `John is shown a new heaven and a new earth where God dwells with his people and wipes away every tear — where death, mourning, and pain are no more. This vision was given to suffering Christians so they could see how the whole story ends: not in despair, but in God making everything new. The hardness you carry now has an expiration date. Let the promised ending steady you in the present and give your hope something solid to stand on.`,
       },
     ],
   },
@@ -174,7 +174,7 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       {
         theme: 'Teach us to pray',
         bookId: 'matthew', bookName: 'Matthew', chapter: 6, verseStart: 5, verseEnd: 15,
-        explanation: `Jesus warns against showy, wordy prayer and instead gives us something simple — the Lord's Prayer. Prayer, he shows, is honest conversation with a Father who already knows what you need before you ask. It isn't a performance to get right, but a relationship to step into. So you don't need impressive words to begin. Start where Jesus starts, with "Our Father," and speak to the One who is already listening like a loving parent leaning in.`,
+        explanation: `Jesus warns against showy, wordy prayer and instead gives us something simple — the Lord's Prayer. Prayer, he shows, is honest conversation with a Father who already knows what you need before you ask. It isn't a performance to get right, but a relationship to step into. So you don't need impressive words to begin. Start by addressing God as your Father, and speak to the One who is already listening like a loving parent leaning in.`,
       },
       {
         theme: 'Ask, seek, knock',
@@ -184,27 +184,27 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       {
         theme: 'Pour out your heart',
         bookId: 'psalms', bookName: 'Psalms', chapter: 62, verseStart: 1, verseEnd: 8,
-        explanation: `The psalmist's soul waits in silence for God alone, his only rock and refuge, and out of that trust he invites us to "pour out your heart before him." David wrote this under real pressure, choosing to rest in God rather than panic. Prayer, then, can be raw and unfiltered — God is a safe enough place to empty everything you're holding. You don't have to tidy your feelings before you bring them. Pour them out; he can be trusted with all of it.`,
+        explanation: `The psalmist's soul waits in silence for God alone, his only rock and refuge, and out of that trust he invites us to pour our hearts out before God. David wrote this under real pressure, choosing to rest in God rather than panic. Prayer, then, can be raw and unfiltered — God is a safe enough place to empty everything you're holding. You don't have to tidy your feelings before you bring them. Pour them out; he can be trusted with all of it.`,
       },
       {
         theme: 'Pray without ceasing',
         bookId: '1+thessalonians', bookName: '1 Thessalonians', chapter: 5, verseStart: 16, verseEnd: 24,
-        explanation: `Paul gathers the Christian life into a few short words: "Rejoice always, pray without ceasing, give thanks in everything." Prayer becomes less a single event and more a running conversation woven through the whole day. These are his closing instructions to a young church, picturing ordinary life soaked in God's presence. Prayer isn't only for quiet moments set apart; you can turn toward God in the middle of anything. He is always within reach, so you can always speak to him.`,
+        explanation: `Paul ties together continual joy, prayer, and thanksgiving. Prayer becomes less a single event and more a running conversation woven through the whole day. These are his closing instructions to a young church, picturing ordinary life soaked in God's presence. Prayer isn't only for quiet moments set apart; you can turn toward God in the middle of anything. He is always within reach, so you can always speak to him.`,
       },
       {
         theme: 'When you lack words',
         bookId: 'romans', bookName: 'Romans', chapter: 8, verseStart: 26, verseEnd: 28,
-        explanation: `When we don't even know what to pray, Paul says the Spirit helps us, interceding "with groanings too deep for words." Our weakest, most wordless prayers are carried by God himself. He assures struggling believers that God is at work even in their silent longing. So you don't have to pray perfectly or find the right phrases. When words run out, the Spirit is already praying within you — and your honest groans are heard as clearly as any eloquent prayer.`,
+        explanation: `When we don't even know what to pray, Paul says the Spirit helps us and intercedes beyond what words can carry. Our weakest, most wordless prayers are carried by God himself. He assures struggling believers that God is at work even in their silent longing. So you don't have to pray perfectly or find the right phrases. When words run out, the Spirit is already praying within you — and your honest groans are heard as clearly as any eloquent prayer.`,
       },
       {
         theme: 'A prayer of trust',
         bookId: 'psalms', bookName: 'Psalms', chapter: 27, verseStart: 1, verseEnd: 8,
-        explanation: `"The Lord is my light and my salvation; whom shall I fear?" Amid real threats, the psalmist's confidence holds, and his one great desire is to dwell with God and seek his face. His fear is steadied not by escape, but by nearness to God. Prayer deepens when seeking God's face becomes the thing you most want, more than any single answer. Let your heart simply respond to his invitation — "Come" — and bring even your fears into his presence.`,
+        explanation: `Amid real threats, the psalmist looks to the Lord as his light and salvation, and his one great desire is to dwell with God and seek his face. His fear is steadied not by escape, but by nearness to God. Prayer deepens when seeking God's face becomes the thing you most want, more than any single answer. Let your heart answer the invitation to come near, and bring even your fears into his presence.`,
       },
       {
         theme: 'Prayer with thanksgiving',
         bookId: 'colossians', bookName: 'Colossians', chapter: 4, verseStart: 2, verseEnd: 6,
-        explanation: `Paul urges us to "continue steadfastly in prayer, being watchful in it with thanksgiving." Prayer stays alive through faithful attention and gratitude, not occasional bursts. Writing from chains, he even asks others to pray for him — showing how prayer knits believers together and keeps hearts awake to God. A steady, grateful habit matters more than a perfect one. Begin simply, give thanks as you go, and keep at it, and over time prayer becomes the steady rhythm of your life with God.`,
+        explanation: `Paul calls us to steadfast, watchful, thankful prayer. Prayer stays alive through faithful attention and gratitude, not occasional bursts. Writing from chains, he even asks others to pray for him — showing how prayer knits believers together and keeps hearts awake to God. A steady, grateful habit matters more than a perfect one. Begin simply, give thanks as you go, and keep at it, and over time prayer becomes the steady rhythm of your life with God.`,
       },
     ],
   },
@@ -218,17 +218,17 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       {
         theme: 'For God so loved the world',
         bookId: 'john', bookName: 'John', chapter: 3, verseStart: 16, verseEnd: 21,
-        explanation: `God so loved the world that he gave his only Son, so that whoever believes in him would not perish but have eternal life. Jesus says this quietly to a curious religious leader at night, summing up the whole gospel in a sentence — and his aim is not to condemn but to save. "The world" is wide enough to include you. God's love is not a vague feeling but a costly gift, already given; all that remains is to receive it.`,
+        explanation: `God so loved the world that he gave his only Son, so that whoever believes in him would not perish but have eternal life. Jesus says this quietly to a curious religious leader at night, summing up the whole gospel in a sentence — and his aim is not to condemn but to save. The whole world is wide enough to include you. God's love is not a vague feeling but a costly gift, already given; all that remains is to receive it.`,
       },
       {
         theme: 'Love beyond knowledge',
         bookId: 'ephesians', bookName: 'Ephesians', chapter: 3, verseStart: 14, verseEnd: 21,
-        explanation: `Paul prays that ordinary believers would grasp the width and length and height and depth of Christ's love — a love that "surpasses knowledge" — and so be "filled with all the fullness of God." Notice that he has to pray for it: this love is bigger than our understanding of it, something we keep discovering rather than master. However much you think you know of God's love, there is more. You can ask, as Paul did, to be rooted deeper in a love you will never reach the end of.`,
+        explanation: `Paul prays that ordinary believers would grasp the width and length and height and depth of Christ's love, which reaches beyond knowledge and fills life with God's fullness. Notice that he has to pray for it: this love is bigger than our understanding of it, something we keep discovering rather than master. However much you think you know of God's love, there is more. You can ask, as Paul did, to be rooted deeper in a love you will never reach the end of.`,
       },
       {
         theme: 'While we were still sinners',
         bookId: 'romans', bookName: 'Romans', chapter: 5, verseStart: 6, verseEnd: 11,
-        explanation: `Here is the proof of God's love: Christ died for us "while we were still sinners" — not after we cleaned ourselves up, but while we were weak, ungodly, even his enemies. He made the first move toward us, at the highest cost. This means you can stop trying to earn your way into his love. He loved you at your absolute worst, with his eyes wide open, and that same love holds you now. Nothing in you is too unworthy for a love like that.`,
+        explanation: `Here is the proof of God's love: Christ died for us before we cleaned ourselves up, while we were weak, ungodly, even his enemies. He made the first move toward us, at the highest cost. This means you can stop trying to earn your way into his love. He loved you at your absolute worst, with his eyes wide open, and that same love holds you now. Nothing in you is too unworthy for a love like that.`,
       },
       {
         theme: 'The Father runs to meet you',
@@ -238,7 +238,7 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       {
         theme: 'Called children of God',
         bookId: '1+john', bookName: '1 John', chapter: 3, verseStart: 1, verseEnd: 3,
-        explanation: `"See what kind of love the Father has given us, that we should be called children of God" — and that is exactly what we are, even if the world doesn't recognize it. John writes to assure believers of their secure place in God's family. You are not merely forgiven and kept at arm's length; you are adopted, brought in, named as his own. Let "child of God" be the identity you live from today — more true of you than any other name you carry.`,
+        explanation: `John marvels at the Father's love in calling us his children, and that is exactly what we are, even if the world doesn't recognize it. John writes to assure believers of their secure place in God's family. You are not merely forgiven and kept at arm's length; you are adopted, brought in, named as his own. Let being God's child be the identity you live from today — more true of you than any other name you carry.`,
       },
       {
         theme: 'What love looks like',
@@ -248,7 +248,7 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       {
         theme: 'God is love',
         bookId: '1+john', bookName: '1 John', chapter: 4, verseStart: 9, verseEnd: 19,
-        explanation: `"God is love," John writes, and he proves it by sending his Son so that we might live. Because God loved us first, we are now free to love in return — and "perfect love casts out fear." The whole Christian life rests on being loved by God before we ever loved him. So you don't love, forgive, or rest in order to earn his favor; you do it because you already have it. Let his perfect love begin, today, to quiet your fear.`,
+        explanation: `John teaches that God's nature is love, shown by sending his Son so that we might live. Because God loved us first, we are now free to love in return, and mature love drives out fear. The whole Christian life rests on being loved by God before we ever loved him. So you don't love, forgive, or rest in order to earn his favor; you do it because you already have it. Let his perfect love begin, today, to quiet your fear.`,
       },
     ],
   },
@@ -262,52 +262,52 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       {
         theme: 'In the beginning, God',
         bookId: 'genesis', bookName: 'Genesis', chapter: 1, verseStart: 1, verseEnd: 13,
-        explanation: `The Bible opens not with an argument but with a Person: "In the beginning, God." He speaks, and light, sky, sea, and dry land come into being — orderly, good, and on purpose. Everything that exists begins with him, and everything he makes he calls good. Before the world had a maker's mark, it had a Maker. The same God who spoke order into formless chaos can speak into the chaos you carry, and his first word over creation is still: good.`,
+        explanation: `The Bible opens not with an argument but with God already present at the beginning. He speaks, and light, sky, sea, and dry land come into being — orderly, good, and on purpose. Everything that exists begins with him, and everything he makes he calls good. Before the world had a maker's mark, it had a Maker. The same God who spoke order into formless chaos can speak into the chaos you carry, and his first word over creation is still good.`,
       },
       {
         theme: 'Made in his image',
         bookId: 'genesis', bookName: 'Genesis', chapter: 1, verseStart: 26, verseEnd: 31,
-        explanation: `God makes human beings "in his image," male and female, blesses them, and then looks over all he has made and calls it "very good." People are not accidents or afterthoughts; we stand at the center of creation as image-bearers of God himself. This means your worth is not earned, measured by others, or up for debate — it is given by your Maker and stamped into who you are. You can carry yourself today as someone made on purpose, in the image of God, and called very good.`,
+        explanation: `God makes human beings in his image, male and female, blesses them, and then looks over all he has made and calls it very good. People are not accidents or afterthoughts; we stand at the center of creation as image-bearers of God himself. This means your worth is not earned, measured by others, or up for debate — it is given by your Maker and stamped into who you are. You can carry yourself today as someone made on purpose, in the image of God, and called very good.`,
       },
       {
         theme: 'What went wrong',
         bookId: 'genesis', bookName: 'Genesis', chapter: 3, verseStart: 1, verseEnd: 13,
-        explanation: `Tempted to doubt God's goodness, the first humans take what was forbidden, and shame, blame, and hiding enter the world. This is the fracture the rest of the Bible sets out to heal — sin separating us from God and from one another. We still hide and point fingers, just as they did. But notice the most hopeful detail: God comes walking into the garden, calling, "Where are you?" Even in our hiding, he is the One who comes looking for us.`,
+        explanation: `Tempted to doubt God's goodness, the first humans take what was forbidden, and shame, blame, and hiding enter the world. This is the fracture the rest of the Bible sets out to heal — sin separating us from God and from one another. We still hide and point fingers, just as they did. But notice the most hopeful detail: God comes walking into the garden and calls them out of hiding. Even in our hiding, he is the One who comes looking for us.`,
       },
       {
         theme: 'A promise to Abraham',
         bookId: 'genesis', bookName: 'Genesis', chapter: 12, verseStart: 1, verseEnd: 9,
-        explanation: `God calls Abram to leave everything familiar and follow him, promising to bless him and, through him, "all the families of the earth." Abram goes, trusting a promise he cannot yet see fulfilled. This is God's rescue plan beginning — one family through whom blessing will eventually reach the whole world in Christ. Faith often means stepping out before the whole path is clear. You can trust God's promises one step at a time, knowing the One who calls you also goes with you.`,
+        explanation: `God calls Abram to leave everything familiar and follow him, promising that blessing will reach every family of the earth through him. Abram goes, trusting a promise he cannot yet see fulfilled. This is God's rescue plan beginning — one family through whom blessing will eventually reach the whole world in Christ. Faith often means stepping out before the whole path is clear. You can trust God's promises one step at a time, knowing the One who calls you also goes with you.`,
       },
       {
         theme: 'The Lord rescues his people',
         bookId: 'exodus', bookName: 'Exodus', chapter: 14, verseStart: 13, verseEnd: 22,
-        explanation: `Trapped between the sea and an advancing army, Israel is told, "Stand firm and see the salvation of the Lord." Then God parts the waters and brings them through on dry ground. The Exodus became the great rescue Israel remembered forever as proof that God saves. When you are cornered and out of options, God can still make a way where there is none. Salvation is finally his work, not yours — sometimes the most faithful thing is to stand firm and watch him act.`,
+        explanation: `Trapped between the sea and an advancing army, Israel is told to stand firm and watch God rescue them. Then God parts the waters and brings them through on dry ground. The Exodus became the great rescue Israel remembered forever as proof that God saves. When you are cornered and out of options, God can still make a way where there is none. Salvation is finally his work, not yours — sometimes the most faithful thing is to stand firm and watch him act.`,
       },
       {
         theme: 'A Savior promised',
         bookId: 'isaiah', bookName: 'Isaiah', chapter: 9, verseStart: 2, verseEnd: 7,
-        explanation: `Centuries before Bethlehem, Isaiah promises a child who will be called "Wonderful Counselor, Mighty God, Everlasting Father, Prince of Peace" — a King whose government and peace will never end. He speaks this light into a dark and fearful time, foretelling One from David's line who would set everything right. The hope of the world was promised long before it arrived, and God kept his word across the centuries. The same God still keeps his promises to you; what he says, he will do, in his time.`,
+        explanation: `Centuries before Bethlehem, Isaiah promises a child known as a wonderful counselor, mighty God, everlasting father, and prince of peace — a King whose government and peace will never end. He speaks this light into a dark and fearful time, foretelling One from David's line who would set everything right. The hope of the world was promised long before it arrived, and God kept his word across the centuries. The same God still keeps his promises to you; what he says, he will do, in his time.`,
       },
       {
         theme: 'He carried our sorrows',
         bookId: 'isaiah', bookName: 'Isaiah', chapter: 53, verseStart: 3, verseEnd: 6,
-        explanation: `Isaiah describes a servant "pierced for our transgressions" and "crushed for our iniquities," who carries our sorrows and our sins so that "by his wounds we are healed." Written long before the cross, it points ahead to how the promised Savior would rescue us — by bearing what we deserved. Your wrongs were not ignored or excused; they were carried, willingly, by another. Healing comes not from pretending you are fine, but from the One who took your guilt upon himself so you could go free.`,
+        explanation: `Isaiah describes a servant wounded because of human sin, carrying our sorrows and guilt so that healing can come through his suffering. Written long before the cross, it points ahead to how the promised Savior would rescue us — by bearing what we deserved. Your wrongs were not ignored or excused; they were carried, willingly, by another. Healing comes not from pretending you are fine, but from the One who took your guilt upon himself so you could go free.`,
       },
       {
         theme: 'The Savior is born',
         bookId: 'luke', bookName: 'Luke', chapter: 2, verseStart: 1, verseEnd: 14,
-        explanation: `The long-promised Savior finally arrives — not in a palace, but wrapped in cloths and laid in a manger. Angels break into the night with "good news of great joy": "a Savior, who is Christ the Lord." Luke ties the whole story together, for this is the very child Isaiah foretold. Every promise from Genesis onward has been quietly moving toward this moment. God came near, exactly as he said he would — and a God who keeps a promise this large can be trusted with yours.`,
+        explanation: `The long-promised Savior finally arrives — not in a palace, but wrapped in cloths and laid in a manger. Angels break into the night announcing good news and naming the child as Savior and Lord. Luke ties the whole story together, for this is the very child Isaiah foretold. Every promise from Genesis onward has been quietly moving toward this moment. God came near, exactly as he said he would — and a God who keeps a promise this large can be trusted with yours.`,
       },
       {
         theme: 'He laid down his life',
         bookId: 'luke', bookName: 'Luke', chapter: 23, verseStart: 32, verseEnd: 46,
-        explanation: `On the cross, Jesus forgives the very people crucifying him and welcomes a dying criminal into paradise. The promised servant is now carrying our sins, just as Isaiah foretold. Here all the threads meet — the rescue begun with Abraham and pictured at the sea reaches its climax. This is where the broken world of Genesis 3 begins to be put right. And the mercy poured out here leaves no one beyond its reach; like the criminal beside him, you need only turn, and you are welcomed.`,
+        explanation: `On the cross, Jesus forgives the very people crucifying him and welcomes a dying criminal into paradise. The promised servant is now carrying our sins, just as Isaiah foretold. Here all the threads meet — the rescue begun with Abraham and pictured at the sea reaches its climax. This is where the broken world introduced in the garden begins to be put right. And the mercy poured out here leaves no one beyond its reach; like the criminal beside him, you need only turn, and you are welcomed.`,
       },
       {
         theme: 'He is risen',
         bookId: 'luke', bookName: 'Luke', chapter: 24, verseStart: 1, verseEnd: 12,
-        explanation: `The women come to the tomb with spices and grief, only to hear, "He is not here, but has risen." Death is defeated, and the entire story turns toward new life. The resurrection confirms that Jesus is exactly who he claimed to be and that God's long rescue plan has succeeded. The story that began "in the beginning" now opens into a new creation — and the invitation to follow the risen Jesus is yours. Wherever you need new life, his resurrection means it is possible.`,
+        explanation: `The women come to the tomb with spices and grief, only to meet messengers announcing that Jesus has risen. Death is defeated, and the entire story turns toward new life. The resurrection confirms that Jesus is exactly who he claimed to be and that God's long rescue plan has succeeded. The story that began with creation now opens into a new creation — and the invitation to follow the risen Jesus is yours. Wherever you need new life, his resurrection means it is possible.`,
       },
     ],
   },
@@ -326,7 +326,7 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       {
         theme: 'Abide in the vine',
         bookId: 'john', bookName: 'John', chapter: 15, verseStart: 1, verseEnd: 11,
-        explanation: `On his last night, Jesus gives his friends a picture to live by: he is the vine, and they are branches. Fruit doesn't come from a branch straining harder; it comes from staying connected — "apart from me you can do nothing." The Christian life, he says, is less about performing for God and more about remaining in him, the way a branch simply stays where the life is. So begin there. Stay close, keep talking to him, keep returning — and let him grow in you what you could never force.`,
+        explanation: `On his last night, Jesus gives his friends a picture to live by: he is the vine, and they are branches. Fruit doesn't come from a branch straining harder; it comes from staying connected, because life apart from him cannot bear fruit. The Christian life, he says, is less about performing for God and more about remaining in him, the way a branch simply stays where the life is. So begin there. Stay close, keep talking to him, keep returning — and let him grow in you what you could never force.`,
       },
       {
         theme: 'Fruit the Spirit grows',
@@ -351,7 +351,7 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
       {
         theme: 'He who began a good work',
         bookId: 'philippians', bookName: 'Philippians', chapter: 1, verseStart: 3, verseEnd: 6,
-        explanation: `Paul looks at a young church he loves and tells them the ground of his confidence — not their discipline or progress, but this: "he who began a good work in you will bring it to completion at the day of Jesus Christ." What God starts, God finishes. These days of reading are not a course you've completed; they are the early pages of a work he has begun in you and intends to see through. So keep walking — imperfectly, honestly, one day at a time — held by the One who never abandons what he starts.`,
+        explanation: `Paul looks at a young church he loves and grounds his confidence not in their discipline or progress, but in God's commitment to finish the good work he began in them. What God starts, God finishes. These days of reading are not a course you've completed; they are the early pages of a work he has begun in you and intends to see through. So keep walking — imperfectly, honestly, one day at a time — held by the One who never abandons what he starts.`,
       },
     ],
   },

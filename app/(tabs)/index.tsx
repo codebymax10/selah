@@ -347,7 +347,17 @@ export default function HomeScreen() {
     setDevotionalLoading(true);
     try {
       const ref = `${returnVerse.bookName} ${returnVerse.chapter}:${returnVerse.verse}`;
-      const result = await generateDevotional(effectiveVerseText, ref);
+      const result = await generateDevotional(
+        effectiveVerseText,
+        ref,
+        {
+          bookId: returnVerse.bookId,
+          chapter: returnVerse.chapter,
+          verseStart: returnVerse.verse,
+          verseEnd: returnVerse.verseEnd ?? returnVerse.verse,
+        },
+        translation,
+      );
       setDevotional(result);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {

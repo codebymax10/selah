@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Translation } from '@/constants/BibleBooks';
+import { selectPassageVerses } from './selectPassageVerses.ts';
 // Relative with an explicit extension (not the '@/' alias) so node's
 // type-stripping test runner can resolve this runtime import — the '@/' alias
 // only works for type-only imports, which node erases.
@@ -187,27 +188,9 @@ export async function fetchChapter(
   }
 }
 
-// Slice a chapter down to the focused passage. A model-supplied verseStart can
-// run past the end of the chapter (e.g. "verse 25" of a 6-verse psalm); clamp it
-// back to the last verse so the reader still gets a real, focused passage instead
-// of silently being shown the whole chapter. Falls back to the whole chapter only
-// if nothing matches at all (e.g. an empty/garbled chapter response).
-function sliceVerses(
-  verses: BibleVerse[],
-  verseStart: number,
-  verseEnd: number | undefined,
-): BibleVerse[] {
-  if (!verses.length) return verses;
-  const lastVerse = verses[verses.length - 1].verse;
-  const start = Math.min(verseStart, lastVerse);
-  const sliced = verses.filter(
-    v => v.verse >= start && (verseEnd == null || v.verse <= verseEnd),
-  );
-  return sliced.length ? sliced : verses;
-}
-
 // Fetch a chapter and return just the focused passage's verses in the given
-// translation.
+// translation. Invalid endpoints fail closed instead of substituting another
+// real verse under the requested reference.
 export async function fetchPassageVerses(
   bookId: string,
   chapter: number,
@@ -216,7 +199,9 @@ export async function fetchPassageVerses(
   translation: Translation,
 ): Promise<BibleVerse[]> {
   const data = await fetchChapter(bookId, chapter, translation);
-  return sliceVerses(data.verses, verseStart, verseEnd);
+  const selected = selectPassageVerses(data.verses, verseStart, verseEnd);
+  if (!selected) throw new Error('Invalid passage selection');
+  return selected;
 }
 
 // Synchronous cache read: the focused passage if its chapter is already cached,
@@ -230,7 +215,9 @@ export function getCachedPassageVerses(
   translation: Translation,
 ): BibleVerse[] | null {
   const data = cache.get(cacheKey(bookId, chapter, translation));
-  return data ? sliceVerses(data.verses, verseStart, verseEnd) : null;
+  return data
+    ? selectPassageVerses(data.verses, verseStart, verseEnd)
+    : null;
 }
 
 // The focused passage's text in the given translation, joined into a clean quote

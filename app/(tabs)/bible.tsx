@@ -67,6 +67,7 @@ import { EXPLANATION_STUDY_MARKER } from '@/lib/aiConstants';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
+import type { ScriptureSourcePayload } from '@/lib/openRouterProxy';
 import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
 import { setAndroidTabBarVisible } from '@/lib/androidTabBarVisibility';
 import {
@@ -160,6 +161,7 @@ type AiExplainRequest = {
   reference: string;
   passageText: string;
   preview: string;
+  source: ScriptureSourcePayload;
   // Structured form of the passage so the explanation can be saved to the
   // Library as an insight (SavedInsight.passages drives the detail view's
   // passage cards and its "Read" jump back into the reader).
@@ -985,6 +987,7 @@ export default function BibleScreen() {
       reference,
       passageText: selectedVerseText,
       preview,
+      source: { bookId, chapter, verseNumbers: selected },
       passages,
     };
   }
@@ -995,6 +998,7 @@ export default function BibleScreen() {
       reference: `${bookName} ${chapter}`,
       passageText: buildChapterPassageText(),
       preview: `${verses.length} verses in ${translation.toUpperCase()}`,
+      source: { bookId, chapter },
       // One passage standing in for the whole chapter — its "Read" button in
       // the Library reopens the chapter.
       passages: verses.length > 0
@@ -1046,6 +1050,7 @@ export default function BibleScreen() {
         reference: request.reference,
         passageText: request.passageText,
         translation,
+        source: request.source,
         readerName,
       });
       if (aiRequestId.current === requestId) {
@@ -1159,6 +1164,7 @@ export default function BibleScreen() {
         reference: `${bookName} ${chapter}`,
         passageText: buildChapterPassageText(),
         translation,
+        source: { bookId, chapter },
         readerName,
         stage: 'open',
         exchanges: [],
@@ -1263,6 +1269,7 @@ export default function BibleScreen() {
         reference: `${bookName} ${chapter}`,
         passageText: buildChapterPassageText(),
         translation,
+        source: { bookId, chapter },
         readerName,
         stage: closing ? 'close' : 'continue',
         exchanges,
@@ -1975,6 +1982,7 @@ export default function BibleScreen() {
         onToggleSave={toggleAiInsightSaved}
         passageText={aiRequest?.passageText ?? ''}
         translation={translation}
+        source={aiRequest?.source}
         readerName={readerName}
         onChatUpdate={handleAiChatUpdate}
       />

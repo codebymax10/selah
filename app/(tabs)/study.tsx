@@ -19,12 +19,11 @@ import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import WrapText from '@/components/WrapText';
 import { Colors } from '@/constants/Colors';
-import { OLD_TESTAMENT, NEW_TESTAMENT } from '@/constants/BibleBooks';
+import { OLD_TESTAMENT, NEW_TESTAMENT, isTranslation } from '@/constants/BibleBooks';
 import { useLibrary } from '@/lib/useLibrary';
 import type { SavedHighlight, SavedInsight, SavedNote, SavedReflection } from '@/lib/useLibrary';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import ExplanationSheet from '@/components/ExplanationSheet';
-import type { Translation } from '@/constants/BibleBooks';
 import type { BibleChatMessage } from '@/lib/bibleExplain';
 import { useLastRead } from '@/lib/useLastRead';
 import { useTranslation } from '@/lib/useTranslation';
@@ -923,7 +922,21 @@ export default function LibraryScreen() {
         saved={viewExplanationSaved}
         onToggleSave={toggleViewExplanationSaved}
         passageText={viewExplanation?.passages.map(p => `${p.verse}. ${p.text}`).join('\n') ?? ''}
-        translation={(viewExplanation?.translation ?? 'esv') as Translation}
+        translation={isTranslation(viewExplanation?.translation)
+          ? viewExplanation.translation
+          : 'web'}
+        source={viewExplanation?.passages[0]
+          ? viewExplanation.question.includes(':')
+            ? {
+                bookId: viewExplanation.passages[0].bookId,
+                chapter: viewExplanation.passages[0].chapter,
+                verseNumbers: viewExplanation.passages.map(p => p.verse),
+              }
+            : {
+                bookId: viewExplanation.passages[0].bookId,
+                chapter: viewExplanation.passages[0].chapter,
+              }
+          : undefined}
         readerName={readerName}
         initialChat={viewExplanation?.chat}
         onChatUpdate={handleViewExplanationChatUpdate}

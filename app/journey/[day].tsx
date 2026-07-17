@@ -40,6 +40,8 @@ import { dayReference, type JourneyDay } from '@/lib/journey/types';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { useLastRead } from '@/lib/useLastRead';
 import { NativeTabBar } from '@/modules/liquid-glass';
+import type { Translation } from '@/constants/BibleBooks';
+import type { ScriptureSourcePayload } from '@/lib/openRouterProxy';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // By Lamplight.
@@ -235,6 +237,15 @@ export default function JourneyDayScreen() {
   const explainSeqRef = useRef(0);
 
   const reference = day ? dayReference(day) : '';
+  const scriptureSource = useMemo<ScriptureSourcePayload | undefined>(() => day
+    ? {
+        bookId: day.bookId,
+        chapter: day.chapter,
+        verseStart: day.verseStart,
+        verseEnd: day.verseEnd ?? day.verseStart,
+      }
+    : undefined,
+  [day]);
   const passageText = useMemo(
     () => (verses ? verses.map(v => `${v.verse}. ${v.text.trim()}`).join('\n') : ''),
     [verses],
@@ -387,6 +398,7 @@ export default function JourneyDayScreen() {
         reference,
         passageText,
         translation,
+        source: scriptureSource,
         style: 'devotional',
       });
       if (seq !== explainSeqRef.current) {
@@ -402,7 +414,7 @@ export default function JourneyDayScreen() {
       setExplainError(e instanceof Error ? e.message : 'Couldn’t write the explanation. Please try again.');
       setExplaining(false);
     }
-  }, [day, journey, passageText, explaining, reference, setDayExplanation, dayIndex, translation]);
+  }, [day, journey, passageText, explaining, reference, scriptureSource, setDayExplanation, dayIndex, translation]);
 
   // Day or translation switched while an explanation was mid-handshake: apply a
   // finished-but-unrevealed text and reset the ring state so `explaining` can't
@@ -732,6 +744,7 @@ export default function JourneyDayScreen() {
               reference={reference}
               passageText={passageText}
               translation={translation}
+              source={scriptureSource}
               existing={day.reflection}
               onInputFocus={focusReflectionInput}
               onInputBlur={blurReflectionInput}
@@ -750,6 +763,8 @@ export default function JourneyDayScreen() {
               p={p}
               theme={day.theme}
               passageText={passageText}
+              source={scriptureSource}
+              translation={translation}
               existing={day.prayer}
               onSaved={prayer => setDayPrayer(dayIndex, prayer)}
             />
@@ -936,6 +951,7 @@ function ReflectBlock({
   reference,
   passageText,
   translation,
+  source,
   existing,
   onInputFocus,
   onInputBlur,
@@ -944,7 +960,8 @@ function ReflectBlock({
   p: Pal;
   reference: string;
   passageText: string;
-  translation: string;
+  translation: Translation;
+  source?: ScriptureSourcePayload;
   existing?: { questions: string[]; answers: string[]; response?: string };
   onInputFocus: () => void;
   onInputBlur: () => void;
@@ -970,7 +987,8 @@ function ReflectBlock({
       const q = await generateJourneyReflectionQuestion({
         reference,
         passageText,
-        translation: translation as never,
+        translation,
+        source,
       });
       setQuestion(q);
       setLoadingQuestion(false);
@@ -996,7 +1014,8 @@ function ReflectBlock({
       const close = await generateJourneyReflectionClose({
         reference,
         passageText,
-        translation: translation as never,
+        translation,
+        source,
         question,
         answer: answer.trim(),
       });
@@ -1085,12 +1104,16 @@ function PrayBlock({
   p,
   theme,
   passageText,
+  source,
+  translation,
   existing,
   onSaved,
 }: {
   p: Pal;
   theme: string;
   passageText: string;
+  source?: ScriptureSourcePayload;
+  translation: Translation;
   existing?: string;
   onSaved: (prayer: string) => void;
 }) {
@@ -1111,6 +1134,8 @@ function PrayBlock({
       const result = await generateQuickPrayer(
         `Help me take this to heart: ${theme}.`,
         passageText,
+        source,
+        translation,
       );
       onSaved(result);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

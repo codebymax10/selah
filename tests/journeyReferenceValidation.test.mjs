@@ -75,6 +75,40 @@ test('custom journeys drop a range whose ending verse does not exist', async () 
   assert.equal(days.some(day => day.verseEnd === 99), false);
 });
 
+test('custom journeys allow a range with a translation-specific internal verse gap', async () => {
+  const { verifyJourneyDayReferences } = await loadValidator();
+  assert.equal(typeof verifyJourneyDayReferences, 'function');
+  const [day] = await verifyJourneyDayReferences(
+    [{
+      index: 0,
+      completed: false,
+      theme: 'Faith and surrender',
+      bookId: 'matthew',
+      bookName: 'Matthew',
+      chapter: 17,
+      verseStart: 20,
+      verseEnd: 22,
+    }],
+    async () => ({
+      verses: [{ verse: 20 }, { verse: 22 }],
+    }),
+  );
+
+  assert.equal(day?.verseStart, 20);
+  assert.equal(day?.verseEnd, 22);
+});
+
+test('custom journeys reject reversed ranges instead of silently changing them', async () => {
+  const { verifyJourneyDayReferences } = await loadValidator();
+  assert.equal(typeof verifyJourneyDayReferences, 'function');
+  const days = await verifyJourneyDayReferences(
+    [{ ...validDays[0], verseStart: 5, verseEnd: 3 }],
+    loadPsalm56,
+  );
+
+  assert.equal(days.length, 0);
+});
+
 test('custom journeys fail closed when too few verified days remain', async () => {
   const { verifyJourneyDayReferences } = await loadValidator();
   assert.equal(typeof verifyJourneyDayReferences, 'function');

@@ -6,10 +6,11 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
-  buildOperation,
+  buildVerifiedOperation,
   OperationValidationError,
   type AiFeature,
 } from './operations.ts';
+import { createChapterLoader } from './chapterLoader.ts';
 import { processCandidate } from './responseValidation.ts';
 
 type RequestBody = {
@@ -79,7 +80,9 @@ Deno.serve(async (req) => {
 
   let operation;
   try {
-    operation = buildOperation(body.operation, body.payload);
+    operation = await buildVerifiedOperation(body.operation, body.payload, {
+      loadChapter: createChapterLoader({ supabaseUrl, anonKey, authHeader }),
+    });
   } catch (error) {
     const message = error instanceof OperationValidationError ? error.message : 'Invalid operation payload';
     return json(req, { error: message }, 400);
@@ -209,7 +212,7 @@ Deno.serve(async (req) => {
       console.warn(`[openrouter-chat] ${operation.operation} hit max_tokens=${operation.maxTokens} (attempt ${attempt})`);
       continue;
     }
-    const accepted = processCandidate(operation, candidate);
+    const accepted = await processCandidate(operation, candidate);
     if (accepted !== null) {
       content = accepted;
       break;

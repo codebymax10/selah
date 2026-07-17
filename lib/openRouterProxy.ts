@@ -40,7 +40,16 @@ type ReaderProfilePayload = {
   customNeed?: string;
 };
 
+export type ScriptureSourcePayload = {
+  bookId: string;
+  chapter: number;
+  verseStart?: number;
+  verseEnd?: number;
+  verseNumbers?: number[];
+};
+
 type PassagePayload = {
+  bookId: string;
   bookName: string;
   chapter: number;
   verse: number;
@@ -71,6 +80,7 @@ export type AiOperationPayloads = {
     reference: string;
     passageText: string;
     translation: string;
+    source?: ScriptureSourcePayload;
     readerName?: string | null;
   };
   bible_devotional_explain: AiOperationPayloads['bible_explain'];
@@ -79,6 +89,7 @@ export type AiOperationPayloads = {
     passageText: string;
     translation: string;
     context: 'reader' | 'journey';
+    source?: ScriptureSourcePayload;
   };
   bible_reflection_chat: {
     reference: string;
@@ -87,11 +98,13 @@ export type AiOperationPayloads = {
     readerName?: string | null;
     stage: 'open' | 'continue' | 'close';
     exchanges: { question: string; answer: string }[];
+    source?: ScriptureSourcePayload;
   };
   journey_reflect_question: {
     reference: string;
     passageText: string;
     translation: string;
+    source?: ScriptureSourcePayload;
   };
   journey_reflect_close: {
     reference: string;
@@ -99,6 +112,7 @@ export type AiOperationPayloads = {
     translation: string;
     question: string;
     answer: string;
+    source?: ScriptureSourcePayload;
   };
   bible_passage_chat: {
     reference: string;
@@ -106,11 +120,13 @@ export type AiOperationPayloads = {
     translation: string;
     messages: { role: 'user' | 'assistant'; content: string }[];
     readerName?: string | null;
+    source?: ScriptureSourcePayload;
   };
   journey_generate: {
     profile: ReaderProfilePayload;
     focus?: string;
     previousTitle?: string;
+    translation: string;
   };
   journey_revise: {
     profile: ReaderProfilePayload;
@@ -127,9 +143,20 @@ export type AiOperationPayloads = {
         verseEnd: number;
       }[];
     };
+    translation: string;
   };
-  quick_prayer: { heart: string; passageText?: string };
-  quick_devotional: { verseText: string; reference: string };
+  quick_prayer: {
+    heart: string;
+    passageText?: string;
+    source?: ScriptureSourcePayload;
+    translation?: string;
+  };
+  quick_devotional: {
+    verseText: string;
+    reference: string;
+    source?: ScriptureSourcePayload;
+    translation?: string;
+  };
 };
 
 const OPERATION_FEATURE: Record<AiOperation, AiFeature> = {

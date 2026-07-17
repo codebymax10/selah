@@ -48,10 +48,10 @@ export async function verifyJourneyDayReferences<
       if (!available) return false;
       const end = day.verseEnd ?? day.verseStart;
       if (end < day.verseStart) return false;
-      for (let verse = day.verseStart; verse <= end; verse += 1) {
-        if (!available.has(verse)) return false;
-      }
-      return true;
+      // Some translations omit a verse number while preserving the surrounding
+      // text. A range is valid when both endpoints exist; internal numbering
+      // gaps must not make an otherwise real passage disappear.
+      return available.has(day.verseStart) && available.has(end);
     })
     .map((day, index) => ({ ...day, index }));
 }

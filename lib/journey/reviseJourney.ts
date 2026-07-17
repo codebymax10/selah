@@ -46,6 +46,7 @@ export async function reviseJourney(args: {
     focus,
     instruction,
     currentPlan: serializeForPrompt(journey),
+    translation,
   }, 'Journey revision failed');
 
   return finalizeJourney(content, translation, profile);

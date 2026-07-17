@@ -1,7 +1,7 @@
 import type { Translation } from '@/constants/BibleBooks';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { BIBLE_REFLECTION_QUESTION_COUNT } from '@/lib/aiConstants';
-import { callOpenRouterProxy } from '@/lib/openRouterProxy';
+import { callOpenRouterProxy, type ScriptureSourcePayload } from '@/lib/openRouterProxy';
 
 type ExplainKind = 'chapter' | 'verse';
 
@@ -14,6 +14,7 @@ type ExplainOptions = {
   reference: string;
   passageText: string;
   translation: Translation;
+  source?: ScriptureSourcePayload;
   style?: ExplainStyle;
   // The reader's first name, woven in so the reading speaks to them — never
   // forced (the prompt is told it may use it at most once).
@@ -27,6 +28,7 @@ type ReflectOptions = {
   // Reader reflections count against the 'explanation' taste; journey-day
   // reflections count against the journey's own allowance.
   feature?: 'explanation' | 'journey_day';
+  source?: ScriptureSourcePayload;
 };
 
 export type BibleChatMessage = {
@@ -95,6 +97,7 @@ export async function explainBiblePassage({
   reference,
   passageText,
   translation,
+  source,
   style = 'sections',
   readerName,
 }: ExplainOptions): Promise<string> {
@@ -106,6 +109,7 @@ export async function explainBiblePassage({
       reference,
       passageText: truncatePassage(passageText),
       translation,
+      source,
       readerName,
     },
     'Explanation request failed',
@@ -116,6 +120,7 @@ export async function generateBibleReflectionQuestions({
   reference,
   passageText,
   translation,
+  source,
   feature = 'explanation',
 }: ReflectOptions): Promise<string[]> {
   const content = await callOpenRouterProxy('bible_reflection', {
@@ -123,6 +128,7 @@ export async function generateBibleReflectionQuestions({
     passageText: truncatePassage(passageText),
     translation,
     context: feature === 'journey_day' ? 'journey' : 'reader',
+    source,
   }, 'Reflection request failed');
 
   try {
@@ -138,15 +144,18 @@ export async function generateJourneyReflectionQuestion({
   reference,
   passageText,
   translation,
+  source,
 }: {
   reference: string;
   passageText: string;
   translation: Translation;
+  source?: ScriptureSourcePayload;
 }): Promise<string> {
   const content = await callOpenRouterProxy('journey_reflect_question', {
     reference,
     passageText: truncatePassage(passageText),
     translation,
+    source,
   }, 'Reflection request failed');
 
   try {
@@ -169,12 +178,14 @@ export async function generateJourneyReflectionClose({
   translation,
   question,
   answer,
+  source,
 }: {
   reference: string;
   passageText: string;
   translation: Translation;
   question: string;
   answer: string;
+  source?: ScriptureSourcePayload;
 }): Promise<string> {
   if (answer.trim()) assertAiInputAllowed(answer);
   return callOpenRouterProxy('journey_reflect_close', {
@@ -183,6 +194,7 @@ export async function generateJourneyReflectionClose({
     translation,
     question,
     answer,
+    source,
   }, 'Reflection request failed');
 }
 
@@ -196,6 +208,7 @@ export async function generateReflectionTurn({
   readerName,
   stage,
   exchanges,
+  source,
 }: {
   reference: string;
   passageText: string;
@@ -203,6 +216,7 @@ export async function generateReflectionTurn({
   readerName?: string | null;
   stage: 'open' | 'continue' | 'close';
   exchanges: ReflectionExchange[];
+  source?: ScriptureSourcePayload;
 }): Promise<ReflectionTurn> {
   const lastAnswer = exchanges[exchanges.length - 1]?.answer;
   if (lastAnswer) assertAiInputAllowed(lastAnswer);
@@ -214,6 +228,7 @@ export async function generateReflectionTurn({
     readerName,
     stage,
     exchanges,
+    source,
   }, 'Reflection request failed');
 
   try {
@@ -229,12 +244,14 @@ export async function chatAboutBiblePassage({
   translation,
   messages,
   readerName,
+  source,
 }: {
   reference: string;
   passageText: string;
   translation: Translation;
   messages: BibleChatMessage[];
   readerName?: string | null;
+  source?: ScriptureSourcePayload;
 }): Promise<string> {
   // Screen the reader's most recent message before sending it on.
   const lastUser = [...messages].reverse().find(m => m.role === 'user');
@@ -246,5 +263,6 @@ export async function chatAboutBiblePassage({
     translation,
     messages: messages.slice(-12),
     readerName,
+    source,
   }, 'Chat request failed');
 }

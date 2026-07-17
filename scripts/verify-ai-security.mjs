@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import ts from 'typescript';
 
 const contractPath = new URL('../supabase/functions/openrouter-chat/operations.ts', import.meta.url);
+const gatewayPath = new URL('../supabase/functions/openrouter-chat/index.ts', import.meta.url);
 const source = fs.readFileSync(contractPath, 'utf8');
+const gatewaySource = fs.readFileSync(gatewayPath, 'utf8');
 const compiled = ts.transpileModule(source, {
   compilerOptions: {
     module: ts.ModuleKind.CommonJS,
@@ -16,6 +18,9 @@ const compiled = ts.transpileModule(source, {
 assert.equal(compiled.diagnostics?.length ?? 0, 0, 'operation contract must transpile');
 
 const { buildOperation, KNOWN_OPERATIONS } = await import(contractPath.href);
+
+assert.match(gatewaySource, /buildVerifiedOperation\s*\(/, 'gateway must use the verified operation builder');
+assert.match(gatewaySource, /createChapterLoader\s*\(/, 'gateway must create a server-owned Scripture loader');
 
 const passages = [{
   bookName: 'John',

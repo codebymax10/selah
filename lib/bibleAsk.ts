@@ -11,11 +11,11 @@ const OFF_TOPIC_MESSAGE =
 
 export type AskPassage = SearchResult;
 
-// The proxy's bible_ask operation accepts a strict passage shape and rejects any
-// extra key. Our AskPassage (SearchResult) also carries bookId, which the server
-// schema does not allow — so map down to exactly the fields it expects.
+// Send canonical coordinates alongside the display data. The gateway treats
+// all client text as untrusted and re-fetches this verse before prompting.
 function toProxyPassages(passages: AskPassage[]) {
   return passages.map(p => ({
+    bookId: p.bookId,
     bookName: p.bookName,
     chapter: p.chapter,
     verse: p.verse,

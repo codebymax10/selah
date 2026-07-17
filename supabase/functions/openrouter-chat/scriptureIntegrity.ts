@@ -98,6 +98,13 @@ const NAMED_REFERENCE_RE = new RegExp(
 // model can simply express the same interpretation without a reference.
 const GENERIC_CHAPTER_VERSE_RE =
   /\b(?:[123]\s+)?[A-Z][A-Za-z]+(?:\s+(?:of|the|[A-Z][A-Za-z]+)){0,3}\.?\s+\d+\s*:\s*\d+\b/i;
+// Catch chapter-only and spelled-out reference forms even when the model uses a
+// fabricated book name (for example, "Hezekiah 3" or "John chapter 3").
+// Ordinary numbered UI language such as "Day 3" is deliberately excluded.
+const GENERIC_NAMED_CHAPTER_RE =
+  /\b(?:[123]\s+)?[A-Z][A-Za-z]+(?:\s+(?:of|the|[A-Z][A-Za-z]+)){0,3}\.?\s+(?:chapter\s+\d+|\d+\s+(?:says?|reads?|states?|teaches?|declares?|promises?|assures?|reminds?))\b/i;
+const FABRICATED_BOOK_RE =
+  /\b(?:[Bb]ook|[Gg]ospel|[Ll]etter|[Ee]pistle)\s+of\s+(?:[123]\s+)?[A-Z][A-Za-z]+(?:\s+(?:of|the|[A-Z][A-Za-z]+)){0,3}\b/;
 const GENERIC_VERSE_NUMBER_RE = /\b(?:chapter|verses?)\s+\d+\b/i;
 
 const DOUBLE_QUOTE_RE = /["“”]/;
@@ -106,6 +113,7 @@ const STRAIGHT_SINGLE_QUOTE_RE =
   /(?:^|[\s([{])'[^\n]{2,}'(?=$|[\s)\]},.;:!?])/;
 const SCRIPTURE_ATTRIBUTION_RE =
   /\b(?:(?:(?:the\s+)?(?:bible|scripture|passage|verse|text)|(?:your|god'?s)\s+word)\s+(?:says?|reads?|states?|teaches?|declares?|promises?|assures?|reminds?|tells?\s+us)|it\s+is\s+written)\b/i;
+const DECIMAL_NUMERAL_RE = /\d/;
 const WORD_RE = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
 const SOURCE_COPY_MIN_WORDS = 5;
 
@@ -127,6 +135,7 @@ export function referenceFreeText(content: string): boolean {
   const clean = content.trim();
   return (
     clean.length > 0 &&
+    !DECIMAL_NUMERAL_RE.test(clean) &&
     !hasUnverifiedScriptureSyntax(clean, false)
   );
 }
@@ -141,6 +150,8 @@ function hasUnverifiedScriptureSyntax(
     STRAIGHT_SINGLE_QUOTE_RE.test(content) ||
     NAMED_REFERENCE_RE.test(content) ||
     GENERIC_CHAPTER_VERSE_RE.test(content) ||
+    GENERIC_NAMED_CHAPTER_RE.test(content) ||
+    FABRICATED_BOOK_RE.test(content) ||
     SCRIPTURE_ATTRIBUTION_RE.test(content) ||
     (!allowGenericVerseNumbers && GENERIC_VERSE_NUMBER_RE.test(content))
   );
@@ -206,14 +217,13 @@ function copiesSourcePhrase(content: string, source: string): boolean {
 
 export function referenceFreeInterpretation(
   content: string,
-  passageTexts: string[],
+  _passageTexts: string[],
 ): boolean {
-  return (
-    referenceFreeText(content) &&
-    !passageTexts.some((passageText) =>
-      copiesSourcePhrase(content, passageText)
-    )
-  );
+  // Interpretation may naturally reuse short biblical wording ("Jesus wept",
+  // "God is love") without claiming a quotation. Quotation marks, attribution,
+  // and all named references are still rejected above; exact quotes remain
+  // available only through the structured server-rendered Scripture path.
+  return referenceFreeText(content);
 }
 
 function exactSourceQuote(source: string, requested: string): string | null {
