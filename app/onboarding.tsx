@@ -18,14 +18,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import Animated, {
-  cancelAnimation,
   Easing,
   FadeIn,
   FadeInDown,
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
   withTiming,
 } from 'react-native-reanimated';
 import WrapText from '@/components/WrapText';
@@ -195,7 +193,12 @@ export default function OnboardingScreen() {
   const p = palette[scheme];
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { signInWithApple, signInWithGoogle } = useAuth();
+  const {
+    signInWithApple,
+    signInWithGoogle,
+    beginAuthHandoff,
+    completeAuthHandoff,
+  } = useAuth();
   const { completeOnboarding, continueAsGuest } = useGate();
   const scrollRef = useRef<ScrollView>(null);
 
@@ -212,7 +215,6 @@ export default function OnboardingScreen() {
   const [shapedPathKey, setShapedPathKey] = useState<string | null>(null);
 
   const reveal = useSharedValue(0);
-  const pulse = useSharedValue(0.35);
   const progressValue = useSharedValue(1 / TOTAL_STEPS);
 
   // Steps: 0 welcome · 1 reason · 2 needs · 3 name · 4 familiarity · 5 personalize · 6 ready
@@ -277,24 +279,18 @@ export default function OnboardingScreen() {
     if (shapedPathKey === currentPathKey) return;
 
     reveal.value = 0;
-    pulse.value = withRepeat(withTiming(1, { duration: 720, easing: Easing.inOut(Easing.quad) }), -1, true);
     const t = setTimeout(() => {
-      cancelAnimation(pulse);
       setShapedPathKey(currentPathKey);
       reveal.value = withTiming(1, { duration: 480, easing: STEP_EASING });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }, BUILD_MS);
-    return () => {
-      clearTimeout(t);
-      cancelAnimation(pulse);
-    };
-  }, [currentPathKey, shapedPathKey, step, reveal, pulse]);
+    return () => clearTimeout(t);
+  }, [currentPathKey, shapedPathKey, step, reveal]);
 
   const revealStyle = useAnimatedStyle(() => ({
     opacity: reveal.value,
     transform: [{ translateY: (1 - reveal.value) * 8 }],
   }));
-  const pulseStyle = useAnimatedStyle(() => ({ opacity: pulse.value }));
   const progressStyle = useAnimatedStyle(() => ({
     width: `${progressValue.value * 100}%`,
   }));
@@ -354,6 +350,7 @@ export default function OnboardingScreen() {
 
   async function handleProvider(provider: 'apple' | 'google') {
     if (authDisabled) return;
+    let continueHandoff = false;
     setAuthError(null);
     setSaving(true);
     setPendingAuth(provider);
@@ -361,6 +358,7 @@ export default function OnboardingScreen() {
       // Persist personalization before OAuth changes the local-data namespace.
       // The staged marker keeps the gate on this final step if auth is cancelled.
       await stagePath();
+      beginAuthHandoff();
       const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
       if (!signedIn) return;
       await completeStagedOnboarding();
@@ -368,9 +366,11 @@ export default function OnboardingScreen() {
       track('onboarding_completed', { auth_method: provider, join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
       setPersonProperties({ join_reason: reason ?? 'unknown', experience: experience ?? 'unknown', auth_provider: provider });
       completeOnboarding();
+      continueHandoff = true;
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
+      if (!continueHandoff) completeAuthHandoff();
       setSaving(false);
       setPendingAuth(null);
     }
@@ -378,12 +378,14 @@ export default function OnboardingScreen() {
 
   async function handleGuest() {
     if (authDisabled) return;
+    let continueHandoff = false;
     setAuthError(null);
     setSaving(true);
     setPendingAuth('guest');
     try {
       // Anonymous auth changes namespaces too, so use the same staged handoff.
       await stagePath();
+      beginAuthHandoff();
       await continueAsGuest();
       await completeStagedOnboarding();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -391,9 +393,11 @@ export default function OnboardingScreen() {
       setPersonProperties({ join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
       track('guest_session_started', { screen: 'onboarding' });
       completeOnboarding();
+      continueHandoff = true;
     } catch (e) {
       setAuthError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
+      if (!continueHandoff) completeAuthHandoff();
       setSaving(false);
       setPendingAuth(null);
     }
@@ -433,7 +437,6 @@ export default function OnboardingScreen() {
     };
   }, [customNeed, customReason, experience, name, needs, reason]);
 
-  const eyebrow = step === 5 ? (building ? 'CREATING YOUR PATH' : 'YOUR BIBLE JOURNEY') : 'ALMOST THERE';
   const ctaLabel = step === 0 ? 'Begin' : step === 5 ? 'Begin Your Journey' : 'Continue';
 
   return (
@@ -489,10 +492,10 @@ export default function OnboardingScreen() {
         ]}
       >
         <Animated.View key={step} entering={step === 0 ? WELCOME_ENTERING : STEP_ENTERING}>
-          {(step === 5 || step === 6) && (
+          {step === 6 && (
             <View style={[styles.datelineRow, centered && styles.datelineRowCentered]}>
               <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />
-              <Text style={[styles.dateline, { color: p.ink4 }]}>{eyebrow}</Text>
+              <Text style={[styles.dateline, { color: p.ink4 }]}>ALMOST THERE</Text>
             </View>
           )}
 
@@ -650,7 +653,6 @@ export default function OnboardingScreen() {
           {step === 5 && building && (
             <View style={styles.center}>
               <WrapText text="Shaping your path…" style={[styles.buildingText, { color: p.ink2 }]} />
-              <Animated.View style={[styles.buildingRule, { backgroundColor: p.accent }, pulseStyle]} />
             </View>
           )}
           {step === 5 && !building && overview && (
@@ -1128,12 +1130,6 @@ const styles = StyleSheet.create({
     // (see WrapText caution) — stretch and center via textAlign instead.
     alignSelf: 'stretch',
     textAlign: 'center',
-  },
-  buildingRule: {
-    width: 48,
-    height: 1.5,
-    borderRadius: 1,
-    marginTop: 24,
   },
   journeyTitle: {
     fontFamily: 'Newsreader_300Light',

@@ -40,7 +40,12 @@ export default function SignInScreen() {
   const p = palette[scheme];
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { signInWithApple, signInWithGoogle } = useAuth();
+  const {
+    signInWithApple,
+    signInWithGoogle,
+    beginAuthHandoff,
+    completeAuthHandoff,
+  } = useAuth();
   const { continueAsGuest } = useGate();
 
   const [pending, setPending] = useState<null | 'apple' | 'google' | 'guest'>(null);
@@ -71,20 +76,24 @@ export default function SignInScreen() {
 
   async function handleProvider(provider: 'apple' | 'google') {
     if (authDisabled) return;
+    let continueHandoff = false;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setError(null);
     setPending(provider);
     try {
+      beginAuthHandoff();
       const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
       // false = the user dismissed the sheet/browser — not a sign-in.
       if (signedIn) {
         track('user_signed_in', { provider });
         setPersonProperties({ auth_provider: provider });
+        continueHandoff = true;
       }
       // On success the gate routes to the tabs as this screen unmounts.
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
     } finally {
+      if (!continueHandoff) completeAuthHandoff();
       setPending(null);
     }
   }
@@ -93,18 +102,23 @@ export default function SignInScreen() {
   // later account linking. Personal app data remains device-local.
   async function handleGuest() {
     if (authDisabled) return;
+    let continueHandoff = false;
     Haptics.selectionAsync();
     setError(null);
     setPending('guest');
     try {
+      beginAuthHandoff();
       await continueAsGuest();
       track('guest_session_started', { screen: 'sign_in' });
+      continueHandoff = true;
       // On success the gate routes to the tabs as this screen unmounts.
     } catch (e) {
       // Surface the real reason — most often "Anonymous sign-ins are disabled"
       // until the Supabase dashboard toggle is on.
       setError(e instanceof Error ? e.message : 'Could not continue as guest. Check your connection and try again.');
       setPending(null);
+    } finally {
+      if (!continueHandoff) completeAuthHandoff();
     }
   }
 

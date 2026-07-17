@@ -6,6 +6,8 @@ import {
   prepareUserDataSyncForScope,
   syncUserData,
 } from '@/lib/userDataSync';
+import { reconcileJourney } from '@/lib/journeySync';
+import { primeLocalDataSnapshots } from '@/lib/primeLocalData';
 import ScopeTransitionVeil from '@/components/ScopeTransitionVeil';
 
 let transitionQueue: Promise<void> = Promise.resolve();
@@ -40,8 +42,19 @@ export function LocalDataScopeGate({ children }: { children: React.ReactNode }) 
       await prepareUserDataSyncForScope(targetUserId);
       await activateLocalDataScope(targetUserId);
       if (isPermanentAccount && targetUserId) {
-        await syncUserData(targetUserId, true);
+        // Journeys have their own conflict-aware sync path. Settle both stores
+        // under the same veil so the Home hero cannot swap after reveal.
+        await Promise.all([
+          syncUserData(targetUserId, true),
+          reconcileJourney(targetUserId).catch(error => {
+            console.warn('[journey] handoff reconciliation failed', error);
+          }),
+        ]);
       }
+      // Snapshot only after the namespace and any remote merge are final. The
+      // destination can then mount once with its real profile, journey, streak,
+      // and library instead of empty/default cards that refill after paint.
+      await primeLocalDataSnapshots();
     };
 
     transitionQueue = transitionQueue.then(transition, transition);

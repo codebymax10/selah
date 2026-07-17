@@ -27,8 +27,8 @@ export type AskHistoryItem = {
 
 const MAX_RECENT_ASK_ITEMS = 20;
 
-// Synchronous snapshot of the persisted history, primed at boot (see
-// LocalDataPrimeGate). Without it the Ask landing first paints its empty-state
+// Synchronous snapshot of the persisted history, primed by the local-data
+// scope gate. Without it the Ask landing first paints its empty-state
 // ("Try asking" rows), then swaps to the recent-questions list a tick later
 // when AsyncStorage resolves — a visible flash on the tab's first open.
 let snapshot: AskHistoryItem[] | null = null;

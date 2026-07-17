@@ -25,8 +25,8 @@ export const DEFAULT_BIBLE_READER_SETTINGS: BibleReaderSettings = {
   lineSpacing: 12,
 };
 
-// Synchronous snapshot of the persisted settings, primed at boot (see
-// LocalDataPrimeGate). Without it a reader with customized typography or the
+// Synchronous snapshot of the persisted settings, primed by the local-data
+// scope gate. Without it a reader with customized typography or the
 // dark theme first sees the chapter paint with the defaults, then restyle a
 // tick later when AsyncStorage resolves — a visible flash on the Bible tab's
 // first open.

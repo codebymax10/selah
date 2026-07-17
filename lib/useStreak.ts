@@ -5,6 +5,7 @@ import { scopedStorageKey } from '@/lib/localDataScope';
 
 const KEY = 'selah_active_days_v1';
 const CAP = 400;
+let activeDaySnapshot: string[] | null = null;
 
 // Wipe the activity log (used when permanently deleting an account, so no
 // engagement history lingers on the device).
@@ -18,6 +19,27 @@ export function dayKey(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${m}-${day}`;
+}
+
+async function readAndMarkActiveDay(today: string): Promise<string[]> {
+  const storageKey = scopedStorageKey(KEY);
+  let log: string[] = [];
+  try {
+    const raw = await AsyncStorage.getItem(storageKey);
+    if (raw) log = JSON.parse(raw);
+  } catch {}
+  if (!Array.isArray(log)) log = [];
+  if (!log.includes(today)) {
+    log = [...log, today].slice(-CAP);
+    await AsyncStorage.setItem(storageKey, JSON.stringify(log)).catch(() => {});
+  }
+  return log;
+}
+
+// Prime and record today before Home mounts. Otherwise the streak pill paints
+// as 0 for one frame and changes to 1 after its mount effect reads storage.
+export async function primeActiveDaySnapshot(): Promise<void> {
+  activeDaySnapshot = await readAndMarkActiveDay(dayKey(new Date()));
 }
 
 // Milliseconds from `now` until the next local midnight. setHours(24,…) rolls
@@ -126,23 +148,14 @@ export type StreakDetails = {
 // reader who shows up every day on a resident app still logs day 2, 3, 4… — not
 // only on the mount of a cold launch.
 function useActiveDayLog(): string[] {
-  const [logged, setLogged] = useState<string[]>([]);
+  const [logged, setLogged] = useState<string[]>(() => activeDaySnapshot ?? []);
   const today = useCurrentDayKey();
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const storageKey = scopedStorageKey(KEY);
-      let log: string[] = [];
-      try {
-        const raw = await AsyncStorage.getItem(storageKey);
-        if (raw) log = JSON.parse(raw);
-      } catch {}
-      if (!Array.isArray(log)) log = [];
-      if (!log.includes(today)) {
-        log = [...log, today].slice(-CAP);
-        AsyncStorage.setItem(storageKey, JSON.stringify(log)).catch(() => {});
-      }
+      const log = await readAndMarkActiveDay(today);
+      activeDaySnapshot = log;
       if (!cancelled) setLogged(log);
     })();
     return () => {

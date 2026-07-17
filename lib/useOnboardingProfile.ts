@@ -194,8 +194,8 @@ export async function updateOnboardingProfile(
   return saveOnboardingProfile({ ...current, ...patch });
 }
 
-// Synchronous snapshot of the persisted profile, primed at boot (see
-// LocalDataPrimeGate). `undefined` = not primed yet; `null` = primed, no
+// Synchronous snapshot of the persisted profile, primed by the local-data
+// scope gate. `undefined` = not primed yet; `null` = primed, no
 // profile. Without it consumers first paint without the profile (default Ask
 // suggestions, no curated Home verse) and repaint a tick later when
 // AsyncStorage resolves.

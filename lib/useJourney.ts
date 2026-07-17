@@ -15,17 +15,33 @@ import { nextJourneyUpdatedAt } from '@/lib/journeySyncHelpers';
 import { generateJourney } from '@/lib/journey/generateJourney';
 import { reviseJourney } from '@/lib/journey/reviseJourney';
 import { buildJourneyFromStarter } from '@/constants/StarterJourneys';
-import { isJourneyComplete, type Journey, type JourneyState } from '@/lib/journey/types';
+import {
+  EMPTY_JOURNEY_STATE,
+  isJourneyComplete,
+  type Journey,
+  type JourneyState,
+} from '@/lib/journey/types';
 import { useAuth } from '@/lib/AuthContext';
+
+// Account-scope transitions prime this before screens mount, so Home's hero
+// card starts with its final state instead of briefly rendering the loading or
+// empty invitation while AsyncStorage resolves.
+let snapshot: JourneyState | null = null;
+
+export async function primeJourneySnapshot(): Promise<void> {
+  snapshot = await readJourneyData();
+}
 
 export function useJourney() {
   const { user, isSignedIn } = useAuth();
-  const stateRef = useRef<JourneyState>({ version: 1, active: null, history: [], updatedAt: 0 });
-  const [active, setActive] = useState<Journey | null>(null);
-  const [history, setHistory] = useState<Journey[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initial = snapshot ?? EMPTY_JOURNEY_STATE;
+  const stateRef = useRef<JourneyState>(initial);
+  const [active, setActive] = useState<Journey | null>(initial.active);
+  const [history, setHistory] = useState<Journey[]>(initial.history);
+  const [loading, setLoading] = useState(snapshot === null);
 
   const apply = useCallback((next: JourneyState) => {
+    snapshot = next;
     stateRef.current = next;
     setActive(next.active);
     setHistory(next.history);

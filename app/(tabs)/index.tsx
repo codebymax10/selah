@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  InteractionManager,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -164,6 +165,12 @@ export default function HomeScreen() {
   const { highlights, notes, reflections, insights } = useLibrary();
   const { active: journey, history: journeyHistory, loading: journeyLoading, startStarter } = useJourney();
   const { exitGuest } = useGate();
+  const {
+    user,
+    isSignedIn,
+    authHandoff,
+    completeAuthHandoff,
+  } = useAuth();
 
   // The hand-off after a finished journey: with no active plan and at least one
   // completed, the journey card suggests the next step — curated ordering,
@@ -195,7 +202,6 @@ export default function HomeScreen() {
   // Push the day-log to the cloud once a new active day is recorded (signed-in
   // accounts only — guests stay local). The set-union sync then carries the
   // streak to any device the account signs into.
-  const { user, isSignedIn } = useAuth();
   useEffect(() => {
     if (isSignedIn && user) scheduleUserDataSync(user.id);
   }, [isSignedIn, user, streakDetails.total]);
@@ -278,6 +284,31 @@ export default function HomeScreen() {
     opacity: a4.value,
     transform: [{ translateY: (1 - a4.value) * 10 }],
   }));
+
+  // Keep the auth veil above the route replacement until Home has committed
+  // with its primed profile and journey. Two painted frames make the reveal a
+  // true cross-fade into stable content, never a peek at loading placeholders.
+  useEffect(() => {
+    if (!authHandoff || profileLoading || journeyLoading) return;
+
+    let cancelled = false;
+    let firstFrame: number | undefined;
+    let secondFrame: number | undefined;
+    const interaction = InteractionManager.runAfterInteractions(() => {
+      firstFrame = requestAnimationFrame(() => {
+        secondFrame = requestAnimationFrame(() => {
+          if (!cancelled) completeAuthHandoff();
+        });
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      interaction.cancel();
+      if (firstFrame !== undefined) cancelAnimationFrame(firstFrame);
+      if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
+    };
+  }, [authHandoff, completeAuthHandoff, journeyLoading, profileLoading]);
 
   useFocusEffect(
     useCallback(() => {

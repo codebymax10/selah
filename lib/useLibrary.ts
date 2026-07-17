@@ -82,8 +82,8 @@ export interface SavedInsight {
   chat?: BibleChatMessage[];
 }
 
-// Synchronous snapshot of the persisted library, primed at boot (see
-// LocalDataPrimeGate). Without it every consumer first paints with an empty
+// Synchronous snapshot of the persisted library, primed by the local-data
+// scope gate. Without it every consumer first paints with an empty
 // library and repaints a tick later when AsyncStorage resolves — highlights
 // pop into the open chapter, saved marks flick on in Ask, the Library tab
 // flashes its empty state.

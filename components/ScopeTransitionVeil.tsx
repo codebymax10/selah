@@ -27,9 +27,8 @@ export default function ScopeTransitionVeil({ visible }: { visible: boolean }) {
 
   useEffect(() => {
     if (visible) {
-      // Cover quickly (e.g. on sign-out) — already opaque at first mount.
-      opacity.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.quad) });
       setMounted(true);
+      opacity.value = 1;
     } else {
       // Let the destination settle a beat, then lift the veil to reveal it.
       opacity.value = withDelay(
@@ -41,9 +40,15 @@ export default function ScopeTransitionVeil({ visible }: { visible: boolean }) {
     }
   }, [visible, opacity]);
 
-  const veilStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  // `visible || mounted` renders the cover on the very first transition frame.
+  // Previously `setMounted(true)` happened in an effect, leaving one bare frame
+  // after descendants had already unmounted. While visible, force full opacity;
+  // the shared value only drives the deliberate reveal after readiness.
+  const veilStyle = useAnimatedStyle(() => ({
+    opacity: visible ? 1 : opacity.value,
+  }));
 
-  if (!mounted) return null;
+  if (!visible && !mounted) return null;
 
   return (
     <Animated.View

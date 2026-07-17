@@ -3,6 +3,7 @@ import {
   Appearance,
   AppState,
   InteractionManager,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -22,20 +23,15 @@ import { GateProvider, useGate } from '@/lib/GateContext';
 import { LocalDataScopeGate } from '@/lib/LocalDataScopeGate';
 import { purgeRemoteGuestAppData } from '@/lib/guestDataPrivacy';
 import { subscribeLocalData } from '@/lib/localDataStore';
-import { primeLastReadSnapshot } from '@/lib/useLastRead';
-import { primeTranslationSnapshot } from '@/lib/useTranslation';
-import { primeAskHistorySnapshot } from '@/lib/useAskHistory';
-import { primeLibrarySnapshot } from '@/lib/useLibrary';
-import { primeReaderSettingsSnapshot } from '@/lib/useBibleReaderSettings';
-import { primeOnboardingProfileSnapshot } from '@/lib/useOnboardingProfile';
-import { warmChapterFromDisk } from '@/lib/bibleApi';
 import { routeRedirectTarget } from '@/lib/routeGate';
 import {
   configureNotificationHandler,
   rescheduleNotifications,
 } from '@/lib/notifications/scheduler';
 import { AccountUpsellModal } from '@/components/AccountUpsellModal';
+import AuthHandoffVeil from '@/components/AuthHandoffVeil';
 import SelahLaunchScreen from '@/components/SelahLaunchScreen';
+import SelahLoadingScreen from '@/components/SelahLoadingScreen';
 import { NativeLaunchScreen } from '@/modules/liquid-glass';
 import WrapText from '@/components/WrapText';
 import { useFonts, SourceSerif4_400Regular, SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4';
@@ -173,13 +169,23 @@ function RootNavigator() {
   // This is normally covered by the held native splash. Keeping an exact React
   // twin here also prevents a different loading treatment if native teardown
   // wins a frame on a particular Android device.
-  if (authLoading || gateLoading) return <SelahLaunchScreen />;
+  if (authLoading || gateLoading) {
+    return Platform.OS === 'android' ? <SelahLoadingScreen /> : <SelahLaunchScreen />;
+  }
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
       {/* Startup should feel like the launch surface dissolves into Welcome,
           not like the user navigated forward before touching anything. */}
       <Stack.Screen name="onboarding" options={{ animation: 'none' }} />
+      {/* Auth handoffs animate through the persistent parchment veil. A second
+          native stack slide underneath reads as an unrelated navigation. */}
+      <Stack.Screen name="(auth)" options={{ animation: 'none' }} />
+      <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
+      <Stack.Screen
+        name="auth/callback"
+        options={{ animation: Platform.OS === 'android' ? 'fade' : 'none' }}
+      />
     </Stack>
   );
 }
@@ -195,47 +201,6 @@ function GuestDataPrivacyGate() {
       console.warn('[guest privacy] remote app-data cleanup failed', error);
     });
   }, [user]);
-
-  return null;
-}
-
-// Primes synchronous snapshots of the persisted local data, so every screen's
-// FIRST render already shows the reader's real content — no paint-with-defaults
-// followed by a repaint a tick later when AsyncStorage resolves (the flash on a
-// tab's first open). Lives under LocalDataScopeGate, so it runs only once the
-// per-user storage scope is active (and re-runs on account switch, when the
-// gate remounts its children):
-//   1. Snapshot last-read + translation, so the Bible reader's first render
-//      targets the reader's actual chapter — not Genesis 1 / WEB defaults —
-//      then warm that chapter from the on-disk cache into memory, so opening
-//      the Bible tab is a cache hit (no fetch, no spinner).
-//   2. Snapshot the ask history, library, reader settings, and onboarding
-//      profile — the stores the tab screens paint from on first mount.
-// Renders nothing. A first-time reader has no persisted data, so everything
-// resolves to the same defaults the hooks start from.
-function LocalDataPrimeGate() {
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const [lastRead, translation] = await Promise.all([
-          primeLastReadSnapshot(),
-          primeTranslationSnapshot(),
-          primeAskHistorySnapshot(),
-          primeLibrarySnapshot(),
-          primeReaderSettingsSnapshot(),
-          primeOnboardingProfileSnapshot(),
-        ]);
-        if (cancelled) return;
-        await warmChapterFromDisk(lastRead.bookId, lastRead.chapter, translation);
-      } catch {
-        // Priming is best-effort — the screens fall back to hydrating on mount.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   return null;
 }
@@ -428,6 +393,11 @@ function ScreenTracker() {
   return null;
 }
 
+function AuthHandoffHost() {
+  const { authHandoff } = useAuth();
+  return <AuthHandoffVeil visible={authHandoff} />;
+}
+
 function RootLayout() {
   const [fontsLoaded] = useFonts({
     SourceSerif4_400Regular,
@@ -444,7 +414,9 @@ function RootLayout() {
 
   // The native splash remains mounted while fonts load. Its exact React twin is
   // a fallback for platforms/dev shells that release the native view early.
-  if (!fontsLoaded) return <SelahLaunchScreen />;
+  if (!fontsLoaded) {
+    return <SelahLaunchScreen />;
+  }
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -458,16 +430,18 @@ function RootLayout() {
           }}
         >
           <AuthProvider>
-            <LocalDataScopeGate>
-              <GateProvider>
-                <ScreenTracker />
-                <GuestDataPrivacyGate />
-                <LocalDataPrimeGate />
-                <NotificationGate />
-                <RootNavigator />
-                <AccountUpsellModal />
-              </GateProvider>
-            </LocalDataScopeGate>
+            <View style={{ flex: 1 }}>
+              <LocalDataScopeGate>
+                <GateProvider>
+                  <ScreenTracker />
+                  <GuestDataPrivacyGate />
+                  <NotificationGate />
+                  <RootNavigator />
+                  <AccountUpsellModal />
+                </GateProvider>
+              </LocalDataScopeGate>
+              <AuthHandoffHost />
+            </View>
           </AuthProvider>
         </PostHogProvider>
       </SafeAreaProvider>

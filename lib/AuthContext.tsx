@@ -46,6 +46,10 @@ interface AuthContextValue {
   isGuest: boolean;
   isSignedIn: boolean;
   displayName: string | null;
+  /** Keeps one continuous parchment handoff above OAuth, scope hydration, and routing. */
+  authHandoff: boolean;
+  beginAuthHandoff: () => void;
+  completeAuthHandoff: () => void;
   signInWithApple: () => Promise<boolean>;
   signInWithGoogle: () => Promise<boolean>;
   // Turn the current guest session into a real account (preserving their data),
@@ -164,7 +168,19 @@ async function openOAuthSession(startUrl: string, redirectTo: string): Promise<s
     : null;
 
   try {
-    const result = await WebBrowser.openAuthSessionAsync(startUrl, redirectTo);
+    const result = await WebBrowser.openAuthSessionAsync(
+      startUrl,
+      redirectTo,
+      Platform.OS === 'android'
+        ? {
+            // Keep Chrome Custom Tabs in Selah's task. The default separate-task
+            // return uses Android's lateral task-switch animation, which made the
+            // loading surface look as though it slid in after Google sign-in.
+            createTask: false,
+            showInRecents: false,
+          }
+        : undefined,
+    );
     if (result.type === 'success') {
       markOAuthCallbackHandled(result.url);
       return result.url;
@@ -209,8 +225,12 @@ async function readFunctionError(error: unknown): Promise<DeleteAccountResponse 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authHandoff, setAuthHandoff] = useState(false);
   const holdPermanentSessionRef = useRef(false);
   const heldPermanentSessionRef = useRef<Session | null>(null);
+
+  const beginAuthHandoff = useCallback(() => setAuthHandoff(true), []);
+  const completeAuthHandoff = useCallback(() => setAuthHandoff(false), []);
 
   useEffect(() => {
     let mounted = true;
@@ -668,6 +688,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isGuest: guest,
       isSignedIn: !!session && !guest,
       displayName: deriveDisplayName(currentUser),
+      authHandoff,
+      beginAuthHandoff,
+      completeAuthHandoff,
       signInWithApple,
       signInWithGoogle,
       createAccount,
@@ -680,6 +703,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [
     session,
     loading,
+    authHandoff,
+    beginAuthHandoff,
+    completeAuthHandoff,
     signInWithApple,
     signInWithGoogle,
     createAccount,
