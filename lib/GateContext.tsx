@@ -27,14 +27,14 @@ const GateContext = createContext<GateContextValue | undefined>(undefined);
 export function GateProvider({ children }: { children: React.ReactNode }) {
   // Guest mode uses a Supabase anonymous session only for authentication and
   // server-side AI quotas. Personal app data stays local until account upgrade.
-  const { isGuest } = useAuth();
+  const { isGuest, user } = useAuth();
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
 
   // Hydrate from storage and stay in sync when profile sync/onboarding changes it.
   useEffect(() => {
     let mounted = true;
     const refresh = () =>
-      readOnboardingCompleted().then(completed => {
+      readOnboardingCompleted(!!user).then(completed => {
         if (mounted) setOnboarded(completed);
       });
     refresh();
@@ -43,7 +43,7 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
       mounted = false;
       unsubscribe();
     };
-  }, []);
+  }, [user]);
 
   const completeOnboarding = useCallback(() => setOnboarded(true), []);
 

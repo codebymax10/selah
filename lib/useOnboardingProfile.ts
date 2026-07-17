@@ -4,6 +4,7 @@ import { notifyLocalData, subscribeLocalData } from '@/lib/localDataStore';
 import { useAuth } from '@/lib/AuthContext';
 import {
   scopedStorageKey,
+  setOnboardingCompletionPending,
   setOnboardingCompleted,
 } from '@/lib/localDataScope';
 
@@ -32,6 +33,11 @@ export type OnboardingProfile = {
 
 export const ONBOARDING_PROFILE_KEY = 'selah_onboarding_profile_v2';
 const CUSTOM_MAX = 120;
+
+type OnboardingProfileInput = Omit<
+  OnboardingProfile,
+  'version' | 'completed' | 'completedAt'
+>;
 
 export const REASON_LABELS: Record<JoinReason, string> = {
   understand: 'Understand the Bible',
@@ -127,9 +133,7 @@ export async function readOnboardingProfile(): Promise<OnboardingProfile | null>
   }
 }
 
-export async function saveOnboardingProfile(
-  profile: Omit<OnboardingProfile, 'version' | 'completed' | 'completedAt'>,
-) {
+function buildOnboardingProfile(profile: OnboardingProfileInput): OnboardingProfile {
   const next: OnboardingProfile = {
     ...profile,
     name: profile.name.trim(),
@@ -141,12 +145,35 @@ export async function saveOnboardingProfile(
     completedAt: Date.now(),
   };
 
+  return next;
+}
+
+export async function saveOnboardingProfile(profile: OnboardingProfileInput) {
+  const next = buildOnboardingProfile(profile);
+
   await Promise.all([
     AsyncStorage.setItem(scopedStorageKey(ONBOARDING_PROFILE_KEY), JSON.stringify(next)),
     setOnboardingCompleted(true),
   ]);
   notifyLocalData('onboardingProfile');
   return next;
+}
+
+// OAuth changes the active local-data namespace as soon as the session lands.
+// Stage the finished personalization first so that transition can transfer it,
+// but keep the routing gate incomplete until the provider succeeds.
+export async function stageOnboardingProfile(profile: OnboardingProfileInput) {
+  const next = buildOnboardingProfile(profile);
+  await Promise.all([
+    AsyncStorage.setItem(scopedStorageKey(ONBOARDING_PROFILE_KEY), JSON.stringify(next)),
+    setOnboardingCompletionPending(),
+  ]);
+  return next;
+}
+
+export async function completeStagedOnboarding() {
+  await setOnboardingCompleted(true);
+  notifyLocalData('onboardingProfile');
 }
 
 export async function clearOnboardingProfile() {

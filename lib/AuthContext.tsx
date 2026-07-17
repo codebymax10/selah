@@ -23,7 +23,7 @@ import {
 import { writeJourneyData } from '@/lib/localDataStore';
 import { clearLocalDataScope } from '@/lib/localDataScope';
 import { oauthProviderQueryParams } from '@/lib/oauthOptions';
-import { waitForOAuthCallback } from '@/lib/oauthCallback';
+import { markOAuthCallbackHandled, waitForOAuthCallback } from '@/lib/oauthCallback';
 import type { JourneyState } from '@/lib/journey/types';
 import { identifyUser, resetAnalytics } from '@/lib/analytics';
 import { ACCOUNT_DELETION_URL } from '@/constants/legalUrls';
@@ -154,6 +154,7 @@ async function openOAuthSession(startUrl: string, redirectTo: string): Promise<s
   const subscription = Platform.OS === 'android'
     ? Linking.addEventListener('url', event => {
         if (!event.url.startsWith(redirectTo)) return;
+        markOAuthCallbackHandled(event.url);
         redirectedUrl = event.url;
         resolveRedirect?.(event.url);
       })
@@ -164,7 +165,10 @@ async function openOAuthSession(startUrl: string, redirectTo: string): Promise<s
 
   try {
     const result = await WebBrowser.openAuthSessionAsync(startUrl, redirectTo);
-    if (result.type === 'success') return result.url;
+    if (result.type === 'success') {
+      markOAuthCallbackHandled(result.url);
+      return result.url;
+    }
 
     if (Platform.OS === 'android' && (result.type === 'cancel' || result.type === 'dismiss')) {
       if (redirectedUrl) return redirectedUrl;
@@ -173,7 +177,10 @@ async function openOAuthSession(startUrl: string, redirectTo: string): Promise<s
         routeCallback!.promise,
         new Promise<null>(resolve => setTimeout(() => resolve(null), 1500)),
       ]);
-      if (lateRedirect) return lateRedirect;
+      if (lateRedirect) {
+        markOAuthCallbackHandled(lateRedirect);
+        return lateRedirect;
+      }
     }
 
     if (result.type === 'cancel' || result.type === 'dismiss') return null;

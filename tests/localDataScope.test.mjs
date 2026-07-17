@@ -5,6 +5,7 @@ import {
   localDataScopeName,
   localDataUserId,
   PENDING_LOCAL_DATA_SCOPE,
+  resolveOnboardingCompleted,
   scopedLocalDataKey,
   shouldTransferPendingData,
 } from '../lib/localDataScopeCore.ts';
@@ -41,4 +42,17 @@ test('pending onboarding data transfers once only into an empty authenticated sc
     shouldTransferPendingData(PENDING_LOCAL_DATA_SCOPE, null, false),
     false,
   );
+});
+
+test('a profile staged for OAuth does not complete the routing gate early', () => {
+  assert.equal(resolveOnboardingCompleted(false, true, true, false), false);
+  assert.equal(resolveOnboardingCompleted(true, true, true, false), false);
+  assert.equal(resolveOnboardingCompleted(true, true, false, false), true);
+  assert.equal(resolveOnboardingCompleted(false, true, false, false), true);
+  assert.equal(resolveOnboardingCompleted(false, false, false, false), false);
+});
+
+test('an authenticated OAuth return completes a staged onboarding after app recreation', () => {
+  assert.equal(resolveOnboardingCompleted(false, true, true, true), true);
+  assert.equal(resolveOnboardingCompleted(false, false, true, true), false);
 });

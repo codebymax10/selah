@@ -20,6 +20,7 @@ import { primeLibrarySnapshot } from '@/lib/useLibrary';
 import { primeReaderSettingsSnapshot } from '@/lib/useBibleReaderSettings';
 import { primeOnboardingProfileSnapshot } from '@/lib/useOnboardingProfile';
 import { warmChapterFromDisk } from '@/lib/bibleApi';
+import { routeRedirectTarget } from '@/lib/routeGate';
 import {
   configureNotificationHandler,
   rescheduleNotifications,
@@ -92,26 +93,6 @@ configureNotificationHandler();
 //   onboarded, no session/guest → /(auth)/sign-in
 //   onboarded + session/guest   → /(tabs)
 // Centralizing every redirect here avoids navigation races between screens.
-// The gate's routing decision for the current location — null when the user is
-// allowed to stay. Shared with ScreenTracker, so analytics never records the
-// transient pre-redirect route (cold start lands on "/" for a frame before the
-// gate sends a new user to /onboarding — that must not become a "Home" view).
-function routeRedirectTarget(
-  seg0: string | undefined,
-  onboarded: boolean,
-  authed: boolean,
-): '/onboarding' | '/(auth)/sign-in' | '/(tabs)' | null {
-  const inOnboarding = seg0 === 'onboarding';
-  const inAuth = seg0 === '(auth)';
-  // Terms/Privacy are linked from onboarding and sign-in — reading them must
-  // not count as leaving those gates, or the redirect bounces the page away.
-  const inLegal = seg0 === 'legal';
-
-  if (!onboarded) return inOnboarding || inLegal ? null : '/onboarding';
-  if (!authed) return inAuth || inLegal ? null : '/(auth)/sign-in';
-  return inOnboarding || inAuth || seg0 === undefined ? '/(tabs)' : null;
-}
-
 function useProtectedRoute() {
   const { session, loading: authLoading } = useAuth();
   const { onboarded, guest, loading: gateLoading } = useGate();

@@ -25,8 +25,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import WrapText from '@/components/WrapText';
 import {
+  completeStagedOnboarding,
   EXPERIENCE_LABELS,
-  saveOnboardingProfile,
+  stageOnboardingProfile,
   type CurrentNeed,
   type ExperienceLevel,
   type JoinReason,
@@ -181,7 +182,6 @@ export default function OnboardingScreen() {
   const [experience, setExperience] = useState<ExperienceLevel | null>(null);
   const [customReason, setCustomReason] = useState('');
   const [customNeed, setCustomNeed] = useState('');
-  const [building, setBuilding] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pendingAuth, setPendingAuth] = useState<null | 'apple' | 'google' | 'guest'>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -198,13 +198,6 @@ export default function OnboardingScreen() {
   }, [step]);
 
   const centered = step === 0 || step === 3 || step === 5 || step === 6;
-  const footerStep =
-    step === 0 ||
-    step === 1 ||
-    step === 2 ||
-    step === 3 ||
-    step === 4 ||
-    (step === 5 && !building);
   const canContinue = useMemo(() => {
     if (step === 1) return reason === 'other' ? customReason.trim().length > 0 : reason !== null;
     if (step === 2) {
@@ -229,6 +222,18 @@ export default function OnboardingScreen() {
       experience,
     });
   }, [customNeed, customReason, experience, name, needs, reason]);
+  // Derive this during render so the shaping screen is present on the very
+  // first frame of step 5. A state update from an effect happens after that
+  // frame and briefly exposed the finished overview before shaping began.
+  const building =
+    step === 5 && currentPathKey !== null && shapedPathKey !== currentPathKey;
+  const footerStep =
+    step === 0 ||
+    step === 1 ||
+    step === 2 ||
+    step === 3 ||
+    step === 4 ||
+    (step === 5 && !building);
 
   useEffect(() => {
     if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
@@ -243,18 +248,12 @@ export default function OnboardingScreen() {
   useEffect(() => {
     if (step !== 5) return;
     if (!currentPathKey) return;
-    if (shapedPathKey === currentPathKey) {
-      setBuilding(false);
-      reveal.value = 1;
-      return;
-    }
+    if (shapedPathKey === currentPathKey) return;
 
-    setBuilding(true);
     reveal.value = 0;
     pulse.value = withRepeat(withTiming(1, { duration: 720, easing: Easing.inOut(Easing.quad) }), -1, true);
     const t = setTimeout(() => {
       setShapedPathKey(currentPathKey);
-      setBuilding(false);
       reveal.value = withTiming(1, { duration: 560, easing: Easing.out(Easing.cubic) });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }, BUILD_MS);
@@ -306,11 +305,11 @@ export default function OnboardingScreen() {
     });
   }
 
-  async function savePath() {
+  async function stagePath() {
     if (!reason || !experience || needs.length === 0) {
       throw new Error('Your path is missing a few details. Please go back and finish setup.');
     }
-    await saveOnboardingProfile({
+    await stageOnboardingProfile({
       name,
       reason,
       experience,
@@ -326,13 +325,12 @@ export default function OnboardingScreen() {
     setSaving(true);
     setPendingAuth(provider);
     try {
-      // Sign in BEFORE saving the profile (same ordering as handleGuest below).
-      // Saving flips the gate's `onboarded` flag, and with no session yet the
-      // router replaces this screen with /(auth)/sign-in behind the OAuth
-      // browser/sheet — a cancelled sign-in then strands the user there.
+      // Persist personalization before OAuth changes the local-data namespace.
+      // The staged marker keeps the gate on this final step if auth is cancelled.
+      await stagePath();
       const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
       if (!signedIn) return;
-      await savePath();
+      await completeStagedOnboarding();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       track('onboarding_completed', { auth_method: provider, join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
       setPersonProperties({ join_reason: reason ?? 'unknown', experience: experience ?? 'unknown', auth_provider: provider });
@@ -351,12 +349,10 @@ export default function OnboardingScreen() {
     setSaving(true);
     setPendingAuth('guest');
     try {
-      // Establish the anonymous session BEFORE saving the profile. Saving flips
-      // the gate's `onboarded` flag (via notifyLocalData → GateContext), and if
-      // no session exists yet the router momentarily bounces to /(auth)/sign-in
-      // (same auth UI) before the guest session lands and lets us into /(tabs).
+      // Anonymous auth changes namespaces too, so use the same staged handoff.
+      await stagePath();
       await continueAsGuest();
-      await savePath();
+      await completeStagedOnboarding();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       track('onboarding_completed', { auth_method: 'guest', join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
       setPersonProperties({ join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });

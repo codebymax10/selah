@@ -4,6 +4,7 @@ import {
   localDataScopeName,
   localDataUserId,
   PENDING_LOCAL_DATA_SCOPE,
+  resolveOnboardingCompleted,
   scopedLocalDataKey,
   shouldTransferPendingData,
 } from '@/lib/localDataScopeCore';
@@ -11,6 +12,7 @@ import {
 const LEGACY_MIGRATION_KEY = 'selah_local_scope_migration_v1';
 const SCOPE_INITIALIZED_KEY = '__initialized__';
 export const ONBOARDING_COMPLETED_KEY = 'selah_onboarding_completed_v1';
+const ONBOARDING_COMPLETION_PENDING_KEY = 'selah_onboarding_completion_pending_v1';
 
 // Every value containing account- or guest-specific app state. Keeping this
 // inventory in one place makes migration, deletion, and account switching use
@@ -187,20 +189,38 @@ export async function clearLocalDataScope(userId?: string | null) {
   );
 }
 
-export async function readOnboardingCompleted(): Promise<boolean> {
-  if ((await AsyncStorage.getItem(ONBOARDING_COMPLETED_KEY)) === 'true') return true;
-  const profile = await AsyncStorage.getItem(
-    scopedStorageKey('selah_onboarding_profile_v2'),
+export async function readOnboardingCompleted(authenticated = false): Promise<boolean> {
+  const [completed, pending, profile] = await Promise.all([
+    AsyncStorage.getItem(ONBOARDING_COMPLETED_KEY),
+    AsyncStorage.getItem(ONBOARDING_COMPLETION_PENDING_KEY),
+    AsyncStorage.getItem(scopedStorageKey('selah_onboarding_profile_v2')),
+  ]);
+  const resolved = resolveOnboardingCompleted(
+    completed === 'true',
+    profile !== null,
+    pending === 'true',
+    authenticated,
   );
-  if (!profile) return false;
-  await AsyncStorage.setItem(ONBOARDING_COMPLETED_KEY, 'true');
-  return true;
+  if (resolved && (completed !== 'true' || pending === 'true')) {
+    await setOnboardingCompleted(true);
+  }
+  return resolved;
 }
 
 export async function setOnboardingCompleted(completed: boolean) {
   if (completed) {
+    // Clear the pending guard first. If the app stops between these writes,
+    // readOnboardingCompleted can still recover completion from the profile.
+    await AsyncStorage.removeItem(ONBOARDING_COMPLETION_PENDING_KEY);
     await AsyncStorage.setItem(ONBOARDING_COMPLETED_KEY, 'true');
   } else {
-    await AsyncStorage.removeItem(ONBOARDING_COMPLETED_KEY);
+    await AsyncStorage.multiRemove([
+      ONBOARDING_COMPLETED_KEY,
+      ONBOARDING_COMPLETION_PENDING_KEY,
+    ]);
   }
+}
+
+export async function setOnboardingCompletionPending() {
+  await AsyncStorage.setItem(ONBOARDING_COMPLETION_PENDING_KEY, 'true');
 }

@@ -24,3 +24,17 @@ export function shouldTransferPendingData(
     && !targetAlreadyOwnsData
   );
 }
+
+export function resolveOnboardingCompleted(
+  explicitlyCompleted: boolean,
+  hasProfile: boolean,
+  completionPending: boolean,
+  authenticated: boolean,
+): boolean {
+  // A finished profile is staged before OAuth so it can move into the new
+  // account namespace. It completes the gate once auth exists even if the OS
+  // recreated the app while returning from the provider and the original
+  // onboarding callback never resumed.
+  if (completionPending) return authenticated && hasProfile;
+  return explicitlyCompleted || hasProfile;
+}
