@@ -313,6 +313,10 @@ test('Ask operations transform structured passage ids instead of trusting raw re
   const askPrompt = operation.messages.map(message => message.content).join('\n');
   assert.doesNotMatch(askPrompt, /Reader's first name|Maksim|Why relevant/);
   assert.match(askPrompt, /Do not force a reflective question/);
+  assert.match(askPrompt, /simple factual question needs 60 to 90 words/);
+  assert.match(askPrompt, /Never use analysis phrases/);
+  assert.match(askPrompt, /shortest exact phrase that carries the point/);
+  assert.match(askPrompt, /Do not add later church tradition/);
   assert.equal(
     operation.transform?.(
       JSON.stringify({
