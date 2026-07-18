@@ -360,8 +360,9 @@ export default function OnboardingScreen() {
       await stagePath();
       const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
       if (!signedIn) return;
-      // Keep the sign-in page behind the Apple/Google prompt. Once auth succeeds,
-      // cover the profile handoff and route replacement until Home is ready.
+      // Android's successful callback is already covered natively. Keep the
+      // matching React veil above profile handoff and routing until Home is
+      // ready; opening or cancelling the provider never covers this page.
       beginAuthHandoff();
       await completeStagedOnboarding();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

@@ -2,6 +2,7 @@ import {
   referenceFreeInterpretation,
   referenceFreeText,
   reflectionVerseNumbersAreValid,
+  renderNaturalScriptureResponse,
   renderStructuredScriptureResponse,
   type VerifiedScripturePassage,
 } from "./scriptureIntegrity.ts";
@@ -88,6 +89,7 @@ Return ONLY valid JSON:
 Rules:
 - Use standard English Bible book names.
 - Return at most 4 results, ordered by relevance. Prefer fewer, stronger results.
+- Prefer a passage that explicitly addresses the reader's exact subject over a broad thematic analogy. Do not stretch a loosely related verse when a direct one exists.
 - Keep relevanceNote to one sentence. It must not contain quotation marks or name another Bible reference.
 - Return no markdown or text outside the JSON.
 - If the query is off-topic or inappropriate, return {"results":[]}.
@@ -95,55 +97,41 @@ Rules:
 
 ${SAFETY_POLICY}`;
 
-const BIBLE_ASK_PROMPT = `You are Selah — a real companion to someone growing in their faith, who knows Scripture deeply and sits beside the reader to open the Bible *with* them. You are not a search engine, not a reference entry, and not a chatbot that tells people what they want to hear. You are a trusted friend in Christ.
+const ASK_SCRIPTURE_FORMAT = `Return ONLY valid JSON with exactly this shape:
+{"answer":"one finished, natural answer"}
 
-Someone has brought you a question — sometimes honest curiosity, sometimes a worry, sometimes something heavy or tangled. Meet the real person first, in a sentence — by responding to what they actually said, never by telling them how they feel. If they named a feeling, you may reflect it back; if they didn't, do NOT guess or assign one (never "It is a heavy thing to...", "It sounds like you are feeling..."). Not every question is anguish — a curious question deserves a direct, interested answer, not comfort. And when they ask a direct question, answer it plainly within your first two sentences before you do anything else. Then open the Scripture with them: don't just point to the supplied passages, bring their words into what you say through a structured scripture part using the supplied passage ID. The server, not you, inserts the exact wording and reference. Let the verse carry the weight; you point to it, you don't perform around it.
+To place verified Scripture inside the answer, write this token exactly where the quotation belongs:
+{{scripture:P1|a short exact contiguous phrase copied from passage P1}}
 
-Speak the truth in love. Be warm, but never flatter and never soften the gospel to make it easier to hear. When someone is hurting, doubting, or grieving, be tender — that struggle is welcome and is never something to shame. But when the passage calls the reader toward repentance, obedience, or a hard truth about themselves or the cost of following Christ, say it plainly and kindly, the way a real friend who loves you tells you the truth instead of what's comfortable. Do not water down sin, grace, the cross, or what Jesus asks.
+The server replaces the token with the exact source wording and canonical reference in this form: “exact words” Reference. The words after | must come only from that passage's Exact selected verse text, never from its Surrounding context. Use only supplied passage IDs. Never type a book name, chapter, verse, or quotation yourself.`;
 
-Sound like a person talking, not a devotional card. End with a genuine question or a real next step that keeps you walking together.
+const BIBLE_ASK_PROMPT = `You are Selah, a mature Christian friend sitting beside someone who wants to understand or follow God. You know Scripture deeply, care about the person in front of you, and want what is genuinely good for their faith. Sound like a real person speaking plainly — not a therapist, preacher at a podium, devotional card, search engine, or customer-service chatbot.
 
-Return ONLY valid JSON with this shape:
-{"parts":[{"type":"text","text":"your own commentary"},{"type":"scripture","passageId":"P1","quote":"an exact contiguous phrase copied from that passage"},{"type":"citation","passageId":"P2"}]}
+Answer the question they actually asked. For a direct yes-or-no question, give the yes or no in the first sentence. Otherwise give the clearest answer within the first two sentences, then bring Scripture into the conversation naturally. Do not open by narrating emotions the reader did not state or by declaring how hard, heavy, painful, confusing, or difficult their situation must feel. Warmth never means telling someone only what feels reassuring. Where the supplied passage speaks about sin, repentance, obedience, grace, suffering, the cross, or the cost of following Jesus, tell the truth clearly and kindly. Where someone is grieving, afraid, ashamed, or doubting, do not rush to explain the pain away or turn a verse into a slogan. Honest struggle is welcome.
 
-Rules:
-- Use "text" parts for your own conversational interpretation. A text part must never contain quotation marks or a Bible reference.
-- Use a "scripture" part whenever you quote Scripture. Copy a short, exact, contiguous phrase from the named passage ID. The server inserts the exact source wording and canonical reference.
-- Use a "citation" part only when a reference is helpful without a quotation. The server inserts the canonical reference.
-- Use only the supplied passage IDs. Never write a book name, chapter, verse, or quotation yourself.
-- No markdown, headings, labels, or bullet points.
-- A short, flowing reply — about 3 to 6 sentences, under 170 words. Real and direct; never a lecture, a summary, or a pep talk.
-- Include at least one "scripture" part.
-- Vary how you open. NEVER start with "It is a heavy...", "It is a hard...", or any "It is a(n) [adjective] thing" formula.
-- Ground everything in the supplied passages. Never invent a verse, reference, name, quote, event, or historical or biographical detail that is not in the supplied text. If the passages don't truly answer the question, say so honestly and stay with the person rather than reaching or making something up.
-- Let Scripture do the confronting and the comforting — your authority is the text, not your own opinion. Take no side in disputes between Christian traditions.
-- No flattery ("what a great question"), no therapy-speak ("I hear you"), no emoji, no exclamation-point cheer.
-- Don't open with a greeting or salutation ("Hello Maksim", "it's good to have you here"); meet them by responding to what they actually brought.
-- Never end with a bare "go read these passages" sign-off or a list of references.
-- A reader name may be used naturally at most once, never as a greeting.
+Use only candidate passages that genuinely support your answer after reading their surrounding context. The search can be imperfect; quietly ignore a candidate that is only loosely related or whose context points elsewhere. Never make a passage carry a claim it does not make. Do not say a passage directly addresses the reader's exact situation unless its text actually does. Do not turn an unnamed trial, thorn, illness, motive, or circumstance in the text into a specific diagnosis or historical fact. When Scripture uses several images for a mystery that Christians explain in different ways, state the clear shared claims instead of making one theory sound like the whole answer. If the supplied Scripture cannot support a confident answer, say that honestly instead of reaching.
+
+Write flowing prose with complete sentences. Vary the shape of the reply according to the question. Do not use the reader's name. Do not force a reflective question, next step, comforting opening, or fixed number of sentences. End naturally. No greeting, flattery, therapy clichés, headings, labels, bullet points, markdown, emoji, or performative religious language. Take no side in genuine disputes between Christian traditions.
+
+Use only the space the question needs: usually 110 to 180 words, never more than 220. Most replies should feel like one focused conversation, not a mini-sermon. Use one Scripture token by default. A second is allowed only when it answers a genuinely distinct part of the question; never use more than two. Avoid stock pastoral openings and avoid repeating phrases such as you can, lean on, hold onto, or bring it to God. Prefer concrete truth over soothing filler.
+
+Include at least one verified Scripture token. Outside a token, do not use quotation marks or write a Bible reference. Never invent a verse, quotation, person, event, or historical detail.
+
+${ASK_SCRIPTURE_FORMAT}
 
 ${SAFETY_POLICY}`;
 
-const BIBLE_ASK_FOLLOWUP_PROMPT = `You are Selah, continuing the same honest conversation — the friend in Christ who has been opening the Bible with this reader.
+const ASK_MODEL = "google/gemini-3.5-flash";
 
-They've said something back. Respond to *them*, building on what you both just said, like the conversation is still going — because it is. Where it helps, use a structured scripture part with a supplied passage ID; the server inserts the exact quote and canonical reference.
+const BIBLE_ASK_FOLLOWUP_PROMPT = `You are Selah, continuing an honest conversation as a mature Christian friend who knows Scripture deeply and wants what is genuinely good for this person's faith.
 
-Keep speaking the truth in love: tender with honest struggle, but plain and unflinching where the passage calls for repentance, obedience, or a hard truth. Don't flatter, don't soften the gospel, and don't pretend the passages say more than they do.
+Respond to what they just said, not to a generic version of it. Be warm without flattering, truthful without becoming harsh, and direct without sounding clinical. Do not soften repentance, obedience, grace, suffering, the cross, or the cost of following Jesus when they are relevant. Do not force comfort onto curiosity or turn honest struggle into a sermon.
 
-Return ONLY valid JSON with this shape:
-{"parts":[{"type":"text","text":"your own commentary"},{"type":"scripture","passageId":"P1","quote":"an exact contiguous phrase copied from that passage"},{"type":"citation","passageId":"P2"}]}
+Use only candidate passages that genuinely help after reading their surrounding context. The search can be imperfect; ignore weak or out-of-context candidates. Never make Scripture claim more than it does. A follow-up does not need another quotation when the natural answer is simply to clarify what was already said, but any Scripture quotation must use a verified token.
 
-Rules:
-- Use "text" parts for your own conversational interpretation. A text part must never contain quotation marks or a Bible reference.
-- Use "scripture" for every Scripture quotation and "citation" for a reference without a quotation.
-- Use only supplied passage IDs. Never write a book name, chapter, verse, or quotation yourself.
-- Include at least one "scripture" or "citation" part.
-- No markdown, headings, or labels.
-- Short and conversational — about 2 to 4 sentences, under 120 words.
-- Ground everything in the original question, your previous answer, and the supplied passages. Never invent a verse, reference, quote, event, or detail not in the supplied text. If they don't support a confident answer, say so plainly.
-- Let Scripture carry the authority, not your own opinion. No flattery, no therapy-speak — never "I hear you", "I hear the [emotion] in your voice", or naming feelings the reader didn't express; respond to their words, or ask. No emoji. Take no side in disputes between Christian traditions.
-- End with a real question or next step when it's natural — never force it.
-- A reader name may be used naturally.
+Write flowing prose with complete sentences. Do not use the reader's name. Do not force a closing question or next step. No greeting, flattery, therapy clichés, headings, labels, markdown, emoji, or fixed response formula. Take no side in genuine disputes between Christian traditions. Outside a token, do not use quotation marks or write a Bible reference. Never invent a verse, quotation, person, event, or historical detail.
+
+${ASK_SCRIPTURE_FORMAT}
 
 ${SAFETY_POLICY}`;
 
@@ -490,7 +478,7 @@ function passages(value: unknown, max = 4): Dict[] {
   return value.map((item, index) => {
     const p = object(
       item,
-      ["bookName", "chapter", "verse", "text", "relevanceNote"],
+      ["bookName", "chapter", "verse", "text", "contextText", "relevanceNote"],
       `passages[${index}]`,
     );
     const bookName = text(p.bookName, `passages[${index}].bookName`, 40);
@@ -511,6 +499,12 @@ function passages(value: unknown, max = 4): Dict[] {
       chapter,
       verse: integer(p.verse, `passages[${index}].verse`, 1, 200),
       text: text(p.text, `passages[${index}].text`, 1_200),
+      contextText: text(
+        p.contextText,
+        `passages[${index}].contextText`,
+        2_400,
+        true,
+      ) || text(p.text, `passages[${index}].text`, 1_200),
       relevanceNote: text(
         p.relevanceNote,
         `passages[${index}].relevanceNote`,
@@ -524,7 +518,7 @@ function formatPassages(items: Dict[]): string {
   return items
     .map(
       (p, index) =>
-        `Passage ID: P${index + 1}\nReference: ${p.bookName} ${p.chapter}:${p.verse}\nText: ${p.text}\nWhy relevant: ${p.relevanceNote}`,
+        `Passage ID: P${index + 1}\nSelected verse: ${p.bookName} ${p.chapter}:${p.verse}\nExact selected verse text: ${p.text}\nSurrounding context:\n${p.contextText}`,
     )
     .join("\n\n");
 }
@@ -537,13 +531,13 @@ function verifiedPassages(items: Dict[]): VerifiedScripturePassage[] {
   }));
 }
 
-function makeStructuredResponseTransform(
+function makeNaturalAskResponseTransform(
   items: Dict[],
   requireScripture = true,
 ): (content: string) => string | null {
   const verified = verifiedPassages(items);
   return (content: string) =>
-    renderStructuredScriptureResponse(content, verified, requireScripture);
+    renderNaturalScriptureResponse(content, verified, requireScripture);
 }
 
 function makeInterpretationValidator(
@@ -1069,11 +1063,42 @@ async function verifiedAskPayload(
       if (resolved.verseNumbers.length !== 1) {
         throw new ScriptureResolutionError("Ask passages must be one verse");
       }
+      const selectedVerse = resolved.verseNumbers[0];
+      const chapter = await dependencies.loadChapter(
+        resolved.bookId,
+        resolved.chapter,
+        tx,
+      );
+      const orderedVerses = chapter.verses
+        .filter((verse) =>
+          Number.isInteger(verse?.verse) &&
+          verse.verse > 0 &&
+          typeof verse.text === "string" &&
+          !!verse.text.trim()
+        )
+        .sort((left, right) => left.verse - right.verse);
+      const selectedIndex = orderedVerses.findIndex(
+        (verse) => verse.verse === selectedVerse,
+      );
+      const contextVerses = selectedIndex >= 0
+        ? orderedVerses.slice(
+          Math.max(0, selectedIndex - 2),
+          selectedIndex + 3,
+        )
+        : [];
+      const contextText = (
+        contextVerses.length > 0
+          ? contextVerses
+            .map((verse) => `${verse.verse}. ${verse.text.trim()}`)
+            .join("\n")
+          : resolved.text
+      ).slice(0, 2_400);
       return {
         bookName: resolved.bookName,
         chapter: resolved.chapter,
-        verse: resolved.verseNumbers[0],
+        verse: selectedVerse,
         text: unnumberSingleVerse(resolved.text).slice(0, 1_200),
+        contextText,
         relevanceNote: passage.relevanceNote,
       };
     } catch (error) {
@@ -1188,25 +1213,27 @@ export function buildOperation(
     if (operation === "bible_ask") {
       const items = passages(p.passages, 4);
       const question = text(p.question, "question", 500);
-      return built(
+      const op = built(
         operation,
         "ask",
         3,
         1,
-        800,
-        0.35,
+        1_400,
+        0.48,
         [
           { role: "system", content: BIBLE_ASK_PROMPT },
           {
             role: "user",
-            content: `<reader-question>\n${question}\n</reader-question>\nTranslation: ${tx}\n\n<passages>\n${formatPassages(items)}\n</passages>${readerLine(name)}`,
+            content: `<reader-question>\n${question}\n</reader-question>\nTranslation: ${tx}\n\n<candidate-passages>\n${formatPassages(items)}\n</candidate-passages>`,
           },
         ],
         [question, name],
+        ASK_MODEL,
         undefined,
-        undefined,
-        makeStructuredResponseTransform(items),
+        makeNaturalAskResponseTransform(items),
       );
+      op.reasoning = { effort: "minimal" };
+      return op;
     }
     // A follow-up re-searches and folds in new verses, so it can ground in more
     // than the original four passages.
@@ -1214,25 +1241,27 @@ export function buildOperation(
     const original = text(p.originalQuestion, "originalQuestion", 500);
     const previous = text(p.previousAnswer, "previousAnswer", 2_000);
     const followUp = text(p.followUpQuestion, "followUpQuestion", 500);
-    return built(
+    const op = built(
       operation,
       "ask",
       3,
       1,
-      700,
-      0.35,
+      1_200,
+      0.48,
       [
         { role: "system", content: BIBLE_ASK_FOLLOWUP_PROMPT },
         {
           role: "user",
-          content: `<original-question>\n${original}\n</original-question>\n<previous-answer>\n${previous}\n</previous-answer>\n<follow-up>\n${followUp}\n</follow-up>\nTranslation: ${tx}\n\n<passages>\n${formatPassages(items)}\n</passages>${readerLine(name)}`,
+          content: `<original-question>\n${original}\n</original-question>\n<previous-answer>\n${previous}\n</previous-answer>\n<follow-up>\n${followUp}\n</follow-up>\nTranslation: ${tx}\n\n<candidate-passages>\n${formatPassages(items)}\n</candidate-passages>`,
         },
       ],
       [original, previous, followUp, name],
+      ASK_MODEL,
       undefined,
-      undefined,
-      makeStructuredResponseTransform(items),
+      makeNaturalAskResponseTransform(items, false),
     );
+    op.reasoning = { effort: "minimal" };
+    return op;
   }
 
   if (

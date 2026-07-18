@@ -39,6 +39,93 @@ test('structured Scripture parts render exact API wording and canonical referenc
   );
 });
 
+test('natural Ask prose keeps verified Scripture inline with finished punctuation', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  assert.equal(typeof renderNaturalScriptureResponse, 'function');
+
+  const content = JSON.stringify({
+    answer: 'Fear does not have to be hidden from God. There is a simple response available to you: {{scripture:P2|when I am afraid, I will put my trust in you}}. Trust can begin while the fear is still present.',
+  });
+
+  assert.equal(
+    renderNaturalScriptureResponse(content, passages),
+    'Fear does not have to be hidden from God. There is a simple response available to you: “when I am afraid, I will put my trust in you” Psalms 56:3. Trust can begin while the fear is still present.',
+  );
+});
+
+test('natural Ask prose rejects invented quotes, raw references, and article-token joins', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  assert.equal(typeof renderNaturalScriptureResponse, 'function');
+
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'God guarantees that fear will disappear: {{scripture:P2|God will remove every fear}}.',
+    }), passages),
+    null,
+  );
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'Trust God because 1 Peter 56:3 says so. {{scripture:P2|when I am afraid}}.',
+    }), passages),
+    null,
+  );
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'A {{scripture:P2|when I am afraid}} is a useful reminder.',
+    }), passages),
+    null,
+  );
+});
+
+test('natural Ask prose allows ordinary Scripture interpretation around a verified token', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'Scripture does not pretend fear is unreal. {{scripture:P2|when I am afraid}} is honest about fear, while still pointing you toward trust.',
+    }), passages),
+    'Scripture does not pretend fear is unreal. “when I am afraid” Psalms 56:3 is honest about fear, while still pointing you toward trust.',
+  );
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'God meets you here: {{scripture:P2|when I am afraid}} Trust can grow slowly.',
+    }), passages),
+    'God meets you here: “when I am afraid” Psalms 56:3. Trust can grow slowly.',
+  );
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'God meets you here: {{scripture:P2|when I am afraid}}',
+    }), passages),
+    'God meets you here: “when I am afraid” Psalms 56:3.',
+  );
+});
+
+test('natural follow-up prose may answer without forcing another quotation', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  assert.equal(
+    renderNaturalScriptureResponse(
+      JSON.stringify({ answer: 'No. Two things can be true: you can feel afraid, and you can still trust God.' }),
+      passages,
+      false,
+    ),
+    'No. Two things can be true: you can feel afraid, and you can still trust God.',
+  );
+});
+
+test('natural Ask prose renders Scripture dialogue with readable nested quotation marks', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  const dialoguePassages = [{
+    id: 'P1',
+    reference: '1 Kings 19:4',
+    text: 'He prayed that he might die. “I have had enough, Lord ,” he said. “Take my life!”',
+  }];
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: '{{scripture:P1|He prayed that he might die. I have had enough, Lord, he said. Take my life}}',
+    }), dialoguePassages),
+    '“He prayed that he might die. ‘I have had enough, Lord,’ he said. ‘Take my life’” 1 Kings 19:4.',
+  );
+});
+
 test('the 1 Peter 56:3 fusion cannot pass through commentary text', async () => {
   const { renderStructuredScriptureResponse } = await loadIntegrity();
   assert.equal(typeof renderStructuredScriptureResponse, 'function');
@@ -203,6 +290,7 @@ test('Ask operations transform structured passage ids instead of trusting raw re
   const operation = buildOperation('bible_ask', {
     question: 'How do I trust God when I feel anxious?',
     translation: 'nlt',
+    readerName: 'Maksim',
     passages: [
       {
         bookName: '1 Peter',
@@ -222,21 +310,21 @@ test('Ask operations transform structured passage ids instead of trusting raw re
   });
 
   assert.equal(typeof operation.transform, 'function');
+  const askPrompt = operation.messages.map(message => message.content).join('\n');
+  assert.doesNotMatch(askPrompt, /Reader's first name|Maksim|Why relevant/);
+  assert.match(askPrompt, /Do not force a reflective question/);
   assert.equal(
     operation.transform?.(
       JSON.stringify({
-        parts: [
-          { type: 'text', text: 'Fear can become a moment to turn toward God.' },
-          { type: 'scripture', passageId: 'P2', quote: 'when I am afraid, I will put my trust in you' },
-        ],
+        answer: 'Fear can become a moment to turn toward God: {{scripture:P2|when I am afraid, I will put my trust in you}}.',
       }),
     ),
-    'Fear can become a moment to turn toward God. “when I am afraid, I will put my trust in you” Psalms 56:3',
+    'Fear can become a moment to turn toward God: “when I am afraid, I will put my trust in you” Psalms 56:3.',
   );
   assert.equal(
     operation.transform?.(
       JSON.stringify({
-        parts: [{ type: 'text', text: 'Trust God because 1 Peter 56:3 says so.' }],
+        answer: 'Trust God because 1 Peter 56:3 says so.',
       }),
     ),
     null,
@@ -459,7 +547,9 @@ test('custom journey prose cannot smuggle invented Scripture references', async 
 const canonicalFixtures = new Map([
   ['web:1+peter:5', {
     verses: [
+      { verse: 6, text: 'Humble yourselves therefore under the mighty hand of God.' },
       { verse: 7, text: 'Casting all your worries on him, because he cares for you.' },
+      { verse: 8, text: 'Be sober and self-controlled. Be watchful.' },
     ],
   }],
   ['web:john:1', {
@@ -498,23 +588,21 @@ test('verified Ask operations ignore forged client verse text', async () => {
     }],
   }, { loadChapter: canonicalLoader });
 
+  const prompt = operation.messages.map(message => message.content).join('\n');
+  assert.match(prompt, /6\. Humble yourselves/);
+  assert.match(prompt, /7\. Casting all your worries/);
+  assert.match(prompt, /8\. Be sober and self-controlled/);
+  assert.doesNotMatch(prompt, /God removes every anxious thought|Invites the reader/);
+
   assert.equal(
     operation.transform?.(JSON.stringify({
-      parts: [{
-        type: 'scripture',
-        passageId: 'P1',
-        quote: 'Casting all your worries on him',
-      }],
+      answer: 'You do not have to hide the worry from God: {{scripture:P1|Casting all your worries on him}}.',
     })),
-    '“Casting all your worries on him” 1 Peter 5:7',
+    'You do not have to hide the worry from God: “Casting all your worries on him” 1 Peter 5:7.',
   );
   assert.equal(
     operation.transform?.(JSON.stringify({
-      parts: [{
-        type: 'scripture',
-        passageId: 'P1',
-        quote: 'God removes every anxious thought',
-      }],
+      answer: 'This would be a false promise: {{scripture:P1|God removes every anxious thought}}.',
     })),
     null,
   );

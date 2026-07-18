@@ -184,6 +184,7 @@ export default function HomeScreen() {
   const [devotional, setDevotional] = useState<string | null>(null);
   const [devotionalLoading, setDevotionalLoading] = useState(false);
   const [devotionalError, setDevotionalError] = useState<string | null>(null);
+  const [notificationHomeEngaged, setNotificationHomeEngaged] = useState(false);
   // The reflection, once generated, is cached. The × minimizes it (collapsed=true)
   // rather than deleting it, so tapping "Reflect on this" again brings the same
   // text back instead of spending another AI call.
@@ -434,6 +435,8 @@ export default function HomeScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        onScrollEndDrag={() => setNotificationHomeEngaged(true)}
+        onMomentumScrollEnd={() => setNotificationHomeEngaged(true)}
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 120 }]}
       >
         {/* ── 1 · Greeting (bare type) + streak satellite ── */}
@@ -580,7 +583,7 @@ export default function HomeScreen() {
 
       {/* Warm, once-only invitation to enable the daily verse — appears after the
           reader has saved something or finished a journey day. */}
-      <NotificationPrePrime />
+      <NotificationPrePrime homeEngaged={notificationHomeEngaged} />
     </KeyboardAvoidingView>
   );
 }

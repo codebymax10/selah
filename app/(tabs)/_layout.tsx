@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import LamplightTabBar from '@/components/ui/LamplightTabBar';
+import { Colors } from '@/constants/Colors';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 
 const TABS = [
@@ -106,7 +107,14 @@ export default function TabLayout() {
           ? (props) => <IOSNativeTabBar {...props} />
           : (props) => <AndroidTabBar {...props} />
       }
-      screenOptions={{ headerShown: false }}
+      screenOptions={{
+        headerShown: false,
+        // Bottom tabs own a scene container inside the cream root stack. Its
+        // default navigation-theme background is white, which Android can show
+        // for a frame while the first Home scene attaches after auth. Keep that
+        // intermediate surface on the same parchment color as the handoff veil.
+        sceneStyle: { backgroundColor: Colors.light.launchBackground },
+      }}
     >
       <Tabs.Screen name="index" />
       <Tabs.Screen name="bible" />

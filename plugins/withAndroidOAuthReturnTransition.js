@@ -40,10 +40,10 @@ function applyAndroidOAuthReturnTransition(source) {
     `super.onCreate(null)
 
     // A recreated OAuth return must not hold the branded cold-launch "S"
-    // above the callback. Cover React with plain parchment, then release the
-    // system splash immediately; the callback removes this cover after paint.
+    // above the callback. Replace it with the compact Selah loading surface;
+    // the callback removes this cover after the matching React view paints.
     if (isOAuthColdStart) {
-      installOAuthColdReturnCover()
+      installOAuthReturnCover()
       SplashScreenManager.hide()
     }`,
   );
@@ -58,13 +58,13 @@ function applyAndroidOAuthReturnTransition(source) {
   ${GENERATED_MARKER}
   @Suppress("DEPRECATION")
   override fun onNewIntent(intent: Intent) {
-    super.onNewIntent(intent)
-    // A normal warm return stays entirely in React. Only suppress Android's
-    // lateral activity transition; adding a native view here creates a second
-    // loading surface and can expose the launch screen during teardown.
     if (isSelahOAuthCallback(intent)) {
+      // Install synchronously before React receives the successful callback.
+      // Opening or cancelling OAuth never enters this branch.
+      installOAuthReturnCover()
       overridePendingTransition(0, 0)
     }
+    super.onNewIntent(intent)
   }
 
   private fun isSelahOAuthCallback(intent: Intent?): Boolean {
@@ -74,16 +74,59 @@ function applyAndroidOAuthReturnTransition(source) {
       data.path == "/callback"
   }
 
-  private fun installOAuthColdReturnCover() {
+  private fun installOAuthReturnCover() {
     val content = findViewById<android.widget.FrameLayout>(android.R.id.content) ?: return
     if (content.findViewWithTag<android.view.View>("selah_launch_overlay") != null) return
 
+    val density = resources.displayMetrics.density
+    val accent = android.graphics.Color.rgb(181, 98, 46)
+    val ink = android.graphics.Color.rgb(169, 152, 136)
     val overlay = android.widget.FrameLayout(this).apply {
       tag = "selah_launch_overlay"
       setBackgroundColor(android.graphics.Color.rgb(245, 239, 229))
       isClickable = true
       elevation = 1000f
     }
+    val masthead = android.widget.LinearLayout(this).apply {
+      orientation = android.widget.LinearLayout.HORIZONTAL
+      gravity = android.view.Gravity.CENTER
+    }
+    val wordmark = android.widget.TextView(this).apply {
+      text = "SELAH"
+      setTextColor(ink)
+      textSize = 13f
+      typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL)
+      letterSpacing = 0.3f
+      includeFontPadding = false
+      gravity = android.view.Gravity.CENTER
+    }
+    fun rule() = android.view.View(this).apply { setBackgroundColor(accent) }
+    val ruleWidth = (22 * density).toInt()
+    val ruleHeight = maxOf(1, density.toInt())
+    val gap = (12 * density).toInt()
+    masthead.addView(
+      rule(),
+      android.widget.LinearLayout.LayoutParams(ruleWidth, ruleHeight).apply { marginEnd = gap },
+    )
+    masthead.addView(
+      wordmark,
+      android.widget.LinearLayout.LayoutParams(
+        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+      ),
+    )
+    masthead.addView(
+      rule(),
+      android.widget.LinearLayout.LayoutParams(ruleWidth, ruleHeight).apply { marginStart = gap },
+    )
+    overlay.addView(
+      masthead,
+      android.widget.FrameLayout.LayoutParams(
+        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+        android.view.Gravity.CENTER,
+      ),
+    )
     content.addView(
       overlay,
       android.widget.FrameLayout.LayoutParams(

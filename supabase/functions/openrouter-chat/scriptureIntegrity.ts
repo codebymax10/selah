@@ -357,6 +357,135 @@ export function renderStructuredScriptureResponse(
   return answer || null;
 }
 
+// Ask answers need to read as one natural piece of prose, but the model must
+// still never be trusted to type a Bible quotation or reference itself. The
+// model therefore writes a normal answer with opaque Scripture placeholders:
+//
+//   {"answer":"God does not ask you to call danger safe. {{scripture:P1|A
+//   prudent person foresees danger and takes precautions}}. Keeping distance
+//   can be an act of wisdom."}
+//
+// Only this renderer turns the placeholder into visible Scripture. The phrase
+// must be an exact contiguous match from the server-fetched passage and the
+// canonical reference comes from that same passage. Punctuation stays in the
+// model's surrounding prose, so a verified verse can flow inside a sentence
+// without the broken joins the older free-form parts array could produce.
+const NATURAL_SCRIPTURE_TOKEN_RE =
+  /\{\{scripture:(P\d+)\|([^{}\n]+)\}\}/g;
+
+function naturalTextChunkIsSafe(
+  chunk: string,
+  passages: VerifiedScripturePassage[],
+): boolean {
+  if (!chunk.trim()) return true;
+  // Ask is allowed to interpret Scripture in ordinary language. Phrases such
+  // as "Scripture does not promise an easy life" are commentary, not a claimed
+  // quotation, so rejecting them makes otherwise natural answers fail closed.
+  // Reserve only actual quote markers and Scripture-reference syntax for the
+  // verified token path.
+  if (
+    DOUBLE_QUOTE_RE.test(chunk) ||
+    CURLY_SINGLE_QUOTE_RE.test(chunk) ||
+    STRAIGHT_SINGLE_QUOTE_RE.test(chunk) ||
+    NAMED_REFERENCE_RE.test(chunk) ||
+    GENERIC_CHAPTER_VERSE_RE.test(chunk) ||
+    GENERIC_NAMED_CHAPTER_RE.test(chunk) ||
+    FABRICATED_BOOK_RE.test(chunk) ||
+    GENERIC_VERSE_NUMBER_RE.test(chunk)
+  ) {
+    return false;
+  }
+  return !passages.some((passage) => copiesSourcePhrase(chunk, passage.text));
+}
+
+export function renderNaturalScriptureResponse(
+  content: string,
+  passages: VerifiedScripturePassage[],
+  requireScripture = true,
+): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stripJsonFence(content));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const record = parsed as Record<string, unknown>;
+  if (
+    !hasOnlyKeys(record, ["answer"]) ||
+    typeof record.answer !== "string" ||
+    !record.answer.trim() ||
+    record.answer.length > 3_000
+  ) {
+    return null;
+  }
+
+  const answer = record.answer;
+  const byId = new Map(passages.map((passage) => [passage.id, passage]));
+  const rendered: string[] = [];
+  let cursor = 0;
+  let scriptureCount = 0;
+  NATURAL_SCRIPTURE_TOKEN_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = NATURAL_SCRIPTURE_TOKEN_RE.exec(answer)) !== null) {
+    const prose = answer.slice(cursor, match.index);
+    if (!naturalTextChunkIsSafe(prose, passages)) return null;
+    // A verified quotation may follow a natural lead-in (usually a colon), but
+    // it must never be substituted for a noun as the old citation-only parts
+    // could be (for example, "A Proverbs 22:3 is one who...").
+    if (/(?:^|[\s(])(?:a|an|the)\s*$/i.test(prose)) return null;
+
+    rendered.push(prose);
+
+    const passage = byId.get(match[1]);
+    if (!passage) return null;
+    const exact = exactSourceQuote(passage.text, match[2]);
+    if (!exact) return null;
+    const afterToken = answer.slice(match.index + match[0].length);
+    const nextVisible = afterToken.match(/\S/)?.[0];
+    // The model owns the surrounding sentence, but the server repairs the one
+    // deterministic boundary it can recognize safely: a token at the end of an
+    // answer, or one followed by a new capitalized sentence without a mark.
+    // Lowercase continuations remain untouched so inline uses stay natural.
+    const repairedPunctuation =
+      !nextVisible || /\p{Lu}/u.test(nextVisible) ? "." : "";
+    // Some verses contain spoken dialogue inside the selected phrase. Render
+    // those source quotation marks as nested single marks so the outer verse
+    // quotation remains readable. Normalize provider spacing before punctuation
+    // without changing any words.
+    const nestedOpenCount = exact.match(/“/g)?.length ?? 0;
+    const nestedCloseCount = exact.match(/”/g)?.length ?? 0;
+    let displayQuote = exact
+      .replace(/\s+([,.;:!?])/g, "$1")
+      .replace(/[“"]/g, "‘")
+      .replace(/[”"]/g, "’");
+    if (nestedOpenCount > nestedCloseCount) {
+      displayQuote += "’".repeat(nestedOpenCount - nestedCloseCount);
+    } else if (nestedCloseCount > nestedOpenCount) {
+      displayQuote =
+        "‘".repeat(nestedCloseCount - nestedOpenCount) + displayQuote;
+    }
+    rendered.push(
+      `“${displayQuote}” ${passage.reference}${repairedPunctuation}`,
+    );
+    scriptureCount += 1;
+    if (scriptureCount > 8) return null;
+    cursor = match.index + match[0].length;
+  }
+
+  const tail = answer.slice(cursor);
+  if (!naturalTextChunkIsSafe(tail, passages)) return null;
+  rendered.push(tail);
+
+  // Any leftover brace pair is either a malformed token or an attempt to add a
+  // second template language. Reject it instead of showing raw control syntax.
+  const result = rendered.join("").trim();
+  if (result.includes("{{") || result.includes("}}")) return null;
+  if (requireScripture && scriptureCount === 0) return null;
+  return result || null;
+}
+
 function passageVerseNumbers(passageText: string): Set<number> {
   const numbers = new Set<number>();
   const lineNumber = /(?:^|\n)\s*(\d+)\.\s+/g;

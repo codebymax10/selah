@@ -29,13 +29,16 @@ test('Android OAuth returns suppress the activity-level slide', () => {
   assert.match(transformed, /overridePendingTransition\(0, 0\)/);
 });
 
-test('warm Android OAuth returns do not add a second native loading surface', () => {
+test('warm Android OAuth returns install the loading cover before React resumes', () => {
   const transformed = applyAndroidOAuthReturnTransition(MAIN_ACTIVITY_FIXTURE);
   const methodStart = transformed.indexOf('override fun onNewIntent(intent: Intent)');
   const methodEnd = transformed.indexOf('private fun isSelahOAuthCallback');
   const warmReturnMethod = transformed.slice(methodStart, methodEnd);
 
-  assert.doesNotMatch(warmReturnMethod, /installOAuthColdReturnCover/);
+  const install = warmReturnMethod.indexOf('installOAuthReturnCover()');
+  const resumeReact = warmReturnMethod.indexOf('super.onNewIntent(intent)');
+  assert.notEqual(install, -1);
+  assert.ok(install < resumeReact);
   assert.match(warmReturnMethod, /overridePendingTransition\(0, 0\)/);
 });
 
@@ -43,7 +46,7 @@ test('a process-recreated OAuth return skips the lingering S launch screen', () 
   const transformed = applyAndroidOAuthReturnTransition(MAIN_ACTIVITY_FIXTURE);
   const create = transformed.indexOf('val isOAuthColdStart = isSelahOAuthCallback(intent)');
   const reactCreate = transformed.indexOf('super.onCreate(null)');
-  const install = transformed.indexOf('installOAuthColdReturnCover()', reactCreate);
+  const install = transformed.indexOf('installOAuthReturnCover()', reactCreate);
 
   assert.notEqual(create, -1);
   assert.ok(create < reactCreate);
@@ -51,6 +54,7 @@ test('a process-recreated OAuth return skips the lingering S launch screen', () 
   assert.match(transformed, /SplashScreenManager\.hide\(\)/);
   assert.match(transformed, /tag = "selah_launch_overlay"/);
   assert.match(transformed, /Color\.rgb\(245, 239, 229\)/);
+  assert.match(transformed, /text = "SELAH"/);
 });
 
 test('the Android OAuth transition transformation is idempotent', () => {
