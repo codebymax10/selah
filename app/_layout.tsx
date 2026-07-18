@@ -46,6 +46,7 @@ import {
   Newsreader_600SemiBold_Italic,
 } from '@expo-google-fonts/newsreader';
 import * as Sentry from '@sentry/react-native';
+import { Colors } from '@/constants/Colors';
 
 // Expo Router normally releases the native splash as soon as its navigation
 // container mounts. Our first real route depends on fonts, auth, local storage,
@@ -174,7 +175,14 @@ function RootNavigator() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        // Native-stack owns the pixels between route surfaces. Match the auth
+        // parchment so Android can never expose its default white background.
+        contentStyle: { backgroundColor: Colors.light.launchBackground },
+      }}
+    >
       {/* Startup should feel like the launch surface dissolves into Welcome,
           not like the user navigated forward before touching anything. */}
       <Stack.Screen name="onboarding" options={{ animation: 'none' }} />
@@ -184,7 +192,9 @@ function RootNavigator() {
       <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
       <Stack.Screen
         name="auth/callback"
-        options={{ animation: Platform.OS === 'android' ? 'fade' : 'none' }}
+        // The persistent React veil supplies the only fade. Animating this
+        // transient deep-link route makes Android's loading screen slide/pop.
+        options={{ animation: 'none' }}
       />
     </Stack>
   );
@@ -430,7 +440,7 @@ function RootLayout() {
           }}
         >
           <AuthProvider>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, backgroundColor: Colors.light.launchBackground }}>
               <LocalDataScopeGate>
                 <GateProvider>
                   <ScreenTracker />

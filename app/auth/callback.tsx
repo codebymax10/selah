@@ -8,7 +8,9 @@ import {
   markOAuthCallbackHandled,
   wasOAuthCallbackHandled,
 } from '@/lib/oauthCallback';
+import { useAuth } from '@/lib/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { NativeLaunchScreen } from '@/modules/liquid-glass';
 
 // Android delivers WebBrowser OAuth results to both the auth-session listener
 // and Expo Router. The originating operation stays in control while it exists.
@@ -16,6 +18,7 @@ import { supabase } from '@/lib/supabase';
 // exchanges the code itself so a valid sign-in cannot fall back to onboarding.
 export default function OAuthCallbackScreen() {
   const router = useRouter();
+  const { beginAuthHandoff, completeAuthHandoff } = useAuth();
   const params = useLocalSearchParams<{
     code?: string | string[];
     error?: string | string[];
@@ -36,35 +39,63 @@ export default function OAuthCallbackScreen() {
     });
     const code = first(params.code);
     let cancelled = false;
+    let veilFrame: number | undefined;
+    let paintedVeilFrame: number | undefined;
 
     const leaveCallback = () => {
       if (router.canGoBack()) router.back();
       else router.replace('/');
     };
 
-    const frame = requestAnimationFrame(() => {
-      if (hasPendingOAuthCallback(callbackUrl)) {
-        leaveCallback();
+    const leaveBehindPaintedVeil = (afterLeave?: () => void) => {
+      // The callback route is already the Selah loading surface. Promote that
+      // surface to the root-level veil, then allow one whole painted frame
+      // before popping this route. Without this handoff, Android can reveal the
+      // sign-in route during the 300ms callback-delivery delay below.
+      beginAuthHandoff();
+      veilFrame = requestAnimationFrame(() => {
+        paintedVeilFrame = requestAnimationFrame(() => {
+          if (cancelled) return;
+          leaveCallback();
+          afterLeave?.();
+        });
+      });
+    };
 
+    const frame = requestAnimationFrame(() => {
+      // Normally this is a no-op. If Android had to recreate the process while
+      // the provider was open, it removes the cold-return cover only after the
+      // real React loading screen has painted.
+      NativeLaunchScreen.hide();
+
+      if (hasPendingOAuthCallback(callbackUrl)) {
         // Let the originating screen become active before its pending auth call
         // resumes. Otherwise Android can drop the existing-account Alert, or a
         // successful session redirect can race this callback screen's `back()`.
-        setTimeout(() => deliverOAuthCallback(callbackUrl), 300);
+        // The root veil remains above that screen for the entire delay.
+        leaveBehindPaintedVeil(() => {
+          setTimeout(() => deliverOAuthCallback(callbackUrl), 300);
+        });
         return;
       }
 
       if (wasOAuthCallbackHandled(callbackUrl) || !code) {
-        leaveCallback();
+        if (code) leaveBehindPaintedVeil();
+        else leaveCallback();
         return;
       }
 
       // No in-memory operation survived to consume the callback. Stay on the
       // loading surface while restoring the session, then let the root gate
       // choose tabs/onboarding from the durable auth and staged-profile state.
+      beginAuthHandoff();
       markOAuthCallbackHandled(callbackUrl);
       supabase.auth.exchangeCodeForSession(code)
         .then(({ error }) => {
-          if (error) console.warn('[auth] callback recovery failed', error);
+          if (error) {
+            completeAuthHandoff();
+            console.warn('[auth] callback recovery failed', error);
+          }
         })
         .finally(() => {
           if (!cancelled) router.replace('/');
@@ -73,8 +104,18 @@ export default function OAuthCallbackScreen() {
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
+      if (veilFrame !== undefined) cancelAnimationFrame(veilFrame);
+      if (paintedVeilFrame !== undefined) cancelAnimationFrame(paintedVeilFrame);
     };
-  }, [params.code, params.error, params.error_code, params.error_description, router]);
+  }, [
+    beginAuthHandoff,
+    completeAuthHandoff,
+    params.code,
+    params.error,
+    params.error_code,
+    params.error_description,
+    router,
+  ]);
 
   return <SelahLoadingScreen />;
 }

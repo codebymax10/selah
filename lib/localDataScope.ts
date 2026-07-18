@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Settings } from 'react-native';
+import { Platform, Settings } from 'react-native';
 import {
   localDataScopeName,
   localDataUserId,
@@ -51,6 +51,11 @@ function parseStored(value: string): unknown {
 }
 
 function readLegacySetting(key: string): unknown {
+  // React Native exposes Settings on Android but implements it as a warning-only
+  // stub. The migration loop calls this for every scoped key, which floods debug
+  // builds with warnings just as Home is revealed. Legacy Settings data only
+  // ever existed on iOS, so Android should skip the bridge entirely.
+  if (Platform.OS !== 'ios') return null;
   try {
     return Settings.get(key);
   } catch {

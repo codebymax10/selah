@@ -1,5 +1,11 @@
 import React from 'react';
-import { Pressable, StyleSheet, useColorScheme, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  useColorScheme,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated, {
   interpolate,
   interpolateColor,
@@ -191,6 +197,7 @@ function TabItem({
 
 export default function LamplightTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const visible = useAndroidTabBarVisible();
@@ -199,8 +206,19 @@ export default function LamplightTabBar({ state, descriptors, navigation }: Bott
   const visibleActiveIndex = visibleRoutes.findIndex(route => route.key === activeRoute?.key);
   const activeIndex = useSharedValue(visibleActiveIndex >= 0 ? visibleActiveIndex : 0);
   const visibilityProgress = useSharedValue(visible ? 1 : 0);
-  const [railWidth, setRailWidth] = React.useState(0);
+  // The rail's width is fully determined by the window, outer padding, and
+  // maxWidth. Seed it synchronously so the active lens exists on Home's first
+  // painted frame instead of popping in after onLayout.
+  const expectedRailWidth = Math.max(
+    0,
+    Math.min(windowWidth - 48, 356) - PILL_PADDING * 2,
+  );
+  const [railWidth, setRailWidth] = React.useState(expectedRailWidth);
   const tabWidth = railWidth / Math.max(visibleRoutes.length, 1);
+
+  React.useEffect(() => {
+    setRailWidth(expectedRailWidth);
+  }, [expectedRailWidth]);
 
   React.useEffect(() => {
     // Account is a navigator route but intentionally has no tab-bar button.

@@ -67,6 +67,7 @@
       ],
       "./plugins/withSigning",
       "./plugins/withAndroidReleaseSigning",
+      "./plugins/withAndroidOAuthReturnTransition",
       "./plugins/withIosIconFallback",
       "expo-localization"
     ],

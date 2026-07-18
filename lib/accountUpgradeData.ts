@@ -10,7 +10,7 @@ import {
   readReaderSettingsData,
   readTranslationData,
 } from '@/lib/localDataStore';
-import { readOnboardingProfile } from '@/lib/useOnboardingProfile';
+import type { OnboardingProfile } from '@/lib/useOnboardingProfile';
 import {
   clearLocalDataScope,
   scopedUserStorageKey,
@@ -21,7 +21,7 @@ import type { ReadingHistoryItem } from '@/lib/useReadingHistory';
 export type AccountUpgradeSnapshot = {
   version: 1;
   capturedAt: number;
-  profile: Awaited<ReturnType<typeof readOnboardingProfile>>;
+  profile: OnboardingProfile | null;
   preferences: {
     translation: Awaited<ReturnType<typeof readTranslationData>>;
     notification: Awaited<ReturnType<typeof readNotificationPreferenceData>>;
@@ -54,7 +54,12 @@ export async function captureAccountUpgradeSnapshot(): Promise<AccountUpgradeSna
     notificationRhythm,
     journey,
   ] = await Promise.all([
-    readOnboardingProfile(),
+    // Loaded lazily to keep AuthContext -> accountUpgradeData from forming a
+    // startup require cycle back through useOnboardingProfile -> AuthContext.
+    // Besides the initialization risk, React Native surfaces that warning as a
+    // visible debug banner immediately after Home appears.
+    import('@/lib/useOnboardingProfile').then(({ readOnboardingProfile }) =>
+      readOnboardingProfile()),
     readTranslationData(),
     readNotificationPreferenceData(),
     readReaderSettingsData(),

@@ -9,6 +9,7 @@ import {
 import { reconcileJourney } from '@/lib/journeySync';
 import { primeLocalDataSnapshots } from '@/lib/primeLocalData';
 import ScopeTransitionVeil from '@/components/ScopeTransitionVeil';
+import { Colors } from '@/constants/Colors';
 
 let transitionQueue: Promise<void> = Promise.resolve();
 
@@ -89,5 +90,8 @@ export function LocalDataScopeGate({ children }: { children: React.ReactNode }) 
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
+  // This view remains mounted while account-scoped descendants are swapped.
+  // A real background prevents Android's window/stack white from showing even
+  // if the transition veil and the next tree commit on adjacent frames.
+  fill: { flex: 1, backgroundColor: Colors.light.launchBackground },
 });

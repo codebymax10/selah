@@ -81,10 +81,13 @@ export default function SignInScreen() {
     setError(null);
     setPending(provider);
     try {
-      beginAuthHandoff();
       const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
       // false = the user dismissed the sheet/browser — not a sign-in.
       if (signedIn) {
+        // Google begins this as its redirect arrives; Apple begins it after the
+        // native sheet succeeds. In both cases the sign-in page stays put while
+        // the provider UI is open.
+        beginAuthHandoff();
         track('user_signed_in', { provider });
         setPersonProperties({ auth_provider: provider });
         continueHandoff = true;

@@ -148,19 +148,32 @@ function oauthCallbackError(queryParams: Linking.QueryParams | null | undefined)
 // wins first and reports "dismiss", even though the callback arrives a moment
 // later. Keep our own listener alive briefly so a valid OAuth result is never
 // mistaken for the user cancelling the browser.
-async function openOAuthSession(startUrl: string, redirectTo: string): Promise<string | null> {
+async function openOAuthSession(
+  startUrl: string,
+  redirectTo: string,
+  onRedirect?: () => void,
+): Promise<string | null> {
   let redirectedUrl: string | null = null;
   let resolveRedirect: ((url: string) => void) | null = null;
+  let redirectNotified = false;
   const redirectPromise = new Promise<string>(resolve => {
     resolveRedirect = resolve;
   });
+  const acceptRedirect = (url: string) => {
+    markOAuthCallbackHandled(url);
+    redirectedUrl = url;
+    if (!redirectNotified) {
+      redirectNotified = true;
+      onRedirect?.();
+    }
+    resolveRedirect?.(url);
+    return url;
+  };
 
   const subscription = Platform.OS === 'android'
     ? Linking.addEventListener('url', event => {
         if (!event.url.startsWith(redirectTo)) return;
-        markOAuthCallbackHandled(event.url);
-        redirectedUrl = event.url;
-        resolveRedirect?.(event.url);
+        acceptRedirect(event.url);
       })
     : null;
   const routeCallback = Platform.OS === 'android'
@@ -182,8 +195,7 @@ async function openOAuthSession(startUrl: string, redirectTo: string): Promise<s
         : undefined,
     );
     if (result.type === 'success') {
-      markOAuthCallbackHandled(result.url);
-      return result.url;
+      return acceptRedirect(result.url);
     }
 
     if (Platform.OS === 'android' && (result.type === 'cancel' || result.type === 'dismiss')) {
@@ -194,8 +206,7 @@ async function openOAuthSession(startUrl: string, redirectTo: string): Promise<s
         new Promise<null>(resolve => setTimeout(() => resolve(null), 1500)),
       ]);
       if (lateRedirect) {
-        markOAuthCallbackHandled(lateRedirect);
-        return lateRedirect;
+        return acceptRedirect(lateRedirect);
       }
     }
 
@@ -275,7 +286,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Google uses Supabase's web OAuth flow (browser → PKCE code exchange).
-  const signInWithProvider = useCallback(async (provider: OAuthProvider) => {
+  const signInWithProvider = useCallback(async (
+    provider: OAuthProvider,
+    handoffOnReturn = false,
+  ) => {
     const redirectTo = Linking.createURL('/auth/callback');
 
     const { data, error } = await supabase.auth.signInWithOAuth({
@@ -289,7 +303,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (error) throw error;
     if (!data?.url) throw new Error('Could not start sign-in.');
 
-    const callbackUrl = await openOAuthSession(data.url, redirectTo);
+    const callbackUrl = await openOAuthSession(
+      data.url,
+      redirectTo,
+      handoffOnReturn ? beginAuthHandoff : undefined,
+    );
     // User dismissed the browser — not an error worth surfacing.
     if (!callbackUrl) return false;
 
@@ -305,7 +323,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
     if (exchangeError) throw exchangeError;
     return true;
-  }, []);
+  }, [beginAuthHandoff]);
 
   // Native Apple sign-in: native sheet → identity token → Supabase signInWithIdToken.
   // Used for fresh sign-in (onboarding + sign-in screens). Guest upgrade goes through
@@ -353,7 +371,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const signInWithGoogle = useCallback(() => signInWithProvider('google'), [signInWithProvider]);
+  const signInWithGoogle = useCallback(
+    () => signInWithProvider('google', true),
+    [signInWithProvider],
+  );
 
   const mergeSnapshotIntoCurrentAccount = useCallback(async (
     mode: 'linked' | 'existing' | 'recovery',

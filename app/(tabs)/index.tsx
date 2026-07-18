@@ -43,7 +43,7 @@ import NotificationPrePrime from '@/components/NotificationPrePrime';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { generateDevotional } from '@/lib/quickDevotional';
 import { useTranslation } from '@/lib/useTranslation';
-import { usePassageText } from '@/lib/usePassageText';
+import { usePassageTextState } from '@/lib/usePassageText';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import WrapText from '@/components/WrapText';
 
@@ -244,7 +244,7 @@ export default function HomeScreen() {
   // re-fetched. The exception: a saved highlight whose text is missing (an empty
   // or legacy save) — fetch that one too, or the card renders a blank quote.
   const needsFetch = returnVerse != null && (isCurated || returnVerse.verseText.trim() === '');
-  const effectiveVerseText = usePassageText(
+  const { text: effectiveVerseText, loading: returnVerseTextLoading } = usePassageTextState(
     needsFetch ? returnVerse : null,
     returnVerse?.verseText ?? '',
     translation,
@@ -259,7 +259,11 @@ export default function HomeScreen() {
   );
 
   // ── Entrance choreography — one pass, no loops ─────────────────────────────
-  const initial = entrancePlayed ? 1 : 0;
+  // The auth veil already supplies the transition into Home. Keep the content
+  // fully settled beneath it instead of running a second entrance animation
+  // that can become visible during the veil's cross-fade.
+  const shouldAnimateEntrance = !entrancePlayed && !authHandoff;
+  const initial = shouldAnimateEntrance ? 0 : 1;
   const a0 = useSharedValue(initial); // greeting
   const a2 = useSharedValue(initial); // reply card
   const a4 = useSharedValue(initial); // thread
@@ -267,10 +271,11 @@ export default function HomeScreen() {
   useEffect(() => {
     if (entrancePlayed) return;
     entrancePlayed = true;
+    if (!shouldAnimateEntrance) return;
     a0.value = withTiming(1, { duration: 500, easing: EASE });
     a2.value = withDelay(120, withTiming(1, { duration: 550, easing: EASE }));
     a4.value = withDelay(220, withTiming(1, { duration: 550, easing: EASE }));
-  }, [a0, a2, a4]);
+  }, [a0, a2, a4, shouldAnimateEntrance]);
 
   const headerStyle = useAnimatedStyle(() => ({
     opacity: a0.value,
@@ -286,10 +291,11 @@ export default function HomeScreen() {
   }));
 
   // Keep the auth veil above the route replacement until Home has committed
-  // with its primed profile and journey. Two painted frames make the reveal a
-  // true cross-fade into stable content, never a peek at loading placeholders.
+  // with its primed profile, journey, and translated return verse. Two painted
+  // frames make the reveal a true cross-fade into stable content, never a peek
+  // at loading placeholders or fallback Scripture that changes after reveal.
   useEffect(() => {
-    if (!authHandoff || profileLoading || journeyLoading) return;
+    if (!authHandoff || profileLoading || journeyLoading || returnVerseTextLoading) return;
 
     let cancelled = false;
     let firstFrame: number | undefined;
@@ -308,7 +314,13 @@ export default function HomeScreen() {
       if (firstFrame !== undefined) cancelAnimationFrame(firstFrame);
       if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
     };
-  }, [authHandoff, completeAuthHandoff, journeyLoading, profileLoading]);
+  }, [
+    authHandoff,
+    completeAuthHandoff,
+    journeyLoading,
+    profileLoading,
+    returnVerseTextLoading,
+  ]);
 
   useFocusEffect(
     useCallback(() => {

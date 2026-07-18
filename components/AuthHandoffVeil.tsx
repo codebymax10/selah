@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { useEffect } from 'react';
+import { Platform, StyleSheet } from 'react-native';
 import Animated, {
   Easing,
   ReduceMotion,
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -16,41 +15,42 @@ import SelahLoadingScreen from '@/components/SelahLoadingScreen';
  * account hydration, route replacement, and Home's stable first paint.
  */
 export default function AuthHandoffVeil({ visible }: { visible: boolean }) {
-  const [mounted, setMounted] = useState(visible);
   const opacity = useSharedValue(visible ? 1 : 0);
 
   useEffect(() => {
     if (visible) {
-      setMounted(true);
-      opacity.value = withTiming(1, {
-        duration: 240,
-        easing: Easing.out(Easing.cubic),
-        reduceMotion: ReduceMotion.System,
-      });
+      // Android's OAuth callback is itself the same loading surface. Make the
+      // persistent copy opaque immediately so popping the transient callback
+      // route cannot expose the sign-in page for a frame. The deliberate motion
+      // is the fade OUT into Home below.
+      opacity.value = Platform.OS === 'android'
+        ? 1
+        : withTiming(1, {
+            duration: 240,
+            easing: Easing.out(Easing.cubic),
+            reduceMotion: ReduceMotion.System,
+          });
       return;
     }
 
     opacity.value = withDelay(
-      90,
+      Platform.OS === 'android' ? 180 : 90,
       withTiming(
         0,
         {
-          duration: 480,
+          duration: Platform.OS === 'android' ? 420 : 480,
           easing: Easing.inOut(Easing.cubic),
           reduceMotion: ReduceMotion.System,
-        },
-        finished => {
-          if (finished) runOnJS(setMounted)(false);
         },
       ),
     );
   }, [visible, opacity]);
 
   const veilStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
+    // Effects run after the first committed frame. Force Android's visible
+    // state here too so that first frame can never inherit the old zero value.
+    opacity: Platform.OS === 'android' && visible ? 1 : opacity.value,
   }));
-
-  if (!visible && !mounted) return null;
 
   return (
     <Animated.View

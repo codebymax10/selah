@@ -358,9 +358,11 @@ export default function OnboardingScreen() {
       // Persist personalization before OAuth changes the local-data namespace.
       // The staged marker keeps the gate on this final step if auth is cancelled.
       await stagePath();
-      beginAuthHandoff();
       const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
       if (!signedIn) return;
+      // Keep the sign-in page behind the Apple/Google prompt. Once auth succeeds,
+      // cover the profile handoff and route replacement until Home is ready.
+      beginAuthHandoff();
       await completeStagedOnboarding();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       track('onboarding_completed', { auth_method: provider, join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
