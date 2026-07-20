@@ -21,7 +21,7 @@ import {
   type AccountUpgradeSnapshot,
 } from '@/lib/accountUpgradeData';
 import { writeJourneyData } from '@/lib/localDataStore';
-import { clearLocalDataScope } from '@/lib/localDataScope';
+import { clearLocalDataScope, readOnboardingCompleted } from '@/lib/localDataScope';
 import { oauthProviderQueryParams } from '@/lib/oauthOptions';
 import { markOAuthCallbackHandled, waitForOAuthCallback } from '@/lib/oauthCallback';
 import type { JourneyState } from '@/lib/journey/types';
@@ -246,12 +246,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
 
-    supabase.auth.getSession().then(({ data }) => {
+    // Fresh installs get their anonymous Supabase session HERE, behind the
+    // launch splash, before anything renders. Identity then exists from the
+    // very first event — onboarding steps, install, everything belongs to one
+    // PostHog person instead of a pre-sign-in "ghost" — and the local-data
+    // scope starts directly in the guest namespace (a session arriving
+    // mid-onboarding would unmount LocalDataScopeGate's children and reset the
+    // user's progress, so it must complete before loading flips).
+    // Never mint after sign-out: an onboarded, signed-out user must land on
+    // the sign-in screen. On failure (offline first launch) continue
+    // signed-out — the guest button and provider sign-in create the session
+    // later exactly as before.
+    const bootstrap = async () => {
+      const { data } = await supabase.auth.getSession();
+      let bootSession = data.session;
+      if (!bootSession) {
+        const onboarded = await readOnboardingCompleted(false).catch(() => true);
+        if (!onboarded) {
+          const { data: anon, error } = await supabase.auth.signInAnonymously();
+          if (!error && anon.session) bootSession = anon.session;
+        }
+      }
       if (!mounted) return;
-      setSession(data.session);
+      setSession(bootSession);
       setLoading(false);
-      syncGuestQuotaCache(data.session);
-    });
+      syncGuestQuotaCache(bootSession);
+    };
+    bootstrap();
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
       // Existing-account guest migration temporarily changes Supabase's global
@@ -268,8 +289,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Guests included: the Supabase user id survives the guest→account
       // upgrade, so identifying everyone gives one lifetime per person.
       if (next?.user) {
-        // Analytics stays pseudonymous: names and email addresses remain in
-        // Supabase and are never copied into PostHog person properties.
+        // Email addresses stay in Supabase and are never copied into PostHog.
+        // The onboarding first name is the one deliberate exception (sent via
+        // setPersonProperties) so persons are recognizable in the People list.
         identifyUser(next.user.id, !!next.user.is_anonymous);
       } else if (event === 'SIGNED_OUT') {
         // Only a real sign-out clears the analytics identity. INITIAL_SESSION

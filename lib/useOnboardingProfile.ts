@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 import { notifyLocalData, subscribeLocalData } from '@/lib/localDataStore';
+import { setPersonProperties } from '@/lib/analytics';
 import { useAuth } from '@/lib/AuthContext';
 import {
   scopedStorageKey,
@@ -155,6 +156,8 @@ export async function saveOnboardingProfile(profile: OnboardingProfileInput) {
     AsyncStorage.setItem(scopedStorageKey(ONBOARDING_PROFILE_KEY), JSON.stringify(next)),
     setOnboardingCompleted(true),
   ]);
+  // Keep the PostHog person's display name current (e.g. Account-screen rename).
+  if (next.name) setPersonProperties({ name: next.name });
   notifyLocalData('onboardingProfile');
   return next;
 }

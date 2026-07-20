@@ -71,7 +71,11 @@ export function track<E extends keyof EventProps>(event: E, props: EventProps[E]
 
 // Traits that make people segmentable in PostHog (filter any chart by who the
 // person is). Same privacy ceiling as events: coarse enum-ish values only.
+// `name` is the one deliberate exception to the no-free-text rule: the
+// onboarding first name makes persons recognizable in the People list instead
+// of a wall of UUIDs. First name only — emails never leave Supabase.
 type PersonProps = {
+  name: string;
   join_reason: string;
   experience: string;
   auth_provider: 'apple' | 'google';

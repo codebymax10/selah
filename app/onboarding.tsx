@@ -194,8 +194,11 @@ export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const {
+    user,
     signInWithApple,
     signInWithGoogle,
+    createAccount,
+    mergeGuestIntoExistingAccount,
     beginAuthHandoff,
     completeAuthHandoff,
   } = useAuth();
@@ -304,6 +307,9 @@ export default function OnboardingScreen() {
     if (!canContinue || saving) return;
     Keyboard.dismiss();
     Haptics.selectionAsync();
+    // The boot-time anonymous session means this person is already identified,
+    // so the name attaches even if they abandon onboarding after this step.
+    if (step === 3) setPersonProperties({ name: name.trim() });
     if (step < TOTAL_STEPS - 1) advance();
   }
 
@@ -358,8 +364,23 @@ export default function OnboardingScreen() {
       // Persist personalization before OAuth changes the local-data namespace.
       // The staged marker keeps the gate on this final step if auth is cancelled.
       await stagePath();
-      const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
-      if (!signedIn) return;
+      if (user?.is_anonymous) {
+        // The boot-minted anonymous session must be UPGRADED (linkIdentity via
+        // createAccount), never replaced with a fresh sign-in — the Supabase id
+        // survives, so the onboarding events and the account stay one person.
+        const result = await createAccount(provider);
+        if (result.status === 'cancelled') return;
+        if (result.status === 'existing-account') {
+          // Reinstall by a returning user: merge the (nearly empty) guest into
+          // their real account so this session's identity chain still resolves.
+          const merged = await mergeGuestIntoExistingAccount(provider);
+          if (!merged) return;
+        }
+      } else {
+        // No session (offline boot) — the original fresh sign-in path.
+        const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
+        if (!signedIn) return;
+      }
       // Android's successful callback is already covered natively. Keep the
       // matching React veil above profile handoff and routing until Home is
       // ready; opening or cancelling the provider never covers this page.
@@ -367,7 +388,7 @@ export default function OnboardingScreen() {
       await completeStagedOnboarding();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       track('onboarding_completed', { auth_method: provider, join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
-      setPersonProperties({ join_reason: reason ?? 'unknown', experience: experience ?? 'unknown', auth_provider: provider });
+      setPersonProperties({ name: name.trim(), join_reason: reason ?? 'unknown', experience: experience ?? 'unknown', auth_provider: provider });
       completeOnboarding();
       continueHandoff = true;
     } catch (e) {
@@ -393,7 +414,7 @@ export default function OnboardingScreen() {
       await completeStagedOnboarding();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       track('onboarding_completed', { auth_method: 'guest', join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
-      setPersonProperties({ join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
+      setPersonProperties({ name: name.trim(), join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
       track('guest_session_started', { screen: 'onboarding' });
       completeOnboarding();
       continueHandoff = true;
