@@ -263,8 +263,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!bootSession) {
         const onboarded = await readOnboardingCompleted(false).catch(() => true);
         if (!onboarded) {
-          const { data: anon, error } = await supabase.auth.signInAnonymously();
-          if (!error && anon.session) bootSession = anon.session;
+          // Bounded wait: fetch has no timeout, and a stalled network here
+          // would hold the splash forever on a brand-new install. Past the
+          // deadline the app proceeds signed-out (the pre-boot-mint flow); if
+          // the request then lands late mid-onboarding, the scope swap resets
+          // onboarding progress — rare and recoverable, unlike an eternal
+          // splash.
+          const anon = await Promise.race([
+            supabase.auth.signInAnonymously(),
+            new Promise<null>(resolve => setTimeout(() => resolve(null), 8000)),
+          ]);
+          if (anon && !anon.error && anon.data.session) bootSession = anon.data.session;
         }
       }
       if (!mounted) return;
@@ -308,9 +317,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Google uses Supabase's web OAuth flow (browser → PKCE code exchange).
+  // `reuseProviderSession` skips the forced Google account picker — for the
+  // second OAuth leg after an identity_already_exists conflict, the user chose
+  // their account seconds ago in the same browser session, so Google should
+  // silently redirect instead of asking again (the "sign in twice" complaint).
   const signInWithProvider = useCallback(async (
     provider: OAuthProvider,
     handoffOnReturn = false,
+    reuseProviderSession = false,
   ) => {
     const redirectTo = Linking.createURL('/auth/callback');
 
@@ -319,7 +333,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       options: {
         redirectTo,
         skipBrowserRedirect: true,
-        queryParams: oauthProviderQueryParams(provider),
+        queryParams: reuseProviderSession ? undefined : oauthProviderQueryParams(provider),
       },
     });
     if (error) throw error;
@@ -541,7 +555,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let migrationTargetSession: Session | null = null;
 
     try {
-      const signedIn = await signInWithProvider(provider);
+      // Second OAuth leg (after the linkIdentity conflict) — reuse the account
+      // the user just picked instead of showing Google's chooser again.
+      const signedIn = await signInWithProvider(provider, false, true);
       if (!signedIn) {
         holdPermanentSessionRef.current = false;
         return false;
@@ -629,7 +645,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       ? sessionData.session.user.id
       : null;
 
-    const signedIn = await signInWithProvider(provider);
+    // Also a post-conflict second leg — skip the account chooser (see above).
+    const signedIn = await signInWithProvider(provider, false, true);
     if (!signedIn) return false;
 
     if (guestUserId) {
