@@ -215,6 +215,39 @@ test('interpretation-only text rejects named references and direct quotations', 
   );
 });
 
+test('interpretation text allows ordinary numbers while still blocking reference forms', async () => {
+  const { referenceFreeText, renderStructuredScriptureResponse } = await loadIntegrity();
+  assert.equal(typeof referenceFreeText, 'function');
+
+  assert.equal(referenceFreeText('Jesus fed about 5,000 people with five loaves and two fish.'), true);
+  assert.equal(referenceFreeText('He fasted for 40 days before this moment.'), true);
+  assert.equal(referenceFreeText('There were 12 baskets of leftovers.'), true);
+  assert.equal(referenceFreeText('The answer is found at 56:3.'), false);
+  assert.equal(referenceFreeText('See 1 Peter 5:7 for the promise.'), false);
+  assert.equal(referenceFreeText('Verse 12 promises help.'), false);
+
+  assert.equal(
+    renderStructuredScriptureResponse(
+      JSON.stringify({
+        parts: [{ type: 'text', text: 'About 5,000 men were fed that day, plus women and children.' }],
+      }),
+      passages,
+      false,
+    ),
+    'About 5,000 men were fed that day, plus women and children.',
+  );
+});
+
+test('natural Ask prose rejects a bare chapter-colon-verse reference', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'The promise at 56:3 holds. {{scripture:P2|when I am afraid}}.',
+    }), passages),
+    null,
+  );
+});
+
 test('guided reflection accepts only verse numbers present in the supplied passage', async () => {
   const { reflectionVerseNumbersAreValid } = await loadIntegrity();
   assert.equal(typeof reflectionVerseNumbersAreValid, 'function');
@@ -350,6 +383,7 @@ test('interpretation-only operations reject generated references and quotations'
 
   assert.equal(typeof explanation.validate, 'function');
   assert.equal(explanation.validate?.('John presents Jesus as eternal and divine.'), true);
+  assert.equal(explanation.validate?.('Jesus fed 5,000 people, and 12 baskets remained.'), true);
   assert.equal(explanation.validate?.('John 1:1 says “Jesus is eternal.”'), false);
   assert.equal(explanation.validate?.('In the beginning was the Word, showing his eternal existence.'), true);
   assert.equal(typeof prayer.validate, 'function');
@@ -517,6 +551,16 @@ test('custom journey prose cannot smuggle invented Scripture references', async 
       JSON.stringify({
         title: 'Steady Trust',
         subtitle: 'Built around 1 Peter 56:3.',
+        days,
+      }),
+    ),
+    false,
+  );
+  assert.equal(
+    operation.validate?.(
+      JSON.stringify({
+        title: 'Steady Trust',
+        subtitle: '7 days of learning to trust.',
         days,
       }),
     ),

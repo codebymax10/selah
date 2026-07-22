@@ -114,6 +114,17 @@ const STRAIGHT_SINGLE_QUOTE_RE =
 const SCRIPTURE_ATTRIBUTION_RE =
   /\b(?:(?:(?:the\s+)?(?:bible|scripture|passage|verse|text)|(?:your|god'?s)\s+word)\s+(?:says?|reads?|states?|teaches?|declares?|promises?|assures?|reminds?|tells?\s+us)|it\s+is\s+written)\b/i;
 const DECIMAL_NUMERAL_RE = /\d/;
+// A chapter-colon-verse pair with no book name at all ("found at 56:3") — the
+// one reference shape the named/generic patterns above cannot see.
+const BARE_CHAPTER_VERSE_RE = /\b\d+\s*:\s*\d+\b/;
+// A proper noun immediately followed by a small number mid-sentence reads as a
+// Scripture location ("Read Rom 50", "see Hezekiah 3") even when the book name
+// is fabricated or abbreviated, so the named patterns above miss it.
+// Sentence-initial capitals are exempt so ordinary counting ("About 40 of
+// them...") survives, and a trailing measure word ("Egypt 400 years") marks
+// the number as a quantity rather than a chapter.
+const MIDSENTENCE_NAME_NUMBER_RE =
+  /(?<=[\p{Ll},;]\s+(?:[123]\s+)?)\p{Lu}\p{L}+(?:['’]\p{L}+)?\.?\s+\d{1,3}\b(?![,.]?\d)(?!\s*(?:years?|days?|weeks?|months?|hours?|minutes?|times?|people|persons?|men|women|children|disciples?|apostles?|tribes?|loaves|fish(?:es)?|baskets?|coins?|talents?|denarii|pieces?|sheep|percent|%))/u;
 const WORD_RE = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
 const SOURCE_COPY_MIN_WORDS = 5;
 
@@ -131,13 +142,24 @@ function hasOnlyKeys(
   return Object.keys(value).every((key) => keys.includes(key));
 }
 
+// Ordinary numbers ("5,000 people", "40 days") are legitimate interpretation;
+// only reference-shaped digits are rejected. The prompts ban references and
+// quotations, not counting, so this must match or correct answers fail closed.
 export function referenceFreeText(content: string): boolean {
   const clean = content.trim();
   return (
     clean.length > 0 &&
-    !DECIMAL_NUMERAL_RE.test(clean) &&
+    !BARE_CHAPTER_VERSE_RE.test(clean) &&
+    !MIDSENTENCE_NAME_NUMBER_RE.test(clean) &&
     !hasUnverifiedScriptureSyntax(clean, false)
   );
+}
+
+// Journey titles, subtitles, and themes promise numeral-free copy (reading
+// locations live only in the structured book/chapter/verse fields), so any
+// digit there is a smuggled reference rather than ordinary counting.
+export function numeralFreeText(content: string): boolean {
+  return referenceFreeText(content) && !DECIMAL_NUMERAL_RE.test(content);
 }
 
 function hasUnverifiedScriptureSyntax(
@@ -391,7 +413,8 @@ function naturalTextChunkIsSafe(
     GENERIC_CHAPTER_VERSE_RE.test(chunk) ||
     GENERIC_NAMED_CHAPTER_RE.test(chunk) ||
     FABRICATED_BOOK_RE.test(chunk) ||
-    GENERIC_VERSE_NUMBER_RE.test(chunk)
+    GENERIC_VERSE_NUMBER_RE.test(chunk) ||
+    BARE_CHAPTER_VERSE_RE.test(chunk)
   ) {
     return false;
   }

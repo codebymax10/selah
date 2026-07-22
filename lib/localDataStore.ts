@@ -140,7 +140,13 @@ export async function clearLibraryData() {
 }
 
 export async function readAskHistoryData(): Promise<AskHistoryItem[]> {
-  return asArray<AskHistoryItem>(await readJson<AskHistoryItem[]>(ASK_HISTORY_KEY));
+  const items = asArray<AskHistoryItem>(await readJson<AskHistoryItem[]>(ASK_HISTORY_KEY));
+  // Legacy records persisted before follow-ups existed lack the array. One
+  // malformed record must never wedge every future sync run or crash the Ask
+  // tab, so normalize at the single place both consumers read from.
+  return items.map(item => (
+    Array.isArray(item.followUps) ? item : { ...item, followUps: [] }
+  ));
 }
 
 export async function writeAskHistoryData(items: AskHistoryItem[], notify = true) {

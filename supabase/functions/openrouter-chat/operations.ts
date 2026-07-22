@@ -1,4 +1,5 @@
 import {
+  numeralFreeText,
   referenceFreeInterpretation,
   referenceFreeText,
   reflectionVerseNumbersAreValid,
@@ -697,8 +698,8 @@ function journeyResponseIsUsable(content: string): boolean {
     subtitle?: unknown;
     days?: unknown;
   };
-  if (typeof title !== "string" || !referenceFreeText(title)) return false;
-  if (typeof subtitle !== "string" || !referenceFreeText(subtitle)) return false;
+  if (typeof title !== "string" || !numeralFreeText(title)) return false;
+  if (typeof subtitle !== "string" || !numeralFreeText(subtitle)) return false;
   if (
     !Array.isArray(days) ||
     days.length < JOURNEY_MIN_VALID_DAYS ||
@@ -717,7 +718,7 @@ function journeyResponseIsUsable(content: string): boolean {
       verseStart?: unknown;
       verseEnd?: unknown;
     };
-    if (typeof d.theme !== "string" || !referenceFreeText(d.theme)) return false;
+    if (typeof d.theme !== "string" || !numeralFreeText(d.theme)) return false;
     if (typeof d.book !== "string") return false;
     const book = BOOK_BY_NAME.get(d.book);
     if (!book) return false;

@@ -27,6 +27,7 @@ import { markOAuthCallbackHandled, waitForOAuthCallback } from '@/lib/oauthCallb
 import type { JourneyState } from '@/lib/journey/types';
 import { identifyUser, resetAnalytics } from '@/lib/analytics';
 import { ACCOUNT_DELETION_URL } from '@/constants/legalUrls';
+import * as Sentry from '@sentry/react-native';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -258,23 +259,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // signed-out — the guest button and provider sign-in create the session
     // later exactly as before.
     const bootstrap = async () => {
-      const { data } = await supabase.auth.getSession();
-      let bootSession = data.session;
-      if (!bootSession) {
-        const onboarded = await readOnboardingCompleted(false).catch(() => true);
-        if (!onboarded) {
-          // Bounded wait: fetch has no timeout, and a stalled network here
-          // would hold the splash forever on a brand-new install. Past the
-          // deadline the app proceeds signed-out (the pre-boot-mint flow); if
-          // the request then lands late mid-onboarding, the scope swap resets
-          // onboarding progress — rare and recoverable, unlike an eternal
-          // splash.
-          const anon = await Promise.race([
-            supabase.auth.signInAnonymously(),
-            new Promise<null>(resolve => setTimeout(() => resolve(null), 8000)),
-          ]);
-          if (anon && !anon.error && anon.data.session) bootSession = anon.data.session;
+      let bootSession: Session | null = null;
+      try {
+        const { data } = await supabase.auth.getSession();
+        bootSession = data.session;
+        if (!bootSession) {
+          const onboarded = await readOnboardingCompleted(false).catch(() => true);
+          if (!onboarded) {
+            // Bounded wait: fetch has no timeout, and a stalled network here
+            // would hold the splash forever on a brand-new install. Past the
+            // deadline the app proceeds signed-out (the pre-boot-mint flow); if
+            // the request then lands late mid-onboarding, the scope swap resets
+            // onboarding progress — rare and recoverable, unlike an eternal
+            // splash.
+            const anon = await Promise.race([
+              supabase.auth.signInAnonymously(),
+              new Promise<null>(resolve => setTimeout(() => resolve(null), 8000)),
+            ]);
+            if (anon && !anon.error && anon.data.session) bootSession = anon.data.session;
+          }
         }
+      } catch (error) {
+        // `loading` staying true keeps the splash up FOREVER — the worst
+        // possible outcome, invisible to the reader and to Sentry alike. A
+        // rejected getSession (corrupted storage) or a sign-in transport throw
+        // must instead report itself and proceed signed-out: every downstream
+        // flow (guest button, provider sign-in) can still mint a session later.
+        Sentry.captureException(error);
       }
       if (!mounted) return;
       setSession(bootSession);

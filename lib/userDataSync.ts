@@ -488,7 +488,11 @@ function mergeAskHistory(local: AskHistoryItem[], remote: AskHistoryItem[]): Ask
   // copy's follow-ups — so a follow-up added on device A and one added on device
   // B (to the same question) couldn't both survive a sync.
   const byId = new Map<string, AskHistoryItem>();
-  for (const item of [...local, ...remote]) {
+  for (const raw of [...local, ...remote]) {
+    // Normalize on ingestion: a legacy/malformed record without a followUps
+    // array would otherwise throw in the union below (or in the final sort)
+    // and permanently wedge sync for the whole account.
+    const item = Array.isArray(raw.followUps) ? raw : { ...raw, followUps: [] };
     const existing = byId.get(item.id);
     if (!existing) {
       byId.set(item.id, item);

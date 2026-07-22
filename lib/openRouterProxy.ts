@@ -226,20 +226,28 @@ function isAuthError(error: unknown): boolean {
 
 // Bound every proxy round-trip: React Native's fetch has no default deadline,
 // so a connection that silently dies mid-request would otherwise leave the
-// calling screen's spinner up forever. 60s sits comfortably above the slowest
-// real operation (journey generation) while still guaranteeing an ending.
+// calling screen's spinner up forever.
 const INVOKE_TIMEOUT_MS = 60_000;
+// Journey generation is the one feature whose server worst case exceeds 60s:
+// the edge function may spend 3 validation attempts × 30s upstream timeout
+// (~90s) before it responds, and the guest's journey credit is charged before
+// the first attempt. Aborting earlier than the server throws away a
+// slow-but-successful plan the reader already paid a credit for, so the
+// client deadline must outlast the server's, with headroom for auth + quota.
+const JOURNEY_INVOKE_TIMEOUT_MS = 100_000;
 
 async function invokeOpenRouter(args: {
   body: Record<string, unknown>;
   headers: Record<string, string>;
+  timeoutMs: number;
 }) {
+  const { timeoutMs, ...invokeArgs } = args;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), INVOKE_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const result = await supabase.functions.invoke<{ content?: string; error?: string }>(
       'openrouter-chat',
-      { ...args, signal: controller.signal },
+      { ...invokeArgs, signal: controller.signal },
     );
     // An aborted fetch surfaces as a FunctionsFetchError, indistinguishable from
     // a connectivity blip — the flag is what lets callers skip the pointless
@@ -288,6 +296,7 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
   const buildArgs = (token: string) => ({
     body: { operation, payload },
     headers: { Authorization: `Bearer ${token}` },
+    timeoutMs: feature === 'journey' ? JOURNEY_INVOKE_TIMEOUT_MS : INVOKE_TIMEOUT_MS,
   });
   // Retry once on a transient network failure: by the time a backgrounded
   // request's promise rejects, the app is usually foregrounded again, so the
