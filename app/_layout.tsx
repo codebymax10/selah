@@ -223,6 +223,8 @@ function GuestDataPrivacyGate() {
 //    the app (its "Worth returning to" card is already on Home).
 function NotificationGate() {
   const router = useRouter();
+  const { session, loading: authLoading } = useAuth();
+  const { onboarded, guest, loading: gateLoading } = useGate();
   const lastResponse = Notifications.useLastNotificationResponse();
   const handledResponseId = useRef<string | null>(null);
 
@@ -249,6 +251,11 @@ function NotificationGate() {
 
   useEffect(() => {
     if (!lastResponse) return;
+    // Cold-start race: on a launch-from-tap this response is available BEFORE
+    // auth/gate hydrate — the navigator isn't mounted yet, and even once it is,
+    // useProtectedRoute's initial replace would stomp an early push. Hold the
+    // response (the hook retains it) until the gate has settled, then navigate.
+    if (authLoading || gateLoading || onboarded === null) return;
     // `useLastNotificationResponse` retains the last tap and replays it on remount
     // AND on the next cold launch — which would deep-link into a journey when the
     // reader actually just opened the app normally. Handle each response once (by
@@ -260,13 +267,19 @@ function NotificationGate() {
     const route = lastResponse.notification.request.content.data?.route;
     const kind = lastResponse.notification.request.content.data?.kind;
     track('notification_opened', { kind: typeof kind === 'string' ? kind : 'unknown' });
-    // Only deep-link genuine targets (journey days). Verse pings carry the Home
-    // route — tapping them just opens the app, no forced tab switch.
-    if (typeof route === 'string' && route.startsWith('/journey/')) {
+    // Only deep-link genuine targets (journey days), and only for a reader the
+    // gate would let into the tabs — otherwise the sign-in/onboarding redirect
+    // and this push would fight over the stack.
+    if (
+      typeof route === 'string' &&
+      route.startsWith('/journey/') &&
+      onboarded &&
+      (!!session || guest)
+    ) {
       router.push(route as never);
     }
     Notifications.clearLastNotificationResponseAsync().catch(() => {});
-  }, [lastResponse, router]);
+  }, [lastResponse, router, authLoading, gateLoading, onboarded, session, guest]);
 
   return null;
 }

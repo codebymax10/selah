@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import * as Sentry from '@sentry/react-native';
 import { useAuth } from '@/lib/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { subscribeLocalData } from '@/lib/localDataStore';
@@ -31,9 +32,18 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
     const refresh = () =>
-      readOnboardingCompleted(!!user).then(completed => {
-        if (mounted) setOnboarded(completed);
-      });
+      readOnboardingCompleted(!!user)
+        .then(completed => {
+          if (mounted) setOnboarded(completed);
+        })
+        .catch(error => {
+          // `onboarded` staying null keeps the whole app on the loading gate, so
+          // a storage failure here must resolve to SOMETHING. Onboarding is the
+          // recoverable wrong answer: it renders, and a later successful read
+          // (via the subscription) corrects the route.
+          Sentry.captureException(error);
+          if (mounted) setOnboarded(false);
+        });
     refresh();
     const unsubscribe = subscribeLocalData('onboardingProfile', refresh);
     return () => {

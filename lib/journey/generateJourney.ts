@@ -1,8 +1,6 @@
 import { BIBLE_BOOKS, type BibleBook, type Translation } from '@/constants/BibleBooks';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
-import { fetchChapter } from '@/lib/bibleApi';
 import { callOpenRouterProxy } from '@/lib/openRouterProxy';
-import { verifyJourneyDayReferences } from '@/lib/journey/validateJourneyReferences';
 import {
   EXPERIENCE_LABELS,
   NEED_LABELS,
@@ -174,13 +172,6 @@ export async function finalizeJourney(
   content: string,
   translation: Translation,
   profile: OnboardingProfile,
-  loadChapter: (
-    bookId: string,
-    chapter: number,
-  ) => Promise<{ verses: { verse: number }[] }> = (
-    bookId,
-    chapter,
-  ) => fetchChapter(bookId, chapter, translation),
 ): Promise<Journey> {
   let plan: RawPlan;
   try {
@@ -207,14 +198,12 @@ export async function finalizeJourney(
     .slice(0, MAX_DAYS)
     .map((d, index) => ({ ...d, index, completed: false }));
 
-  let days: JourneyDay[];
-  try {
-    days = await verifyJourneyDayReferences(proposedDays, loadChapter);
-  } catch {
-    throw new JourneyGenerationError(
-      'Could not verify every Scripture reading right now. Please try again.',
-    );
-  }
+  // Reference verification is the server's job: the openrouter-chat validator
+  // resolves every day against the actual translation text before the plan ever
+  // reaches the client (journeyReferencesAreVerified → resolveCanonicalPassage).
+  // Re-fetching every chapter here to check again doubled the wait after
+  // generation and let one network blip fail an already-valid journey.
+  const days = proposedDays;
 
   if (days.length < MIN_DAYS) {
     throw new JourneyGenerationError(

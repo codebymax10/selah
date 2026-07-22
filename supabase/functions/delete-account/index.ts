@@ -141,6 +141,15 @@ Deno.serve(async (req) => {
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
+  // The privacy policy promises analytics erasure: PostHog holds a person
+  // record (and its events) keyed by the Supabase user id for everyone,
+  // including guests. Delete it BEFORE the auth user so a PostHog failure
+  // leaves the account intact and the whole deletion can simply be retried.
+  const posthogOutcome = await deletePostHogPerson(user.id);
+  if (posthogOutcome === 'failed') {
+    return partialFailure(appleAuthorizationRevoked);
+  }
+
   // support_messages uses ON DELETE SET NULL, so remove these rows before the
   // auth user. Other user-owned tables are removed by their ON DELETE CASCADE
   // constraints when deleteUser succeeds.
@@ -161,6 +170,53 @@ Deno.serve(async (req) => {
 
   return json({ success: true, appleAuthorizationRevoked }, 200);
 });
+
+// Deletes the PostHog person identified by the Supabase user id, including its
+// events (delete_events schedules an async event wipe). 'deleted' also covers
+// "no person found" — nothing to erase. 'skipped' means the secrets are not
+// configured; deletion proceeds, but the gap is logged loudly because it breaks
+// the privacy-policy promise until the secrets are set.
+async function deletePostHogPerson(
+  distinctId: string,
+): Promise<'deleted' | 'skipped' | 'failed'> {
+  const apiKey = Deno.env.get('POSTHOG_PERSONAL_API_KEY');
+  const projectId = Deno.env.get('POSTHOG_PROJECT_ID');
+  const host = Deno.env.get('POSTHOG_HOST') ?? 'https://us.posthog.com';
+  if (!apiKey || !projectId) {
+    console.error(
+      '[delete-account] POSTHOG_PERSONAL_API_KEY / POSTHOG_PROJECT_ID not set — PostHog person NOT deleted',
+    );
+    return 'skipped';
+  }
+
+  const headers = { Authorization: `Bearer ${apiKey}` };
+  try {
+    const lookup = await fetch(
+      `${host}/api/projects/${projectId}/persons/?distinct_id=${encodeURIComponent(distinctId)}`,
+      { headers },
+    );
+    if (!lookup.ok) {
+      console.error(`[delete-account] PostHog person lookup failed: ${lookup.status}`);
+      return 'failed';
+    }
+    const body = await lookup.json() as { results?: { id?: number | string }[] };
+    const personId = body.results?.[0]?.id;
+    if (personId == null) return 'deleted';
+
+    const deletion = await fetch(
+      `${host}/api/projects/${projectId}/persons/${personId}/?delete_events=true`,
+      { method: 'DELETE', headers },
+    );
+    if (!deletion.ok && deletion.status !== 404) {
+      console.error(`[delete-account] PostHog person deletion failed: ${deletion.status}`);
+      return 'failed';
+    }
+    return 'deleted';
+  } catch (error) {
+    console.error('[delete-account] PostHog person deletion errored', error);
+    return 'failed';
+  }
+}
 
 function getAppleIdentities(user: User) {
   return (user.identities ?? []).filter(identity => identity.provider === 'apple');

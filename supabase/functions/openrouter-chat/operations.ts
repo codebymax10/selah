@@ -381,6 +381,48 @@ const BOOK_BY_NAME = new Map(
 );
 const ALLOWED_BOOKS = [...BOOK_BY_NAME.keys()];
 
+// Alias-tolerant lookup for model-produced book names ("Song of Songs",
+// "Revelations", "1st Samuel"…). Mirrors the client's lib/bibleSearch.ts
+// lookup exactly — the app normalizes the same aliases, so every name this
+// accepts is resolvable on the other side. Exact-name validators stay strict;
+// this is only for validating content the client will re-parse leniently.
+function normalizeBookKey(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+const BOOK_BY_LENIENT_NAME = (() => {
+  const map = new Map<string, { name: string; chapters: number }>();
+  for (const [name, book] of BOOK_BY_NAME) map.set(normalizeBookKey(name), book);
+  const aliases: [string, string][] = [
+    ["songofsongs", "Song of Solomon"],
+    ["canticles", "Song of Solomon"],
+    ["revelations", "Revelation"],
+    ["psalm", "Psalms"],
+    ["1stsamuel", "1 Samuel"],
+    ["2ndsamuel", "2 Samuel"],
+    ["1stkings", "1 Kings"],
+    ["2ndkings", "2 Kings"],
+    ["1stchronicles", "1 Chronicles"],
+    ["2ndchronicles", "2 Chronicles"],
+    ["1stcorinthians", "1 Corinthians"],
+    ["2ndcorinthians", "2 Corinthians"],
+    ["1stthessalonians", "1 Thessalonians"],
+    ["2ndthessalonians", "2 Thessalonians"],
+    ["1sttimothy", "1 Timothy"],
+    ["2ndtimothy", "2 Timothy"],
+    ["1stpeter", "1 Peter"],
+    ["2ndpeter", "2 Peter"],
+    ["1stjohn", "1 John"],
+    ["2ndjohn", "2 John"],
+    ["3rdjohn", "3 John"],
+  ];
+  for (const [alias, target] of aliases) {
+    const book = BOOK_BY_NAME.get(target);
+    if (book) map.set(alias, book);
+  }
+  return map;
+})();
+
 type Dict = Record<string, unknown>;
 
 function object(
@@ -877,9 +919,8 @@ function searchResponseIsSafe(content: string): boolean {
   return parsed.results.every((raw) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
     const result = raw as Record<string, unknown>;
-    const bookName = result.book === "Psalm" ? "Psalms" : result.book;
-    const book = typeof bookName === "string"
-      ? BOOK_BY_NAME.get(bookName)
+    const book = typeof result.book === "string"
+      ? BOOK_BY_LENIENT_NAME.get(normalizeBookKey(result.book))
       : undefined;
     return (
       Object.keys(result).every((key) =>

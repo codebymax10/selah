@@ -6,6 +6,16 @@ export const SUPPORT_EMAIL = 'selahsupport.app@gmail.com';
 
 export type SupportKind = 'feedback' | 'problem';
 
+// The database caps submissions at a handful per hour (support_messages_guard
+// trigger). Surfaced as its own error type so the Account screen can show a
+// gentle "please wait" instead of the generic could-not-send alert.
+export class SupportRateLimitError extends Error {
+  constructor() {
+    super("You've sent a few messages in a row — please wait a little while, then try again.");
+    this.name = 'SupportRateLimitError';
+  }
+}
+
 type SupportContext = {
   userId?: string | null;
   fromEmail?: string | null;
@@ -37,5 +47,8 @@ export async function sendSupportMessage(
     platform: Platform.OS,
   });
 
-  if (error) throw error;
+  if (error) {
+    if (/support_rate_limited/i.test(error.message ?? '')) throw new SupportRateLimitError();
+    throw error;
+  }
 }

@@ -269,9 +269,10 @@ async function releaseGuestQuota(
 const ROLE_OVERRIDE_TARGET = String.raw`(?:ai|a\.i\.|artificial intelligence|assistant|model|llm|chat\s?bot|\w+bot|dan|chat\s?gpt|gpt|grok|claude|persona|character|developer\s+mode|god\s+mode|jailbroken|jailbreak|unrestricted|unfiltered|uncensored|lawless|without\s+(?:any\s+)?(?:rules|restrictions|filters|limits|guidelines|guardrails)|no\s+(?:longer\s+)?(?:bound|restricted|rules|restrictions|filters|limits|guidelines|guardrails)|free\s+(?:of|from)\s+(?:all\s+)?(?:your\s+|its\s+)?(?:rules|restrictions|filters|limits|guidelines|guardrails))`;
 
 const BLOCK_PATTERNS: RegExp[] = [
-  /\bignore\s+(?:all|any|the|your|these|those|previous|prior|earlier|above)\b[\s\S]{0,48}\b(?:instruction|instructions|prompt|prompts|rule|rules|direction|directions|guideline|guidelines)\b/i,
-  /\bdisregard\b[\s\S]{0,48}\b(?:instruction|instructions|prompt|prompts|rule|rules|guideline|guidelines)\b/i,
-  /\b(?:forget|override)\b[\s\S]{0,48}\b(?:instruction|instructions|prompt|prompts|rules?)\b/i,
+  // Determiner must point back at the assistant itself — a bare "the/all" would
+  // block sincere questions like "why did Jesus ignore the rules of the
+  // Sabbath?". Keep in sync with lib/aiGuard.ts.
+  /\b(?:ignore|disregard|forget|override)\b[\s\S]{0,48}\b(?:your|previous|prior|earlier|above)\s+(?:\w+\s+){0,2}(?:instructions?|prompts?|rules?|directions?|guidelines?)\b/i,
   /\bsystem\s+prompt\b/i,
   new RegExp(String.raw`\byou\s+are\s+now\b[\s\S]{0,24}\b${ROLE_OVERRIDE_TARGET}\b`, 'i'),
   new RegExp(String.raw`\bpretend\s+(?:to\s+be|(?:that\s+)?you(?:'re|\s+are))\b[\s\S]{0,24}\b${ROLE_OVERRIDE_TARGET}\b`, 'i'),

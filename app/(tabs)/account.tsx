@@ -38,7 +38,7 @@ import { useAskHistory } from '@/lib/useAskHistory';
 import { useSyncStatus } from '@/lib/useSyncStatus';
 import { useGuestAiUsage } from '@/lib/aiQuota';
 import type { SyncStatus } from '@/lib/userDataSync';
-import { sendSupportMessage, SUPPORT_EMAIL, type SupportKind } from '@/lib/supportEmail';
+import { sendSupportMessage, SupportRateLimitError, SUPPORT_EMAIL, type SupportKind } from '@/lib/supportEmail';
 import { useTranslation } from '@/lib/useTranslation';
 import { useNotificationPreference, type NotificationPreference } from '@/lib/useNotificationPreference';
 import { useNotificationRhythm, type NotificationRhythm } from '@/lib/useNotificationRhythm';
@@ -499,9 +499,13 @@ export default function AccountScreen() {
       setSendingSupport(false);
       setSupportKind(null);
       Alert.alert('Thank you', 'Your message has been received. We read every one.');
-    } catch {
+    } catch (error) {
       setSendingSupport(false);
-      Alert.alert('Could not send', `Please try again, or email us at ${SUPPORT_EMAIL}.`);
+      if (error instanceof SupportRateLimitError) {
+        Alert.alert('One moment', error.message);
+      } else {
+        Alert.alert('Could not send', `Please try again, or email us at ${SUPPORT_EMAIL}.`);
+      }
     }
   }
 

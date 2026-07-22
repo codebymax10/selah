@@ -1777,7 +1777,27 @@ export default function BibleScreen() {
                     if (last && n === last[last.length - 1] + 1) last.push(n);
                     else runs.push([n]);
                   }
-                  runs.forEach(run => {
+                  // Re-coloring part of an existing highlight keeps its other
+                  // verses on screen in their old color (only `sel` is repainted
+                  // above) — but saveHighlight's overlap replacement removes the
+                  // WHOLE old row. Split the un-selected remainder into its own
+                  // runs and re-save them in their original color, so the
+                  // persisted rows match what the reader sees instead of the
+                  // remainder silently vanishing on the next chapter rebuild.
+                  const remainders: { run: number[]; color: string }[] = [];
+                  chapHls.forEach(h => {
+                    const hEnd = h.verseEnd ?? h.verse;
+                    let touchesSelection = false;
+                    for (let v = h.verse; v <= hEnd; v++) if (selSet.has(v)) { touchesSelection = true; break; }
+                    if (!touchesSelection) return;
+                    let current: number[] | null = null;
+                    for (let v = h.verse; v <= hEnd; v++) {
+                      if (selSet.has(v)) { current = null; continue; }
+                      if (current) current.push(v);
+                      else { current = [v]; remainders.push({ run: current, color: h.color }); }
+                    }
+                  });
+                  const saveRun = (run: number[], runColor: string) => {
                     const verseText = run
                       .map(n => verses.find(v => v.verse === n)?.text.trim() ?? '')
                       .filter(Boolean)
@@ -1789,10 +1809,14 @@ export default function BibleScreen() {
                       verse: run[0],
                       verseEnd: run.length > 1 ? run[run.length - 1] : undefined,
                       verseText,
-                      color,
+                      color: runColor,
                       translation,
                     });
-                  });
+                  };
+                  // New color first — its overlap replacement clears the old
+                  // rows — then the remainders, which land on now-free verses.
+                  runs.forEach(run => saveRun(run, color));
+                  remainders.forEach(({ run, color: keptColor }) => saveRun(run, keptColor));
                   track('highlight_created', { verse_count: sel.length });
                 }
                 closePopup();

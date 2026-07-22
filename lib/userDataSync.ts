@@ -278,7 +278,11 @@ function readStoredJson<T>(key: string, fallback: T): Promise<T> {
       try {
         result = JSON.parse(raw) as T;
       } catch {
-        throw new Error(`Stored sync metadata is invalid: ${key}`);
+        // Corrupt metadata self-heals to the fallback, like every other local
+        // read. Throwing here wedged sync permanently: every retry re-read the
+        // same bad value and failed before reaching the network.
+        console.warn(`[sync] resetting corrupt sync metadata: ${key}`);
+        await AsyncStorage.removeItem(key).catch(() => {});
       }
     });
   storageMutationQueues.set(key, next);
@@ -305,7 +309,9 @@ function mutateStoredJson<T>(
         try {
           current = JSON.parse(raw) as T;
         } catch {
-          throw new Error(`Stored sync metadata is invalid: ${key}`);
+          // Self-heal: mutate from the fallback and let the write below replace
+          // the corrupt value with valid JSON (see readStoredJson).
+          console.warn(`[sync] resetting corrupt sync metadata: ${key}`);
         }
       }
       result = mutate(current);
@@ -390,6 +396,23 @@ async function checkedQuery<T>(
   query: PromiseLike<SupabaseResult<T>>,
 ): Promise<T> {
   return requireSupabaseData(operation, await query);
+}
+
+// Run independent push/delete steps to completion and surface EVERY failure,
+// not just the first. Promise.all's fail-fast rejection made one broken table
+// (July's missing saved_insights.chat column) hide its siblings' outcomes and
+// left their requests racing the scheduled retry; with allSettled the healthy
+// tables finish syncing and the thrown error names all the real failures.
+async function allSettledOrThrow(tasks: Promise<unknown>[]): Promise<void> {
+  const results = await Promise.allSettled(tasks);
+  const failures = results
+    .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+    .map(r => r.reason);
+  if (!failures.length) return;
+  if (failures.length === 1) throw failures[0];
+  throw new Error(
+    failures.map(reason => (reason instanceof Error ? reason.message : String(reason))).join(' | '),
+  );
 }
 
 function recordSyncFailure(userId: string, error: unknown) {
@@ -733,7 +756,7 @@ async function pushActiveDays(userId: string, days: string[]) {
 }
 
 async function pushLibrary(userId: string, data: LibraryData) {
-  await Promise.all([
+  await allSettledOrThrow([
     data.highlights.length
       ? checkedQuery(
           'upsert highlights',
@@ -1102,12 +1125,12 @@ async function syncUserDataInner(userId: string) {
   // The matching server tombstones are recorded in the same phase so other
   // devices learn of the deletion; the local queue entry is only cleared once
   // this whole sync commits, so a crash before the tombstone lands just retries.
-  await Promise.all([
+  await allSettledOrThrow([
     ...pendingDeleteSnapshot.map(deletion => executePendingDelete(userId, deletion)),
     pushTombstones(userId, pendingDeleteSnapshot),
   ]);
 
-  await Promise.all([
+  await allSettledOrThrow([
     profileAction.pushLocal
       ? readOnboardingProfile().then(profile => pushProfile(userId, profile ?? mergedProfile))
       : Promise.resolve(),

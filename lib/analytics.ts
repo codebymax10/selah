@@ -59,7 +59,7 @@ type EventProps = {
   // AI health. Graceful in-app failures never reach Sentry, so this is the only
   // signal that an edge function/model is degrading. `operation` is the AI op
   // name (explain, ask, reflect_question, ...), never user content.
-  ai_request_failed: { operation: string; reason: 'network' | 'auth' | 'guest_limit' | 'server' | 'empty' };
+  ai_request_failed: { operation: string; reason: 'network' | 'timeout' | 'auth' | 'guest_limit' | 'server' | 'empty' };
 };
 
 export function track<E extends keyof EventProps>(event: E, props: EventProps[E]): void {

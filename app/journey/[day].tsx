@@ -36,7 +36,7 @@ import { useJourney } from '@/lib/useJourney';
 import { useTranslation } from '@/lib/useTranslation';
 import { capReservePx } from '@/lib/dropCapReserve';
 import WrapText, { type WrapSegment } from '@/components/WrapText';
-import { dayReference, type JourneyDay } from '@/lib/journey/types';
+import { dayReference, type Journey, type JourneyDay } from '@/lib/journey/types';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { useLastRead } from '@/lib/useLastRead';
 import { NativeTabBar } from '@/modules/liquid-glass';
@@ -189,12 +189,18 @@ export default function JourneyDayScreen() {
   }, [params.day]);
 
   const { active, loading: journeyLoading, markDayComplete, setDayExplanation, setDayPrayer, saveDayReflection } = useJourney();
+  // The journey as it looked when the seal was struck. markDayComplete persists
+  // IMMEDIATELY on tap (an app killed or crashing during the 1.6–2.6s ceremony
+  // must never lose the completion), but on the graduating day that write nulls
+  // `active` — rendering from this frozen copy is what keeps the screen from
+  // swapping to its "day isn't available" branch mid-seal.
+  const [sealedJourney, setSealedJourney] = useState<Journey | null>(null);
   const [, setLastRead] = useLastRead();
   // Translation is app-wide: the passage, explanation, and reflection all read
   // in the reader's current translation, not a snapshot from journey creation.
   const [translation] = useTranslation();
 
-  const journey = active;
+  const journey = sealedJourney ?? active;
   const day: JourneyDay | undefined = journey?.days[dayIndex];
 
   // The passage the day on screen points to. Verses are tagged with this key so a
@@ -313,28 +319,11 @@ export default function JourneyDayScreen() {
   // router.back(). The seal overlay blocks the on-screen back button, but the
   // iOS edge-swipe-back gesture still pops the screen — without this, the timer
   // then fires its own router.back() and pops a SECOND screen, stranding the
-  // user somewhere unexpected.
-  //
-  // The completion WRITE must survive that early exit: the reader explicitly
-  // tapped "Mark day complete", so bailing on the animation may skip the
-  // ceremony but not the save. It can't simply run up front — on the last day
-  // markDayComplete graduates the journey (active → null), which would swap
-  // this screen to its "day isn't available" branch mid-seal. So the day index
-  // is parked in a ref when the seal starts, consumed by the timer on the happy
-  // path, and flushed by the unmount cleanup if the reader leaves first.
+  // user somewhere unexpected. (The completion itself is already saved by then.)
   const sealTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const pendingCompleteRef = useRef<number | null>(null);
-  // Latest markDayComplete for the unmount flush — the cleanup's own closure is
-  // frozen at mount, and a stale one could sync the write under stale auth.
-  const markDayCompleteRef = useRef(markDayComplete);
-  markDayCompleteRef.current = markDayComplete;
   useEffect(() => () => {
     sealTimers.current.forEach(clearTimeout);
     sealTimers.current = [];
-    if (pendingCompleteRef.current !== null) {
-      markDayCompleteRef.current(pendingCompleteRef.current);
-      pendingCompleteRef.current = null;
-    }
   }, []);
   const scrimV = useSharedValue(0);
   const glowV = useSharedValue(0);
@@ -543,6 +532,12 @@ export default function JourneyDayScreen() {
       track('journey_completed', journeyProps);
     }
     setCompletingJourney(graduates);
+    // Persist FIRST, ceremony second: leaving early, an app kill, or a crash
+    // during the seal may skip the celebration but never the save. The frozen
+    // copy set here is what this screen renders from while `active` updates
+    // (or nulls, on the graduating day) underneath it.
+    setSealedJourney(journey);
+    markDayComplete(dayIndex);
     // dim in and hold the candlelight — a beat longer when the whole journey
     // closes. The scrim never fades back to the page: we navigate home while it
     // is still opaque, so the pop transition carries the reader straight out of
@@ -557,14 +552,8 @@ export default function JourneyDayScreen() {
     sealTimers.current.push(
       setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid), 130),
     );
-    // The write stays at the very end (not up front): on the graduating day
-    // markDayComplete nulls `active`, which would swap this screen to its
-    // "day isn't available" branch mid-seal.
-    pendingCompleteRef.current = dayIndex;
     sealTimers.current.push(
       setTimeout(() => {
-        pendingCompleteRef.current = null;
-        markDayComplete(dayIndex);
         router.back();
       }, graduates ? 2600 : 1600),
     );

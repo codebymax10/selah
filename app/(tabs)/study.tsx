@@ -406,7 +406,9 @@ export default function LibraryScreen() {
     const isReflection = item.kind === 'reflection';
     const isInsight = item.kind === 'insight';
     const isExplain = item.kind === 'insight' && isExplanation(item);
-    const verseText = isReflection || isInsight ? '' : item.verseText.trim().replace(/\s*\n\s*/g, ' ');
+    // A malformed synced record can arrive without verseText; renderItem must
+    // not let one bad row take down the whole Library list.
+    const verseText = isReflection || isInsight ? '' : (item.verseText ?? '').trim().replace(/\s*\n\s*/g, ' ');
     const firstAnsweredIndex = isReflection ? item.answers.findIndex(answer => answer.trim()) : -1;
     const reflectionPreview = isReflection && firstAnsweredIndex >= 0
       ? {

@@ -29,6 +29,20 @@ rm .env.delete-account.local
 `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` are
 provided automatically by Supabase.
 
+## PostHog erasure secrets
+
+Account deletion also deletes the caller's PostHog person (and its events),
+keyed by the Supabase user id. Set:
+
+- `POSTHOG_PERSONAL_API_KEY`: a personal API key with person write scope
+  (PostHog → Settings → Personal API keys). This is NOT the app's public
+  ingest token.
+- `POSTHOG_PROJECT_ID`: the numeric project id (e.g. `502887`).
+- `POSTHOG_HOST` (optional): defaults to `https://us.posthog.com`.
+
+If these are missing the function still deletes the account but logs an error —
+the privacy-policy promise of analytics erasure is broken until they are set.
+
 No Apple private key, client secret, Team ID, or Key ID belongs in Expo/EAS
 environment variables. The app sends only a one-time Apple authorization code
 and nonce over its authenticated Supabase Function request.

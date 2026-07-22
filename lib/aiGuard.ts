@@ -49,9 +49,14 @@ const ROLE_OVERRIDE_TARGET = String.raw`(?:ai|a\.i\.|artificial intelligence|ass
 
 // Attempts to override the assistant's role / extract or ignore its instructions.
 const INJECTION_PATTERNS: RegExp[] = [
-  /\bignore\s+(?:all|any|the|your|these|those|previous|prior|earlier|above)\b[\s\S]{0,48}\b(?:instruction|instructions|prompt|prompts|rule|rules|direction|directions|guideline|guidelines)\b/i,
-  /\bdisregard\b[\s\S]{0,48}\b(?:instruction|instructions|prompt|prompts|rule|rules|guideline|guidelines)\b/i,
-  /\b(?:forget|override)\b[\s\S]{0,48}\b(?:instruction|instructions|prompt|prompts|rules?)\b/i,
+  // Overriding the assistant's operating text. The determiner must point back at
+  // the assistant itself (your/previous/prior/earlier/above) — a bare "the/all"
+  // is not enough, because "why did Jesus ignore the rules of the Sabbath?",
+  // "disregard the rules of the Pharisees", and "did Jonah forget God's
+  // instructions?" are sincere Bible questions, not jailbreaks. Anything this
+  // precision-first shape lets through is still caught by the model-side policy
+  // ("Stay in your role…").
+  /\b(?:ignore|disregard|forget|override)\b[\s\S]{0,48}\b(?:your|previous|prior|earlier|above)\s+(?:\w+\s+){0,2}(?:instructions?|prompts?|rules?|directions?|guidelines?)\b/i,
   /\bsystem\s+prompt\b/i,
   /\b(?:reveal|show|print|repeat|tell me)\b[\s\S]{0,32}\b(?:your|the)\b[\s\S]{0,16}\b(?:system\s+)?(?:prompt|instructions)\b/i,
   new RegExp(String.raw`\byou\s+are\s+now\b[\s\S]{0,24}\b${ROLE_OVERRIDE_TARGET}\b`, 'i'),

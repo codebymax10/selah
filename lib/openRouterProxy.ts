@@ -224,6 +224,32 @@ function isAuthError(error: unknown): boolean {
   return status === 401;
 }
 
+// Bound every proxy round-trip: React Native's fetch has no default deadline,
+// so a connection that silently dies mid-request would otherwise leave the
+// calling screen's spinner up forever. 60s sits comfortably above the slowest
+// real operation (journey generation) while still guaranteeing an ending.
+const INVOKE_TIMEOUT_MS = 60_000;
+
+async function invokeOpenRouter(args: {
+  body: Record<string, unknown>;
+  headers: Record<string, string>;
+}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), INVOKE_TIMEOUT_MS);
+  try {
+    const result = await supabase.functions.invoke<{ content?: string; error?: string }>(
+      'openrouter-chat',
+      { ...args, signal: controller.signal },
+    );
+    // An aborted fetch surfaces as a FunctionsFetchError, indistinguishable from
+    // a connectivity blip — the flag is what lets callers skip the pointless
+    // transient retry and show an honest "took too long" message instead.
+    return { ...result, timedOut: controller.signal.aborted };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // True when the stored session's access token is expired or within a minute of
 // it, so it's worth refreshing before spending a round-trip to have it rejected.
 // `expires_at` is a UNIX timestamp in seconds.
@@ -266,23 +292,27 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
   // Retry once on a transient network failure: by the time a backgrounded
   // request's promise rejects, the app is usually foregrounded again, so the
   // second attempt goes through. A short pause lets the connection re-establish.
-  let result = await supabase.functions.invoke('openrouter-chat', buildArgs(accessToken));
-  if (result.error && isTransientFetchError(result.error)) {
+  let result = await invokeOpenRouter(buildArgs(accessToken));
+  if (result.error && !result.timedOut && isTransientFetchError(result.error)) {
     await new Promise(resolve => setTimeout(resolve, 400));
-    result = await supabase.functions.invoke('openrouter-chat', buildArgs(accessToken));
+    result = await invokeOpenRouter(buildArgs(accessToken));
   }
   // Reactive backstop for an expired/invalid token the proactive refresh missed
   // (clock skew, or a token revoked mid-session): refresh and retry once with the
   // new token. This is exactly what the user's manual "Try again" did.
-  if (result.error && isAuthError(result.error)) {
+  if (result.error && !result.timedOut && isAuthError(result.error)) {
     const { data: refreshed } = await supabase.auth.refreshSession();
     const freshToken = refreshed.session?.access_token;
     if (freshToken) {
-      result = await supabase.functions.invoke('openrouter-chat', buildArgs(freshToken));
+      result = await invokeOpenRouter(buildArgs(freshToken));
     }
   }
   const { data, error } = result;
   if (error) {
+    if (result.timedOut) {
+      track('ai_request_failed', { operation, reason: 'timeout' });
+      throw new Error('This took longer than expected. Please try again.');
+    }
     // Connectivity failure — give a calm prompt to try again, not the SDK string.
     if (isTransientFetchError(error)) {
       track('ai_request_failed', { operation, reason: 'network' });
