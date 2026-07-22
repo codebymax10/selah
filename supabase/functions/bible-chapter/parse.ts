@@ -1,7 +1,11 @@
-// Parser for api.bible chapter content (content-type=json): the content is a
-// tree of tag/text nodes where every scripture text node carries
-// attrs.verseId ("PSA.23.2"). Grouping text by verseId yields per-verse text
-// for both prose and poetry (verified against live NLT Gen 1 / NIV Ps 23).
+// Parser for api.bible chapter content (content-type=json). Most scripture
+// text nodes carry attrs.verseId ("PSA.23.2"), but NLT poetry paragraphs
+// (qm1/qm2 etc.) emit BARE text nodes — the verse is marked only by a "verse"
+// milestone tag (attrs.number, present because the upstream request sets
+// include-verse-numbers=true) and/or a paragraph-level attrs.vid ("GEN 1:27").
+// The first poetry paragraph of a verse can lack even the vid (live NLT Gen
+// 1:27), so the walker is STATEFUL: milestones/verseIds/vids set the current
+// verse in document order, and bare text joins whichever verse is current.
 //
 // Pure module (no Deno imports) so the node test runner can import it.
 
@@ -13,9 +17,10 @@ export type BibleVerse = {
 };
 
 type ContentNode = {
+  name?: string;
   type?: string;
   text?: string;
-  attrs?: { verseId?: string };
+  attrs?: { verseId?: string; number?: string; sid?: string; vid?: string };
   items?: ContentNode[];
 };
 
@@ -28,28 +33,46 @@ function verseNumberFromId(verseId: string): number | null {
   return Number.isFinite(num) && num > 0 ? num : null;
 }
 
-// Flatten the content tree into BibleVerse[] in document order. Verse-number
-// nodes, headings, and any other text without a verseId are naturally excluded
-// (only real scripture text carries the attribute).
+// "GEN 1:27" / "27" (verse-tag number or sid/vid ref) → 27.
+function verseNumberFromRef(ref: string): number | null {
+  const match = ref.match(/(\d+)\s*$/);
+  if (!match) return null;
+  const num = Number.parseInt(match[1], 10);
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
+// Flatten the content tree into BibleVerse[] in document order. Headings and
+// notes are excluded upstream; printed verse-number digits live inside "verse"
+// milestone tags, which set the current verse but are never descended into.
 export function parseChapterContent(
   content: unknown,
   bookName: string,
   chapter: number,
 ): BibleVerse[] {
   const byVerse = new Map<number, string[]>();
+  let current: number | null = null;
 
   const walk = (nodes: unknown) => {
     if (!Array.isArray(nodes)) return;
     for (const node of nodes as ContentNode[]) {
       if (!node || typeof node !== 'object') continue;
-      const verseId = node.attrs?.verseId;
-      if (typeof node.text === 'string' && typeof verseId === 'string') {
-        const verse = verseNumberFromId(verseId);
-        if (verse != null) {
-          const parts = byVerse.get(verse) ?? [];
-          parts.push(node.text);
-          byVerse.set(verse, parts);
-        }
+      const attrs = node.attrs ?? {};
+      if (node.name === 'verse') {
+        // Verse milestone: its items are the printed number, not scripture.
+        const num =
+          (typeof attrs.number === 'string' ? verseNumberFromRef(attrs.number) : null) ??
+          (typeof attrs.sid === 'string' ? verseNumberFromRef(attrs.sid) : null);
+        if (num != null) current = num;
+        continue;
+      }
+      const marked =
+        (typeof attrs.verseId === 'string' ? verseNumberFromId(attrs.verseId) : null) ??
+        (typeof attrs.vid === 'string' ? verseNumberFromRef(attrs.vid) : null);
+      if (marked != null) current = marked;
+      if (typeof node.text === 'string' && current != null) {
+        const parts = byVerse.get(current) ?? [];
+        parts.push(node.text);
+        byVerse.set(current, parts);
       }
       if (node.items) walk(node.items);
     }

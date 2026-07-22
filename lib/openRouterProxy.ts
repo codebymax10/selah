@@ -21,7 +21,6 @@ export type AiOperation =
   | 'bible_ask_followup'
   | 'bible_explain'
   | 'bible_devotional_explain'
-  | 'bible_reflection'
   | 'bible_reflection_chat'
   | 'journey_reflect_question'
   | 'journey_reflect_close'
@@ -84,13 +83,6 @@ export type AiOperationPayloads = {
     readerName?: string | null;
   };
   bible_devotional_explain: AiOperationPayloads['bible_explain'];
-  bible_reflection: {
-    reference: string;
-    passageText: string;
-    translation: string;
-    context: 'reader' | 'journey';
-    source?: ScriptureSourcePayload;
-  };
   bible_reflection_chat: {
     reference: string;
     passageText: string;
@@ -165,7 +157,6 @@ const OPERATION_FEATURE: Record<AiOperation, AiFeature> = {
   bible_ask_followup: 'ask',
   bible_explain: 'explanation',
   bible_devotional_explain: 'journey_day',
-  bible_reflection: 'explanation',
   bible_reflection_chat: 'explanation',
   journey_reflect_question: 'journey_day',
   journey_reflect_close: 'journey_day',
@@ -176,16 +167,6 @@ const OPERATION_FEATURE: Record<AiOperation, AiFeature> = {
   quick_devotional: 'extra',
 };
 
-function featureForOperation<Operation extends AiOperation>(
-  operation: Operation,
-  payload: AiOperationPayloads[Operation],
-): AiFeature {
-  if (operation === 'bible_reflection') {
-    const reflection = payload as AiOperationPayloads['bible_reflection'];
-    return reflection.context === 'journey' ? 'journey_day' : 'explanation';
-  }
-  return OPERATION_FEATURE[operation];
-}
 
 // Thrown when a guest has used up the free taste of an AI feature. The global
 // account-upsell prompt has already been shown by the time this is thrown, so
@@ -257,7 +238,7 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
   payload: AiOperationPayloads[Operation],
   errorLabel: string,
 ): Promise<string> {
-  const feature = featureForOperation(operation, payload);
+  const feature = OPERATION_FEATURE[operation];
   // Fast path: out of quota → no round-trip, instant pop-up.
   ensureGuestHasQuota(feature);
 

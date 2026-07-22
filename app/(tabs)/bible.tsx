@@ -35,13 +35,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/Colors';
 import WrapText, { type WrapSegment } from '@/components/WrapText';
 import {
-  APP_TRANSLATIONS,
+  BIBLE_TRANSLATIONS,
   BIBLE_BOOKS,
   OLD_TESTAMENT,
   NEW_TESTAMENT,
   getVisibleTranslations,
   hasHiddenTranslations,
-  translationSupportsBook,
 } from '@/constants/BibleBooks';
 import type { BibleBook, Translation } from '@/constants/BibleBooks';
 import { fetchChapter, getCachedChapter, hasCachedChapter } from '@/lib/bibleApi';
@@ -63,7 +62,6 @@ import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { track } from '@/lib/analytics';
 import { explainBiblePassage, generateReflectionTurn, type BibleChatMessage, type ReflectionExchange } from '@/lib/bibleExplain';
 import ExplanationSheet from '@/components/ExplanationSheet';
-import { EXPLANATION_STUDY_MARKER } from '@/lib/aiConstants';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
@@ -167,18 +165,6 @@ type AiExplainRequest = {
   // passage cards and its "Read" jump back into the reader).
   passages: SearchResult[];
 };
-
-// The explanation comes back as a warm reading, then the study marker, then the
-// labeled Meaning/Context/For today breakdown. Split the two so the reader sees
-// the warm reading by default and can toggle to study. If the marker is missing
-// (older response or a model slip), show everything as the reading, no toggle.
-function parseExplanation(text: string): { reading: string; study: string | null } {
-  const idx = text.indexOf(EXPLANATION_STUDY_MARKER);
-  if (idx === -1) return { reading: text.trim(), study: null };
-  const reading = text.slice(0, idx).trim();
-  const study = text.slice(idx + EXPLANATION_STUDY_MARKER.length).trim();
-  return { reading: reading || text.trim(), study: study || null };
-}
 
 function getReaderFontFamily(font: BibleReaderFont): string | undefined {
   if (font === 'sourceSerif') return 'SourceSerif4_400Regular';
@@ -749,18 +735,11 @@ export default function BibleScreen() {
   const bookMeta = BIBLE_BOOKS.find(b => b.id === bookId);
   const bookName = bookMeta?.name ?? bookId;
   const totalChapters = bookMeta?.chapters ?? 1;
-  const translationAvailable = bookMeta ? translationSupportsBook(translation, bookMeta) : true;
-  const visibleTranslations = getVisibleTranslations(APP_TRANSLATIONS, showMoreTranslations);
+  const visibleTranslations = getVisibleTranslations(BIBLE_TRANSLATIONS, showMoreTranslations);
 
   // Chapter-grid cell size: 5 columns, 20px gutters, 8px gaps → fills the sheet edge-to-edge.
   const { width: windowWidth } = useWindowDimensions();
   const chapterCellSize = useMemo(() => Math.floor((windowWidth - 72) / 5), [windowWidth]);
-
-  useEffect(() => {
-    if (bookMeta && !translationSupportsBook(translation, bookMeta)) {
-      setTranslation('kjv');
-    }
-  }, [bookMeta, translation, setTranslation]);
 
   // Record visited chapters for the "Recent" history in the book picker.
   // Skip the first run so the pre-hydration default isn't logged as a phantom visit.
@@ -830,13 +809,11 @@ export default function BibleScreen() {
     });
     setHighlights(highlightMap);
 
-    if (!translationAvailable) return;
-
     load(bookId, chapter, translation).then(() => {
       if (chapter > 1) fetchChapter(bookId, chapter - 1, translation).catch(() => {});
       if (chapter < totalChapters) fetchChapter(bookId, chapter + 1, translation).catch(() => {});
     });
-  }, [bookId, chapter, translation, load, popupAnim, setTabBarVisible, totalChapters, translationAvailable]);
+  }, [bookId, chapter, translation, load, popupAnim, setTabBarVisible, totalChapters]);
 
   // Re-sync highlight map whenever the library changes (e.g. deleted from the Library screen)
   useEffect(() => {
@@ -1074,7 +1051,7 @@ export default function BibleScreen() {
   // saved-insight toggle uses, so re-saving the same explanation dedupes.
   // The reference is the title; source 'explain' files it under the Library's
   // Explanations category.
-  const aiReading = aiText ? parseExplanation(aiText).reading : '';
+  const aiReading = aiText ? aiText.trim() : '';
   const savedAiInsight = aiReading && aiRequest
     ? libraryInsights.find(i => i.question === aiRequest.reference && i.answer === aiReading)
     : undefined;
@@ -2617,21 +2594,19 @@ export default function BibleScreen() {
             <Text style={[styles.translationSheetTitle, { color: colors.textSecondary }]}>
               BIBLE VERSION
             </Text>
-            {visibleTranslations.map(({ label, value, name, description }) => {
+            {visibleTranslations.map(({ label, value, description }) => {
               const active = translation === value;
-              const available = !bookMeta || translationSupportsBook(value, bookMeta);
               return (
                 <Pressable
                   key={value}
                   onPress={() => {
-                    if (!available) return;
                     setTranslation(value);
                     setTranslationPickerVisible(false);
                     setShowMoreTranslations(false);
                   }}
                   style={({ pressed }) => [
                     styles.translationRow,
-                    { opacity: !available ? 0.38 : pressed ? 0.7 : 1 },
+                    { opacity: pressed ? 0.7 : 1 },
                   ]}
                 >
                   <View style={styles.translationRowText}>
@@ -2639,14 +2614,14 @@ export default function BibleScreen() {
                       {label}
                     </Text>
                     <Text style={[styles.translationRowName, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {available ? description : `${name} · New Testament only`}
+                      {description}
                     </Text>
                   </View>
-                  {active && available && <Ionicons name="checkmark" size={18} color={colors.accent} />}
+                  {active && <Ionicons name="checkmark" size={18} color={colors.accent} />}
                 </Pressable>
               );
             })}
-            {!showMoreTranslations && hasHiddenTranslations(APP_TRANSLATIONS) && (
+            {!showMoreTranslations && hasHiddenTranslations(BIBLE_TRANSLATIONS) && (
               <Pressable
                 onPress={() => setShowMoreTranslations(true)}
                 style={({ pressed }) => [

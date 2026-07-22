@@ -32,7 +32,7 @@ import { parseScriptureRefs, type ScriptureRef } from '@/lib/scriptureRefs';
 import { useAskHistory, type AskFollowUp, type AskHistoryItem } from '@/lib/useAskHistory';
 import type { BibleChatMessage } from '@/lib/bibleExplain';
 import { useOnboardingProfile, type CurrentNeed } from '@/lib/useOnboardingProfile';
-import { APP_TRANSLATIONS, type Translation } from '@/constants/BibleBooks';
+import { BIBLE_TRANSLATIONS, type Translation } from '@/constants/BibleBooks';
 import { consumeAskTarget } from '@/lib/askTarget';
 import type { SavedInsight } from '@/lib/useLibrary';
 import {
@@ -40,7 +40,7 @@ import {
   type PendingAnswerView,
 } from '@/lib/pendingAnswerViews';
 
-const DEFAULT_ASK_TRANSLATION = APP_TRANSLATIONS[0];
+const DEFAULT_ASK_TRANSLATION = BIBLE_TRANSLATIONS[0];
 
 const DEFAULT_SUGGESTIONS = [
   'What does the Bible say about anxiety?',
@@ -243,7 +243,7 @@ export default function AskScreen() {
   }, [answerIsVisible, captureAnswerView, expandedAnswerId, pendingAnswerViews]);
 
   useEffect(() => {
-    if (!APP_TRANSLATIONS.some(t => t.value === translation)) {
+    if (!BIBLE_TRANSLATIONS.some(t => t.value === translation)) {
       setTranslation(DEFAULT_ASK_TRANSLATION.value);
     }
   }, [translation, setTranslation]);
@@ -607,7 +607,7 @@ export default function AskScreen() {
   // Saved-ness is per THREAD (keyed on the root Q/A): the bookmark covers the
   // whole conversation, whichever answer is active.
   const mainSaved = result ? savedInsightByKey.has(insightKey(result.question, result.answer)) : false;
-  const translationMeta = APP_TRANSLATIONS.find(t => t.value === translation) ?? DEFAULT_ASK_TRANSLATION;
+  const translationMeta = BIBLE_TRANSLATIONS.find(t => t.value === translation) ?? DEFAULT_ASK_TRANSLATION;
 
   return (
     <KeyboardAvoidingView

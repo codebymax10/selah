@@ -58,7 +58,7 @@ import {
   type ExperienceLevel,
 } from '@/lib/useOnboardingProfile';
 import {
-  APP_TRANSLATIONS,
+  BIBLE_TRANSLATIONS,
   getVisibleTranslations,
   hasHiddenTranslations,
   type Translation,
@@ -134,7 +134,7 @@ export default function AccountScreen() {
     updateDisplayName,
     deleteAccount,
   } = useAuth();
-  const { restartOnboarding, deleteGuestData } = useGate();
+  const { deleteGuestData } = useGate();
   const { highlights, notes, reflections, insights, refresh, clearAll } = useLibrary();
   const { items: askItems, clearAll: clearAskHistory } = useAskHistory();
   const syncState = useSyncStatus();
@@ -177,11 +177,11 @@ export default function AccountScreen() {
     provider === 'apple' ||
     (Array.isArray(user?.app_metadata?.providers) && user.app_metadata.providers.includes('apple'));
   const version = Constants.expoConfig?.version ?? '1.0.0';
-  const translationMeta = APP_TRANSLATIONS.find(t => t.value === translation) ?? APP_TRANSLATIONS[0];
+  const translationMeta = BIBLE_TRANSLATIONS.find(t => t.value === translation) ?? BIBLE_TRANSLATIONS[0];
 
   useEffect(() => {
-    if (!APP_TRANSLATIONS.some(t => t.value === translation)) {
-      setTranslation(APP_TRANSLATIONS[0].value);
+    if (!BIBLE_TRANSLATIONS.some(t => t.value === translation)) {
+      setTranslation(BIBLE_TRANSLATIONS[0].value);
     }
   }, [translation, setTranslation]);
 
@@ -333,18 +333,6 @@ export default function AccountScreen() {
     if (isSignedIn) {
       try { await updateDisplayName(next); } catch { /* offline / no-op */ }
     }
-  }
-
-  // DEV ONLY — remove before production.
-  function confirmRestartOnboarding() {
-    Alert.alert(
-      'Restart setup?',
-      'This replaces your Selah preferences. Saved notes, highlights, and reading history stay.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Restart', style: 'default', onPress: () => { restartOnboarding(); } },
-      ],
-    );
   }
 
   function confirmClearLibrary() {
@@ -750,12 +738,6 @@ export default function AccountScreen() {
             <Row label="Terms of Use" onPress={() => router.push('/legal/terms')} p={p} last />
           </Section>
 
-          {/* DEV ONLY — remove before production. */}
-          <SectionHeader label="Developer" p={p} />
-          <Section p={p}>
-            <Row label="Restart setup" onPress={confirmRestartOnboarding} p={p} last />
-          </Section>
-
           <Text style={[styles.version, { color: p.ink4 }]}>Selah · Version {version}</Text>
         </Animated.View>
       </ScrollView>
@@ -1120,7 +1102,7 @@ function TranslationSheet({
   onClose: () => void;
   p: Pal;
 }) {
-  const visibleTranslations = getVisibleTranslations(APP_TRANSLATIONS, showMore);
+  const visibleTranslations = getVisibleTranslations(BIBLE_TRANSLATIONS, showMore);
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
@@ -1149,7 +1131,7 @@ function TranslationSheet({
               </Pressable>
             );
           })}
-          {!showMore && hasHiddenTranslations(APP_TRANSLATIONS) && (
+          {!showMore && hasHiddenTranslations(BIBLE_TRANSLATIONS) && (
             <Pressable
               onPress={onShowMore}
               style={({ pressed }) => [

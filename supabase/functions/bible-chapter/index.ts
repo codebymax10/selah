@@ -85,12 +85,14 @@ Deno.serve(async (req) => {
   }
 
   // Cache miss — fetch from api.bible. Notes, titles, and chapter numbers are
-  // stripped upstream; verse numbers are excluded because the parser derives
-  // them from each text node's verseId.
+  // stripped upstream. Verse numbers MUST be included: NLT poetry paragraphs
+  // carry no per-text-node verseId, so the "verse" milestone tags the numbers
+  // produce are the only marker of where such a verse begins (see parse.ts —
+  // without them live NLT Gen 1:27 has no marker at all and vanishes).
   const upstreamUrl =
     `https://rest.api.bible/v1/bibles/${bibleId}/chapters/${book.osis}.${chapter}` +
     '?content-type=json&include-notes=false&include-titles=false' +
-    '&include-chapter-numbers=false&include-verse-numbers=false&include-verse-spans=false';
+    '&include-chapter-numbers=false&include-verse-numbers=true&include-verse-spans=false';
 
   let upstream: Response;
   try {

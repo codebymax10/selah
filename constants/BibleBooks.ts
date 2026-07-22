@@ -1,21 +1,18 @@
 export const BIBLE_TRANSLATIONS = [
   // NIV and NLT are licensed texts served by api.bible through the bible-chapter
   // edge function (see lib/bibleApi.ts), not by the keyless bible-api.com.
-  { label: 'NLT', value: 'nlt', name: 'New Living Translation', description: 'Recommended, warm everyday English', scope: 'all', featured: true },
-  { label: 'NIV', value: 'niv', name: 'New International Version', description: 'The world’s most read modern Bible', scope: 'all', featured: true },
-  { label: 'WEB', value: 'web', name: 'World English Bible', description: 'Clear modern English, always available', scope: 'all', featured: true },
-  { label: 'KJV', value: 'kjv', name: 'King James Version', description: 'The timeless classic, poetic and grand', scope: 'all', featured: true },
-  { label: 'ASV', value: 'asv', name: 'American Standard Version', description: 'Word for word precision for study', scope: 'all', featured: false },
-  { label: 'WEBBE', value: 'webbe', name: 'World English Bible, British Edition', description: 'The WEB in British spelling', scope: 'all', featured: false },
-  { label: 'BBE', value: 'bbe', name: 'Bible in Basic English', description: 'Very simple English, easy to follow', scope: 'all', featured: false },
-  { label: 'Darby', value: 'darby', name: 'Darby Bible', description: 'A literal classic for close comparison', scope: 'all', featured: false },
-  { label: 'DRA', value: 'dra', name: 'Douay-Rheims 1899 American Edition', description: 'The classic Catholic translation', scope: 'all', featured: false },
-  { label: 'OEB-US', value: 'oeb-us', name: 'Open English Bible, US Edition', description: 'Modern open translation, US spelling', scope: 'all', featured: false },
-  { label: 'OEB-CW', value: 'oeb-cw', name: 'Open English Bible, Commonwealth Edition', description: 'Modern open translation, British spelling', scope: 'all', featured: false },
-  { label: 'YLT', value: 'ylt', name: "Young's Literal Translation", description: 'Strictly word for word rendering', scope: 'new', featured: false },
+  { label: 'NLT', value: 'nlt', name: 'New Living Translation', description: 'Recommended, warm everyday English', featured: true },
+  { label: 'NIV', value: 'niv', name: 'New International Version', description: 'The world’s most read modern Bible', featured: true },
+  { label: 'WEB', value: 'web', name: 'World English Bible', description: 'Clear modern English, always available', featured: true },
+  { label: 'KJV', value: 'kjv', name: 'King James Version', description: 'The timeless classic, poetic and grand', featured: true },
+  { label: 'ASV', value: 'asv', name: 'American Standard Version', description: 'Word for word precision for study', featured: false },
+  { label: 'WEBBE', value: 'webbe', name: 'World English Bible, British Edition', description: 'The WEB in British spelling', featured: false },
+  { label: 'BBE', value: 'bbe', name: 'Bible in Basic English', description: 'Very simple English, easy to follow', featured: false },
+  { label: 'Darby', value: 'darby', name: 'Darby Bible', description: 'A literal classic for close comparison', featured: false },
+  { label: 'DRA', value: 'dra', name: 'Douay-Rheims 1899 American Edition', description: 'The classic Catholic translation', featured: false },
+  { label: 'OEB-US', value: 'oeb-us', name: 'Open English Bible, US Edition', description: 'Modern open translation, US spelling', featured: false },
+  { label: 'OEB-CW', value: 'oeb-cw', name: 'Open English Bible, Commonwealth Edition', description: 'Modern open translation, British spelling', featured: false },
 ] as const;
-
-export const APP_TRANSLATIONS = BIBLE_TRANSLATIONS.filter(t => t.scope === 'all');
 
 export type Translation = typeof BIBLE_TRANSLATIONS[number]['value'];
 
@@ -28,11 +25,6 @@ export type BibleBook = {
 
 export function isTranslation(value: unknown): value is Translation {
   return BIBLE_TRANSLATIONS.some(t => t.value === value);
-}
-
-export function translationSupportsBook(translation: Translation, book: BibleBook): boolean {
-  const meta = BIBLE_TRANSLATIONS.find(t => t.value === translation);
-  return meta?.scope !== 'new' || book.testament === 'new';
 }
 
 export function getVisibleTranslations<T extends (typeof BIBLE_TRANSLATIONS)[number]>(

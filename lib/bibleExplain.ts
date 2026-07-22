@@ -1,6 +1,5 @@
 import type { Translation } from '@/constants/BibleBooks';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
-import { BIBLE_REFLECTION_QUESTION_COUNT } from '@/lib/aiConstants';
 import { callOpenRouterProxy, type ScriptureSourcePayload } from '@/lib/openRouterProxy';
 
 type ExplainKind = 'chapter' | 'verse';
@@ -19,16 +18,6 @@ type ExplainOptions = {
   // The reader's first name, woven in so the reading speaks to them — never
   // forced (the prompt is told it may use it at most once).
   readerName?: string | null;
-};
-
-type ReflectOptions = {
-  reference: string;
-  passageText: string;
-  translation: Translation;
-  // Reader reflections count against the 'explanation' taste; journey-day
-  // reflections count against the journey's own allowance.
-  feature?: 'explanation' | 'journey_day';
-  source?: ScriptureSourcePayload;
 };
 
 export type BibleChatMessage = {
@@ -61,21 +50,6 @@ function truncatePassage(text: string) {
 export function readerLine(name?: string | null): string {
   const trimmed = name?.trim();
   return trimmed ? `\n\nReader's first name: ${trimmed}` : '';
-}
-
-function parseReflectionQuestions(content: string): string[] {
-  const clean = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
-  const parsed = JSON.parse(clean) as { questions?: unknown };
-  if (!Array.isArray(parsed.questions)) throw new Error('Invalid reflection response');
-
-  const questions = parsed.questions
-    .filter((q): q is string => typeof q === 'string')
-    .map(q => q.trim())
-    .filter(Boolean)
-    .slice(0, BIBLE_REFLECTION_QUESTION_COUNT);
-
-  if (questions.length !== BIBLE_REFLECTION_QUESTION_COUNT) throw new Error('Invalid reflection response');
-  return questions;
 }
 
 function parseReflectionTurn(content: string): ReflectionTurn {
@@ -114,28 +88,6 @@ export async function explainBiblePassage({
     },
     'Explanation request failed',
   );
-}
-
-export async function generateBibleReflectionQuestions({
-  reference,
-  passageText,
-  translation,
-  source,
-  feature = 'explanation',
-}: ReflectOptions): Promise<string[]> {
-  const content = await callOpenRouterProxy('bible_reflection', {
-    reference,
-    passageText: truncatePassage(passageText),
-    translation,
-    context: feature === 'journey_day' ? 'journey' : 'reader',
-    source,
-  }, 'Reflection request failed');
-
-  try {
-    return parseReflectionQuestions(content);
-  } catch {
-    throw new Error('Reflection request failed: the response was not usable. Please try again.');
-  }
 }
 
 // The journey day's Reflect is a single beat: one warm question grounded in the

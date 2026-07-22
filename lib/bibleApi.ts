@@ -40,8 +40,12 @@ const REQUEST_TIMEOUT_MS = 10_000;
 // fast disk read (~tens of ms) on every later cold launch instead of a ~1s
 // network fetch. The index bounds total stored chapters (oldest evicted) so the
 // cache can't grow without limit on heavy cross-translation reading.
-const DISK_PREFIX = 'bible_chapter_v1:';
-const DISK_INDEX_KEY = 'bible_chapter_index_v1';
+// v2: v1 held NLT/NIV chapters with silently missing poetry verses (the
+// bible-chapter parser dropped verses whose api.bible text nodes carry no
+// verseId — e.g. NLT Gen 1:27). The bump discards those poisoned copies; the
+// orphaned v1 keys are just dead weight AsyncStorage never reads again.
+const DISK_PREFIX = 'bible_chapter_v2:';
+const DISK_INDEX_KEY = 'bible_chapter_index_v2';
 const DISK_CAP = 400;
 
 // Seed the bundled chapters (Genesis 1, the first-launch landing) so the very

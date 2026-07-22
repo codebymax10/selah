@@ -88,6 +88,65 @@ test('poetry: fragments across paragraphs join into one verse', () => {
   ]);
 });
 
+// NLT poetry, captured live (Genesis 1:26–27 with include-verse-numbers=true):
+// verse 27's text nodes carry NO verseId. Its start is marked only by a
+// "verse" milestone tag (whose items are the printed digits — not scripture),
+// and continuation lines only by a paragraph-level vid ("GEN 1:27"). The old
+// verseId-only parser dropped the whole verse.
+const NLT_POETRY_PARAS = [
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'pm' },
+    items: [
+      { name: 'verse', type: 'tag', attrs: { number: '26', style: 'v', sid: 'GEN 1:26' }, items: [{ text: '26', type: 'text' }] },
+      { text: 'Then God said, “Let us make human beings', type: 'text', attrs: { verseId: 'GEN.1.26', verseOrgIds: ['GEN.1.26'] } },
+      { text: ' in our image, to be like us.”', type: 'text', attrs: { verseId: 'GEN.1.26', verseOrgIds: ['GEN.1.26'] } },
+    ],
+  },
+  { name: 'para', type: 'tag', attrs: { style: 'b' }, items: [] },
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'qm1' },
+    items: [
+      { name: 'verse', type: 'tag', attrs: { number: '27', style: 'v', sid: 'GEN 1:27' }, items: [{ text: '27', type: 'text' }] },
+      { text: 'So God created human beings', type: 'text' },
+      { text: ' in his own image.', type: 'text' },
+    ],
+  },
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'qm2', vid: 'GEN 1:27' },
+    items: [{ text: 'In the image of God he created them;', type: 'text' }],
+  },
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'qm2', vid: 'GEN 1:27' },
+    items: [{ text: 'male and female he created them.', type: 'text' }],
+  },
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'pm' },
+    items: [
+      { name: 'verse', type: 'tag', attrs: { number: '28', style: 'v', sid: 'GEN 1:28' }, items: [{ text: '28', type: 'text' }] },
+      { text: 'Then God blessed them.', type: 'text', attrs: { verseId: 'GEN.1.28', verseOrgIds: ['GEN.1.28'] } },
+    ],
+  },
+];
+
+test('NLT poetry: verse with no per-node verseId is kept, number digits excluded', () => {
+  const verses = parseChapterContent(NLT_POETRY_PARAS, 'Genesis', 1);
+  assert.deepEqual(verses, [
+    { book_name: 'Genesis', chapter: 1, verse: 26, text: 'Then God said, “Let us make human beings in our image, to be like us.”' },
+    { book_name: 'Genesis', chapter: 1, verse: 27, text: 'So God created human beings in his own image. In the image of God he created them; male and female he created them.' },
+    { book_name: 'Genesis', chapter: 1, verse: 28, text: 'Then God blessed them.' },
+  ]);
+});
+
 test('merged verse range lands on its first verse number', () => {
   const verses = parseChapterContent(
     [{ name: 'para', type: 'tag', items: [

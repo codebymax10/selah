@@ -10,7 +10,7 @@ export type LegalBlock =
   | { k: 'p'; t: string } // body paragraph
   | { k: 'li'; t: string }; // bullet item
 
-export const PRIVACY_LAST_UPDATED = 'July 14, 2026';
+export const PRIVACY_LAST_UPDATED = 'July 22, 2026';
 
 export const PRIVACY_POLICY: LegalBlock[] = [
   {
@@ -140,7 +140,7 @@ export const PRIVACY_POLICY: LegalBlock[] = [
   { k: 'h2', t: 'Product analytics' },
   {
     k: 'p',
-    t: "We use PostHog, a product analytics provider, to understand how our Services are used so we can improve them. PostHog receives usage events from the app — such as the screens you visit and the features you use (for example, completing onboarding, starting a reading journey, or requesting an explanation) — together with device information and a pseudonymous identifier (your authentication identifier, including in guest mode). These events describe your actions at a coarse level only: we do not send PostHog your name, email address, the content of your prayers, reflections, questions, notes, highlights, or AI conversations, or verse-level detail about your reading. This information is processed on PostHog's servers in the United States. You may object to this processing or request deletion of this data at any time by contacting us at selahsupport.app@gmail.com.",
+    t: "We use PostHog, a product analytics provider, to understand how our Services are used so we can improve them. PostHog receives usage events from the app — such as the screens you visit and the features you use (for example, completing onboarding, starting a reading journey, or requesting an explanation) — together with device information and a pseudonymous identifier (your authentication identifier, including in guest mode). To make individual analytics profiles recognisable to our team, we also attach the first name you enter during onboarding to your analytics profile (including in guest mode), along with coarse profile attributes such as your reason for joining, experience level, sign-in method, and current Bible translation. Beyond this, events describe your actions at a coarse level only: we do not send PostHog your email address, the content of your prayers, reflections, questions, notes, highlights, or AI conversations, or verse-level detail about your reading. This information is processed on PostHog's servers in the United States. You may object to this processing, or request deletion of your analytics data (including the first name attached to your analytics profile), at any time by contacting us at selahsupport.app@gmail.com.",
   },
   { k: 'h2', t: 'Support messages' },
   {

@@ -1,5 +1,4 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { clearOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { useAuth } from '@/lib/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { subscribeLocalData } from '@/lib/localDataStore';
@@ -12,8 +11,6 @@ interface GateContextValue {
   loading: boolean;
   /** Mark personalization as finished (profile is already saved by the screen). */
   completeOnboarding: () => void;
-  /** Wipe the profile and send the user back through personalization. */
-  restartOnboarding: () => Promise<void>;
   /** Continue into the app without an account (a Supabase anonymous session). */
   continueAsGuest: () => Promise<void>;
   /** Abandon the guest session — routes back to sign-in. */
@@ -46,11 +43,6 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   const completeOnboarding = useCallback(() => setOnboarded(true), []);
-
-  const restartOnboarding = useCallback(async () => {
-    await clearOnboardingProfile();
-    setOnboarded(false);
-  }, []);
 
   // Start an anonymous session so the gate lets them into the tabs. No-op if a
   // session already exists, so we never strand a second orphaned anon user.
@@ -88,7 +80,6 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
       guest: isGuest,
       loading: onboarded === null,
       completeOnboarding,
-      restartOnboarding,
       continueAsGuest,
       exitGuest,
       deleteGuestData,
@@ -97,7 +88,6 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
       onboarded,
       isGuest,
       completeOnboarding,
-      restartOnboarding,
       continueAsGuest,
       exitGuest,
       deleteGuestData,
