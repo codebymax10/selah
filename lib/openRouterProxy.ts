@@ -99,6 +99,8 @@ export type AiOperationPayloads = {
     passageText: string;
     translation: string;
     source?: ScriptureSourcePayload;
+    theme?: string;
+    explanation?: string;
   };
   journey_reflect_close: {
     reference: string;

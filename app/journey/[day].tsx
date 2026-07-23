@@ -734,6 +734,8 @@ export default function JourneyDayScreen() {
               passageText={passageText}
               translation={translation}
               source={scriptureSource}
+              theme={day.theme}
+              explanation={day.explanation}
               existing={day.reflection}
               onInputFocus={focusReflectionInput}
               onInputBlur={blurReflectionInput}
@@ -941,6 +943,8 @@ function ReflectBlock({
   passageText,
   translation,
   source,
+  theme,
+  explanation,
   existing,
   onInputFocus,
   onInputBlur,
@@ -951,6 +955,11 @@ function ReflectBlock({
   passageText: string;
   translation: Translation;
   source?: ScriptureSourcePayload;
+  // The day's own angle. Without these the question generator can only guess what
+  // today was about from the raw passage, and every day collapses into the same
+  // "name a worry, hand it to God" shape.
+  theme: string;
+  explanation?: string;
   existing?: { questions: string[]; answers: string[]; response?: string };
   onInputFocus: () => void;
   onInputBlur: () => void;
@@ -978,6 +987,8 @@ function ReflectBlock({
         passageText,
         translation,
         source,
+        theme,
+        explanation,
       });
       setQuestion(q);
       setLoadingQuestion(false);

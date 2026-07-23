@@ -97,17 +97,26 @@ export async function generateJourneyReflectionQuestion({
   passageText,
   translation,
   source,
+  theme,
+  explanation,
 }: {
   reference: string;
   passageText: string;
   translation: Translation;
   source?: ScriptureSourcePayload;
+  // The day's theme and the explanation the reader just read. Both are authored
+  // (or already generated) by the time Reflect opens, so the question can build on
+  // the angle this day actually took instead of re-deriving one from the passage.
+  theme?: string;
+  explanation?: string;
 }): Promise<string> {
   const content = await callOpenRouterProxy('journey_reflect_question', {
     reference,
     passageText: truncatePassage(passageText),
     translation,
     source,
+    ...(theme?.trim() ? { theme: theme.trim() } : {}),
+    ...(explanation?.trim() ? { explanation: explanation.trim().slice(0, 2_500) } : {}),
   }, 'Reflection request failed');
 
   try {

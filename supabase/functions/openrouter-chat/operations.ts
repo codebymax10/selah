@@ -233,6 +233,7 @@ const JOURNEY_REFLECT_QUESTION_PROMPT = `A reader on a guided Bible reading plan
 
 Rules:
 - Exactly one question, under 28 words. Open — never yes/no, never with a single "right" answer.
+- If a <todays-focus> block is supplied, it names the angle this specific day took and the explanation the reader has just finished. Build your question on THAT angle — pick up a concrete image, turn, or claim it raises and press on it. Do not restate the focus back to them, and do not ask about the passage in general when the day has a particular point.
 - Let it grow out of this passage's real point, not a generic feelings prompt. You may glance at what the passage shows, in plain words, but it must stay a question, not a teaching.
 - Plain language a teenager could follow. Warm, never accusing — no shame, pressure, or flattery. No markdown, emoji, or exclamation marks.
 - Do not quote or explain the passage at length; a separate feature already taught it. Reference it lightly, then ask.
@@ -1462,27 +1463,48 @@ export function buildOperation(
   }
 
   if (operation === "journey_reflect_question") {
-    const p = object(payloadValue, ["reference", "passageText", "translation"]);
+    const p = object(payloadValue, [
+      "reference",
+      "passageText",
+      "translation",
+      "theme",
+      "explanation",
+    ]);
     const passage = passagePayload(p);
-    return built(
+    // The day's own angle. Older clients don't send these, so both stay optional —
+    // the prompt just falls back to reading the passage cold, as it always did.
+    const theme = text(p.theme, "theme", 200, true);
+    const explanation = text(p.explanation, "explanation", 2_500, true);
+    const dayContext = theme || explanation
+      ? `\n\n<todays-focus>\n${theme ? `Theme: ${theme}\n` : ""}${
+        explanation ? `Explanation the reader just read:\n${explanation}` : ""
+      }\n</todays-focus>`
+      : "";
+    // Gemini 3.5 Flash is a thinking model whose thinking tokens count against
+    // max_tokens; at the old 600 it spent the whole budget deliberating and
+    // returned empty content. Minimal effort + real headroom, same as the reader's
+    // guided pause above — one question needs no deliberation.
+    const op = built(
       operation,
       "journey_day",
       14,
       1,
-      600,
+      1_200,
       0.7,
       [
         { role: "system", content: JOURNEY_REFLECT_QUESTION_PROMPT },
         {
           role: "user",
-          content: `Translation: ${passage.translation}\nReference: ${passage.reference}\n\n<passage>\n${passage.passageText}\n</passage>`,
+          content: `Translation: ${passage.translation}\nReference: ${passage.reference}\n\n<passage>\n${passage.passageText}\n</passage>${dayContext}`,
         },
       ],
-      [passage.reference, passage.passageText],
-      undefined,
+      [passage.reference, passage.passageText, theme, explanation],
+      JOURNEY_MODEL,
       (content) =>
         reflectQuestionIsUsable(content, passage.passageText),
     );
+    op.reasoning = { effort: "minimal" };
+    return op;
   }
 
   if (operation === "journey_reflect_close") {
@@ -1498,12 +1520,13 @@ export function buildOperation(
     // The reader may submit an empty answer (they chose to sit with it); the close
     // still meets them with one small step, so the answer is optional.
     const answer = text(p.answer, "answer", 1_200, true);
-    return built(
+    // Headroom + minimal effort for the same thinking-token reason as the question.
+    const op = built(
       operation,
       "journey_day",
       14,
       1,
-      500,
+      1_000,
       0.6,
       [
         { role: "system", content: JOURNEY_REFLECT_CLOSE_PROMPT },
@@ -1513,9 +1536,11 @@ export function buildOperation(
         },
       ],
       [passage.reference, passage.passageText, question, answer],
-      undefined,
+      JOURNEY_MODEL,
       makeInterpretationValidator([passage.passageText]),
     );
+    op.reasoning = { effort: "minimal" };
+    return op;
   }
 
   if (operation === "bible_passage_chat") {
