@@ -9,13 +9,15 @@
 
 import type { CurrentNeed } from '@/lib/useOnboardingProfile';
 import type { SavedHighlight } from '@/lib/useLibrary';
+// Relative (not @/) so node's test runner can import this module directly,
+// matching journeySyncHelpers.
 import {
   currentDayIndex,
   dayReference,
   isJourneyComplete,
   type Journey,
-} from '@/lib/journey/types';
-import { dayOfYear, isReturningPing } from './cadence';
+} from '../journey/types.ts';
+import { dayOfYear, isReturningPing } from './cadence.ts';
 
 // The minimal shape the "return" card needs — a saved highlight is a superset,
 // so both a real save and a curated opener flow through the same render path.
@@ -37,9 +39,11 @@ export type ReturnVerse = {
 // would vanish and leave things feeling unfinished. Instead we open with a
 // curated verse keyed to why they came (their first onboarding need), so there
 // is always something to sit with — and a natural first verse to highlight,
-// which then replaces it with the real thing. KJV to match the default
-// translation. SINGLE verses only: the Home card shows the quote in full
-// (no "…"), so a multi-verse passage would dominate the card.
+// which then replaces it with the real thing. The bundled text is KJV (public
+// domain, always available offline); surfaces that can fetch swap in the
+// reader's translation — the Home card via usePassageText, the notification
+// scheduler via applyStarterTexts. SINGLE verses only: the Home card shows the
+// quote in full (no "…"), so a multi-verse passage would dominate the card.
 export const STARTER_VERSES: Record<CurrentNeed, ReturnVerse> = {
   explanations: {
     bookId: 'psalms', bookName: 'Psalms', chapter: 119, verse: 105,
@@ -78,13 +82,31 @@ const STARTER_NEED_ORDER: CurrentNeed[] = [
   'explanations', 'verses', 'reading_path', 'reflection', 'prayer', 'answers', 'other',
 ];
 
+// The curated starters with their wording swapped for the reader's translation.
+// The notification scheduler resolves each verse's text (through the chapter
+// cache) and passes the results here, keeping this module pure; any verse it
+// couldn't resolve keeps the bundled KJV so a curated ping never goes blank.
+export function applyStarterTexts(
+  texts: Partial<Record<CurrentNeed, string>>,
+): Record<CurrentNeed, ReturnVerse> {
+  const out = {} as Record<CurrentNeed, ReturnVerse>;
+  for (const need of STARTER_NEED_ORDER) {
+    const text = texts[need]?.trim();
+    out[need] = text ? { ...STARTER_VERSES[need], verseText: text } : STARTER_VERSES[need];
+  }
+  return out;
+}
+
 // The curated openers as a rotation that LEADS with the verse keyed to why the
 // reader came (their first onboarding need), then walks forward through the rest.
 // Used both for the cold-start path and the sparse-saves blend below.
-function curatedRotation(firstNeed: CurrentNeed | undefined): ReturnVerse[] {
+function curatedRotation(
+  firstNeed: CurrentNeed | undefined,
+  starters: Record<CurrentNeed, ReturnVerse>,
+): ReturnVerse[] {
   const base = Math.max(0, STARTER_NEED_ORDER.indexOf(firstNeed ?? 'other'));
   return STARTER_NEED_ORDER.map(
-    (_, k) => STARTER_VERSES[STARTER_NEED_ORDER[(base + k) % STARTER_NEED_ORDER.length]],
+    (_, k) => starters[STARTER_NEED_ORDER[(base + k) % STARTER_NEED_ORDER.length]],
   );
 }
 
@@ -101,6 +123,7 @@ export function pickReturnVerse(
   firstNeed: CurrentNeed | undefined,
   dayOffset: number,
   today: Date,
+  starters: Record<CurrentNeed, ReturnVerse> = STARTER_VERSES,
 ): ReturnVerse | null {
   // Only resurface saves that actually carry their text. A legacy/empty save
   // (verseText === '') would render a blank quote on the Home card and a literal
@@ -118,7 +141,7 @@ export function pickReturnVerse(
     return usable[(dayOfYear(today) + dayOffset) % usable.length];
   }
 
-  const curated = curatedRotation(firstNeed);
+  const curated = curatedRotation(firstNeed, starters);
 
   // Nothing saved yet → the curated opener (rotated for the notification look-ahead).
   if (usable.length === 0) {
@@ -179,8 +202,10 @@ export function buildNotificationContent(args: {
   dayOffset: number;
   today: Date;
   allowJourney: boolean;
+  /** Curated starters resolved into the reader's translation (applyStarterTexts). */
+  starters?: Record<CurrentNeed, ReturnVerse>;
 }): NotificationContent | null {
-  const { journey, highlights, firstNeed, dayOffset, today, allowJourney } = args;
+  const { journey, highlights, firstNeed, dayOffset, today, allowJourney, starters } = args;
 
   if (allowJourney && journey && journey.days.length > 0 && !isJourneyComplete(journey)) {
     const idx = currentDayIndex(journey);
@@ -203,7 +228,7 @@ export function buildNotificationContent(args: {
         };
   }
 
-  const v = pickReturnVerse(highlights, firstNeed, dayOffset, today);
+  const v = pickReturnVerse(highlights, firstNeed, dayOffset, today, starters);
   if (!v) return null;
   return {
     kind: 'verse',

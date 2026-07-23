@@ -64,8 +64,10 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Signing out an anonymous user discards it; the gate then routes to sign-in.
+  // Local scope (as in AuthContext.signOut): the global scope needs the network,
+  // so offline this threw and the "Sign in" affordances did nothing at all.
   const exitGuest = useCallback(async () => {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
   }, []);
 
   const deleteGuestData = useCallback(async () => {

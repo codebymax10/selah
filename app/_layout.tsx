@@ -4,9 +4,6 @@ import {
   AppState,
   InteractionManager,
   Platform,
-  Pressable,
-  StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
@@ -32,8 +29,8 @@ import { AccountUpsellModal } from '@/components/AccountUpsellModal';
 import AuthHandoffVeil from '@/components/AuthHandoffVeil';
 import SelahLaunchScreen from '@/components/SelahLaunchScreen';
 import SelahLoadingScreen from '@/components/SelahLoadingScreen';
+import RecoveryScreen from '@/components/RecoveryScreen';
 import { NativeLaunchScreen } from '@/modules/liquid-glass';
-import WrapText from '@/components/WrapText';
 import { useFonts, SourceSerif4_400Regular, SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4';
 import {
   Newsreader_300Light,
@@ -289,77 +286,18 @@ function NotificationGate() {
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useEffect(() => {
     Sentry.captureException(error);
-    // Do not leave the native launch screen above a useful recovery screen.
-    NativeLaunchScreen.hide();
-    SplashScreen.hideAsync().catch(() => {});
   }, [error]);
 
+  // RecoveryScreen also uncovers the native launch screen, so this is never
+  // rendered underneath a held splash.
   return (
-    <View style={errorStyles.root}>
-      <View style={errorStyles.card}>
-        <Text style={errorStyles.kicker}>SELAH</Text>
-        <WrapText text="Something interrupted us" style={errorStyles.title} />
-        <WrapText
-          text="A quiet hiccup on our end. Your saved highlights, notes, and reading are safe."
-          style={errorStyles.body}
-        />
-        <Pressable
-          onPress={retry}
-          style={({ pressed }) => [errorStyles.button, { opacity: pressed ? 0.85 : 1 }]}
-        >
-          <Text style={errorStyles.buttonLabel}>Try again</Text>
-        </Pressable>
-      </View>
-    </View>
+    <RecoveryScreen
+      title="Something interrupted us"
+      body="A quiet hiccup on our end. Your saved highlights, notes, and reading are safe."
+      onAction={retry}
+    />
   );
 }
-
-const errorStyles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: '#F5EFE5',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 32,
-  },
-  card: { alignItems: 'center', maxWidth: 360 },
-  kicker: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 11,
-    letterSpacing: 3,
-    color: '#A99888',
-    marginBottom: 18,
-  },
-  title: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: -0.4,
-    color: '#33241A',
-    textAlign: 'center',
-    marginBottom: 12,
-  },
-  body: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 16,
-    lineHeight: 24,
-    color: '#83715F',
-    textAlign: 'center',
-    marginBottom: 28,
-  },
-  button: {
-    backgroundColor: '#C4834A',
-    paddingHorizontal: 32,
-    paddingVertical: 14,
-    borderRadius: 100,
-  },
-  buttonLabel: {
-    fontFamily: 'Newsreader_500Medium',
-    fontSize: 16,
-    color: '#FBF7F0',
-    letterSpacing: 0.2,
-  },
-});
 
 // Route paths → stable human screen names. Dynamic segments collapse to one
 // name (every /journey/<n> is "Journey Day") so dashboards don't splinter a

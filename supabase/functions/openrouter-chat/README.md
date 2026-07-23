@@ -15,6 +15,26 @@ This function accepts only:
 limits, guest feature limits, and cost weights. Do not add a generic
 `messages`, `prompt`, `model`, or `max_tokens` escape hatch.
 
+## Idempotency
+
+The client sends `X-Selah-Request-Id` (one UUID per question, reused by the
+retry it makes when a response is lost in transit). The first attempt claims
+that id in `ai_request_results`; a duplicate replays the stored answer, or waits
+for the original attempt that is still running. Without it, a retry charges a
+second guest lifetime credit and pays for a second generation. The header is
+optional — a request without one is answered normally, with no deduplication.
+
+## Cost accounting
+
+`consume_ai_request_budget` charges one request's weight up front, but a request
+may call the model up to three times (verification retries, a transient upstream
+failure, a `finish_reason: "length"` cut). Every attempt the provider answers
+consumes a global credit and, beyond the first, is billed to the per-user daily
+counter via `charge_ai_daily_cost` — on success and failure alike. A failed
+request gets back only the global credits for attempts that never reached the
+provider, so verification failures cannot become free upstream calls. A guest's
+lifetime feature credit is still refunded: that one is a product entitlement.
+
 ## Deployment
 
 Apply database migrations before deploying the function:

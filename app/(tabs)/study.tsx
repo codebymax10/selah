@@ -267,10 +267,12 @@ export default function LibraryScreen() {
     setEditDraft(note.noteText);
   }
 
+  // Same contract as the reader's note modal: ✓ commits the draft, and clearing
+  // the text out is how a note gets deleted from inside the sheet.
   function saveEditNote() {
     if (!editNote) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (editDraft.trim()) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       saveNote({
         bookId: editNote.bookId,
         bookName: editNote.bookName,
@@ -282,9 +284,16 @@ export default function LibraryScreen() {
         noteText: editDraft.trim(),
         translation: editNote.translation,
       });
+    } else {
+      deleteNote(editNote.id);
     }
     setEditNote(null);
   }
+
+  // Just opening a note leaves it unchanged, so ✓ stays disabled until the text
+  // actually differs from what was saved (mirrors the reader).
+  const editNoteDirty = editNote !== null && editDraft.trim() !== editNote.noteText;
+  const editNoteVerses = editNote ? noteVerseNumbers(editNote) : [];
 
   function openEditReflection(reflection: SavedReflection) {
     setEditReflection(reflection);
@@ -793,46 +802,69 @@ export default function LibraryScreen() {
       >
         <View style={[styles.modalContainer, modalTopInset, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
-            <Pressable onPress={() => setEditNote(null)} hitSlop={12} style={styles.modalSideBtn}>
-              <Text style={[styles.modalDone, { color: colors.textSecondary, fontWeight: '400' }]}>Cancel</Text>
+            <Pressable
+              onPress={() => setEditNote(null)}
+              hitSlop={10}
+              accessibilityLabel="Close"
+              style={({ pressed }) => [styles.pickerIconBtn, { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Ionicons name="close" size={22} color={colors.accent} />
             </Pressable>
-            <Text style={[styles.modalTitle, { color: colors.text }]}>
+            <Text
+              style={[styles.modalTitle, { color: colors.text, fontFamily: 'SourceSerif4_600SemiBold', fontSize: 18 }]}
+              numberOfLines={1}
+            >
               {editNote
-                ? `${editNote.bookName} ${editNote.chapter}:${formatNoteVerseSelection(noteVerseNumbers(editNote))}`
+                ? `${editNote.bookName} ${editNote.chapter}:${formatNoteVerseSelection(editNoteVerses)}`
                 : ''}
             </Text>
-            <Pressable onPress={saveEditNote} hitSlop={12} style={[styles.modalSideBtn, { justifyContent: 'flex-end' }]}>
-              <Text style={[styles.modalDone, { color: colors.accent }]}>Save</Text>
+            <Pressable
+              onPress={saveEditNote}
+              hitSlop={10}
+              disabled={!editNoteDirty}
+              style={({ pressed }) => [
+                styles.pickerIconBtn,
+                { backgroundColor: colors.accentSubtle, opacity: !editNoteDirty ? 0.4 : pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Ionicons name="checkmark" size={24} color={colors.accent} />
             </Pressable>
           </View>
-          {editNote && (
-            <View style={[styles.noteVersePreview, { borderBottomColor: colors.tabBarBorder }]}>
-              <WrapText
-                text={editNote.verseText}
-                style={[styles.noteVerseText, { color: colors.textSecondary }]}
+
+          {/* The body scrolls: a long verse range can outgrow the screen, and
+              the writing card must stay reachable below it. */}
+          <ScrollView
+            style={styles.noteModalBody}
+            contentContainerStyle={styles.noteModalContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+          >
+            {/* Verse */}
+            <Text style={[styles.noteSectionLabel, { color: colors.accent }]}>
+              {editNoteVerses.length > 1 ? 'Verses' : 'Verse'}
+            </Text>
+            <WrapText
+              text={editNote?.verseText ?? ''}
+              style={[styles.noteVerseText, { color: colors.text }]}
+            />
+
+            {/* Note input — elevated writing card (the focal object) */}
+            <Text style={[styles.noteSectionLabel, { color: colors.accent }]}>Your note</Text>
+            <View style={[styles.noteInputCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder, shadowColor: colors.text }]}>
+              <TextInput
+                style={[styles.noteInput, { color: colors.text }]}
+                placeholder="Write your reflection…"
+                placeholderTextColor={colors.textSecondary}
+                selectionColor={colors.accent}
+                value={editDraft}
+                onChangeText={setEditDraft}
+                multiline
+                autoFocus
+                textAlignVertical="top"
               />
             </View>
-          )}
-          <TextInput
-            style={[styles.noteInput, { color: colors.text }]}
-            placeholder="Write your note…"
-            placeholderTextColor={colors.textSecondary}
-            selectionColor={colors.accent}
-            value={editDraft}
-            onChangeText={setEditDraft}
-            multiline
-            autoFocus
-            textAlignVertical="top"
-          />
-          {editNote && (
-            <Pressable
-              onPress={() => { deleteNote(editNote.id); setEditNote(null); }}
-              style={[styles.deleteBtn, { borderTopColor: colors.tabBarBorder }]}
-            >
-              <Ionicons name="trash-outline" size={17} color="#D4929A" />
-              <Text style={styles.deleteBtnText}>Delete note</Text>
-            </Pressable>
-          )}
+          </ScrollView>
         </View>
       </Modal>
 
@@ -1268,22 +1300,47 @@ const styles = StyleSheet.create({
     marginVertical: 8,
   },
 
-  noteVersePreview: {
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+  // ── Note modal — mirrors the reader's note sheet (app/(tabs)/bible.tsx) ──
+  noteSectionLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
+    marginHorizontal: 24,
+    marginTop: 22,
+    marginBottom: 8,
   },
   noteVerseText: {
-    fontSize: 16,
-    lineHeight: 24,
+    marginHorizontal: 24,
+    fontSize: 18,
+    lineHeight: 28,
     fontFamily: 'SourceSerif4_400Regular',
     fontStyle: 'italic',
   },
-  noteInput: {
+  noteModalBody: {
     flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 20,
+  },
+  noteModalContent: {
+    paddingBottom: 24,
+  },
+  noteInputCard: {
+    marginHorizontal: 20,
+    marginBottom: 20,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 2,
+  },
+  noteInput: {
+    // Inside the scrollable body the card can't flex-fill the screen — a
+    // generous minimum keeps it an inviting writing area, and it grows with
+    // the text from there.
+    minHeight: 180,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 16,
     fontSize: 16,
     lineHeight: 26,
     fontFamily: 'SourceSerif4_400Regular',

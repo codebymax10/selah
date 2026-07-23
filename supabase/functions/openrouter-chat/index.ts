@@ -12,6 +12,11 @@ import {
 } from './operations.ts';
 import { createChapterLoader } from './chapterLoader.ts';
 import { processCandidate } from './responseValidation.ts';
+import {
+  extraDailyCostUnits,
+  newAttemptLedger,
+  refundableGlobalCredits,
+} from './usageAccounting.ts';
 
 type RequestBody = {
   operation?: unknown;
@@ -35,6 +40,19 @@ const ACCOUNT_DAILY_COST_LIMIT = envInt('AI_ACCOUNT_DAILY_COST_LIMIT', 1, 100_00
 
 // Never lower the protection of the existing identity-independent backstop.
 const GLOBAL_DAILY_LIMIT = envInt('AI_GLOBAL_DAILY_LIMIT', 1, 1_000_000, 5_000);
+
+// Idempotency. The app sends one request id per question and reuses it for the
+// retry it makes when a request dies at the network layer, so the retry must
+// never buy a second generation or spend a second guest credit.
+const REQUEST_ID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REQUEST_ID_HEADER = 'x-selah-request-id';
+// How long a duplicate waits for the original attempt it collided with, kept
+// just inside the client's own deadline for the same operation so the reader
+// receives the first attempt's answer instead of an error.
+const DUPLICATE_WAIT_MS = 55_000;
+const JOURNEY_DUPLICATE_WAIT_MS = 90_000;
+const DUPLICATE_POLL_MS = 700;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -96,142 +114,318 @@ Deno.serve(async (req) => {
 
   const admin = createClient(supabaseUrl, serviceRoleKey);
   const isAnonymous = user.is_anonymous === true;
-  const { data: budgetStatus, error: budgetError } = await admin.rpc('consume_ai_request_budget', {
-    p_user_id: user.id,
-    p_feature: operation.feature,
-    p_is_anonymous: isAnonymous,
-    p_guest_lifetime_limit: operation.guestLimit,
-    p_cost_units: operation.costUnits,
-    p_minute_request_limit: isAnonymous
-      ? ANONYMOUS_MINUTE_REQUEST_LIMIT
-      : ACCOUNT_MINUTE_REQUEST_LIMIT,
-    p_daily_cost_limit: isAnonymous
-      ? ANONYMOUS_DAILY_COST_LIMIT
-      : ACCOUNT_DAILY_COST_LIMIT,
-  });
 
-  if (budgetError) {
-    console.error(`[openrouter-chat] budget RPC failed: ${budgetError.message}`);
-    return json(req, { error: 'Could not verify AI availability. Please try again.' }, 500);
+  // Claim this request id before any quota is spent. A retry of the same
+  // question either replays the stored answer or waits for the attempt that is
+  // still running; only a first attempt goes on to charge and generate.
+  const requestId = readRequestId(req);
+  const claim = requestId
+    ? await claimRequest(admin, requestId, user.id, duplicateWaitMs(operation.feature))
+    : { kind: 'unclaimed' as const };
+  if (claim.kind === 'replay') return json(req, { content: claim.content }, 200);
+  if (claim.kind === 'conflict') {
+    return json(req, { error: 'Could not verify this request. Please try again.' }, 409);
   }
-  if (budgetStatus === 'guest_limit') {
+  if (claim.kind === 'busy') {
     return json(req, {
-      error: 'guest_limit',
-      code: 'GUEST_LIMIT',
-      feature: operation.feature,
-    }, 403);
+      error: 'Your last request is still being answered. Please wait a moment.',
+    }, 429);
   }
-  if (budgetStatus === 'rate_limit') {
-    return json(req, { error: 'Too many requests. Please wait a minute and try again.' }, 429);
-  }
-  if (budgetStatus === 'daily_limit') {
-    return json(req, { error: 'Your daily AI limit has been reached. Please try again tomorrow.' }, 429);
-  }
-  if (budgetStatus !== 'allowed') {
-    console.error(`[openrouter-chat] unexpected budget status: ${String(budgetStatus)}`);
-    return json(req, { error: 'Could not verify AI availability. Please try again.' }, 500);
-  }
+  const holdsClaim = claim.kind === 'claimed' && requestId !== null;
+  let claimResolved = false;
 
-  // Preserve the existing global daily call cap. It is consumed only after the
-  // per-user checks pass, so rejected abuse cannot exhaust it.
-  const today = new Date().toISOString().slice(0, 10);
-  const { data: globalAllowed, error: globalError } = await admin.rpc('consume_global_ai_quota', {
-    p_day: today,
-    p_limit: GLOBAL_DAILY_LIMIT,
-  });
-  if (globalError) {
-    if (isAnonymous) await releaseGuestQuota(admin, user.id, operation.feature);
-    return json(req, { error: 'Could not verify availability. Please try again.' }, 500);
-  }
-  if (!globalAllowed) {
-    if (isAnonymous) await releaseGuestQuota(admin, user.id, operation.feature);
-    return json(req, { error: 'Selah is unusually busy right now. Please try again later.' }, 503);
-  }
+  try {
+    const { data: budgetStatus, error: budgetError } = await admin.rpc('consume_ai_request_budget', {
+      p_user_id: user.id,
+      p_feature: operation.feature,
+      p_is_anonymous: isAnonymous,
+      p_guest_lifetime_limit: operation.guestLimit,
+      p_cost_units: operation.costUnits,
+      p_minute_request_limit: isAnonymous
+        ? ANONYMOUS_MINUTE_REQUEST_LIMIT
+        : ACCOUNT_MINUTE_REQUEST_LIMIT,
+      p_daily_cost_limit: isAnonymous
+        ? ANONYMOUS_DAILY_COST_LIMIT
+        : ACCOUNT_DAILY_COST_LIMIT,
+    });
 
-  // Most operations call the model once. A guarded operation may retry if the
-  // model's answer fails deterministic validation or structured rendering.
-  // Guarded content always fails closed; an invalid attempt is never returned.
-  // Quota is charged once above, so retries don't re-charge.
-  // Even unvalidated operations get a second attempt: it covers a transient
-  // upstream failure AND a capped generation (finish_reason "length"), so a
-  // mid-sentence cut is retried rather than shipped.
-  const maxAttempts = operation.validate || operation.transform
-    ? VALIDATION_MAX_ATTEMPTS
-    : 2;
-  let content = '';
-  let rejectedCandidate = false;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    let response: Response;
-    try {
-      response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        signal: AbortSignal.timeout(30_000),
-        headers: {
-          Authorization: `Bearer ${openRouterKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': supabaseUrl,
-          'X-Title': 'Selah Bible App',
-        },
-        body: JSON.stringify({
-          model: operation.model ?? OPENROUTER_MODEL,
-          reasoning: operation.reasoning ?? { enabled: false },
-          max_tokens: operation.maxTokens,
-          temperature: operation.temperature,
-          messages: operation.messages,
-        }),
+    if (budgetError) {
+      console.error(`[openrouter-chat] budget RPC failed: ${budgetError.message}`);
+      return json(req, { error: 'Could not verify AI availability. Please try again.' }, 500);
+    }
+    if (budgetStatus === 'guest_limit') {
+      return json(req, {
+        error: 'guest_limit',
+        code: 'GUEST_LIMIT',
+        feature: operation.feature,
+      }, 403);
+    }
+    if (budgetStatus === 'rate_limit') {
+      return json(req, { error: 'Too many requests. Please wait a minute and try again.' }, 429);
+    }
+    if (budgetStatus === 'daily_limit') {
+      return json(req, { error: 'Your daily AI limit has been reached. Please try again tomorrow.' }, 429);
+    }
+    if (budgetStatus !== 'allowed') {
+      console.error(`[openrouter-chat] unexpected budget status: ${String(budgetStatus)}`);
+      return json(req, { error: 'Could not verify AI availability. Please try again.' }, 500);
+    }
+
+    // Preserve the existing global daily call cap. It is consumed only after the
+    // per-user checks pass, so rejected abuse cannot exhaust it. One credit is
+    // consumed per UPSTREAM ATTEMPT, not per request, so the ceiling bounds the
+    // generations actually paid for even when a request has to retry.
+    const today = new Date().toISOString().slice(0, 10);
+    const ledger = newAttemptLedger();
+    const { data: globalAllowed, error: globalError } = await admin.rpc('consume_global_ai_quota', {
+      p_day: today,
+      p_limit: GLOBAL_DAILY_LIMIT,
+    });
+    if (globalError) {
+      if (isAnonymous) await releaseGuestQuota(admin, user.id, operation.feature);
+      return json(req, { error: 'Could not verify availability. Please try again.' }, 500);
+    }
+    if (!globalAllowed) {
+      if (isAnonymous) await releaseGuestQuota(admin, user.id, operation.feature);
+      return json(req, { error: 'Selah is unusually busy right now. Please try again later.' }, 503);
+    }
+    ledger.globalCredits += 1;
+
+    // Most operations call the model once. A guarded operation may retry if the
+    // model's answer fails deterministic validation or structured rendering.
+    // Guarded content always fails closed; an invalid attempt is never returned.
+    // The reader is charged one request's worth of quota up front; the extra
+    // generations a retry buys are billed to the cost counters below.
+    // Even unvalidated operations get a second attempt: it covers a transient
+    // upstream failure AND a capped generation (finish_reason "length"), so a
+    // mid-sentence cut is retried rather than shipped.
+    const maxAttempts = operation.validate || operation.transform
+      ? VALIDATION_MAX_ATTEMPTS
+      : 2;
+    let content = '';
+    let rejectedCandidate = false;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (attempt > 1) {
+        const { data: retryAllowed, error: retryError } = await admin.rpc('consume_global_ai_quota', {
+          p_day: today,
+          p_limit: GLOBAL_DAILY_LIMIT,
+        });
+        if (retryError || !retryAllowed) {
+          console.warn(`[openrouter-chat] global cap stopped retry ${attempt} for ${operation.operation}`);
+          break;
+        }
+        ledger.globalCredits += 1;
+      }
+
+      let response: Response;
+      try {
+        response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          signal: AbortSignal.timeout(30_000),
+          headers: {
+            Authorization: `Bearer ${openRouterKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': supabaseUrl,
+            'X-Title': 'Selah Bible App',
+          },
+          body: JSON.stringify({
+            model: operation.model ?? OPENROUTER_MODEL,
+            reasoning: operation.reasoning ?? { enabled: false },
+            max_tokens: operation.maxTokens,
+            temperature: operation.temperature,
+            messages: operation.messages,
+          }),
+        });
+      } catch (error) {
+        console.error(`[openrouter-chat] upstream fetch failed (attempt ${attempt}): ${error instanceof Error ? error.message : String(error)}`);
+        continue;
+      }
+
+      if (!response.ok) {
+        const detail = await response.text().catch(() => response.statusText);
+        console.error(`[openrouter-chat] upstream ${response.status} (attempt ${attempt}): ${detail.slice(0, 300)}`);
+        continue;
+      }
+      // The provider produced a completion, so this attempt generated tokens and
+      // cost money — whether or not the answer survives verification below.
+      ledger.billedAttempts += 1;
+
+      let candidate = '';
+      let finishReason = '';
+      try {
+        const data = await response.json() as {
+          choices?: { finish_reason?: string; message?: { content?: string } }[];
+        };
+        candidate = data.choices?.[0]?.message?.content?.trim() ?? '';
+        finishReason = data.choices?.[0]?.finish_reason ?? '';
+      } catch {
+        // Falls through to the retry / empty-content handling below.
+      }
+
+      if (!candidate) continue;
+      if (candidate.length > MAX_RESPONSE_CHARS) candidate = candidate.slice(0, MAX_RESPONSE_CHARS);
+      if (finishReason === 'length') {
+        // The model ran into max_tokens, so the text is cut mid-thought. Budgets
+        // are sized so this should never happen — log it so a regression is
+        // visible and spend a retry on a complete answer.
+        console.warn(`[openrouter-chat] ${operation.operation} hit max_tokens=${operation.maxTokens} (attempt ${attempt})`);
+        continue;
+      }
+      const accepted = await processCandidate(operation, candidate, {
+        finalAttempt: attempt === maxAttempts,
       });
-    } catch (error) {
-      console.error(`[openrouter-chat] upstream fetch failed (attempt ${attempt}): ${error instanceof Error ? error.message : String(error)}`);
-      continue;
+      if (accepted !== null) {
+        content = accepted;
+        break;
+      }
+      rejectedCandidate = true;
+      console.warn(`[openrouter-chat] ${operation.operation} failed response verification (attempt ${attempt})`);
     }
 
-    if (!response.ok) {
-      const detail = await response.text().catch(() => response.statusText);
-      console.error(`[openrouter-chat] upstream ${response.status} (attempt ${attempt}): ${detail.slice(0, 300)}`);
-      continue;
+    // Bill the extra generations this request needed, on success and failure
+    // alike: the tokens were spent either way. Leaving them uncounted is what
+    // let a request that reliably fails verification cost up to three times its
+    // budgeted weight while the guest's lifetime credit was handed back.
+    const extraCost = extraDailyCostUnits(ledger, operation.costUnits);
+    if (extraCost > 0) {
+      const { error: chargeError } = await admin.rpc('charge_ai_daily_cost', {
+        p_user_id: user.id,
+        p_cost_units: extraCost,
+      });
+      if (chargeError) {
+        console.error(`[openrouter-chat] extra cost charge failed: ${chargeError.message}`);
+      }
     }
 
-    let candidate = '';
-    let finishReason = '';
-    try {
-      const data = await response.json() as {
-        choices?: { finish_reason?: string; message?: { content?: string } }[];
-      };
-      candidate = data.choices?.[0]?.message?.content?.trim() ?? '';
-      finishReason = data.choices?.[0]?.finish_reason ?? '';
-    } catch {
-      // Falls through to the retry / empty-content handling below.
+    if (!content) {
+      await refundFailedUpstream(
+        admin,
+        user.id,
+        operation.feature,
+        isAnonymous,
+        today,
+        refundableGlobalCredits(ledger),
+      );
+      return json(req, {
+        error: rejectedCandidate
+          ? 'I couldn’t verify this answer. Please try again.'
+          : 'The assistant is unavailable right now. Please try again.',
+      }, 502);
     }
 
-    if (!candidate) continue;
-    if (candidate.length > MAX_RESPONSE_CHARS) candidate = candidate.slice(0, MAX_RESPONSE_CHARS);
-    if (finishReason === 'length') {
-      // The model ran into max_tokens, so the text is cut mid-thought. Budgets
-      // are sized so this should never happen — log it so a regression is
-      // visible and spend a retry on a complete answer.
-      console.warn(`[openrouter-chat] ${operation.operation} hit max_tokens=${operation.maxTokens} (attempt ${attempt})`);
-      continue;
+    if (holdsClaim) {
+      const { error: finishError } = await admin.rpc('finish_ai_request', {
+        p_request_id: requestId,
+        p_user_id: user.id,
+        p_content: content,
+      });
+      if (finishError) {
+        console.error(`[openrouter-chat] storing request result failed: ${finishError.message}`);
+      } else {
+        claimResolved = true;
+      }
     }
-    const accepted = await processCandidate(operation, candidate);
-    if (accepted !== null) {
-      content = accepted;
-      break;
+
+    return json(req, { content }, 200);
+  } finally {
+    // Any outcome other than a stored answer frees the id, so the client's
+    // retry is a genuine new attempt rather than a replay of a failure.
+    if (holdsClaim && !claimResolved) {
+      await admin
+        .rpc('release_ai_request', { p_request_id: requestId, p_user_id: user.id })
+        .then(({ error }) => {
+          if (error) console.error(`[openrouter-chat] releasing request claim failed: ${error.message}`);
+        });
     }
-    rejectedCandidate = true;
-    console.warn(`[openrouter-chat] ${operation.operation} failed response verification (attempt ${attempt})`);
   }
-
-  if (!content) {
-    await refundFailedUpstream(admin, user.id, operation.feature, isAnonymous, today);
-    return json(req, {
-      error: rejectedCandidate
-        ? 'I couldn’t verify this answer. Please try again.'
-        : 'The assistant is unavailable right now. Please try again.',
-    }, 502);
-  }
-
-  return json(req, { content }, 200);
 });
+
+function readRequestId(req: Request): string | null {
+  const value = req.headers.get(REQUEST_ID_HEADER)?.trim() ?? '';
+  return REQUEST_ID_RE.test(value) ? value.toLowerCase() : null;
+}
+
+function duplicateWaitMs(feature: AiFeature): number {
+  return feature === 'journey' ? JOURNEY_DUPLICATE_WAIT_MS : DUPLICATE_WAIT_MS;
+}
+
+type ClaimOutcome =
+  // This request owns the id and must produce the answer.
+  | { kind: 'claimed' }
+  // A duplicate whose original already finished: hand back the stored answer.
+  | { kind: 'replay'; content: string }
+  // A duplicate whose original is still running and did not finish in time.
+  | { kind: 'busy' }
+  // The id belongs to another user — never serve one user's answer to another.
+  | { kind: 'conflict' }
+  // Bookkeeping is unavailable; run the request without idempotency rather than
+  // refusing to answer.
+  | { kind: 'unclaimed' };
+
+async function claimRequest(
+  admin: ReturnType<typeof createClient>,
+  requestId: string,
+  userId: string,
+  waitMs: number,
+): Promise<ClaimOutcome> {
+  const first = await claimOnce(admin, requestId, userId);
+  if (first.kind !== 'busy') return first;
+
+  // A duplicate that collided with a still-running original. Waiting for that
+  // attempt costs nothing and gives the reader the answer they already paid
+  // for, instead of a second charge or an error.
+  const deadline = Date.now() + waitMs;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, DUPLICATE_POLL_MS));
+    const { data, error } = await admin.rpc('peek_ai_request', {
+      p_request_id: requestId,
+      p_user_id: userId,
+    });
+    if (error) {
+      console.error(`[openrouter-chat] peek_ai_request failed: ${error.message}`);
+      return { kind: 'unclaimed' };
+    }
+    const row = firstRow(data);
+    if (row?.status === 'done' && typeof row.content === 'string' && row.content) {
+      return { kind: 'replay', content: row.content };
+    }
+    if (row?.status === 'missing') {
+      // The original failed and released the id: take it over and answer.
+      const retaken = await claimOnce(admin, requestId, userId);
+      if (retaken.kind !== 'busy') return retaken;
+    }
+  }
+  return { kind: 'busy' };
+}
+
+async function claimOnce(
+  admin: ReturnType<typeof createClient>,
+  requestId: string,
+  userId: string,
+): Promise<ClaimOutcome> {
+  const { data, error } = await admin.rpc('claim_ai_request', {
+    p_request_id: requestId,
+    p_user_id: userId,
+  });
+  if (error) {
+    console.error(`[openrouter-chat] claim_ai_request failed: ${error.message}`);
+    return { kind: 'unclaimed' };
+  }
+  const row = firstRow(data);
+  if (row?.status === 'claimed') return { kind: 'claimed' };
+  if (row?.status === 'conflict') return { kind: 'conflict' };
+  if (row?.status === 'done' && typeof row.content === 'string' && row.content) {
+    return { kind: 'replay', content: row.content };
+  }
+  if (row?.status === 'in_flight') return { kind: 'busy' };
+  return { kind: 'unclaimed' };
+}
+
+function firstRow(data: unknown): { status?: string; content?: unknown } | null {
+  if (Array.isArray(data)) return (data[0] as { status?: string } | undefined) ?? null;
+  if (data && typeof data === 'object') return data as { status?: string };
+  return null;
+}
 
 async function refundFailedUpstream(
   admin: ReturnType<typeof createClient>,
@@ -239,10 +433,16 @@ async function refundFailedUpstream(
   feature: AiFeature,
   isAnonymous: boolean,
   day: string,
+  globalCredits: number,
 ): Promise<void> {
-  const refunds: PromiseLike<unknown>[] = [
-    admin.rpc('release_global_ai_quota', { p_day: day }),
-  ];
+  // Only credits for attempts that never reached the provider are given back.
+  // A generation the provider actually performed stays counted against the
+  // global ceiling even though the answer was unusable, so a failing request
+  // can never be an unbounded source of free upstream calls.
+  const refunds: PromiseLike<unknown>[] = [];
+  for (let credit = 0; credit < globalCredits; credit += 1) {
+    refunds.push(admin.rpc('release_global_ai_quota', { p_day: day }));
+  }
   // Lifetime guest credits are product entitlements, so refund failures.
   // Persistent minute/daily counters intentionally count attempts to prevent a
   // failing provider or deliberately repeated retries from becoming an abuse path.
@@ -316,7 +516,7 @@ function corsHeaders(req: Request): Record<string, string> {
   const allowedOrigin = origin && configured.includes(origin) ? origin : '';
   return {
     ...(allowedOrigin ? { 'Access-Control-Allow-Origin': allowedOrigin, Vary: 'Origin' } : {}),
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Headers': `authorization, x-client-info, apikey, content-type, ${REQUEST_ID_HEADER}`,
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
   };
 }

@@ -60,7 +60,6 @@ const samples = {
   },
   bible_explain: { kind: 'verse', reference: 'John 3:16', passageText: passages[0].text, translation: 'web' },
   bible_devotional_explain: { kind: 'chapter', reference: 'John 3', passageText: passages[0].text, translation: 'web' },
-  bible_reflection: { reference: 'John 3', passageText: passages[0].text, translation: 'web', context: 'reader' },
   bible_reflection_chat: {
     reference: 'John 3',
     passageText: passages[0].text,
@@ -113,7 +112,6 @@ for (const operation of [
   'bible_search',
   'bible_explain',
   'bible_devotional_explain',
-  'bible_reflection',
   'bible_reflection_chat',
   'journey_reflect_question',
   'journey_reflect_close',
@@ -146,5 +144,44 @@ assert.match(migration, /create table if not exists public\.ai_user_budgets/i);
 assert.match(migration, /for update/i, 'quota updates must lock the persistent user row');
 assert.match(migration, /revoke all on function public\.consume_ai_request_budget[\s\S]*authenticated/i);
 assert.match(migration, /grant execute on function public\.consume_ai_request_budget[\s\S]*service_role/i);
+
+// A retried request must never buy a second generation, and every generation
+// the provider performs must be counted, so cost stays bounded by the ceilings.
+const idempotency = fs.readFileSync(
+  new URL('../supabase/migrations/20260723120000_ai_request_idempotency.sql', import.meta.url),
+  'utf8',
+);
+assert.match(idempotency, /create table if not exists public\.ai_request_results/i);
+for (const fn of ['claim_ai_request', 'finish_ai_request', 'release_ai_request', 'charge_ai_daily_cost']) {
+  assert.match(
+    idempotency,
+    new RegExp(`revoke all on function public\\.${fn}[^\\n]*authenticated`, 'i'),
+    `${fn} must not be callable by clients`,
+  );
+  assert.match(
+    idempotency,
+    new RegExp(`grant execute on function public\\.${fn}[^\\n]*service_role`, 'i'),
+    `${fn} must be callable by the edge function`,
+  );
+}
+assert.match(gatewaySource, /claim_ai_request/, 'gateway must claim a request id before spending quota');
+assert.ok(
+  gatewaySource.indexOf('await claimRequest(') < gatewaySource.indexOf('consume_ai_request_budget'),
+  'the idempotency claim must be taken before the budget is charged',
+);
+assert.match(gatewaySource, /release_ai_request/, 'a request that produced no answer must free its id');
+assert.match(gatewaySource, /ledger\.billedAttempts \+= 1/, 'every provider completion must be counted');
+assert.match(gatewaySource, /charge_ai_daily_cost/, 'extra generations must be billed to the daily counter');
+
+const proxySource = fs.readFileSync(
+  new URL('../lib/openRouterProxy.ts', import.meta.url),
+  'utf8',
+);
+assert.match(proxySource, /X-Selah-Request-Id/i, 'the client must send an idempotency key');
+assert.equal(
+  (proxySource.match(/Crypto\.randomUUID\(\)/g) ?? []).length,
+  1,
+  'one request id per call — a retry must reuse it, not mint a new one',
+);
 
 console.log(`AI security contract verified: ${KNOWN_OPERATIONS.length} fixed operations; arbitrary relay payloads rejected.`);

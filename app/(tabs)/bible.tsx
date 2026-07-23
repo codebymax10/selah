@@ -770,7 +770,17 @@ export default function BibleScreen() {
     // reader already left.
     const requestId = loadRequestId.current + 1;
     loadRequestId.current = requestId;
-    if (!hasCachedChapter(bId, ch, tr)) setLoading(true);
+    // Paint a cached chapter SYNCHRONOUSLY (this runs before the first await, in
+    // the same commit as the navigation that triggered it). fetchChapter resolves
+    // a tick later even on a pure cache hit, which was long enough to show the new
+    // header and highlight map over the previous chapter's verses for one frame.
+    const cached = getCachedChapter(bId, ch, tr);
+    if (cached) {
+      setVerses(cached.verses);
+      setChapterCopyright(cached.copyright ?? null);
+    } else {
+      setLoading(true);
+    }
     setError(false);
     try {
       const data = await fetchChapter(bId, ch, tr);

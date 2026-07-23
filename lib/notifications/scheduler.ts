@@ -10,17 +10,23 @@
 
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import type { Translation } from '@/constants/BibleBooks';
+import { fetchPassageVerses } from '@/lib/bibleApi';
 import {
   readJourneyData,
   readLibraryData,
   readNotificationPreferenceData,
   readNotificationRhythmData,
+  readTranslationData,
 } from '@/lib/localDataStore';
-import { readOnboardingProfile } from '@/lib/useOnboardingProfile';
+import { readOnboardingProfile, type CurrentNeed } from '@/lib/useOnboardingProfile';
 import type { NotificationRhythm } from '@/lib/useNotificationRhythm';
 import {
+  applyStarterTexts,
   buildNotificationContent,
+  STARTER_VERSES,
   type NotificationContent,
+  type ReturnVerse,
 } from '@/lib/notifications/dailyContent';
 import { dayOfYear, isVerseDay } from '@/lib/notifications/cadence';
 
@@ -100,6 +106,31 @@ export async function hasNotificationPermission(): Promise<boolean> {
 
 // ── Scheduling ───────────────────────────────────────────────────────────────
 
+// The curated starters' wording in the reader's translation, so the notification
+// they tap matches the Home card they then see (which re-fetches curated text in
+// the current translation). KJV is the bundled wording, so no work there. Each
+// verse resolves through the chapter cache — warm after the first pass — and any
+// failure keeps its bundled KJV text, so scheduling offline still queues a
+// complete window.
+async function resolveStarterVerses(
+  translation: Translation,
+): Promise<Record<CurrentNeed, ReturnVerse> | undefined> {
+  if (translation === 'kjv') return undefined;
+  const texts: Partial<Record<CurrentNeed, string>> = {};
+  await Promise.all(
+    (Object.keys(STARTER_VERSES) as CurrentNeed[]).map(async need => {
+      const v = STARTER_VERSES[need];
+      try {
+        const verses = await fetchPassageVerses(v.bookId, v.chapter, v.verse, v.verse, translation);
+        texts[need] = verses.map(x => x.text.trim()).join(' ').replace(/\s+/g, ' ').trim();
+      } catch {
+        // keep this verse's bundled KJV wording
+      }
+    }),
+  );
+  return applyStarterTexts(texts);
+}
+
 async function scheduleOne(content: NotificationContent, fireDate: Date): Promise<void> {
   await Notifications.scheduleNotificationAsync({
     content: {
@@ -164,13 +195,17 @@ async function runReschedule(): Promise<void> {
 
     await ensureAndroidChannel();
 
-    const [rhythm, journeyState, library, profile] = await Promise.all([
+    const [rhythm, journeyState, library, profile, translation] = await Promise.all([
       readNotificationRhythmData(),
       readJourneyData(),
       readLibraryData(),
       readOnboardingProfile(),
+      readTranslationData(),
     ]);
     const firstNeed = profile?.needs?.[0];
+    // Resolve BEFORE cancelling the queue, so a slow fetch can't widen the
+    // window in which no notifications are scheduled at all.
+    const starters = await resolveStarterVerses(translation);
     const now = new Date();
 
     await Notifications.cancelAllScheduledNotificationsAsync();
@@ -200,6 +235,7 @@ async function runReschedule(): Promise<void> {
         dayOffset,
         today: now,
         allowJourney: !isVerseDay(fireDate),
+        starters,
       });
       if (content) {
         await scheduleOne(content, fireDate);

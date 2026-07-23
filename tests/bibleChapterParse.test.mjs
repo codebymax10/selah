@@ -160,6 +160,41 @@ test('merged verse range lands on its first verse number', () => {
   ]);
 });
 
+// A bridged verse can be announced by a milestone number ("1-2"), an sid/vid
+// ref ("GEN 1:1-2") or a verseId range — every path must agree on the FIRST
+// number, or the chapter is cached (permanently, server-side) with a hole where
+// verse 1 should be.
+test('bridged verse ranges key to their first verse on every marker path', () => {
+  const from = nodes => parseChapterContent(nodes, 'Genesis', 1)[0]?.verse;
+
+  assert.equal(
+    from([{ name: 'para', type: 'tag', items: [
+      { name: 'verse', type: 'tag', attrs: { number: '1-2', style: 'v', sid: 'GEN 1:1-2' }, items: [{ text: '1-2', type: 'text' }] },
+      { text: 'Bridged prose.', type: 'text' },
+    ] }]),
+    1,
+  );
+  assert.equal(
+    from([{ name: 'para', type: 'tag', items: [
+      { name: 'verse', type: 'tag', attrs: { sid: 'GEN 1:1-2', style: 'v' }, items: [] },
+      { text: 'Bridged prose.', type: 'text' },
+    ] }]),
+    1,
+  );
+  assert.equal(
+    from([{ name: 'para', type: 'tag', attrs: { style: 'qm2', vid: 'GEN 1:1-2' }, items: [
+      { text: 'Bridged poetry.', type: 'text' },
+    ] }]),
+    1,
+  );
+  assert.equal(
+    from([{ name: 'para', type: 'tag', items: [
+      { text: 'Bridged prose.', type: 'text', attrs: { verseId: 'GEN.1.1-GEN.1.2' } },
+    ] }]),
+    1,
+  );
+});
+
 test('garbage content yields no verses instead of throwing', () => {
   assert.deepEqual(parseChapterContent(null, 'Genesis', 1), []);
   assert.deepEqual(parseChapterContent('nonsense', 'Genesis', 1), []);

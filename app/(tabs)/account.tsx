@@ -357,10 +357,20 @@ export default function AccountScreen() {
     );
   }
 
+  async function runSignOut() {
+    try {
+      await signOut();
+    } catch (e) {
+      // Sign-out is local-only, so this is a device storage failure — rare, but
+      // the reader would otherwise be left on Account wondering what happened.
+      Alert.alert('Could not sign out', e instanceof Error ? e.message : 'Please try again.');
+    }
+  }
+
   function confirmSignOut() {
     Alert.alert('Sign out?', 'You can sign back in any time.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: () => { signOut(); } },
+      { text: 'Sign out', style: 'destructive', onPress: () => { runSignOut(); } },
     ]);
   }
 

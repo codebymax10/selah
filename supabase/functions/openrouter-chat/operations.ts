@@ -15,6 +15,7 @@ import {
   type ChapterLoader,
   type ScriptureSource,
 } from "./canonicalScripture.ts";
+import type { ResponseAttempt } from "./responseValidation.ts";
 
 export type ChatMessage = {
   role: "system" | "user" | "assistant";
@@ -65,7 +66,9 @@ export type BuiltOperation = {
   validate?: (content: string) => boolean | Promise<boolean>;
   // Optional deterministic renderer. The model returns structured data and this
   // function turns only verified parts into the plain text sent to the client.
-  transform?: (content: string) => string | null;
+  // It also sees which attempt it is on, so a preference (rather than a safety
+  // rule) can be relaxed rather than failing the whole request closed.
+  transform?: (content: string, attempt: ResponseAttempt) => string | null;
 };
 
 export class OperationValidationError extends Error {}
@@ -575,13 +578,28 @@ function verifiedPassages(items: Dict[]): VerifiedScripturePassage[] {
   }));
 }
 
+// A verified verse is what makes an Ask answer worth trusting, so the renderer
+// asks for one — but only as a preference. A sound, well-grounded answer that
+// simply doesn't quote (a definition, a "the Bible doesn't address that
+// directly" reply) is not a safety failure, and rejecting it on every attempt
+// turned good answers into a 502. The follow-up and passage-chat renderers
+// already run without the requirement; here it is dropped on the last attempt,
+// so the model is pushed toward a quotation without the reader paying for it.
+// Nothing about Scripture integrity is relaxed: fabricated quotes and typed
+// references are still rejected in the prose on every attempt.
 function makeNaturalAskResponseTransform(
   items: Dict[],
   requireScripture = true,
-): (content: string) => string | null {
+): (content: string, attempt: ResponseAttempt) => string | null {
   const verified = verifiedPassages(items);
-  return (content: string) =>
-    renderNaturalScriptureResponse(content, verified, requireScripture);
+  // Defaults to the strict reading, so a caller that omits the attempt context
+  // never accidentally gets the relaxed one.
+  return (content: string, attempt: ResponseAttempt = { finalAttempt: false }) =>
+    renderNaturalScriptureResponse(
+      content,
+      verified,
+      requireScripture && !attempt.finalAttempt,
+    );
 }
 
 function makeInterpretationValidator(
@@ -822,7 +840,7 @@ function built(
   screenedInputs: string[],
   model?: string,
   validate?: (content: string) => boolean | Promise<boolean>,
-  transform?: (content: string) => string | null,
+  transform?: (content: string, attempt: ResponseAttempt) => string | null,
 ): BuiltOperation {
   const total = messages.reduce(
     (sum, message) => sum + message.content.length,

@@ -24,18 +24,16 @@ type ContentNode = {
   items?: ContentNode[];
 };
 
-// "GEN.1.5" → 5. A merged-verse range id ("GEN.1.1-GEN.1.2") maps to its FIRST
-// verse number so the merged text lands on one row instead of vanishing.
-function verseNumberFromId(verseId: string): number | null {
-  const first = verseId.split('-')[0];
-  const last = first.split('.').pop() ?? '';
-  const num = Number.parseInt(last, 10);
-  return Number.isFinite(num) && num > 0 ? num : null;
-}
-
-// "GEN 1:27" / "27" (verse-tag number or sid/vid ref) → 27.
-function verseNumberFromRef(ref: string): number | null {
-  const match = ref.match(/(\d+)\s*$/);
+// Every verse marker — "GEN.1.5", "GEN 1:27", "27" — reduces to its trailing
+// number. A bridged verse ("GEN.1.1-GEN.1.2", "GEN 1:1-2", "1-2") always maps to
+// its FIRST verse number so the merged text lands on one row instead of
+// vanishing: reading the range's LAST number instead would leave a hole at the
+// first verse, and since parsed chapters go into a permanent server cache that
+// hole would be served to every reader forever. One function so the verseId,
+// sid/vid and verse-tag paths can never disagree about which end wins.
+function verseNumberFrom(ref: string): number | null {
+  const first = ref.split('-')[0];
+  const match = first.match(/(\d+)\s*$/);
   if (!match) return null;
   const num = Number.parseInt(match[1], 10);
   return Number.isFinite(num) && num > 0 ? num : null;
@@ -60,14 +58,14 @@ export function parseChapterContent(
       if (node.name === 'verse') {
         // Verse milestone: its items are the printed number, not scripture.
         const num =
-          (typeof attrs.number === 'string' ? verseNumberFromRef(attrs.number) : null) ??
-          (typeof attrs.sid === 'string' ? verseNumberFromRef(attrs.sid) : null);
+          (typeof attrs.number === 'string' ? verseNumberFrom(attrs.number) : null) ??
+          (typeof attrs.sid === 'string' ? verseNumberFrom(attrs.sid) : null);
         if (num != null) current = num;
         continue;
       }
       const marked =
-        (typeof attrs.verseId === 'string' ? verseNumberFromId(attrs.verseId) : null) ??
-        (typeof attrs.vid === 'string' ? verseNumberFromRef(attrs.vid) : null);
+        (typeof attrs.verseId === 'string' ? verseNumberFrom(attrs.verseId) : null) ??
+        (typeof attrs.vid === 'string' ? verseNumberFrom(attrs.vid) : null);
       if (marked != null) current = marked;
       if (typeof node.text === 'string' && current != null) {
         const parts = byVerse.get(current) ?? [];

@@ -666,8 +666,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, [signInWithProvider]);
 
+  // Local scope, like deleteAccount: the default global scope revokes every
+  // session server-side, so an offline tap threw before any local cleanup ran
+  // and the reader simply stayed signed in with nothing to show for it. Signing
+  // out is a device act; the refresh token expires on its own.
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) throw error;
     await clearLocalUserDataForAuthExit();
   }, []);
 

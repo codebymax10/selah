@@ -1,3 +1,5 @@
+import * as Crypto from 'expo-crypto';
+
 import { supabase } from '@/lib/supabase';
 import { showAccountUpsell } from '@/lib/accountUpsell';
 import { bumpGuestUsage, guestFeatureExhausted, markGuestExhausted } from '@/lib/guestQuotaCache';
@@ -293,9 +295,20 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
   }
   const isGuest = session?.user?.is_anonymous === true;
 
+  // One id for this question, reused by every attempt below. A retry can only
+  // be safe if the server can recognize it: without this, a request whose
+  // response was lost in transit is charged and generated a second time — one
+  // question eating two of a guest's three lifetime credits. The server claims
+  // the id on the first attempt and answers a retry from that same attempt.
+  // A fresh call (including the reader tapping "Try again") gets a new id.
+  const requestId = Crypto.randomUUID();
+
   const buildArgs = (token: string) => ({
     body: { operation, payload },
-    headers: { Authorization: `Bearer ${token}` },
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-Selah-Request-Id': requestId,
+    },
     timeoutMs: feature === 'journey' ? JOURNEY_INVOKE_TIMEOUT_MS : INVOKE_TIMEOUT_MS,
   });
   // Retry once on a transient network failure: by the time a backgrounded

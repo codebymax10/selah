@@ -104,13 +104,19 @@ export function mergeJourneyStates(
     );
   }
 
-  // A copy in history means another device completed it. Keep the richer merged
-  // history copy and do not revive the same journey as active.
-  if (active && historyById.has(active.id)) {
-    const completed = historyById.get(active.id)!;
-    historyById.set(active.id, mergeJourneyCopies(active, completed));
-    active = null;
+  // A copy in history means another device completed it. Fold EVERY still-active
+  // copy into the completed one — including a side whose active journey lost the
+  // newer-wins decision above, which is what happens when device B finishes the
+  // journey while device A holds an unsynced reflection or prayer on it. Reading
+  // only the surviving `active` dropped A's writing on the floor. Then keep the
+  // richer merged history copy and do not revive the journey as active.
+  for (const candidate of [local.active, remote.active]) {
+    if (!candidate) continue;
+    const completed = historyById.get(candidate.id);
+    if (!completed) continue;
+    historyById.set(candidate.id, mergeJourneyCopies(candidate, completed));
   }
+  if (active && historyById.has(active.id)) active = null;
 
   const history = [...historyById.values()].sort(
     (left, right) =>
