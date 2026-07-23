@@ -4,6 +4,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { subscribeLocalData } from '@/lib/localDataStore';
 import { readOnboardingCompleted } from '@/lib/localDataScope';
+import { hasPermanentAccount } from '@/lib/localDataScopeCore';
 
 interface GateContextValue {
   // null while the initial onboarding-profile read is in flight.
@@ -32,7 +33,9 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
     const refresh = () =>
-      readOnboardingCompleted(!!user)
+      // Guests included in `user` since boot minting: only a permanent account
+      // may complete a profile staged for a provider sign-in.
+      readOnboardingCompleted(hasPermanentAccount(user))
         .then(completed => {
           if (mounted) setOnboarded(completed);
         })

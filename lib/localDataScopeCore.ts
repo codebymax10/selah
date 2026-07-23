@@ -25,16 +25,29 @@ export function shouldTransferPendingData(
   );
 }
 
+/**
+ * A guest session is minted at FIRST LAUNCH, before onboarding renders, so the
+ * mere existence of a session no longer proves a provider sign-in succeeded.
+ * Only a permanent (non-anonymous) account may stand in for the onboarding
+ * completion write that a failed upgrade never reached.
+ */
+export function hasPermanentAccount(
+  user: { is_anonymous?: boolean } | null | undefined,
+): boolean {
+  return !!user && user.is_anonymous !== true;
+}
+
 export function resolveOnboardingCompleted(
   explicitlyCompleted: boolean,
   hasProfile: boolean,
   completionPending: boolean,
-  authenticated: boolean,
+  permanentAccount: boolean,
 ): boolean {
   // A finished profile is staged before OAuth so it can move into the new
-  // account namespace. It completes the gate once auth exists even if the OS
-  // recreated the app while returning from the provider and the original
-  // onboarding callback never resumed.
-  if (completionPending) return authenticated && hasProfile;
+  // account namespace. It completes the gate once a real account exists even if
+  // the OS recreated the app while returning from the provider and the original
+  // onboarding callback never resumed. A restored guest session is NOT that
+  // account: an upgrade that failed must leave the reader on onboarding.
+  if (completionPending) return permanentAccount && hasProfile;
   return explicitlyCompleted || hasProfile;
 }

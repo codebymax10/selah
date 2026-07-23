@@ -5,6 +5,7 @@ import {
   localDataScopeName,
   localDataUserId,
   PENDING_LOCAL_DATA_SCOPE,
+  hasPermanentAccount,
   resolveOnboardingCompleted,
   scopedLocalDataKey,
   shouldTransferPendingData,
@@ -55,4 +56,23 @@ test('a profile staged for OAuth does not complete the routing gate early', () =
 test('an authenticated OAuth return completes a staged onboarding after app recreation', () => {
   assert.equal(resolveOnboardingCompleted(false, true, true, true), true);
   assert.equal(resolveOnboardingCompleted(false, false, true, true), false);
+});
+
+// The boot-minted anonymous session exists before onboarding renders, so a
+// session alone no longer proves the provider succeeded. A failed account
+// upgrade must leave the reader on onboarding rather than silently admitting
+// them as a guest with their staged profile marked complete.
+test('only a permanent account can complete a staged onboarding', () => {
+  const guest = { id: 'guest', is_anonymous: true };
+  const account = { id: 'real', is_anonymous: false };
+
+  assert.equal(hasPermanentAccount(guest), false);
+  assert.equal(hasPermanentAccount(account), true);
+  assert.equal(hasPermanentAccount(null), false);
+
+  // Google sign-in failed: the guest session is restored, so the gate must not
+  // hand the staged profile to the tabs.
+  assert.equal(resolveOnboardingCompleted(false, true, true, hasPermanentAccount(guest)), false);
+  // The same staged profile completes once a real account exists.
+  assert.equal(resolveOnboardingCompleted(false, true, true, hasPermanentAccount(account)), true);
 });

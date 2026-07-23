@@ -202,7 +202,7 @@ export default function OnboardingScreen() {
     beginAuthHandoff,
     completeAuthHandoff,
   } = useAuth();
-  const { completeOnboarding, continueAsGuest } = useGate();
+  const { completeOnboarding, continueAsGuest, onboarded } = useGate();
   const scrollRef = useRef<ScrollView>(null);
 
   const [step, setStep] = useState(0);
@@ -222,9 +222,13 @@ export default function OnboardingScreen() {
 
   // Steps: 0 welcome · 1 reason · 2 needs · 3 name · 4 familiarity · 5 personalize · 6 ready
   useEffect(() => {
+    // This screen can re-render (or briefly remount at step 0) while the gate
+    // routes to the tabs. A step view fired then lands AFTER onboarding_completed
+    // and reads as the reader restarting — it did for 5 of 28 completions.
+    if (onboarded) return;
     const STEP_NAMES = ['welcome', 'reason', 'needs', 'name', 'familiarity', 'personalize', 'ready'];
     track('onboarding_step_viewed', { step: STEP_NAMES[step] ?? String(step), step_index: step });
-  }, [step]);
+  }, [step, onboarded]);
 
   const centered = step === 0 || step === 3 || step === 5 || step === 6;
   const canContinue = useMemo(() => {
@@ -365,9 +369,12 @@ export default function OnboardingScreen() {
       // The staged marker keeps the gate on this final step if auth is cancelled.
       await stagePath();
       if (user?.is_anonymous) {
-        // The boot-minted anonymous session must be UPGRADED (linkIdentity via
-        // createAccount), never replaced with a fresh sign-in — the Supabase id
-        // survives, so the onboarding events and the account stay one person.
+        // A guest session already exists (they chose guest earlier, or a mint
+        // survived an abandoned attempt). It must be UPGRADED in place via
+        // linkIdentity — a fresh sign-in would orphan whatever it holds. The
+        // cost is a second provider round trip when the identity turns out to
+        // belong to an existing account, which is why onboarding no longer
+        // starts here: nothing mints a guest before this screen.
         const result = await createAccount(provider);
         if (result.status === 'cancelled') return;
         if (result.status === 'existing-account') {
@@ -377,7 +384,9 @@ export default function OnboardingScreen() {
           if (!merged) return;
         }
       } else {
-        // No session (offline boot) — the original fresh sign-in path.
+        // The normal path: no session yet, so sign in directly — ONE provider
+        // round trip for new and returning readers alike, and Apple gets its
+        // native sheet instead of a web login.
         const signedIn = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
         if (!signedIn) return;
       }

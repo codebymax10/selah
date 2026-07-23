@@ -1,4 +1,4 @@
-import { posthog, registerSuperProperties } from '@/lib/posthog';
+import { posthog } from '@/lib/posthog';
 
 // The single choke point for product analytics. Every event the app sends
 // lives in EventProps below — screens call track(), never posthog.capture().
@@ -73,7 +73,8 @@ export function track<E extends keyof EventProps>(event: E, props: EventProps[E]
 // person is). Same privacy ceiling as events: coarse enum-ish values only.
 // `name` is the one deliberate exception to the no-free-text rule: the
 // onboarding first name makes persons recognizable in the People list instead
-// of a wall of UUIDs. First name only — emails never leave Supabase.
+// of a wall of UUIDs. First name only. (The account email is also copied to the
+// person, but via identifyUser below — never through an event property.)
 type PersonProps = {
   name: string;
   join_reason: string;
@@ -89,20 +90,28 @@ export function setPersonProperties(props: Partial<PersonProps>): void {
 // Identity follows the Supabase user id for everyone, guests included — the id
 // survives the guest→account upgrade (linkIdentity), so one person = one
 // lifetime in PostHog with no merge dance.
+//
+// The account email is the ONE identifier copied out of Supabase (deliberate,
+// Jul 2026): it makes a person recognizable in the People list. It is re-sent on
+// every identify, so existing accounts backfill on their next launch and an
+// address change follows. Guests have no email and are left without one — they
+// display by their onboarding first name instead. Erasure still holds:
+// delete-account deletes the whole PostHog person.
 export function identifyUser(
   userId: string,
   isGuest: boolean,
+  email?: string | null,
 ): void {
   posthog.identify(userId, {
     $set: {
       is_guest: isGuest,
+      ...(email ? { email } : {}),
     },
   });
 }
 
 export function resetAnalytics(): void {
+  // Build/OTA stamps survive this: they are applied in before_send, not as
+  // registered super properties (which reset() would wipe).
   posthog.reset();
-  // reset() clears registered super properties too — restore the build/OTA
-  // stamps so events after a sign-out stay attributable to a bundle.
-  registerSuperProperties();
 }

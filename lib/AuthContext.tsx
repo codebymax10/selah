@@ -21,7 +21,7 @@ import {
   type AccountUpgradeSnapshot,
 } from '@/lib/accountUpgradeData';
 import { writeJourneyData } from '@/lib/localDataStore';
-import { clearLocalDataScope, readOnboardingCompleted } from '@/lib/localDataScope';
+import { clearLocalDataScope } from '@/lib/localDataScope';
 import { oauthProviderQueryParams } from '@/lib/oauthOptions';
 import { markOAuthCallbackHandled, waitForOAuthCallback } from '@/lib/oauthCallback';
 import type { JourneyState } from '@/lib/journey/types';
@@ -247,44 +247,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let mounted = true;
 
-    // Fresh installs get their anonymous Supabase session HERE, behind the
-    // launch splash, before anything renders. Identity then exists from the
-    // very first event — onboarding steps, install, everything belongs to one
-    // PostHog person instead of a pre-sign-in "ghost" — and the local-data
-    // scope starts directly in the guest namespace (a session arriving
-    // mid-onboarding would unmount LocalDataScopeGate's children and reset the
-    // user's progress, so it must complete before loading flips).
-    // Never mint after sign-out: an onboarded, signed-out user must land on
-    // the sign-in screen. On failure (offline first launch) continue
-    // signed-out — the guest button and provider sign-in create the session
-    // later exactly as before.
+    // A fresh install boots SIGNED OUT. An anonymous session is minted only
+    // when the reader chooses — "Continue as guest" (GateContext) or a provider
+    // tap that needs one — never at launch.
+    //
+    // Minting at launch meant every onboarding sign-in began as a linkIdentity
+    // upgrade of a guest nobody asked for: returning readers had to pass
+    // through the provider TWICE (one round trip just to discover the identity
+    // already exists), Apple could not use its native sheet (signInWithIdToken
+    // cannot link to an anonymous user), and every reinstall was pushed through
+    // merge-guest-account with nothing to merge. PostHog does not need it —
+    // identify() folds the pre-auth anonymous distinct_id into the person.
     const bootstrap = async () => {
       let bootSession: Session | null = null;
       try {
         const { data } = await supabase.auth.getSession();
         bootSession = data.session;
-        if (!bootSession) {
-          const onboarded = await readOnboardingCompleted(false).catch(() => true);
-          if (!onboarded) {
-            // Bounded wait: fetch has no timeout, and a stalled network here
-            // would hold the splash forever on a brand-new install. Past the
-            // deadline the app proceeds signed-out (the pre-boot-mint flow); if
-            // the request then lands late mid-onboarding, the scope swap resets
-            // onboarding progress — rare and recoverable, unlike an eternal
-            // splash.
-            const anon = await Promise.race([
-              supabase.auth.signInAnonymously(),
-              new Promise<null>(resolve => setTimeout(() => resolve(null), 8000)),
-            ]);
-            if (anon && !anon.error && anon.data.session) bootSession = anon.data.session;
-          }
-        }
       } catch (error) {
         // `loading` staying true keeps the splash up FOREVER — the worst
         // possible outcome, invisible to the reader and to Sentry alike. A
-        // rejected getSession (corrupted storage) or a sign-in transport throw
-        // must instead report itself and proceed signed-out: every downstream
-        // flow (guest button, provider sign-in) can still mint a session later.
+        // rejected getSession (corrupted storage) must instead report itself
+        // and proceed signed-out: every downstream flow (guest button, provider
+        // sign-in) can still mint a session later.
         Sentry.captureException(error);
       }
       if (!mounted) return;
@@ -309,10 +293,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Guests included: the Supabase user id survives the guest→account
       // upgrade, so identifying everyone gives one lifetime per person.
       if (next?.user) {
-        // Email addresses stay in Supabase and are never copied into PostHog.
-        // The onboarding first name is the one deliberate exception (sent via
-        // setPersonProperties) so persons are recognizable in the People list.
-        identifyUser(next.user.id, !!next.user.is_anonymous);
+        // The account email and the onboarding first name are the two personal
+        // fields deliberately copied into PostHog, so a person is recognizable
+        // in the People list. Guests have neither an email nor an account.
+        identifyUser(next.user.id, !!next.user.is_anonymous, next.user.email);
       } else if (event === 'SIGNED_OUT') {
         // Only a real sign-out clears the analytics identity. INITIAL_SESSION
         // with no session (every pre-onboarding launch) must NOT reset, or each

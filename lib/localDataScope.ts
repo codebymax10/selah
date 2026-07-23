@@ -194,7 +194,13 @@ export async function clearLocalDataScope(userId?: string | null) {
   );
 }
 
-export async function readOnboardingCompleted(authenticated = false): Promise<boolean> {
+/**
+ * `permanentAccount` means a NON-ANONYMOUS session — never merely "a session
+ * exists". Guests are minted at boot, so passing `!!user` here would complete a
+ * staged onboarding the moment the profile was written, before (or despite) the
+ * provider sign-in it was staged for.
+ */
+export async function readOnboardingCompleted(permanentAccount = false): Promise<boolean> {
   const [completed, pending, profile] = await Promise.all([
     AsyncStorage.getItem(ONBOARDING_COMPLETED_KEY),
     AsyncStorage.getItem(ONBOARDING_COMPLETION_PENDING_KEY),
@@ -204,7 +210,7 @@ export async function readOnboardingCompleted(authenticated = false): Promise<bo
     completed === 'true',
     profile !== null,
     pending === 'true',
-    authenticated,
+    permanentAccount,
   );
   if (resolved && (completed !== 'true' || pending === 'true')) {
     await setOnboardingCompleted(true);
