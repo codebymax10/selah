@@ -2,6 +2,7 @@ import {
   numeralFreeText,
   referenceFreeInterpretation,
   referenceFreeText,
+  referenceFreeTitledText,
   reflectionVerseNumbersAreValid,
   renderNaturalScriptureResponse,
   renderStructuredScriptureResponse,
@@ -91,7 +92,7 @@ Return ONLY valid JSON:
 
 Rules:
 - Use standard English Bible book names.
-- Return at most 4 results, ordered by relevance. Prefer fewer, stronger results.
+- Return at most 4 results, ordered by relevance. Prefer fewer, stronger results. Never return a fifth, even when the query invites a longer list of suggestions — anything past the fourth is discarded.
 - Prefer a passage that explicitly addresses the reader's exact subject over a broad thematic analogy. Do not stretch a loosely related verse when a direct one exists.
 - Keep relevanceNote to one sentence. It must not contain quotation marks or name another Bible reference.
 - Return no markdown or text outside the JSON.
@@ -933,12 +934,28 @@ function parseJsonObject(content: string): Record<string, unknown> | null {
   }
 }
 
-function searchResponseIsSafe(content: string): boolean {
+// The reader sees at most four results. That ceiling is a presentation and cost
+// choice, not a Scripture-integrity rule, so an over-long list is trimmed rather
+// than rejected: "Where should I start reading the Bible?" reliably tempts the
+// model past four, and failing the whole response for it burned all three
+// attempts and showed the reader a verification error on the Ask tab's own first
+// suggested question. Every result that survives is still validated exactly as
+// strictly as before — only the surplus is dropped.
+const SEARCH_RESULT_LIMIT = 4;
+
+function searchResults(content: string): Record<string, unknown>[] | null {
   const parsed = parseJsonObject(content);
-  if (!parsed || !Array.isArray(parsed.results) || parsed.results.length > 4) {
-    return false;
-  }
-  return parsed.results.every((raw) => {
+  if (!parsed || !Array.isArray(parsed.results)) return null;
+  return parsed.results.slice(0, SEARCH_RESULT_LIMIT) as Record<
+    string,
+    unknown
+  >[];
+}
+
+function searchResponseIsSafe(content: string): boolean {
+  const results = searchResults(content);
+  if (!results) return false;
+  return results.every((raw) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
     const result = raw as Record<string, unknown>;
     const book = typeof result.book === "string"
@@ -955,9 +972,20 @@ function searchResponseIsSafe(content: string): boolean {
       Number.isInteger(result.verse) &&
       (result.verse as number) > 0 &&
       typeof result.relevanceNote === "string" &&
-      referenceFreeText(result.relevanceNote)
+      // Titled: the note sits beside this result's own verified book/chapter/verse,
+      // so naming that book ("the Gospel of John") repeats what the server already
+      // knows. An invented book is still rejected.
+      referenceFreeTitledText(result.relevanceNote)
     );
   });
+}
+
+// Runs only after searchResponseIsSafe approved these exact results, so this
+// re-serializes verified data and never widens what the reader can receive. It
+// also normalizes away any code fence the model wrapped the JSON in.
+function truncateSearchResults(content: string): string | null {
+  const results = searchResults(content);
+  return results ? JSON.stringify({ results }) : null;
 }
 
 function reflectionTakeawayIsSafe(
@@ -1234,6 +1262,7 @@ export function buildOperation(
       [query],
       undefined,
       searchResponseIsSafe,
+      truncateSearchResults,
     );
   }
 

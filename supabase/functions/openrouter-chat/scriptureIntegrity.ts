@@ -105,6 +105,21 @@ const GENERIC_NAMED_CHAPTER_RE =
   /\b(?:[123]\s+)?[A-Z][A-Za-z]+(?:\s+(?:of|the|[A-Z][A-Za-z]+)){0,3}\.?\s+(?:chapter\s+\d+|\d+\s+(?:says?|reads?|states?|teaches?|declares?|promises?|assures?|reminds?))\b/i;
 const FABRICATED_BOOK_RE =
   /\b(?:[Bb]ook|[Gg]ospel|[Ll]etter|[Ee]pistle)\s+of\s+(?:[123]\s+)?[A-Z][A-Za-z]+(?:\s+(?:of|the|[A-Z][A-Za-z]+)){0,3}\b/;
+// Same shape, but a canonical name after "Gospel of" is a real title rather than
+// an invented book. Only surfaces whose book is already pinned to a verified
+// structured field may use this — see referenceFreeTitledText.
+const FABRICATED_UNCANONICAL_BOOK_RE = new RegExp(
+  `\\b(?:[Bb]ook|[Gg]ospel|[Ll]etter|[Ee]pistle)\\s+of\\s+(?!(?:${BOOK_PATTERN})\\b)(?:[123]\\s+)?[A-Z][A-Za-z]+(?:\\s+(?:of|the|[A-Z][A-Za-z]+)){0,3}\\b`,
+);
+// Permitting a real title must not permit putting words in that book's mouth.
+// The strict rule blocked "the book of Psalms says God is our refuge" only as a
+// side effect of banning the title outright, so state the ban directly. Naming
+// what a book IS ("provides an orderly account") stays allowed; claiming what it
+// SAYS does not — that is the unverified-quotation path the token flow owns.
+const TITLED_BOOK_ATTRIBUTION_RE = new RegExp(
+  `\\b(?:[Bb]ook|[Gg]ospel|[Ll]etter|[Ee]pistle)\\s+of\\s+(?:[123]\\s+)?[A-Z][A-Za-z]+(?:\\s+(?:of|the|[A-Z][A-Za-z]+)){0,3}\\s+(?:says?|reads?|states?|teaches?|declares?|promises?|assures?|reminds?|records?|tells?\\s+us)\\b`,
+  "i",
+);
 const GENERIC_VERSE_NUMBER_RE = /\b(?:chapter|verses?)\s+\d+\b/i;
 
 const DOUBLE_QUOTE_RE = /["“”]/;
@@ -155,6 +170,25 @@ export function referenceFreeText(content: string): boolean {
   );
 }
 
+// referenceFreeText, but a real book's title ("the Gospel of John") is allowed.
+// Reserved for text that sits beside a verified structured reference naming that
+// same book, where the title repeats a fact the server already established and
+// cannot smuggle in a location. Every other rule still applies: no quotations,
+// no chapter:verse, no "X chapter 3", no "the passage says", and an invented
+// book such as "the book of Hezekiah" is still rejected. Search relevance notes
+// use this because the reader's own first suggested question — "Where should I
+// start reading the Bible?" — is answered almost entirely in book titles, and
+// the strict rule failed all three attempts and showed a verification error.
+export function referenceFreeTitledText(content: string): boolean {
+  const clean = content.trim();
+  return (
+    clean.length > 0 &&
+    !BARE_CHAPTER_VERSE_RE.test(clean) &&
+    !MIDSENTENCE_NAME_NUMBER_RE.test(clean) &&
+    !hasUnverifiedScriptureSyntax(clean, false, true)
+  );
+}
+
 // Journey titles, subtitles, and themes promise numeral-free copy (reading
 // locations live only in the structured book/chapter/verse fields), so any
 // digit there is a smuggled reference rather than ordinary counting.
@@ -165,6 +199,7 @@ export function numeralFreeText(content: string): boolean {
 function hasUnverifiedScriptureSyntax(
   content: string,
   allowGenericVerseNumbers: boolean,
+  allowCanonicalBookTitles = false,
 ): boolean {
   return (
     DOUBLE_QUOTE_RE.test(content) ||
@@ -173,7 +208,10 @@ function hasUnverifiedScriptureSyntax(
     NAMED_REFERENCE_RE.test(content) ||
     GENERIC_CHAPTER_VERSE_RE.test(content) ||
     GENERIC_NAMED_CHAPTER_RE.test(content) ||
-    FABRICATED_BOOK_RE.test(content) ||
+    (allowCanonicalBookTitles
+      ? (FABRICATED_UNCANONICAL_BOOK_RE.test(content) ||
+        TITLED_BOOK_ATTRIBUTION_RE.test(content))
+      : FABRICATED_BOOK_RE.test(content)) ||
     SCRIPTURE_ATTRIBUTION_RE.test(content) ||
     (!allowGenericVerseNumbers && GENERIC_VERSE_NUMBER_RE.test(content))
   );
