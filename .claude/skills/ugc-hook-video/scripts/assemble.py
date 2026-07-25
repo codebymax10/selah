@@ -25,7 +25,7 @@ EXAMPLE = {
     "height": 1280,
     "fps": 30,
     "segments": [
-        {"_comment": "hook at 1x, with subtle handheld shake", "src": "hook.mp4", "jitter": 2.0},
+        {"_comment": "hook at 1x, camera motion left exactly as the model made it", "src": "hook.mp4"},
         {"_comment": "app open -> submit", "src": "rec.mp4", "in": 0.0, "out": 8.5, "speed": 1.2},
         {"_comment": "spinner, compressed hard", "src": "rec.mp4", "in": 8.5, "out": 17.5, "speed": 9.0},
         {"_comment": "static payoff, trimmed not sped", "src": "rec.mp4", "in": 17.5, "out": 24.5},
@@ -38,7 +38,12 @@ EXAMPLE = {
 
 
 def jitter_chain(amp, w, h):
-    """Fake handheld shake.
+    """Fake handheld shake. OFF BY DEFAULT — do not reach for this.
+
+    Retained only for the rare case someone asks for it by name. Synthetic shake
+    laid over already-smooth model output reads as a wobble effect rather than as
+    a held phone, which is a worse tell than the smoothness it was meant to hide.
+    Get the motion from the Kling prompt instead.
 
     Video models produce gimbal-smooth motion, which is the single biggest tell
     that a clip is synthetic. Real hands shake constantly. Summing sines at

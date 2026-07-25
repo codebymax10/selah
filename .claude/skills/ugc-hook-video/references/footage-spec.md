@@ -12,6 +12,10 @@ these and reuse them for months.
 If you find yourself adding interest to the footage — a gesture that illustrates the caption, a
 prop, a cutaway — you are drifting toward an ad. The emptiness is the point.
 
+**Empty is not the same as sad**, and this is where the format is most often lost. See
+"The emotional register" below before writing a single motion prompt. Getting "nothing happens"
+right while getting the mood wrong produces a clip that is technically correct and unusable.
+
 ## Ingredients
 
 Every clip in this genre has these:
@@ -22,96 +26,84 @@ Every clip in this genre has these:
   picture, a couch arm. Somebody's actual house, with the mess implied.
 - **Available light only.** No ring light, no key light. One lamp, a kitchen doorway, daylight
   through a hall.
-- **Busy hands, usually in the hair.** This is the strongest single realism signal — it reads as
-  "I'm not filming, I'm just existing."
+- **Busy hands.** Some small idle activity is the strongest realism signal — it reads as "I'm not
+  filming, I'm just existing." Hands in the hair is the most common version, but it is *one*
+  option, not the rule. Rotate it: chin resting on a hand, both hands around a mug, tugging a
+  sleeve over the fingers, fiddling with a necklace, adjusting a hoodie drawstring, an arm draped
+  over a cushion. **Across a recurring cast this matters a lot** — four different people all
+  touching their hair reads as a tell, not as four different people. Pick a different idle gesture
+  per character and let it become part of who they are.
 - **Not addressing an audience.** No presenting, no "hey guys," no gesturing at the viewer. Often
   no speech at all.
 - **One unbroken take.** No cut, no zoom, no grade, no b-roll.
 - **The camera sits in the viewer's own posture.** Lying on a couch at night → low angle looking
   up, which is exactly how the viewer is holding their phone while watching.
-- **Emotional register matching the caption**, but *inhabited* rather than acted — tired, thinking,
-  half-smiling. Never expressive.
+- **A warm, stable, unbothered expression** held for the whole clip. See below — this is the single
+  hardest thing to get right and the most common reason a batch gets rejected.
 
-## Prompting Soul 2.0 for the start frame
+## The emotional register
 
-`text2image_soul_v2` is the right model here — it's the aesthetic-UGC / lifestyle-character model.
-Use `--aspect_ratio 9:16 --quality 2k`.
+The target is one sentence: **warm, stable, unbothered, half-posing for her own front camera,
+nothing happening.**
 
-The prompt needs three things: the person and posture, the room, and — most importantly — the
-**camera imperfections**. Skipping the third gives you a beautiful portrait, which is exactly
-wrong.
+That phrase is doing a lot of work, because there are three distinct ways to miss it and they pull
+in opposite directions. Expect to be told the clip is wrong in one of these three ways, and check
+against all three *before* generating rather than after.
 
-Working example:
+**1. Performed.** A laugh, a smile breaking, an eye-roll, a gasp, a shy look away. Any expression
+that *arrives* during the clip is an event, and an event reads as acting. This is the most common
+first-draft failure. Big emotions are the worst offenders — a full laugh will look uncanny even
+when the render is technically clean.
 
-> Selfie taken on an iPhone front-facing camera held low and tilted up. A 21-year-old woman with
-> long dark wavy hair lies back against the arm of a living room couch late at night, one hand
-> pushed up into her hair near her temple, looking straight into the lens with a soft, tired,
-> knowing half-smile. She wears an oversized soft brown hoodie. Dim warm household lighting, a
-> lamp somewhere off frame, a kitchen doorway glowing warm yellow in the blurred background behind
-> her, textured ceiling visible across the top of the frame. Ordinary amateur phone snapshot:
-> slightly soft focus, visible sensor noise in the shadows, flat low contrast, no color grading,
-> mild wide-angle lens distortion near the edges. Vertical phone photo.
+**2. Vacant.** The over-correction. Stripping the emotion out entirely gives a flat, unblinking
+stare that reads as cold or unwell. "No event" does not mean "no warmth."
 
-The last sentence is doing more work than the rest combined. Phrases that earn their place:
-`amateur phone snapshot`, `sensor noise in the shadows`, `flat low contrast`, `no color grading`,
-`soft focus`, `mild wide-angle lens distortion`, `available light`.
+**3. Grim.** The second over-correction, and the one that ruins the *still* rather than the motion.
+Chasing realism into dim rooms, grey light, dull tones and no makeup produces someone who looks
+like they haven't slept in a week. Realism comes from **clutter and ordinary light, not from
+gloom** — the reference videos in this genre are a bright white hallway, a purple LED bedroom, and
+a warm yellow kitchen. None of them are dark. `ugc-creator-still` covers this failure from the
+still-image side, where it does the most damage.
 
-Avoid anything that summons a photographer: `cinematic`, `bokeh`, `portrait lens`, `85mm`,
-`golden hour`, `professional`, `shallow depth of field`. Phone front cameras have deep focus and
-no styling.
+The needle between all three: an expression that is **already there when the clip starts, clearly
+positive, and completely unchanging.** Warmth without an arc. Prompt the *absence* of change —
+"her expression does not change at any point, no smile grows, no reaction" — and let the motion be
+purely physical: a blink, a breath, a hand sliding, a weight shift.
 
-### Unproduced is not unattractive
+### Match the register to the product
 
-This is the easiest way to wreck a generation, and it comes from over-correcting the
-"too composed" tell.
+The default register for this genre is soft and slightly melancholy, which suits therapy, sleep and
+mental-health apps. **It is wrong for a lot of products.** A faith app, a fitness app, anything
+about hope or progress needs the resting expression pitched clearly positive — still no event, but
+warm and light rather than heavy. Decide this once per account and apply it to every clip; a cast
+whose clips all end on a downbeat will read as depressing across a feed even when each clip is fine
+on its own.
 
-The creators in this genre **look good**. Nice hair, clear skin, light that flatters them well
-enough. What makes their footage read as real is the *room* and the *casualness* — an ordinary
-ceiling, a hallway light left on, hands in hair, nothing styled, no grade. It is never that the
-person looks bad.
+Keep one or two genuinely heavy clips per character for the grief / doubt / 3am captions. Just
+don't let heavy be the default.
 
-Stacking imperfection terms produces someone who looks **unwell**, which lands as unsettling
-rather than casual — and in a warm, trust-dependent niche that's far worse than looking a bit
-polished. Terms that turn toxic when combined:
+## Making it
 
-`greenish white balance` · `blown-out highlights` · `under-eye shadows` · `blemishes` ·
-`unflattering` · `flat neutral expression` · `ordinary-looking`
+This file is the spec — what good hook footage *is*, and what to judge a clip against. The
+production detail lives in two dedicated skills, one fact one home:
 
-Any one is survivable. Three or more together reliably yields a vacant, sickly, found-footage
-face. The failure is obvious the moment you look at the frame — so always look before animating.
+| Need | Skill |
+|---|---|
+| Generate the character still — Soul 2.0 recipe, camera-imperfection vocabulary, banned words, room clutter, garment/text traps, casting a recurring cast, identity and Soul IDs | `ugc-creator-still` |
+| Animate a still into clips — Kling 3.0 recipe, the idle-beat library, expression decay and the warm anchor frame, QA at the tail, building a clip library | `hook-clips-from-image` |
 
-Aim instead for **a good-looking person in an unstyled moment**: natural daylight or one warm
-lamp, no makeup but healthy, hair unbrushed rather than damaged, a soft or tired expression
-rather than a blank one. Push the *room* toward ordinary and the *camera* toward cheap; leave
-the person alone.
+Reach for those when generating. Come back here when deciding **what the footage should be** —
+briefing a clip, judging one, or working out why a competitor's video holds attention.
 
-## Prompting Kling 3.0 for the motion
+## Judging a clip against this spec
 
-With `--start-image` set, the model already has the scene. Describe **only what changes**:
+Four questions, in this order. A no on any one is a reject, not a note.
 
-> She slowly lifts her eyes up to meet the camera lens and holds the gaze, her expression softening
-> into a small knowing half-smile. Her hand slides gently down through her hair and settles against
-> her cheek. She breathes and shifts her weight slightly against the couch cushion. The handheld
-> phone drifts almost imperceptibly. One continuous unbroken shot, no cuts, no camera moves.
-
-Parameters: `--aspect_ratio 9:16 --mode std --duration 5 --sound off`.
-
-`mode` is the quality tier — there is no `resolution` parameter. `std` → 720×1280 @ 24fps.
-
-Motion that works: a gaze lifting or dropping, a hand moving between hair and face, a slow blink,
-a weight shift, a breath. Motion that breaks: talking, walking, anything involving both hands,
-anything requiring the body to leave the frame.
-
-## Checking a generated clip
-
-Extract frames at 0.5s intervals and look at the tail, where video models degrade first. Check
-for face morph, finger count, background drift, and whether the promised motion actually happened.
-
-Then check the three tells listed in SKILL.md — jitter, over-composition, over-centering. Jitter
-is the fixable one and the one that matters most.
-
-## Reusing the start frame
-
-Keep the Soul 2.0 PNG. Every subsequent take of the same person in the same room starts from that
-file rather than a fresh generation. That consistency is what makes a batch of posts read as one
-creator instead of a stock library — and it's much cheaper than regenerating.
+1. **Does anything happen?** An expression that arrives, a gesture that illustrates the caption, a
+   prop, a cut — any of these and it has drifted into an ad.
+2. **Is the mood right?** Warm and unbothered, not performed, not vacant, not grim. Check the
+   product's register, not just the genre default.
+3. **Is it still right at the end?** Judge the last frame, not the middle. Clips decay, and the
+   last frame is what the viewer is left with.
+4. **Could this have come off their own phone?** Domestic room, available light, awkward framing,
+   nothing styled.

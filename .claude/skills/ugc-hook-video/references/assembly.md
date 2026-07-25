@@ -9,7 +9,7 @@
   "output": "ad.mp4",
   "width": 720, "height": 1280, "fps": 30,
   "segments": [
-    {"src": "hook.mp4", "jitter": 2.0},
+    {"src": "hook.mp4"},
     {"src": "rec.mp4", "in": 0.0,  "out": 8.5,  "speed": 1.2},
     {"src": "rec.mp4", "in": 8.5,  "out": 17.5, "speed": 9.0},
     {"src": "rec.mp4", "in": 17.5, "out": 24.5}
@@ -23,8 +23,10 @@
 
 - `in` / `out` are times **in the source**; omit for the whole file.
 - `speed` defaults to `1.0`. Duration contributed = `(out - in) / speed`.
-- `jitter` is handheld-shake amplitude in pixels (1.5–3 is plausible). Intended for full-frame
-  footage; on a pillarboxed segment it will drift the bars too.
+- `jitter` is handheld-shake amplitude in pixels. **Leave it out.** It is retained for the rare
+  case someone asks for it explicitly, but the default is no synthetic shake — see SKILL.md,
+  Known tells. (It is also intended for full-frame footage only; on a pillarboxed segment it
+  drifts the bars too.)
 - `caption` `start`/`end` are on the **final assembled timeline**, not the source.
 - Output is always silent — see SKILL.md on why.
 

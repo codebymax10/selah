@@ -43,39 +43,35 @@ It also means: never open with the product. In this format the app does not exis
    over-promise and bounce.
 2. **Write the line.** See `references/hook-mechanics.md` for the three mechanics that work and
    how to write against a payload. Write several, pick one — this is the cheap, high-leverage step.
-3. **Generate the hook clip.** See `references/footage-spec.md`. Two stages: Soul 2.0 for a start
-   frame, Kling 3.0 for the motion.
+3. **Get the hook clip.** Two stages, each with its own skill: `ugc-creator-still` for the character
+   still, then `hook-clips-from-image` to animate it. If the character already has a clip library,
+   pick from it — one empty clip fits any line, so reuse before you generate.
+   `references/footage-spec.md` is the spec to brief and judge against.
 4. **Assemble.** `scripts/assemble.py` handles concat, speed ramps, and pillarboxing.
 5. **Caption.** Prefer captioning in the TikTok app itself — see below.
 6. **Ship checks.** Privacy sweep, AI disclosure, sound. See the checklist at the end.
 
-## Generating the hook clip
+## The hook clip
 
-Two stages, because video models need an anchor frame to hold a consistent face:
+Produced by two sibling skills — `ugc-creator-still` (person → PNG) then `hook-clips-from-image`
+(PNG → clips). Don't re-derive their prompt recipes here; call them.
 
-```bash
-higgsfield generate create text2image_soul_v2 --prompt "<see footage-spec>" \
-  --aspect_ratio 9:16 --quality 2k --wait
-
-higgsfield generate create kling3_0 --prompt "<motion only>" \
-  --start-image ./frame.png --aspect_ratio 9:16 --mode std --duration 5 --sound off --wait
-```
+What this skill owns is the decision of *which* clip goes on *which* line:
 
 **Choose a silent hook.** Of the reference videos in this genre, some talk and some don't. Pick a
 non-speaking one. Lip-sync is where AI video visibly breaks, and in the faith/wellness/therapy
 niches where this format thrives, a face that moves wrong reads as dishonest rather than just
 cheap. Silence also lets the viewer's own trending audio carry the clip.
 
-**Kling 3.0 has no `resolution` parameter.** Quality is `mode`: `std` is the 720p tier, `pro` is
-1080p, plus `4k`. Asking for "720p" means `--mode std`. It outputs 720×1280 at 24fps.
+**Set the register before commissioning anything.** The target is *warm, stable, unbothered,
+half-posing for their own front camera, nothing happening*, and there are three ways to miss it
+that pull in opposite directions — performed / vacant / grim. This is the most common reason a
+whole batch gets rejected and redone, so decide it up front and pass it down. See "The emotional
+register" in `references/footage-spec.md`, including how it should shift for the product's tone.
 
-**Prompt the motion, not the scene.** With `--start-image` the model already has the frame.
-Describing it again fights the anchor. Describe only what changes: a gaze lifting, a hand sliding,
-a breath.
-
-**Turn start-frame flaws into motion when you can.** If the generated face is looking away and you
-wanted eye contact, prompt the eyes lifting to the lens rather than rerolling. A face that arrives
-somewhere across five seconds is a better hook beat than a face that starts there — and it's free.
+**Match the clip to the line, don't commission a clip per line.** A heavy clip under a light
+caption reads as a mismatch, but that's a *selection* problem — pick from the character's existing
+library first. Only commission new footage when no clip in the library fits the register.
 
 ## Assembling
 
@@ -89,6 +85,9 @@ It handles the three things this format always needs:
 **Pillarboxing.** Modern phones record taller than 9:16 (e.g. 1206×2622). Scale to fit *height*
 and pad the sides with black. Do not crop to fill — the reference videos all have these bars,
 because real creators don't bother zooming. The bars are a realism signal, not a defect.
+
+**No synthetic jitter.** Leave the hook clip's camera motion exactly as the model produced it. See
+Known tells below.
 
 **Speed ramps.** Screen recordings feel sluggish on social. Roughly: keep the hook at 1×, run the
 app interaction at 1.2–1.6×, and compress any loading/spinner state hard at 8–10×. A fast blur
@@ -136,8 +135,11 @@ Placement rules that hold across the genre:
 Watch for these when reviewing generated footage — they're what makes a clip read synthetic:
 
 - **No handheld jitter.** Video models produce gimbal-smooth motion; a real hand shakes constantly.
-  This is the biggest single tell. `assemble.py` has a `"jitter"` option that applies a subtle
-  random-walk transform.
+  **Do not correct this in post.** `assemble.py` still has a `"jitter"` option, but it is off by
+  default and should stay off — synthetic shake applied to an already-smooth clip reads as a
+  wobble effect rather than as a held phone, which is a worse tell than the smoothness it was
+  meant to hide. Fix it at the source instead: prompt a weight shift or a breath in Kling so the
+  frame moves because the person moved.
 - **Too composed.** Real front-camera footage at night is noisy and soft. Over-resolved skin and
   hair reads as rendered.
 - **Too centered.** Real selfies are lopsided — off-center heads, awkward headroom. Perfect framing
