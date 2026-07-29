@@ -61,11 +61,57 @@ can be shown uncut.
 
 ## Captions
 
-Default to captioning in the TikTok app — it has the real Proxima Nova "Classic" face, which is
-commercial and not on macOS. Hand the user exact timings and placements instead.
+Two real options. Pick per project rather than defaulting.
 
-When a finished file is genuinely needed, use `scripts/caption.swift` to render transparent PNGs
-and let `assemble.py` overlay them.
+**Burn in with `scripts/caption.swift`** — renders transparent PNGs in **TikTok Sans Medium**
+that `assemble.py` overlays. TikTok Sans is TikTok's own typeface, OFL-licensed via Google Fonts,
+so it is free to embed in commercial creative. Gives you a finished file, and it is the only
+sensible route for batch variants, paid ads and client deliverables. Install once:
+
+```bash
+curl -sSL -o ~/Library/Fonts/'TikTokSans[opsz,slnt,wdth,wght].ttf' \
+  'https://github.com/google/fonts/raw/main/ofl/tiktoksans/TikTokSans%5Bopsz,slnt,wdth,wght%5D.ttf'
+```
+
+`caption.swift` warns on stderr and falls back to Avenir Next if it is missing — check for that
+warning if the type looks wrong.
+
+**Caption in the TikTok app** — the only way to get the actual "Classic" style, which is Proxima
+Nova: commercial, absent from macOS, and not to be pulled from font-piracy mirrors. TikTok Sans is
+close but slightly more geometric and less round, so if a reference video's exact caption signature
+matters, go in-app and hand the user timings and placements instead.
+
+### Placing the caption — measure, don't guess
+
+"Around 60% down, over the chest" is a rule of thumb that holds only while the framing does. It
+breaks on a reclining pose, a tighter crop, or a low camera angle, and lands text on the chin.
+
+`scripts/capfit.swift` measures it instead:
+
+```bash
+swift scripts/capfit.swift hook.mp4 5     # → YFRAC=0.66
+```
+
+It targets **0.68** and uses face detection only as a safety floor — sampling N frames, taking the
+**lowest chin across the whole clip** (not just frame one, the face moves), and pushing the caption
+down only if the target would cover it.
+
+That ordering is deliberate. Measuring the three reference videos gave chin-to-caption gaps of
+0.02, 0.05 and 0.15 — no consistent relationship. What they share is landing in a band, roughly
+0.53–0.69 absolute, regardless of where the face is. Driving placement *from* the chin therefore
+invents variation that the real thing doesn't have. 0.68 is calibrated to reference C, whose
+framing (hoodie, couch, low angle, warm doorway) is the closest match to this genre's default.
+
+Consistent placement across a cast is a feature — viewers stop noticing the caption and just read
+it. Expect every clip to return 0.68 unless a face genuinely sits low.
+
+It also clamps to TikTok's safe zone — nothing below **0.78**, where the platform's own username,
+caption and sound row sit. That overlap is invisible when you preview the bare MP4 and obvious the
+moment it's posted. If a face sits so low there is no clean gap beneath it, the script places the
+caption *above* the face and says so, rather than silently clamping onto the chin.
+
+Prints `no face found — falling back to yFrac 0.60` when detection fails, so a screen recording or
+an odd crop degrades to the old rule of thumb instead of erroring.
 
 **The Retina trap.** `NSImage.lockFocus()` adopts the display's backing scale, so a "720×1280"
 canvas silently writes a 1440×2560 PNG. `overlay=0:0` then pins the oversized image to the

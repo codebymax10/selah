@@ -99,18 +99,26 @@ it up only shortens it. Trim to the reading time you want instead — 7s or so f
 
 ## Captions
 
-**Default to captioning inside TikTok.** TikTok's "Classic" style is Proxima Nova, a commercial
-font that is not on macOS and should not be sourced from anywhere sketchy. Exporting a clean video
-and typing the captions in the app gets the genuine letterforms for free. Give the user exact
-timings and placements instead of burning text in.
+Two routes, both legitimate — ask which the user wants rather than assuming.
 
-Burn captions in only when the user needs a finished file — batch variants, paid ads, a client
-deliverable. Then use `scripts/caption.swift` (renders a transparent PNG; `assemble.py` overlays it).
+**Burn in** with `scripts/caption.swift`, which renders in **TikTok Sans Medium** (TikTok's own
+typeface, OFL-licensed via Google Fonts, free to embed commercially). Produces a finished file and
+is the only workable route for batch variants and paid ads. Install command and fallback behaviour
+in `references/assembly.md`.
+
+**Caption in the app** for TikTok's actual "Classic" style, which is Proxima Nova — commercial, not
+on macOS, and never to be sourced from font-piracy mirrors. TikTok Sans is close but a little more
+geometric; if matching a reference video's exact caption signature matters, go in-app and hand the
+user timings and placements instead.
 
 Placement rules that hold across the genre:
 
-- **Low in frame, over the chest, never over the face** — around 60% down. The viewer reads the
-  words and the expression at once; covering the face throws away the performance.
+- **Low in frame, over the chest, never over the face.** The viewer reads the words and the
+  expression at once; covering the face throws away the performance. Run
+  `scripts/capfit.swift <clip>` for the yFrac — it targets **0.68** (measured off the reference
+  videos, which sit at 0.53–0.69) and only pushes lower when face detection says the target would
+  cover a chin, clamping above TikTok's own bottom UI. 0.60 is too high for typical selfie
+  framing; it lands on the jaw.
 - **2–3 short lines**, conversational, ellipsis-friendly, deliberately un-corrected (`i'm`, not
   `I'm`). The sloppiness reads as a real person typing fast; clean copy reads as an ad.
 - **White text dies on light UI.** Over a cream or white app screen, switch to black text or
@@ -151,5 +159,8 @@ Watch for these when reviewing generated footage — they're what makes a clip r
   worked examples. Read this when writing or critiquing hook copy.
 - `references/footage-spec.md` — what makes hook footage read as real, plus prompt recipes for
   Soul 2.0 and Kling 3.0. Read this before generating.
+- `references/factory.md` — batch-producing videos from CSV asset pools (`scripts/factory.py`).
+  Read this when the user wants to post daily, automate output, or mix and match a library of
+  clips, lines and screen recordings.
 - `references/assembly.md` — ffmpeg specifics, the edit-spec schema, caption rendering, and the
   macOS Retina bug that silently breaks caption overlays. Read this when cutting or debugging.

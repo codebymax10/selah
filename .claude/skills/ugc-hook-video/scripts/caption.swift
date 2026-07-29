@@ -15,10 +15,21 @@
 //   box   — white on a translucent rounded plate, mirroring TikTok's background
 //           text style. Use over light app UI, where plain white vanishes.
 //
-// NOTE: prefer captioning inside TikTok when possible — its Classic style is
-// Proxima Nova, a commercial font not present on macOS. This script uses Avenir
-// Next Demi Bold, the closest system substitute. Burn captions in only when a
-// finished file is required (batch variants, paid ads, client deliverables).
+// FONT: renders in TikTok Sans Medium — TikTok's own typeface, released by
+// TikTok Inc. under the SIL Open Font License and distributed via Google Fonts,
+// so it is free to use and embed in commercial creative.
+//
+// Install once (macOS):
+//   curl -sSL -o ~/Library/Fonts/'TikTokSans[opsz,slnt,wdth,wght].ttf' \
+//     'https://github.com/google/fonts/raw/main/ofl/tiktoksans/TikTokSans%5Bopsz,slnt,wdth,wght%5D.ttf'
+//
+// This is NOT the face in TikTok's in-app "Classic" caption style — that is
+// Proxima Nova, which is commercial, absent from macOS, and must not be sourced
+// from font-piracy mirrors. TikTok Sans is a legitimate, closely related
+// alternative: slightly more geometric, a little less round. If you specifically
+// need the Classic look, caption inside the app instead.
+//
+// Falls back to Avenir Next Demi Bold if TikTok Sans is not installed.
 
 import AppKit
 import Foundation
@@ -54,8 +65,19 @@ NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)!
 NSColor.clear.set()
 NSRect(x: 0, y: 0, width: W, height: H).fill()
 
-let font = NSFont(name: "AvenirNext-DemiBold", size: fontSize)
+// Weight override: CAPTION_WEIGHT=Regular|Medium|SemiBold|Bold|ExtraBold|Black
+// Medium is the default. It reads lighter and less ad-like than SemiBold while
+// keeping enough stroke weight to hold up over busy footage, where Regular starts
+// to depend too much on the drop shadow.
+let weight = ProcessInfo.processInfo.environment["CAPTION_WEIGHT"] ?? "Medium"
+let wanted = "TikTokSans-\(weight)"
+let font = NSFont(name: wanted, size: fontSize)
+    ?? NSFont(name: "AvenirNext-DemiBold", size: fontSize)
     ?? NSFont.boldSystemFont(ofSize: fontSize)
+if font.fontName != wanted {
+    FileHandle.standardError.write(Data(
+        "caption.swift: \(wanted) unavailable, falling back to \(font.fontName)\n".utf8))
+}
 let para = NSMutableParagraphStyle()
 para.alignment = .center
 
