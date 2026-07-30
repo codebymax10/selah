@@ -15,7 +15,7 @@ import SelahSpinner from '@/components/SelahSpinner';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/useSafeInsets';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import Animated, {
@@ -158,7 +158,7 @@ let entrancePlayed = false;
 export default function HomeScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   const router = useRouter();
   const { profile, loading: profileLoading } = useOnboardingProfile();
   const [, setLastRead] = useLastRead();

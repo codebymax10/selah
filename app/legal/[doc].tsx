@@ -1,5 +1,5 @@
 import { View, Text, StyleSheet, Pressable, ScrollView, useColorScheme } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/useSafeInsets';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import WrapText from '@/components/WrapText';
@@ -16,7 +16,7 @@ const DOCS: Record<DocKey, { kicker: string; title: string }> = {
 export default function LegalScreen() {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
   const p = palette[scheme];
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   const router = useRouter();
 
   const { doc } = useLocalSearchParams<{ doc: string }>();

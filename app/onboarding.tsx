@@ -14,7 +14,7 @@ import {
 import SelahSpinner from '@/components/SelahSpinner';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/useSafeInsets';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import Animated, {
@@ -191,7 +191,7 @@ function tidyCustom(s: string): string {
 export default function OnboardingScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   const router = useRouter();
   const {
     user,

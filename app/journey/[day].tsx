@@ -17,7 +17,7 @@ import SelahSpinner from '@/components/SelahSpinner';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/useSafeInsets';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import Animated, {
@@ -177,7 +177,7 @@ type Verse = { verse: number; text: string };
 export default function JourneyDayScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   const router = useRouter();
   const params = useLocalSearchParams<{ day: string }>();
   // The day thread switches days IN PLACE — the content updates on this same

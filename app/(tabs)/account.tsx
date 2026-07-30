@@ -17,7 +17,7 @@ import {
   useColorScheme,
 } from 'react-native';
 import SelahSpinner from '@/components/SelahSpinner';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/useSafeInsets';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -119,7 +119,7 @@ type Pal = (typeof palette)[keyof typeof palette];
 export default function AccountScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   const router = useRouter();
 
   const {

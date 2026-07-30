@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/useSafeInsets';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import WrapText from '@/components/WrapText';
@@ -81,7 +81,7 @@ export default function ExplanationSheet({
   initialChat,
   onChatUpdate,
 }: ExplanationSheetProps) {
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
 
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<BibleChatMessage[]>([]);

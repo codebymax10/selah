@@ -13,7 +13,7 @@ import {
   useColorScheme,
   type LayoutChangeEvent,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/useSafeInsets';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
@@ -112,7 +112,7 @@ function formatRelativeTime(ts: number): string {
 export default function LibraryScreen() {
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   // Android ignores presentationStyle="pageSheet" — modals render full-screen
   // edge-to-edge, so their content must clear the status bar/camera itself.
   const modalTopInset = Platform.OS === 'android' ? { paddingTop: insets.top } : null;

@@ -28,7 +28,7 @@ import ReAnimated, {
   runOnJS,
 } from 'react-native-reanimated';
 import { useFocusEffect } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/useSafeInsets';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
@@ -535,7 +535,7 @@ export default function BibleScreen() {
   const [readerSettings, setReaderSettings, resetReaderSettings] = useBibleReaderSettings();
   const scheme = readerSettings.theme;
   const colors = Colors[scheme];
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   // Android ignores presentationStyle="pageSheet" — modals render full-screen
   // edge-to-edge, so their content must clear the status bar/camera itself.
   const modalTopInset = Platform.OS === 'android' ? { paddingTop: insets.top } : null;
@@ -668,7 +668,9 @@ export default function BibleScreen() {
   // Restore tab bar and header buttons whenever this screen comes into focus
   useFocusEffect(useCallback(() => {
     isFocusedRef.current = true;
-    setTabBarVisible(true, false);
+    // The verse popup survives tab switches; if it is still open, the bar must
+    // stay below the screen or it paints over the popup's action row.
+    setTabBarVisible(!popupOpenRef.current, false);
     headerCollapsedRef.current = false;
     headerCollapsed.value = withTiming(0, { duration: 200 });
 

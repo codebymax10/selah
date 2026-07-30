@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import SelahSpinner from '@/components/SelahSpinner';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/useSafeInsets';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -38,7 +38,7 @@ const EASE = { duration: 560, easing: Easing.out(Easing.cubic) };
 export default function SignInScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   const router = useRouter();
   const {
     signInWithApple,
