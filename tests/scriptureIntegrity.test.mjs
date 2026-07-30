@@ -99,6 +99,79 @@ test('natural Ask prose allows ordinary Scripture interpretation around a verifi
   );
 });
 
+test('natural Ask prose may name a chapter the server verified', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  assert.equal(typeof renderNaturalScriptureResponse, 'function');
+
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'Psalm 56 was written from real danger. {{scripture:P2|when I am afraid, I will put my trust in you}} is its turning point.',
+    }), passages),
+    'Psalm 56 was written from real danger. “when I am afraid, I will put my trust in you” Psalms 56:3 is its turning point.',
+  );
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'Psalms 56 keeps returning to trust. {{scripture:P2|I will put my trust in you}}.',
+    }), passages),
+    'Psalms 56 keeps returning to trust. “I will put my trust in you” Psalms 56:3.',
+  );
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: '1 Peter 5 speaks into worry. {{scripture:P1|Give all your worries and cares to God}}.',
+    }), passages),
+    '1 Peter 5 speaks into worry. “Give all your worries and cares to God” 1 Peter 5:7.',
+  );
+});
+
+test('natural Ask prose may cite the exact verse the server verified', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'Psalms 56:3 is short enough to carry all day. {{scripture:P2|when I am afraid}}.',
+    }), passages),
+    'Psalms 56:3 is short enough to carry all day. “when I am afraid” Psalms 56:3.',
+  );
+});
+
+test('natural Ask prose still rejects references the server did not verify', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  const unverified = [
+    'Psalm 23 answers this directly.',
+    'Psalms 56:9 answers this directly.',
+    'John 3:16 answers this directly.',
+    'Psalms 56:3-5 answers this directly.',
+  ];
+  for (const prose of unverified) {
+    assert.equal(
+      renderNaturalScriptureResponse(JSON.stringify({
+        answer: `${prose} {{scripture:P2|when I am afraid}}.`,
+      }), passages),
+      null,
+      `expected rejection for: ${prose}`,
+    );
+  }
+});
+
+test('natural Ask prose may cite a verse range only when every verse in it is verified', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  const rangePassages = [
+    { id: 'P1', reference: 'Psalms 56:3', text: 'But when I am afraid, I will put my trust in you.' },
+    { id: 'P2', reference: 'Psalms 56:4', text: 'I praise God for what he has promised.' },
+  ];
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'Psalms 56:3-4 holds fear and praise together. {{scripture:P1|when I am afraid}}.',
+    }), rangePassages),
+    'Psalms 56:3-4 holds fear and praise together. “when I am afraid” Psalms 56:3.',
+  );
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'Psalms 56:2-3 holds fear and praise together. {{scripture:P1|when I am afraid}}.',
+    }), rangePassages),
+    null,
+  );
+});
+
 test('natural follow-up prose may answer without forcing another quotation', async () => {
   const { renderNaturalScriptureResponse } = await loadIntegrity();
   assert.equal(

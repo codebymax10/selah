@@ -395,26 +395,99 @@ export function renderStructuredScriptureResponse(
 const NATURAL_SCRIPTURE_TOKEN_RE =
   /\{\{scripture:(P\d+)\|([^{}\n]+)\}\}/g;
 
+// A named reference the model types is allowed only when it points at
+// Scripture the server itself fetched for this request. Asking about "Psalm
+// 23" makes any honest answer echo "Psalm 23", so banning every named
+// reference made those questions fail closed on all attempts (a 502). The
+// location is still never trusted: a chapter mention must match a verified
+// passage's chapter, a verse or range must name only verified verses, and
+// everything else — invented books, unfetched chapters, wrong verses — is
+// rejected exactly as before.
+const NAMED_REFERENCE_MENTION_RE = new RegExp(
+  `\\b((?:[123]\\s+)?(?:${BOOK_PATTERN}))\\.?\\s+(\\d+)(?::(\\d+)(?:\\s*[-–—]\\s*(\\d+))?)?`,
+  "gi",
+);
+
+// "Psalm 56" and "Psalms 56" are the same chapter; comparing both sides after
+// the same strip keeps singular/plural naming from failing a verified mention.
+const normalizedBookName = (name: string) =>
+  name.toLowerCase().replace(/\s+/g, " ").trim().replace(/s$/, "");
+
+function verifiedChapterVerses(
+  passages: VerifiedScripturePassage[],
+): Map<string, Set<number>> {
+  const chapters = new Map<string, Set<number>>();
+  for (const passage of passages) {
+    const match = passage.reference.match(/^(.*)\s+(\d+):(\d+)$/);
+    if (!match) continue;
+    const key = `${normalizedBookName(match[1])} ${match[2]}`;
+    const verses = chapters.get(key) ?? new Set<number>();
+    verses.add(Number(match[3]));
+    chapters.set(key, verses);
+  }
+  return chapters;
+}
+
+// Returns the chunk with verified reference mentions blanked out — so the
+// generic reference patterns below vet only what the model added on its own —
+// or null when any named reference points outside the verified passages.
+function withoutVerifiedReferenceMentions(
+  chunk: string,
+  passages: VerifiedScripturePassage[],
+): string | null {
+  const chapters = verifiedChapterVerses(passages);
+  let unverified = false;
+  NAMED_REFERENCE_MENTION_RE.lastIndex = 0;
+  const residue = chunk.replace(
+    NAMED_REFERENCE_MENTION_RE,
+    (whole, book: string, chapter: string, verse?: string, rangeEnd?: string) => {
+      const verses = chapters.get(`${normalizedBookName(book)} ${chapter}`);
+      if (!verses) {
+        unverified = true;
+        return whole;
+      }
+      if (verse !== undefined) {
+        const start = Number(verse);
+        const end = rangeEnd !== undefined ? Number(rangeEnd) : start;
+        if (end < start || end - start > 20) {
+          unverified = true;
+          return whole;
+        }
+        for (let v = start; v <= end; v += 1) {
+          if (!verses.has(v)) {
+            unverified = true;
+            return whole;
+          }
+        }
+      }
+      return " ";
+    },
+  );
+  return unverified ? null : residue;
+}
+
 function naturalTextChunkIsSafe(
   chunk: string,
   passages: VerifiedScripturePassage[],
 ): boolean {
   if (!chunk.trim()) return true;
+  const residue = withoutVerifiedReferenceMentions(chunk, passages);
+  if (residue === null) return false;
   // Ask is allowed to interpret Scripture in ordinary language. Phrases such
   // as "Scripture does not promise an easy life" are commentary, not a claimed
   // quotation, so rejecting them makes otherwise natural answers fail closed.
   // Reserve only actual quote markers and Scripture-reference syntax for the
   // verified token path.
   if (
-    DOUBLE_QUOTE_RE.test(chunk) ||
-    CURLY_SINGLE_QUOTE_RE.test(chunk) ||
-    STRAIGHT_SINGLE_QUOTE_RE.test(chunk) ||
-    NAMED_REFERENCE_RE.test(chunk) ||
-    GENERIC_CHAPTER_VERSE_RE.test(chunk) ||
-    GENERIC_NAMED_CHAPTER_RE.test(chunk) ||
-    FABRICATED_BOOK_RE.test(chunk) ||
-    GENERIC_VERSE_NUMBER_RE.test(chunk) ||
-    BARE_CHAPTER_VERSE_RE.test(chunk)
+    DOUBLE_QUOTE_RE.test(residue) ||
+    CURLY_SINGLE_QUOTE_RE.test(residue) ||
+    STRAIGHT_SINGLE_QUOTE_RE.test(residue) ||
+    NAMED_REFERENCE_RE.test(residue) ||
+    GENERIC_CHAPTER_VERSE_RE.test(residue) ||
+    GENERIC_NAMED_CHAPTER_RE.test(residue) ||
+    FABRICATED_BOOK_RE.test(residue) ||
+    GENERIC_VERSE_NUMBER_RE.test(residue) ||
+    BARE_CHAPTER_VERSE_RE.test(residue)
   ) {
     return false;
   }
