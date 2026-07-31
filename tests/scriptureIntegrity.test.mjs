@@ -400,6 +400,32 @@ test('natural Ask prose rejects a bare chapter-colon-verse reference', async () 
   );
 });
 
+test('search relevance notes may describe their verse but never quote or reference', async () => {
+  const { referenceFreeRelevanceNote, referenceFreeText } = await loadIntegrity();
+  assert.equal(typeof referenceFreeRelevanceNote, 'function');
+
+  const note = 'This verse teaches that believers can endure any circumstance through the strength provided by Christ.';
+  assert.equal(referenceFreeRelevanceNote(note), true);
+  assert.equal(referenceFreeText(note), false);
+  assert.equal(
+    referenceFreeRelevanceNote('The passage reminds us that God stays close in grief.'),
+    true,
+  );
+
+  assert.equal(
+    referenceFreeRelevanceNote('This verse teaches "I can do all things through Christ".'),
+    false,
+  );
+  assert.equal(
+    referenceFreeRelevanceNote('See Philippians 4:13 for strength in hardship.'),
+    false,
+  );
+  assert.equal(
+    referenceFreeRelevanceNote('Verse 13 teaches reliance on Christ.'),
+    false,
+  );
+});
+
 test('guided reflection accepts only verse numbers present in the supplied passage', async () => {
   const { reflectionVerseNumbersAreValid } = await loadIntegrity();
   assert.equal(typeof reflectionVerseNumbersAreValid, 'function');

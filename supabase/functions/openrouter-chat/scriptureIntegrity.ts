@@ -155,6 +155,21 @@ export function referenceFreeText(content: string): boolean {
   );
 }
 
+// A search relevance note describes the verse it rides with, and the app shows
+// that verse's real text beside it — so "This verse teaches..." is
+// interpretation there, not a claimed quotation (the same line Ask prose
+// already draws). Quotes and references stay banned; only the attribution ban
+// is lifted, because a note about a specific verse can hardly avoid it.
+export function referenceFreeRelevanceNote(content: string): boolean {
+  const clean = content.trim();
+  return (
+    clean.length > 0 &&
+    !BARE_CHAPTER_VERSE_RE.test(clean) &&
+    !MIDSENTENCE_NAME_NUMBER_RE.test(clean) &&
+    !hasUnverifiedScriptureSyntax(clean, false, true)
+  );
+}
+
 // Journey titles, subtitles, and themes promise numeral-free copy (reading
 // locations live only in the structured book/chapter/verse fields), so any
 // digit there is a smuggled reference rather than ordinary counting.
@@ -165,6 +180,7 @@ export function numeralFreeText(content: string): boolean {
 function hasUnverifiedScriptureSyntax(
   content: string,
   allowGenericVerseNumbers: boolean,
+  allowAttribution = false,
 ): boolean {
   return (
     DOUBLE_QUOTE_RE.test(content) ||
@@ -174,7 +190,7 @@ function hasUnverifiedScriptureSyntax(
     GENERIC_CHAPTER_VERSE_RE.test(content) ||
     GENERIC_NAMED_CHAPTER_RE.test(content) ||
     FABRICATED_BOOK_RE.test(content) ||
-    SCRIPTURE_ATTRIBUTION_RE.test(content) ||
+    (!allowAttribution && SCRIPTURE_ATTRIBUTION_RE.test(content)) ||
     (!allowGenericVerseNumbers && GENERIC_VERSE_NUMBER_RE.test(content))
   );
 }

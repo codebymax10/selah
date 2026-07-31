@@ -1,6 +1,7 @@
 import {
   numeralFreeText,
   referenceFreeInterpretation,
+  referenceFreeRelevanceNote,
   referenceFreeText,
   reflectionVerseNumbersAreValid,
   renderNaturalScriptureResponse,
@@ -956,7 +957,7 @@ function searchResponseIsSafe(content: string): boolean {
       Number.isInteger(result.verse) &&
       (result.verse as number) > 0 &&
       typeof result.relevanceNote === "string" &&
-      referenceFreeText(result.relevanceNote)
+      referenceFreeRelevanceNote(result.relevanceNote)
     );
   });
 }
