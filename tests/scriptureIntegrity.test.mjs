@@ -123,6 +123,85 @@ test('natural Ask prose may name a chapter the server verified', async () => {
   );
 });
 
+test('natural Ask prose may name the whole book of a verified passage', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'The book of Psalms is where many readers turn at night. {{scripture:P2|when I am afraid, I will put my trust in you}}. Read one slowly before bed.',
+    }), passages),
+    'The book of Psalms is where many readers turn at night. “when I am afraid, I will put my trust in you” Psalms 56:3. Read one slowly before bed.',
+  );
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'The letter of 1 Peter speaks straight into worry. {{scripture:P1|Give all your worries and cares to God}}.',
+    }), passages),
+    'The letter of 1 Peter speaks straight into worry. “Give all your worries and cares to God” 1 Peter 5:7.',
+  );
+});
+
+test('natural Ask prose may spell out a verified chapter or verse location', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+
+  const allowed = [
+    'Psalms chapter 56 was written from real danger.',
+    '1 Peter chapter 5 speaks straight into worry.',
+    'It comes from chapter 56 of Psalms.',
+    'It sits in chapter 5 of the letter of 1 Peter.',
+    'The book of Psalms, chapter 56, faces fear head-on.',
+    'Look closely at verse 3 there.',
+  ];
+  for (const prose of allowed) {
+    assert.notEqual(
+      renderNaturalScriptureResponse(JSON.stringify({
+        answer: `${prose} {{scripture:P2|when I am afraid}}.`,
+      }), passages),
+      null,
+      `expected acceptance for: ${prose}`,
+    );
+  }
+});
+
+test('natural Ask prose still rejects spelled-out locations the server did not verify', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+
+  const unverified = [
+    'Psalms chapter 23 answers this.',
+    'John chapter 3 answers this.',
+    'It comes from chapter 91 of Psalms.',
+    'Look closely at verse 9 there.',
+    'Read verses 3-9 slowly.',
+  ];
+  for (const prose of unverified) {
+    assert.equal(
+      renderNaturalScriptureResponse(JSON.stringify({
+        answer: `${prose} {{scripture:P2|when I am afraid}}.`,
+      }), passages),
+      null,
+      `expected rejection for: ${prose}`,
+    );
+  }
+});
+
+test('natural Ask prose still rejects book phrases outside the verified passages', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  const unverified = [
+    'The book of Job wrestles with this.',
+    'The Gospel of Matthew invites you to rest.',
+    'The Gospel of Barnabas says otherwise.',
+    'The book of Hezekiah teaches trust.',
+  ];
+  for (const prose of unverified) {
+    assert.equal(
+      renderNaturalScriptureResponse(JSON.stringify({
+        answer: `${prose} {{scripture:P2|when I am afraid}}.`,
+      }), passages),
+      null,
+      `expected rejection for: ${prose}`,
+    );
+  }
+});
+
 test('natural Ask prose may cite the exact verse the server verified', async () => {
   const { renderNaturalScriptureResponse } = await loadIntegrity();
   assert.equal(

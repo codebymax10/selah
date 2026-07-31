@@ -408,6 +408,33 @@ const NAMED_REFERENCE_MENTION_RE = new RegExp(
   "gi",
 );
 
+// A whole-book phrase ("the book of Psalms", "the letter of 1 Peter") asserts
+// no verse content, so it is safe whenever it names a verified passage's book.
+// Asking "what book should I read" makes any honest answer use exactly this
+// phrasing, so leaving it to FABRICATED_BOOK_RE failed those questions closed.
+// Phrases naming any other book still fall through to FABRICATED_BOOK_RE.
+const BOOK_PHRASE_MENTION_RE = new RegExp(
+  `\\b(?:[Bb]ook|[Gg]ospel|[Ll]etter|[Ee]pistle)\\s+of\\s+((?:[123]\\s+)?(?:${BOOK_PATTERN}))(?!\\.?\\s*\\d)\\b`,
+  "g",
+);
+
+// Spelled-out locations ("Habakkuk chapter 3", "chapter 11 of John", a bare
+// "verse 3") are the verified-mention problem in a different syntax — the
+// reader's own question wording steers the model into the word "chapter", and
+// the generic bans rejected it even when the server had fetched that exact
+// chapter. Each form is blanked only when it matches a verified passage;
+// anything else still falls through to the generic bans below.
+const BOOK_CHAPTER_WORD_RE = new RegExp(
+  `\\b((?:[123]\\s+)?(?:${BOOK_PATTERN}))\\.?,?\\s+chapter\\s+(\\d+)\\b`,
+  "gi",
+);
+const CHAPTER_OF_BOOK_RE = new RegExp(
+  `\\bchapter\\s+(\\d+)\\s+of\\s+(?:the\\s+)?(?:(?:book|gospel|letter|epistle)\\s+of\\s+)?((?:[123]\\s+)?(?:${BOOK_PATTERN}))\\b`,
+  "gi",
+);
+const BARE_CHAPTER_WORD_RE = /\bchapter\s+(\d+)\b/gi;
+const BARE_VERSE_WORD_RE = /\bverses?\s+(\d+)(?:\s*[-–—]\s*(\d+))?\b/gi;
+
 // "Psalm 56" and "Psalms 56" are the same chapter; comparing both sides after
 // the same strip keeps singular/plural naming from failing a verified mention.
 const normalizedBookName = (name: string) =>
@@ -436,6 +463,9 @@ function withoutVerifiedReferenceMentions(
   passages: VerifiedScripturePassage[],
 ): string | null {
   const chapters = verifiedChapterVerses(passages);
+  const verifiedBooks = new Set(
+    [...chapters.keys()].map((key) => key.replace(/\s+\d+$/, "")),
+  );
   let unverified = false;
   NAMED_REFERENCE_MENTION_RE.lastIndex = 0;
   const residue = chunk.replace(
@@ -463,7 +493,40 @@ function withoutVerifiedReferenceMentions(
       return " ";
     },
   );
-  return unverified ? null : residue;
+  if (unverified) return null;
+  const chapterNumbers = new Set(
+    [...chapters.keys()].map((key) => key.match(/\d+$/)?.[0] ?? ""),
+  );
+  const verseNumbers = new Set(
+    [...chapters.values()].flatMap((verses) => [...verses]),
+  );
+  BOOK_CHAPTER_WORD_RE.lastIndex = 0;
+  CHAPTER_OF_BOOK_RE.lastIndex = 0;
+  BOOK_PHRASE_MENTION_RE.lastIndex = 0;
+  BARE_CHAPTER_WORD_RE.lastIndex = 0;
+  BARE_VERSE_WORD_RE.lastIndex = 0;
+  return residue
+    .replace(BOOK_CHAPTER_WORD_RE, (whole, book: string, chapter: string) =>
+      chapters.has(`${normalizedBookName(book)} ${chapter}`) ? " " : whole,
+    )
+    .replace(CHAPTER_OF_BOOK_RE, (whole, chapter: string, book: string) =>
+      chapters.has(`${normalizedBookName(book)} ${chapter}`) ? " " : whole,
+    )
+    .replace(BOOK_PHRASE_MENTION_RE, (whole, book: string) =>
+      verifiedBooks.has(normalizedBookName(book)) ? " " : whole,
+    )
+    .replace(BARE_CHAPTER_WORD_RE, (whole, chapter: string) =>
+      chapterNumbers.has(chapter) ? " " : whole,
+    )
+    .replace(BARE_VERSE_WORD_RE, (whole, start: string, end?: string) => {
+      const from = Number(start);
+      const to = end !== undefined ? Number(end) : from;
+      if (to < from || to - from > 20) return whole;
+      for (let verse = from; verse <= to; verse += 1) {
+        if (!verseNumbers.has(verse)) return whole;
+      }
+      return " ";
+    });
 }
 
 function naturalTextChunkIsSafe(

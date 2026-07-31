@@ -279,7 +279,9 @@ Deno.serve(async (req) => {
         break;
       }
       rejectedCandidate = true;
-      console.warn(`[openrouter-chat] ${operation.operation} failed response verification (attempt ${attempt})`);
+      // The rejected text is the only evidence of WHICH verification rule an
+      // answer keeps tripping, so log a slice of it alongside the failure.
+      console.warn(`[openrouter-chat] ${operation.operation} failed response verification (attempt ${attempt}): ${candidate.slice(0, 700)}`);
     }
 
     // Bill the extra generations this request needed, on success and failure
