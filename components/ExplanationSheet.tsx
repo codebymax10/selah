@@ -1,16 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, {
+  Easing,
+  scrollTo,
+  useAnimatedReaction,
+  useAnimatedRef,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import WrapText from '@/components/WrapText';
@@ -21,6 +30,8 @@ import { chatAboutBiblePassage, type BibleChatMessage } from '@/lib/bibleExplain
 import type { ScriptureSourcePayload } from '@/lib/openRouterProxy';
 
 type SheetColors = (typeof Colors)[keyof typeof Colors];
+
+const IS_ANDROID = Platform.OS === 'android';
 
 // The AI explanation screen — one component so the Bible reader (live
 // generation) and the Library (a saved explanation) present the exact same
@@ -82,6 +93,41 @@ export default function ExplanationSheet({
   onChatUpdate,
 }: ExplanationSheetProps) {
   const insets = useSafeAreaInsets();
+
+  // Android edge-to-edge never resizes the window for the keyboard, so the
+  // iOS-only KeyboardAvoidingView leaves the Ask-anything input hidden behind
+  // it. useAnimatedKeyboard can't help here — inside an RN Modal the IME
+  // insets go to the Modal's own window, so the hook never reports a height.
+  // Instead, on keyboardDidShow ease a bottom pad in and pin the scroll to the
+  // end (the chat input is the last thing in the sheet) for each frame of that
+  // catch-up, so it glides rather than snapping.
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const keyboardHeight = useSharedValue(0);
+  useEffect(() => {
+    if (!IS_ANDROID) return;
+    const show = Keyboard.addListener('keyboardDidShow', e => {
+      keyboardHeight.value = withTiming(e.endCoordinates.height, {
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+      });
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardHeight.value = withTiming(0, { duration: 160, easing: Easing.out(Easing.cubic) });
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, [keyboardHeight]);
+  const keyboardPad = useAnimatedStyle(() => ({
+    paddingBottom: keyboardHeight.value,
+  }));
+  useAnimatedReaction(
+    () => keyboardHeight.value,
+    (h, prev) => {
+      if (h > (prev ?? 0)) scrollTo(scrollRef, 0, 100000, false);
+    }
+  );
 
   const [chatOpen, setChatOpen] = useState(false);
   const [chatMessages, setChatMessages] = useState<BibleChatMessage[]>([]);
@@ -190,13 +236,15 @@ export default function ExplanationSheet({
           </Pressable>
         </View>
 
-        <ScrollView
+        <Animated.View style={[styles.scrollFrame, keyboardPad]}>
+        <Animated.ScrollView
+          ref={scrollRef}
           contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 28 }]}
           showsVerticalScrollIndicator={false}
         >
           <View style={[styles.hero, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
             <Text style={[styles.kicker, { color: colors.accent }]}>
-              {kind === 'chapter' ? 'Chapter insight' : 'Verse insight'}
+              {kind === 'chapter' ? 'Chapter' : 'Verse'}
             </Text>
             <WrapText text={reference} style={[styles.reference, { color: colors.text }]} />
             <WrapText
@@ -324,7 +372,8 @@ export default function ExplanationSheet({
               )}
             </View>
           ) : null}
-        </ScrollView>
+        </Animated.ScrollView>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -332,6 +381,9 @@ export default function ExplanationSheet({
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
+  },
+  scrollFrame: {
     flex: 1,
   },
   header: {
