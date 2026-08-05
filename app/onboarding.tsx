@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Keyboard,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -22,6 +21,11 @@ import Animated, {
   FadeIn,
   FadeInDown,
   ReduceMotion,
+  runOnUI,
+  scrollTo,
+  useAnimatedKeyboard,
+  useAnimatedReaction,
+  useAnimatedRef,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -42,6 +46,7 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 import { setPersonProperties, track } from '@/lib/analytics';
 
 const BACKGROUND_TEXTURE = require('../assets/images/home-parchment-bg.png');
+const IS_ANDROID = Platform.OS === 'android';
 const STEP_EASING = Easing.out(Easing.cubic);
 const STEP_ENTERING = FadeIn.duration(200)
   .easing(STEP_EASING)
@@ -203,7 +208,7 @@ export default function OnboardingScreen() {
     completeAuthHandoff,
   } = useAuth();
   const { completeOnboarding, continueAsGuest, onboarded } = useGate();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
 
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
@@ -229,6 +234,29 @@ export default function OnboardingScreen() {
     const STEP_NAMES = ['welcome', 'reason', 'needs', 'name', 'familiarity', 'personalize', 'ready'];
     track('onboarding_step_viewed', { step: STEP_NAMES[step] ?? String(step), step_index: step });
   }, [step, onboarded]);
+
+  // Android edge-to-edge never resizes the window (adjustResize is a no-op) and
+  // KeyboardAvoidingView only jumps after keyboardDidShow. useAnimatedKeyboard
+  // tracks the keyboard frame-by-frame, so padding + pinning the scroll to the
+  // end glides the custom field up in sync with the keyboard, like iOS.
+  const keyboard = useAnimatedKeyboard({
+    isStatusBarTranslucentAndroid: true,
+    isNavigationBarTranslucentAndroid: true,
+  });
+  const keyboardPad = useAnimatedStyle(() => ({
+    paddingBottom: IS_ANDROID ? keyboard.height.value : 0,
+  }));
+  useAnimatedReaction(
+    () => keyboard.height.value,
+    (h, prev) => {
+      if (IS_ANDROID && h > 0 && h !== prev) scrollTo(scrollRef, 0, 100000, false);
+    }
+  );
+  const resetScroll = () => {
+    runOnUI(() => {
+      scrollTo(scrollRef, 0, 0, false);
+    })();
+  };
 
   const centered = step === 0 || step === 3 || step === 5 || step === 6;
   const canContinue = useMemo(() => {
@@ -303,7 +331,7 @@ export default function OnboardingScreen() {
   }));
 
   function advance() {
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    resetScroll();
     setStep(s => Math.min(s + 1, TOTAL_STEPS - 1));
   }
 
@@ -320,7 +348,7 @@ export default function OnboardingScreen() {
   function goBack() {
     if (step === 0 || saving) return;
     Keyboard.dismiss();
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    resetScroll();
     Haptics.selectionAsync();
     setStep(s => s - 1);
   }
@@ -490,6 +518,7 @@ export default function OnboardingScreen() {
         </>
       )}
 
+      <Animated.View style={[styles.keyboardFrame, keyboardPad]}>
       <View style={[styles.topBar, { paddingTop: insets.top + 12 }]}>
         <Pressable
           onPress={goBack}
@@ -514,7 +543,7 @@ export default function OnboardingScreen() {
         <View style={styles.backButton} />
       </View>
 
-      <ScrollView
+      <Animated.ScrollView
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -750,7 +779,7 @@ export default function OnboardingScreen() {
             </View>
           )}
         </Animated.View>
-      </ScrollView>
+      </Animated.ScrollView>
 
       {footerStep && (
         <View style={[styles.footer, { paddingBottom: insets.bottom + 24 }]}>
@@ -830,6 +859,7 @@ export default function OnboardingScreen() {
           />
         </View>
       )}
+      </Animated.View>
     </KeyboardAvoidingView>
   );
 }
@@ -955,6 +985,9 @@ function OnboardingAuthButton({
 
 const styles = StyleSheet.create({
   root: {
+    flex: 1,
+  },
+  keyboardFrame: {
     flex: 1,
   },
   topBar: {

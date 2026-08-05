@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   SectionList,
   Pressable,
   Modal,
+  Keyboard,
   TextInput,
   Alert,
   Platform,
@@ -14,6 +15,8 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeInsets } from '@/lib/useSafeInsets';
+import ReAnimated, { useAnimatedRef, useSharedValue } from 'react-native-reanimated';
+import { useModalKeyboardPad, usePinScrollToEnd } from '@/lib/keyboardPad';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
@@ -156,6 +159,35 @@ export default function LibraryScreen() {
   const [editDraft, setEditDraft] = useState('');
   const [editReflection, setEditReflection] = useState<SavedReflection | null>(null);
   const [editReflectionAnswers, setEditReflectionAnswers] = useState<string[]>([]);
+
+  // Android keyboard pad for the edit-note and edit-reflection modals (see
+  // lib/keyboardPad — inside an RN Modal only the keyboardDidShow fallback
+  // works). The note modal pins its scroll to the end (the writing card is the
+  // last content), gated on being open so the Library search keyboard never
+  // triggers it. The reflection modal instead scrolls the focused answer into
+  // view — it has several inputs, so pin-to-end would jump to the wrong one.
+  const { padStyle: modalKeyboardPad, keyboardHeight: modalKeyboardHeight } = useModalKeyboardPad();
+  const noteScrollRef = useAnimatedRef<ReAnimated.ScrollView>();
+  const notePinEnabled = useSharedValue(false);
+  useEffect(() => {
+    notePinEnabled.value = editNote !== null;
+  }, [editNote, notePinEnabled]);
+  usePinScrollToEnd(modalKeyboardHeight, noteScrollRef, notePinEnabled);
+  const reflectionScrollRef = useRef<ScrollView>(null);
+  const reflectionItemYsRef = useRef<number[]>([]);
+  const focusedReflectionRef = useRef<number | null>(null);
+  const scrollReflectionAnswerIntoView = useCallback(() => {
+    const index = focusedReflectionRef.current;
+    if (index === null) return;
+    const y = reflectionItemYsRef.current[index];
+    if (y === undefined) return;
+    reflectionScrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
+  }, []);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const subscription = Keyboard.addListener('keyboardDidShow', scrollReflectionAnswerIntoView);
+    return () => subscription.remove();
+  }, [scrollReflectionAnswerIntoView]);
   const [viewExplanation, setViewExplanation] = useState<SavedInsight | null>(null);
   const [headerH, setHeaderH] = useState(200);
 
@@ -833,7 +865,9 @@ export default function LibraryScreen() {
 
           {/* The body scrolls: a long verse range can outgrow the screen, and
               the writing card must stay reachable below it. */}
-          <ScrollView
+          <ReAnimated.View style={[styles.noteModalBody, modalKeyboardPad]}>
+          <ReAnimated.ScrollView
+            ref={noteScrollRef}
             style={styles.noteModalBody}
             contentContainerStyle={styles.noteModalContent}
             showsVerticalScrollIndicator={false}
@@ -864,7 +898,8 @@ export default function LibraryScreen() {
                 textAlignVertical="top"
               />
             </View>
-          </ScrollView>
+          </ReAnimated.ScrollView>
+          </ReAnimated.View>
         </View>
       </Modal>
 
@@ -889,16 +924,23 @@ export default function LibraryScreen() {
           </View>
 
           {editReflection && (
+            <ReAnimated.View style={[styles.noteModalBody, modalKeyboardPad]}>
             <ScrollView
+              ref={reflectionScrollRef}
               contentContainerStyle={styles.reflectionEditBody}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
+              automaticallyAdjustKeyboardInsets
             >
               <Text style={[styles.reflectionEditKicker, { color: REFLECTION_COLOR }]}>
                 REFLECTION · {editReflection.translation.toUpperCase()}
               </Text>
               {editReflection.questions.map((question, index) => (
-                <View key={`${question}-${index}`} style={styles.reflectionEditItem}>
+                <View
+                  key={`${question}-${index}`}
+                  style={styles.reflectionEditItem}
+                  onLayout={e => { reflectionItemYsRef.current[index] = e.nativeEvent.layout.y; }}
+                >
                   <WrapText
                     text={question}
                     style={[styles.reflectionEditQuestion, { color: colors.text }]}
@@ -917,12 +959,24 @@ export default function LibraryScreen() {
                     selectionColor={colors.accent}
                     value={editReflectionAnswers[index] ?? ''}
                     onChangeText={(text) => updateEditReflectionAnswer(index, text)}
+                    onFocus={() => {
+                      focusedReflectionRef.current = index;
+                      // Returning to a field while the keyboard is already up
+                      // fires no keyboardDidShow — scroll straight away.
+                      if (Platform.OS === 'android' && Keyboard.isVisible()) {
+                        scrollReflectionAnswerIntoView();
+                      }
+                    }}
+                    onBlur={() => {
+                      if (focusedReflectionRef.current === index) focusedReflectionRef.current = null;
+                    }}
                     multiline
                     textAlignVertical="top"
                   />
                 </View>
               ))}
             </ScrollView>
+            </ReAnimated.View>
           )}
 
           {editReflection && (

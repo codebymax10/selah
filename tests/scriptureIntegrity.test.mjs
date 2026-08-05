@@ -99,6 +99,158 @@ test('natural Ask prose allows ordinary Scripture interpretation around a verifi
   );
 });
 
+test('natural Ask prose may name a chapter the server verified', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  assert.equal(typeof renderNaturalScriptureResponse, 'function');
+
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'Psalm 56 was written from real danger. {{scripture:P2|when I am afraid, I will put my trust in you}} is its turning point.',
+    }), passages),
+    'Psalm 56 was written from real danger. “when I am afraid, I will put my trust in you” Psalms 56:3 is its turning point.',
+  );
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'Psalms 56 keeps returning to trust. {{scripture:P2|I will put my trust in you}}.',
+    }), passages),
+    'Psalms 56 keeps returning to trust. “I will put my trust in you” Psalms 56:3.',
+  );
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: '1 Peter 5 speaks into worry. {{scripture:P1|Give all your worries and cares to God}}.',
+    }), passages),
+    '1 Peter 5 speaks into worry. “Give all your worries and cares to God” 1 Peter 5:7.',
+  );
+});
+
+test('natural Ask prose may name the whole book of a verified passage', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'The book of Psalms is where many readers turn at night. {{scripture:P2|when I am afraid, I will put my trust in you}}. Read one slowly before bed.',
+    }), passages),
+    'The book of Psalms is where many readers turn at night. “when I am afraid, I will put my trust in you” Psalms 56:3. Read one slowly before bed.',
+  );
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'The letter of 1 Peter speaks straight into worry. {{scripture:P1|Give all your worries and cares to God}}.',
+    }), passages),
+    'The letter of 1 Peter speaks straight into worry. “Give all your worries and cares to God” 1 Peter 5:7.',
+  );
+});
+
+test('natural Ask prose may spell out a verified chapter or verse location', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+
+  const allowed = [
+    'Psalms chapter 56 was written from real danger.',
+    '1 Peter chapter 5 speaks straight into worry.',
+    'It comes from chapter 56 of Psalms.',
+    'It sits in chapter 5 of the letter of 1 Peter.',
+    'The book of Psalms, chapter 56, faces fear head-on.',
+    'Look closely at verse 3 there.',
+  ];
+  for (const prose of allowed) {
+    assert.notEqual(
+      renderNaturalScriptureResponse(JSON.stringify({
+        answer: `${prose} {{scripture:P2|when I am afraid}}.`,
+      }), passages),
+      null,
+      `expected acceptance for: ${prose}`,
+    );
+  }
+});
+
+test('natural Ask prose still rejects spelled-out locations the server did not verify', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+
+  const unverified = [
+    'Psalms chapter 23 answers this.',
+    'John chapter 3 answers this.',
+    'It comes from chapter 91 of Psalms.',
+    'Look closely at verse 9 there.',
+    'Read verses 3-9 slowly.',
+  ];
+  for (const prose of unverified) {
+    assert.equal(
+      renderNaturalScriptureResponse(JSON.stringify({
+        answer: `${prose} {{scripture:P2|when I am afraid}}.`,
+      }), passages),
+      null,
+      `expected rejection for: ${prose}`,
+    );
+  }
+});
+
+test('natural Ask prose still rejects book phrases outside the verified passages', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  const unverified = [
+    'The book of Job wrestles with this.',
+    'The Gospel of Matthew invites you to rest.',
+    'The Gospel of Barnabas says otherwise.',
+    'The book of Hezekiah teaches trust.',
+  ];
+  for (const prose of unverified) {
+    assert.equal(
+      renderNaturalScriptureResponse(JSON.stringify({
+        answer: `${prose} {{scripture:P2|when I am afraid}}.`,
+      }), passages),
+      null,
+      `expected rejection for: ${prose}`,
+    );
+  }
+});
+
+test('natural Ask prose may cite the exact verse the server verified', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'Psalms 56:3 is short enough to carry all day. {{scripture:P2|when I am afraid}}.',
+    }), passages),
+    'Psalms 56:3 is short enough to carry all day. “when I am afraid” Psalms 56:3.',
+  );
+});
+
+test('natural Ask prose still rejects references the server did not verify', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  const unverified = [
+    'Psalm 23 answers this directly.',
+    'Psalms 56:9 answers this directly.',
+    'John 3:16 answers this directly.',
+    'Psalms 56:3-5 answers this directly.',
+  ];
+  for (const prose of unverified) {
+    assert.equal(
+      renderNaturalScriptureResponse(JSON.stringify({
+        answer: `${prose} {{scripture:P2|when I am afraid}}.`,
+      }), passages),
+      null,
+      `expected rejection for: ${prose}`,
+    );
+  }
+});
+
+test('natural Ask prose may cite a verse range only when every verse in it is verified', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+  const rangePassages = [
+    { id: 'P1', reference: 'Psalms 56:3', text: 'But when I am afraid, I will put my trust in you.' },
+    { id: 'P2', reference: 'Psalms 56:4', text: 'I praise God for what he has promised.' },
+  ];
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'Psalms 56:3-4 holds fear and praise together. {{scripture:P1|when I am afraid}}.',
+    }), rangePassages),
+    'Psalms 56:3-4 holds fear and praise together. “when I am afraid” Psalms 56:3.',
+  );
+  assert.equal(
+    renderNaturalScriptureResponse(JSON.stringify({
+      answer: 'Psalms 56:2-3 holds fear and praise together. {{scripture:P1|when I am afraid}}.',
+    }), rangePassages),
+    null,
+  );
+});
+
 test('natural follow-up prose may answer without forcing another quotation', async () => {
   const { renderNaturalScriptureResponse } = await loadIntegrity();
   assert.equal(
@@ -245,6 +397,114 @@ test('natural Ask prose rejects a bare chapter-colon-verse reference', async () 
       answer: 'The promise at 56:3 holds. {{scripture:P2|when I am afraid}}.',
     }), passages),
     null,
+  );
+});
+
+test('search relevance notes may describe their verse but never quote or reference', async () => {
+  const { referenceFreeRelevanceNote, referenceFreeText } = await loadIntegrity();
+  assert.equal(typeof referenceFreeRelevanceNote, 'function');
+
+  const note = 'This verse teaches that believers can endure any circumstance through the strength provided by Christ.';
+  assert.equal(referenceFreeRelevanceNote(note), true);
+  assert.equal(referenceFreeText(note), false);
+  assert.equal(
+    referenceFreeRelevanceNote('The passage reminds us that God stays close in grief.'),
+    true,
+  );
+
+  assert.equal(
+    referenceFreeRelevanceNote('This verse teaches "I can do all things through Christ".'),
+    false,
+  );
+  assert.equal(
+    referenceFreeRelevanceNote('See Philippians 4:13 for strength in hardship.'),
+    false,
+  );
+  assert.equal(
+    referenceFreeRelevanceNote('Verse 13 teaches reliance on Christ.'),
+    false,
+  );
+});
+
+test('search relevance notes may name a returned result but no other location', async () => {
+  const { referenceFreeRelevanceNote } = await loadIntegrity();
+  const resultPassages = [
+    { id: 'S1', reference: 'John 1:1', text: '' },
+    { id: 'S2', reference: 'Luke 1:1', text: '' },
+  ];
+
+  // The exact phrasing rejected live 3/3 for "Where should I start reading
+  // the Bible?" — the note rides on the John 1:1 result, so naming that
+  // Gospel asserts nothing unverified.
+  assert.equal(
+    referenceFreeRelevanceNote(
+      'The Gospel of John is widely recommended as an ideal starting point because it clearly introduces the identity and mission of Jesus Christ.',
+      resultPassages,
+    ),
+    true,
+  );
+  assert.equal(
+    referenceFreeRelevanceNote(
+      'The Gospel of Luke provides an orderly historical account of the life of Jesus.',
+      resultPassages,
+    ),
+    true,
+  );
+  // Naming the result itself is pointing at the verse the app will show.
+  assert.equal(
+    referenceFreeRelevanceNote('John 1:1 opens with who Jesus is.', resultPassages),
+    true,
+  );
+
+  // Without result context the bans stay exactly as before.
+  assert.equal(
+    referenceFreeRelevanceNote(
+      'The Gospel of John is widely recommended as a starting point.',
+    ),
+    false,
+  );
+  // A book outside the returned results stays banned.
+  assert.equal(
+    referenceFreeRelevanceNote(
+      'The Gospel of Mark is the shortest account.',
+      resultPassages,
+    ),
+    false,
+  );
+  // An unreturned reference stays banned even with results supplied.
+  assert.equal(
+    referenceFreeRelevanceNote('See Philippians 4:13 for strength.', resultPassages),
+    false,
+  );
+  assert.equal(
+    referenceFreeRelevanceNote('John 3:16 sums up the gospel.', resultPassages),
+    false,
+  );
+});
+
+test('bible_search accepts notes naming their own results and rejects other locations', async () => {
+  const { buildOperation } = await import('../supabase/functions/openrouter-chat/operations.ts');
+  const op = buildOperation('bible_search', { query: 'Where should I start reading the Bible?' });
+  assert.equal(typeof op.validate, 'function');
+
+  assert.equal(
+    await op.validate(JSON.stringify({ results: [
+      { book: 'John', chapter: 1, verse: 1, relevanceNote: 'The Gospel of John introduces the identity and mission of Jesus.' },
+      { book: 'Luke', chapter: 1, verse: 1, relevanceNote: 'The Gospel of Luke gives an orderly account of the life of Jesus.' },
+    ] })),
+    true,
+  );
+  assert.equal(
+    await op.validate(JSON.stringify({ results: [
+      { book: 'John', chapter: 1, verse: 1, relevanceNote: 'The Gospel of Mark is the shortest account.' },
+    ] })),
+    false,
+  );
+  assert.equal(
+    await op.validate(JSON.stringify({ results: [
+      { book: 'John', chapter: 1, verse: 1, relevanceNote: 'See Philippians 4:13 for strength.' },
+    ] })),
+    false,
   );
 });
 

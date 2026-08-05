@@ -2,6 +2,10 @@
 
 Selah — a Bible companion: guided reading with AI explanations, reflection, and saved insights.
 
+## Communication
+
+Be brief and plain. Answer the question directly, in simple words — no long explanations, background, or caveats unless asked. Prefer one short paragraph over sections and bullet lists.
+
 ## Commands
 
 - `npx expo run:ios` (Xcode 26+ — NOT `expo start`/Expo Go; custom native module) · `npx expo run:android`

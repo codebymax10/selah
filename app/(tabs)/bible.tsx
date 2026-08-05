@@ -23,10 +23,12 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import ReAnimated, {
   useSharedValue,
   useAnimatedStyle,
+  useAnimatedRef,
   withTiming,
   Easing,
   runOnJS,
 } from 'react-native-reanimated';
+import { useModalKeyboardPad, usePinScrollToEnd } from '@/lib/keyboardPad';
 import { useFocusEffect } from 'expo-router';
 import { useSafeInsets } from '@/lib/useSafeInsets';
 import { BlurView } from 'expo-blur';
@@ -712,6 +714,25 @@ export default function BibleScreen() {
   const [aiError, setAiError] = useState<string | null>(null);
 
   const [reflectVisible, setReflectVisible] = useState(false);
+  // Android keyboard pad for the note + reflect modals (see lib/keyboardPad —
+  // inside an RN Modal only the keyboardDidShow fallback works). One pad
+  // serves both (only one modal is open at a time); each modal pins its own
+  // scroll to the end — the writing card / answer input is the last content —
+  // gated on its modal actually being open, so the search modal's keyboard
+  // (input at the top) never triggers a pin.
+  const { padStyle: modalKeyboardPad, keyboardHeight: modalKeyboardHeight } = useModalKeyboardPad();
+  const noteScrollRef = useAnimatedRef<ReAnimated.ScrollView>();
+  const reflectScrollRef = useAnimatedRef<ReAnimated.ScrollView>();
+  const notePinEnabled = useSharedValue(false);
+  const reflectPinEnabled = useSharedValue(false);
+  useEffect(() => {
+    notePinEnabled.value = noteModalVisible;
+  }, [noteModalVisible, notePinEnabled]);
+  useEffect(() => {
+    reflectPinEnabled.value = reflectVisible;
+  }, [reflectVisible, reflectPinEnabled]);
+  usePinScrollToEnd(modalKeyboardHeight, noteScrollRef, notePinEnabled);
+  usePinScrollToEnd(modalKeyboardHeight, reflectScrollRef, reflectPinEnabled);
   // Questions arrive one at a time: the opening question is grounded in the
   // chapter, each next one is generated from what the reader just wrote. They
   // accumulate here alongside the parallel answers as the pause unfolds.
@@ -2332,7 +2353,9 @@ export default function BibleScreen() {
 
           {/* The body scrolls: a long verse range can outgrow the screen, and
               the writing card must stay reachable below it. */}
-          <ScrollView
+          <ReAnimated.View style={[styles.noteModalBody, modalKeyboardPad]}>
+          <ReAnimated.ScrollView
+            ref={noteScrollRef}
             style={styles.noteModalBody}
             contentContainerStyle={styles.noteModalContent}
             showsVerticalScrollIndicator={false}
@@ -2363,7 +2386,8 @@ export default function BibleScreen() {
                 textAlignVertical="top"
               />
             </View>
-          </ScrollView>
+          </ReAnimated.ScrollView>
+          </ReAnimated.View>
         </View>
       </Modal>
 
@@ -2481,7 +2505,9 @@ export default function BibleScreen() {
               </View>
             </ScrollView>
           ) : (
-            <ScrollView
+            <ReAnimated.View style={[styles.noteModalBody, modalKeyboardPad]}>
+            <ReAnimated.ScrollView
+              ref={reflectScrollRef}
               contentContainerStyle={[styles.reflectBody, { paddingBottom: insets.bottom + 28 }]}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
@@ -2560,7 +2586,8 @@ export default function BibleScreen() {
                   )}
                 </Pressable>
               </View>
-            </ScrollView>
+            </ReAnimated.ScrollView>
+            </ReAnimated.View>
           )}
 
           {/* Tapping a "verse 6" link in a question reveals the verse here. An

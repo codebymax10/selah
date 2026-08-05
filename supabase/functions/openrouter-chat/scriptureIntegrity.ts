@@ -105,21 +105,6 @@ const GENERIC_NAMED_CHAPTER_RE =
   /\b(?:[123]\s+)?[A-Z][A-Za-z]+(?:\s+(?:of|the|[A-Z][A-Za-z]+)){0,3}\.?\s+(?:chapter\s+\d+|\d+\s+(?:says?|reads?|states?|teaches?|declares?|promises?|assures?|reminds?))\b/i;
 const FABRICATED_BOOK_RE =
   /\b(?:[Bb]ook|[Gg]ospel|[Ll]etter|[Ee]pistle)\s+of\s+(?:[123]\s+)?[A-Z][A-Za-z]+(?:\s+(?:of|the|[A-Z][A-Za-z]+)){0,3}\b/;
-// Same shape, but a canonical name after "Gospel of" is a real title rather than
-// an invented book. Only surfaces whose book is already pinned to a verified
-// structured field may use this — see referenceFreeTitledText.
-const FABRICATED_UNCANONICAL_BOOK_RE = new RegExp(
-  `\\b(?:[Bb]ook|[Gg]ospel|[Ll]etter|[Ee]pistle)\\s+of\\s+(?!(?:${BOOK_PATTERN})\\b)(?:[123]\\s+)?[A-Z][A-Za-z]+(?:\\s+(?:of|the|[A-Z][A-Za-z]+)){0,3}\\b`,
-);
-// Permitting a real title must not permit putting words in that book's mouth.
-// The strict rule blocked "the book of Psalms says God is our refuge" only as a
-// side effect of banning the title outright, so state the ban directly. Naming
-// what a book IS ("provides an orderly account") stays allowed; claiming what it
-// SAYS does not — that is the unverified-quotation path the token flow owns.
-const TITLED_BOOK_ATTRIBUTION_RE = new RegExp(
-  `\\b(?:[Bb]ook|[Gg]ospel|[Ll]etter|[Ee]pistle)\\s+of\\s+(?:[123]\\s+)?[A-Z][A-Za-z]+(?:\\s+(?:of|the|[A-Z][A-Za-z]+)){0,3}\\s+(?:says?|reads?|states?|teaches?|declares?|promises?|assures?|reminds?|records?|tells?\\s+us)\\b`,
-  "i",
-);
 const GENERIC_VERSE_NUMBER_RE = /\b(?:chapter|verses?)\s+\d+\b/i;
 
 const DOUBLE_QUOTE_RE = /["“”]/;
@@ -170,22 +155,28 @@ export function referenceFreeText(content: string): boolean {
   );
 }
 
-// referenceFreeText, but a real book's title ("the Gospel of John") is allowed.
-// Reserved for text that sits beside a verified structured reference naming that
-// same book, where the title repeats a fact the server already established and
-// cannot smuggle in a location. Every other rule still applies: no quotations,
-// no chapter:verse, no "X chapter 3", no "the passage says", and an invented
-// book such as "the book of Hezekiah" is still rejected. Search relevance notes
-// use this because the reader's own first suggested question — "Where should I
-// start reading the Bible?" — is answered almost entirely in book titles, and
-// the strict rule failed all three attempts and showed a verification error.
-export function referenceFreeTitledText(content: string): boolean {
+// A search relevance note describes the verse it rides with, and the app shows
+// that verse's real text beside it — so "This verse teaches..." is
+// interpretation there, not a claimed quotation (the same line Ask prose
+// already draws). Quotes stay banned and only the attribution ban is lifted,
+// because a note about a specific verse can hardly avoid it. The note may also
+// name the results it rides beside (passed as `results`): a query like "where
+// should I start reading" forces every honest note into "The Gospel of John…",
+// and those locations are server-validated rows, not model inventions — the
+// same verified-mention escape Ask prose needed. Any other location still
+// fails the note.
+export function referenceFreeRelevanceNote(
+  content: string,
+  results: VerifiedScripturePassage[] = [],
+): boolean {
   const clean = content.trim();
+  if (clean.length === 0) return false;
+  const residue = withoutVerifiedReferenceMentions(clean, results);
+  if (residue === null) return false;
   return (
-    clean.length > 0 &&
-    !BARE_CHAPTER_VERSE_RE.test(clean) &&
-    !MIDSENTENCE_NAME_NUMBER_RE.test(clean) &&
-    !hasUnverifiedScriptureSyntax(clean, false, true)
+    !BARE_CHAPTER_VERSE_RE.test(residue) &&
+    !MIDSENTENCE_NAME_NUMBER_RE.test(residue) &&
+    !hasUnverifiedScriptureSyntax(residue, false, true)
   );
 }
 
@@ -199,7 +190,7 @@ export function numeralFreeText(content: string): boolean {
 function hasUnverifiedScriptureSyntax(
   content: string,
   allowGenericVerseNumbers: boolean,
-  allowCanonicalBookTitles = false,
+  allowAttribution = false,
 ): boolean {
   return (
     DOUBLE_QUOTE_RE.test(content) ||
@@ -208,11 +199,8 @@ function hasUnverifiedScriptureSyntax(
     NAMED_REFERENCE_RE.test(content) ||
     GENERIC_CHAPTER_VERSE_RE.test(content) ||
     GENERIC_NAMED_CHAPTER_RE.test(content) ||
-    (allowCanonicalBookTitles
-      ? (FABRICATED_UNCANONICAL_BOOK_RE.test(content) ||
-        TITLED_BOOK_ATTRIBUTION_RE.test(content))
-      : FABRICATED_BOOK_RE.test(content)) ||
-    SCRIPTURE_ATTRIBUTION_RE.test(content) ||
+    FABRICATED_BOOK_RE.test(content) ||
+    (!allowAttribution && SCRIPTURE_ATTRIBUTION_RE.test(content)) ||
     (!allowGenericVerseNumbers && GENERIC_VERSE_NUMBER_RE.test(content))
   );
 }
@@ -433,26 +421,162 @@ export function renderStructuredScriptureResponse(
 const NATURAL_SCRIPTURE_TOKEN_RE =
   /\{\{scripture:(P\d+)\|([^{}\n]+)\}\}/g;
 
+// A named reference the model types is allowed only when it points at
+// Scripture the server itself fetched for this request. Asking about "Psalm
+// 23" makes any honest answer echo "Psalm 23", so banning every named
+// reference made those questions fail closed on all attempts (a 502). The
+// location is still never trusted: a chapter mention must match a verified
+// passage's chapter, a verse or range must name only verified verses, and
+// everything else — invented books, unfetched chapters, wrong verses — is
+// rejected exactly as before.
+const NAMED_REFERENCE_MENTION_RE = new RegExp(
+  `\\b((?:[123]\\s+)?(?:${BOOK_PATTERN}))\\.?\\s+(\\d+)(?::(\\d+)(?:\\s*[-–—]\\s*(\\d+))?)?`,
+  "gi",
+);
+
+// A whole-book phrase ("the book of Psalms", "the letter of 1 Peter") asserts
+// no verse content, so it is safe whenever it names a verified passage's book.
+// Asking "what book should I read" makes any honest answer use exactly this
+// phrasing, so leaving it to FABRICATED_BOOK_RE failed those questions closed.
+// Phrases naming any other book still fall through to FABRICATED_BOOK_RE.
+const BOOK_PHRASE_MENTION_RE = new RegExp(
+  `\\b(?:[Bb]ook|[Gg]ospel|[Ll]etter|[Ee]pistle)\\s+of\\s+((?:[123]\\s+)?(?:${BOOK_PATTERN}))(?!\\.?\\s*\\d)\\b`,
+  "g",
+);
+
+// Spelled-out locations ("Habakkuk chapter 3", "chapter 11 of John", a bare
+// "verse 3") are the verified-mention problem in a different syntax — the
+// reader's own question wording steers the model into the word "chapter", and
+// the generic bans rejected it even when the server had fetched that exact
+// chapter. Each form is blanked only when it matches a verified passage;
+// anything else still falls through to the generic bans below.
+const BOOK_CHAPTER_WORD_RE = new RegExp(
+  `\\b((?:[123]\\s+)?(?:${BOOK_PATTERN}))\\.?,?\\s+chapter\\s+(\\d+)\\b`,
+  "gi",
+);
+const CHAPTER_OF_BOOK_RE = new RegExp(
+  `\\bchapter\\s+(\\d+)\\s+of\\s+(?:the\\s+)?(?:(?:book|gospel|letter|epistle)\\s+of\\s+)?((?:[123]\\s+)?(?:${BOOK_PATTERN}))\\b`,
+  "gi",
+);
+const BARE_CHAPTER_WORD_RE = /\bchapter\s+(\d+)\b/gi;
+const BARE_VERSE_WORD_RE = /\bverses?\s+(\d+)(?:\s*[-–—]\s*(\d+))?\b/gi;
+
+// "Psalm 56" and "Psalms 56" are the same chapter; comparing both sides after
+// the same strip keeps singular/plural naming from failing a verified mention.
+const normalizedBookName = (name: string) =>
+  name.toLowerCase().replace(/\s+/g, " ").trim().replace(/s$/, "");
+
+function verifiedChapterVerses(
+  passages: VerifiedScripturePassage[],
+): Map<string, Set<number>> {
+  const chapters = new Map<string, Set<number>>();
+  for (const passage of passages) {
+    const match = passage.reference.match(/^(.*)\s+(\d+):(\d+)$/);
+    if (!match) continue;
+    const key = `${normalizedBookName(match[1])} ${match[2]}`;
+    const verses = chapters.get(key) ?? new Set<number>();
+    verses.add(Number(match[3]));
+    chapters.set(key, verses);
+  }
+  return chapters;
+}
+
+// Returns the chunk with verified reference mentions blanked out — so the
+// generic reference patterns below vet only what the model added on its own —
+// or null when any named reference points outside the verified passages.
+function withoutVerifiedReferenceMentions(
+  chunk: string,
+  passages: VerifiedScripturePassage[],
+): string | null {
+  const chapters = verifiedChapterVerses(passages);
+  const verifiedBooks = new Set(
+    [...chapters.keys()].map((key) => key.replace(/\s+\d+$/, "")),
+  );
+  let unverified = false;
+  NAMED_REFERENCE_MENTION_RE.lastIndex = 0;
+  const residue = chunk.replace(
+    NAMED_REFERENCE_MENTION_RE,
+    (whole, book: string, chapter: string, verse?: string, rangeEnd?: string) => {
+      const verses = chapters.get(`${normalizedBookName(book)} ${chapter}`);
+      if (!verses) {
+        unverified = true;
+        return whole;
+      }
+      if (verse !== undefined) {
+        const start = Number(verse);
+        const end = rangeEnd !== undefined ? Number(rangeEnd) : start;
+        if (end < start || end - start > 20) {
+          unverified = true;
+          return whole;
+        }
+        for (let v = start; v <= end; v += 1) {
+          if (!verses.has(v)) {
+            unverified = true;
+            return whole;
+          }
+        }
+      }
+      return " ";
+    },
+  );
+  if (unverified) return null;
+  const chapterNumbers = new Set(
+    [...chapters.keys()].map((key) => key.match(/\d+$/)?.[0] ?? ""),
+  );
+  const verseNumbers = new Set(
+    [...chapters.values()].flatMap((verses) => [...verses]),
+  );
+  BOOK_CHAPTER_WORD_RE.lastIndex = 0;
+  CHAPTER_OF_BOOK_RE.lastIndex = 0;
+  BOOK_PHRASE_MENTION_RE.lastIndex = 0;
+  BARE_CHAPTER_WORD_RE.lastIndex = 0;
+  BARE_VERSE_WORD_RE.lastIndex = 0;
+  return residue
+    .replace(BOOK_CHAPTER_WORD_RE, (whole, book: string, chapter: string) =>
+      chapters.has(`${normalizedBookName(book)} ${chapter}`) ? " " : whole,
+    )
+    .replace(CHAPTER_OF_BOOK_RE, (whole, chapter: string, book: string) =>
+      chapters.has(`${normalizedBookName(book)} ${chapter}`) ? " " : whole,
+    )
+    .replace(BOOK_PHRASE_MENTION_RE, (whole, book: string) =>
+      verifiedBooks.has(normalizedBookName(book)) ? " " : whole,
+    )
+    .replace(BARE_CHAPTER_WORD_RE, (whole, chapter: string) =>
+      chapterNumbers.has(chapter) ? " " : whole,
+    )
+    .replace(BARE_VERSE_WORD_RE, (whole, start: string, end?: string) => {
+      const from = Number(start);
+      const to = end !== undefined ? Number(end) : from;
+      if (to < from || to - from > 20) return whole;
+      for (let verse = from; verse <= to; verse += 1) {
+        if (!verseNumbers.has(verse)) return whole;
+      }
+      return " ";
+    });
+}
+
 function naturalTextChunkIsSafe(
   chunk: string,
   passages: VerifiedScripturePassage[],
 ): boolean {
   if (!chunk.trim()) return true;
+  const residue = withoutVerifiedReferenceMentions(chunk, passages);
+  if (residue === null) return false;
   // Ask is allowed to interpret Scripture in ordinary language. Phrases such
   // as "Scripture does not promise an easy life" are commentary, not a claimed
   // quotation, so rejecting them makes otherwise natural answers fail closed.
   // Reserve only actual quote markers and Scripture-reference syntax for the
   // verified token path.
   if (
-    DOUBLE_QUOTE_RE.test(chunk) ||
-    CURLY_SINGLE_QUOTE_RE.test(chunk) ||
-    STRAIGHT_SINGLE_QUOTE_RE.test(chunk) ||
-    NAMED_REFERENCE_RE.test(chunk) ||
-    GENERIC_CHAPTER_VERSE_RE.test(chunk) ||
-    GENERIC_NAMED_CHAPTER_RE.test(chunk) ||
-    FABRICATED_BOOK_RE.test(chunk) ||
-    GENERIC_VERSE_NUMBER_RE.test(chunk) ||
-    BARE_CHAPTER_VERSE_RE.test(chunk)
+    DOUBLE_QUOTE_RE.test(residue) ||
+    CURLY_SINGLE_QUOTE_RE.test(residue) ||
+    STRAIGHT_SINGLE_QUOTE_RE.test(residue) ||
+    NAMED_REFERENCE_RE.test(residue) ||
+    GENERIC_CHAPTER_VERSE_RE.test(residue) ||
+    GENERIC_NAMED_CHAPTER_RE.test(residue) ||
+    FABRICATED_BOOK_RE.test(residue) ||
+    GENERIC_VERSE_NUMBER_RE.test(residue) ||
+    BARE_CHAPTER_VERSE_RE.test(residue)
   ) {
     return false;
   }

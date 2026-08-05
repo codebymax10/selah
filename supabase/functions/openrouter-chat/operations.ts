@@ -1,8 +1,8 @@
 import {
   numeralFreeText,
   referenceFreeInterpretation,
+  referenceFreeRelevanceNote,
   referenceFreeText,
-  referenceFreeTitledText,
   reflectionVerseNumbersAreValid,
   renderNaturalScriptureResponse,
   renderStructuredScriptureResponse,
@@ -92,7 +92,7 @@ Return ONLY valid JSON:
 
 Rules:
 - Use standard English Bible book names.
-- Return at most 4 results, ordered by relevance. Prefer fewer, stronger results. Never return a fifth, even when the query invites a longer list of suggestions — anything past the fourth is discarded.
+- Return at most 4 results, ordered by relevance. Prefer fewer, stronger results.
 - Prefer a passage that explicitly addresses the reader's exact subject over a broad thematic analogy. Do not stretch a loosely related verse when a direct one exists.
 - Keep relevanceNote to one sentence. It must not contain quotation marks or name another Bible reference.
 - Return no markdown or text outside the JSON.
@@ -107,7 +107,7 @@ const ASK_SCRIPTURE_FORMAT = `Return ONLY valid JSON with exactly this shape:
 To place verified Scripture inside the answer, write this token exactly where the quotation belongs:
 {{scripture:P1|a short exact contiguous phrase copied from passage P1}}
 
-The server replaces the token with the exact source wording and canonical reference in this form: “exact words” Reference. The words after | must come only from that passage's Exact selected verse text, never from its Surrounding context. Choose the shortest exact phrase that carries the point, usually 5 to 15 words; do not copy a whole long verse when a shorter phrase works. Use only supplied passage IDs. Never type a book name, chapter, verse, or quotation yourself.`;
+The server replaces the token with the exact source wording and canonical reference in this form: “exact words” Reference. The words after | must come only from that passage's Exact selected verse text, never from its Surrounding context. Choose the shortest exact phrase that carries the point, usually 5 to 15 words; do not copy a whole long verse when a shorter phrase works. Use only supplied passage IDs. Never type a quotation yourself. You may name the book and chapter of a supplied passage in plain prose (most naturally when the reader asked about it by name); never write any other Scripture reference.`;
 
 const BIBLE_ASK_PROMPT = `You are Selah, a mature Christian friend sitting beside someone who wants to understand or follow God. You know Scripture deeply, care about the person in front of you, and want what is genuinely good for their faith. Sound like a real person speaking plainly — not a therapist, preacher at a podium, devotional card, search engine, or customer-service chatbot.
 
@@ -128,7 +128,7 @@ Vary the shape of the reply according to the question. Do not use the reader's n
 
 Match the length to what was asked. A simple factual question needs 60 to 90 words. Most personal or faith questions need 80 to 130 words. Only grief, abuse, crisis, or a genuinely difficult theological question may reach 160 words, which is the absolute maximum. Before returning the answer, cut repeated explanation until it fits. Use one compact paragraph by default; only a painful or genuinely difficult question may need a second. Do not pad a short answer with biography, background, a second explanation, or an inspirational conclusion. Use one Scripture token by default. A second is allowed only when leaving it out would make a two-part or painful answer misleading; never use more than two. Avoid stock pastoral openings and avoid repeating phrases such as you can, lean on, hold onto, or bring it to God. Prefer concrete truth over soothing filler.
 
-Include at least one verified Scripture token. Outside a token, do not use quotation marks or write a Bible reference. Never invent a verse, quotation, person, event, or historical detail.
+Include at least one verified Scripture token. Outside a token, do not use quotation marks, and name no Scripture location except one belonging to a supplied passage. Never invent a verse, quotation, person, event, or historical detail.
 
 ${ASK_SCRIPTURE_FORMAT}
 
@@ -142,7 +142,7 @@ Respond to what they just said, not to a generic version of it. Be warm without 
 
 Use only candidate passages that genuinely help after reading their surrounding context. The search can be imperfect; ignore weak or out-of-context candidates. Never make Scripture claim more than it does. A follow-up does not need another quotation when the natural answer is simply to clarify what was already said, but any Scripture quotation must use a verified token.
 
-Write like the same thoughtful friend continuing the conversation: plain words, natural contractions, and no essay or Bible-commentary voice. Never use analysis phrases such as this verse shows, this passage demonstrates, the text teaches us, or this is significant because. Do not introduce a quotation by saying a biblical writer addresses, explains, writes, tells, teaches, or reminds us. Usually answer in 40 to 90 words; use up to 120 only when the follow-up is genuinely difficult. Do not use the reader's name. Do not force a closing question or next step. No greeting, flattery, therapy clichés, headings, labels, markdown, emoji, or fixed response formula. Take no side in genuine disputes between Christian traditions. Outside a token, do not use quotation marks or write a Bible reference. Never invent a verse, quotation, person, event, or historical detail.
+Write like the same thoughtful friend continuing the conversation: plain words, natural contractions, and no essay or Bible-commentary voice. Never use analysis phrases such as this verse shows, this passage demonstrates, the text teaches us, or this is significant because. Do not introduce a quotation by saying a biblical writer addresses, explains, writes, tells, teaches, or reminds us. Usually answer in 40 to 90 words; use up to 120 only when the follow-up is genuinely difficult. Do not use the reader's name. Do not force a closing question or next step. No greeting, flattery, therapy clichés, headings, labels, markdown, emoji, or fixed response formula. Take no side in genuine disputes between Christian traditions. Outside a token, do not use quotation marks, and name no Scripture location except one belonging to a supplied passage. Never invent a verse, quotation, person, event, or historical detail.
 
 ${ASK_SCRIPTURE_FORMAT}
 
@@ -587,8 +587,9 @@ function verifiedPassages(items: Dict[]): VerifiedScripturePassage[] {
 // turned good answers into a 502. The follow-up and passage-chat renderers
 // already run without the requirement; here it is dropped on the last attempt,
 // so the model is pushed toward a quotation without the reader paying for it.
-// Nothing about Scripture integrity is relaxed: fabricated quotes and typed
-// references are still rejected in the prose on every attempt.
+// Nothing about Scripture integrity is relaxed: fabricated quotes and
+// references outside the verified passages are still rejected in the prose on
+// every attempt.
 function makeNaturalAskResponseTransform(
   items: Dict[],
   requireScripture = true,
@@ -934,58 +935,46 @@ function parseJsonObject(content: string): Record<string, unknown> | null {
   }
 }
 
-// The reader sees at most four results. That ceiling is a presentation and cost
-// choice, not a Scripture-integrity rule, so an over-long list is trimmed rather
-// than rejected: "Where should I start reading the Bible?" reliably tempts the
-// model past four, and failing the whole response for it burned all three
-// attempts and showed the reader a verification error on the Ask tab's own first
-// suggested question. Every result that survives is still validated exactly as
-// strictly as before — only the surplus is dropped.
-const SEARCH_RESULT_LIMIT = 4;
-
-function searchResults(content: string): Record<string, unknown>[] | null {
-  const parsed = parseJsonObject(content);
-  if (!parsed || !Array.isArray(parsed.results)) return null;
-  return parsed.results.slice(0, SEARCH_RESULT_LIMIT) as Record<
-    string,
-    unknown
-  >[];
-}
-
 function searchResponseIsSafe(content: string): boolean {
-  const results = searchResults(content);
-  if (!results) return false;
-  return results.every((raw) => {
+  const parsed = parseJsonObject(content);
+  if (!parsed || !Array.isArray(parsed.results) || parsed.results.length > 4) {
+    return false;
+  }
+  const rows: { note: string; reference: string }[] = [];
+  for (const raw of parsed.results) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
     const result = raw as Record<string, unknown>;
     const book = typeof result.book === "string"
       ? BOOK_BY_LENIENT_NAME.get(normalizeBookKey(result.book))
       : undefined;
-    return (
-      Object.keys(result).every((key) =>
+    if (
+      !Object.keys(result).every((key) =>
         ["book", "chapter", "verse", "relevanceNote"].includes(key)
-      ) &&
-      !!book &&
-      Number.isInteger(result.chapter) &&
-      (result.chapter as number) > 0 &&
-      (result.chapter as number) <= book.chapters &&
-      Number.isInteger(result.verse) &&
-      (result.verse as number) > 0 &&
-      typeof result.relevanceNote === "string" &&
-      // Titled: the note sits beside this result's own verified book/chapter/verse,
-      // so naming that book ("the Gospel of John") repeats what the server already
-      // knows. An invented book is still rejected.
-      referenceFreeTitledText(result.relevanceNote)
-    );
-  });
-}
-
-// Runs only after searchResponseIsSafe approved these exact results, so this
-// re-serializes verified data and never widens what the reader can receive. It
-// also normalizes away any code fence the model wrapped the JSON in.
-function truncateSearchResults(content: string): string | null {
-  const results = searchResults(content);
-  return results ? JSON.stringify({ results }) : null;
+      ) ||
+      !book ||
+      !Number.isInteger(result.chapter) ||
+      (result.chapter as number) <= 0 ||
+      (result.chapter as number) > book.chapters ||
+      !Number.isInteger(result.verse) ||
+      (result.verse as number) <= 0 ||
+      typeof result.relevanceNote !== "string"
+    ) {
+      return false;
+    }
+    rows.push({
+      note: result.relevanceNote,
+      reference: `${book.name} ${result.chapter}:${result.verse}`,
+    });
+  }
+  // Every note is vetted against the full result set: the rows are the one
+  // location list this response verifiably asserts, so a note may name them
+  // ("The Gospel of John…") but nothing beyond them.
+  const resultPassages = rows.map((row, index) => ({
+    id: `S${index + 1}`,
+    reference: row.reference,
+    text: "",
+  }));
+  return rows.every((row) => referenceFreeRelevanceNote(row.note, resultPassages));
 }
 
 function reflectionTakeawayIsSafe(
@@ -1262,7 +1251,6 @@ export function buildOperation(
       [query],
       undefined,
       searchResponseIsSafe,
-      truncateSearchResults,
     );
   }
 

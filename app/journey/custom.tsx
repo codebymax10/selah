@@ -19,11 +19,13 @@ import * as Haptics from 'expo-haptics';
 import Animated, {
   cancelAnimation,
   Easing,
+  useAnimatedRef,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
+import { usePinScrollToEnd, useScreenKeyboardPad } from '@/lib/keyboardPad';
 import WrapText from '@/components/WrapText';
 import { useJourney } from '@/lib/useJourney';
 import { useAuth } from '@/lib/AuthContext';
@@ -325,6 +327,12 @@ function Reveal({
   // the error has somewhere to live and the reader can retry.
   const [editing, setEditing] = useState(!!reviseError);
   const [instruction, setInstruction] = useState('');
+  // Android keyboard pad (see lib/keyboardPad): the revise field sits at the
+  // bottom of the plan, so pin the scroll to the end while it is focused.
+  const { padStyle, keyboardHeight } = useScreenKeyboardPad();
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const editFocused = useSharedValue(false);
+  usePinScrollToEnd(keyboardHeight, scrollRef, editFocused);
 
   function submit() {
     const text = instruction.trim();
@@ -335,7 +343,9 @@ function Reveal({
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
-      <ScrollView
+      <Animated.View style={[styles.flex, padStyle]}>
+      <Animated.ScrollView
+        ref={scrollRef}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]}
@@ -375,6 +385,8 @@ function Reveal({
               <TextInput
                 value={instruction}
                 onChangeText={setInstruction}
+                onFocus={() => { editFocused.value = true; }}
+                onBlur={() => { editFocused.value = false; }}
                 placeholder="Tell Selah what to change…"
                 placeholderTextColor={C.placeholder}
                 selectionColor={C.gilt}
@@ -406,7 +418,8 @@ function Reveal({
             </Pressable>
           </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
+      </Animated.View>
     </KeyboardAvoidingView>
   );
 }
