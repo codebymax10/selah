@@ -31,6 +31,7 @@ import Animated, {
   withDelay,
   Easing,
 } from 'react-native-reanimated';
+import { useModalKeyboardPad } from '@/lib/keyboardPad';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { useLibrary } from '@/lib/useLibrary';
@@ -260,6 +261,10 @@ export default function AccountScreen() {
 
   // sheets / editing
   const [editingName, setEditingName] = useState(false);
+  // Android keyboard pad for the centered edit-name / support dialogs (see
+  // lib/keyboardPad). Padding the overlay excludes the keyboard from the
+  // centering area, so the sheet re-centers fully above it.
+  const { padStyle: modalKeyboardPad } = useModalKeyboardPad();
   const [nameDraft, setNameDraft] = useState('');
   const [experienceSheet, setExperienceSheet] = useState(false);
   const [translationSheet, setTranslationSheet] = useState(false);
@@ -758,6 +763,7 @@ export default function AccountScreen() {
 
       {/* Edit name */}
       <Modal visible={editingName} animationType="fade" transparent onRequestClose={() => setEditingName(false)}>
+        <Animated.View style={[styles.flex, modalKeyboardPad]}>
         <Pressable style={styles.overlay} onPress={() => setEditingName(false)}>
           <Pressable style={[styles.nameSheet, { backgroundColor: p.sheet, shadowColor: p.shadow }]} onPress={() => {}}>
             <Text style={[styles.sheetKicker, { color: p.ink3 }]}>Your name</Text>
@@ -782,6 +788,7 @@ export default function AccountScreen() {
             </View>
           </Pressable>
         </Pressable>
+        </Animated.View>
       </Modal>
 
       {/* Support compose — feedback / problem report */}
@@ -790,6 +797,7 @@ export default function AccountScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.flex}
         >
+          <Animated.View style={[styles.flex, modalKeyboardPad]}>
           <Pressable style={styles.overlay} onPress={closeSupport}>
             <Pressable style={[styles.nameSheet, { backgroundColor: p.sheet, shadowColor: p.shadow }]} onPress={() => {}}>
               <Text style={[styles.supportTitle, { color: p.ink }]}>
@@ -838,6 +846,7 @@ export default function AccountScreen() {
               </View>
             </Pressable>
           </Pressable>
+          </Animated.View>
         </KeyboardAvoidingView>
       </Modal>
 

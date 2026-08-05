@@ -7,13 +7,14 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   useColorScheme,
   View,
 } from 'react-native';
+import Animated, { useAnimatedRef, useSharedValue } from 'react-native-reanimated';
+import { usePinScrollToEnd, useScreenKeyboardPad } from '@/lib/keyboardPad';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -202,9 +203,15 @@ export default function AskScreen() {
   // After a follow-up, the new question becomes the active card lower in the
   // thread — bring it into view. We capture the thread's offset and the active
   // card's offset within it, then scroll so the new question sits near the top.
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const threadYRef = useRef(0);
   const pendingScrollRef = useRef(false);
+  // Android keyboard pad (see lib/keyboardPad). Pin-to-end only while the
+  // follow-up box — the last thing in the thread — is focused; the landing
+  // input sits at the top, where pinning would scroll it away.
+  const { padStyle, keyboardHeight } = useScreenKeyboardPad();
+  const followUpFocused = useSharedValue(false);
+  usePinScrollToEnd(keyboardHeight, scrollRef, followUpFocused);
   // A successful response is not necessarily viewed: the reader can leave while
   // it is loading. Layout makes the answer viewable; focus makes it viewed.
   const captureAnswerView = useCallback((view: PendingAnswerView) => {
@@ -221,7 +228,7 @@ export default function AskScreen() {
     pendingScrollRef.current = false;
     const y = Math.max(0, threadYRef.current + e.nativeEvent.layout.y - 12);
     requestAnimationFrame(() => scrollRef.current?.scrollTo({ y, animated: true }));
-  }, []);
+  }, [scrollRef]);
   const handleAnswerCardLayout = useCallback((
     answerId: string,
     e: { nativeEvent: { layout: { y: number } } },
@@ -614,7 +621,8 @@ export default function AskScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={[styles.container, { backgroundColor: colors.background }]}
     >
-      <ScrollView
+      <Animated.View style={[styles.container, padStyle]}>
+      <Animated.ScrollView
         ref={scrollRef}
         contentContainerStyle={[
           styles.content,
@@ -822,6 +830,8 @@ export default function AskScreen() {
                 selectionColor={colors.accent}
                 value={followUpText}
                 onChangeText={setFollowUpText}
+                onFocus={() => { followUpFocused.value = true; }}
+                onBlur={() => { followUpFocused.value = false; }}
                 onSubmitEditing={() => submitFollowUp()}
                 returnKeyType="search"
                 multiline
@@ -851,7 +861,8 @@ export default function AskScreen() {
             )}
           </>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
+      </Animated.View>
     </KeyboardAvoidingView>
   );
 }
