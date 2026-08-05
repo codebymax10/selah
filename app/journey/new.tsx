@@ -27,7 +27,6 @@ import WrapText from '@/components/WrapText';
 import { STARTER_JOURNEYS, type StarterJourney } from '@/constants/StarterJourneys';
 import { useJourney } from '@/lib/useJourney';
 import { useAuth } from '@/lib/AuthContext';
-import { useGate } from '@/lib/GateContext';
 import { type Journey } from '@/lib/journey/types';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
@@ -65,8 +64,7 @@ export default function NewJourneyScreen() {
   const insets = useSafeInsets();
   const router = useRouter();
   const { active, history, commit, startStarter } = useJourney();
-  const { user } = useAuth();
-  const { exitGuest } = useGate();
+  const { isGuest } = useAuth();
 
   // A dedicated, immersive flow — hide the tab bar while choosing a path.
   // Re-hides on every focus (not just mount) so returning from a pushed screen
@@ -138,12 +136,13 @@ export default function NewJourneyScreen() {
     });
   }
 
-  // Open the custom composer — or send guests to sign in first.
+  // Open the custom composer. Guests go through too — the free-taste quota
+  // lives server-side and raises the account upsell when it runs out, and a
+  // session (guest or signed-in) always exists past the routing gate.
   function onCustom() {
     Haptics.selectionAsync();
-    track('custom_journey_tapped', { signed_in: !!user });
-    if (user) router.push('/journey/custom');
-    else exitGuest();
+    track('custom_journey_tapped', { signed_in: !isGuest });
+    router.push('/journey/custom');
   }
 
   return (
@@ -183,7 +182,7 @@ export default function NewJourneyScreen() {
           {STARTER_JOURNEYS.slice(1).map((s, i) => (
             <StarterRow key={s.key} starter={s} first={i === 0} onPress={() => onPickStarter(s.key)} />
           ))}
-          <CustomPathRow signedIn={!!user} onPress={onCustom} />
+          <CustomPathRow onPress={onCustom} />
         </View>
 
         {/* Completed */}
@@ -253,7 +252,7 @@ function StarterRow({ starter, first, onPress }: { starter: StarterJourney; firs
 
 // The custom path — the closing row of "more paths." Same shape as a starter
 // row, but an accent pencil and a forward arrow mark it as one you write yourself.
-function CustomPathRow({ signedIn, onPress }: { signedIn: boolean; onPress: () => void }) {
+function CustomPathRow({ onPress }: { onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
@@ -263,12 +262,10 @@ function CustomPathRow({ signedIn, onPress }: { signedIn: boolean; onPress: () =
         { opacity: pressed ? 0.55 : 1 },
       ]}
     >
-      <Ionicons name={signedIn ? 'pencil-outline' : 'lock-closed-outline'} size={19} color={C.accent} />
+      <Ionicons name="pencil-outline" size={19} color={C.accent} />
       <View style={styles.flex}>
         <Text style={[styles.rowTitle, { color: C.ink }]} numberOfLines={1}>Shape your own</Text>
-        <Text style={[styles.rowBlurb, { color: C.ink3 }]} numberOfLines={1}>
-          {signedIn ? 'A path in your own words.' : 'Sign in to write your own.'}
-        </Text>
+        <Text style={[styles.rowBlurb, { color: C.ink3 }]} numberOfLines={1}>A path in your own words.</Text>
       </View>
       <Ionicons name="arrow-forward" size={17} color={C.accent} />
     </Pressable>

@@ -24,6 +24,7 @@ import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import WrapText from '@/components/WrapText';
 import SelahSpinner from '@/components/SelahSpinner';
+import { AccountUpsellModal } from '@/components/AccountUpsellModal';
 import type { Colors } from '@/constants/Colors';
 import type { Translation } from '@/constants/BibleBooks';
 import { chatAboutBiblePassage, type BibleChatMessage } from '@/lib/bibleExplain';
@@ -375,6 +376,11 @@ export default function ExplanationSheet({
         </Animated.ScrollView>
         </Animated.View>
       </KeyboardAvoidingView>
+      {/* Guest-limit upsell host for this sheet. The root-level instance can't
+          present over an already-presented Modal on iOS (the attempt silently
+          wedges), so while this sheet is up, THIS instance is the top of the
+          accountUpsell stack and presents from the sheet's own controller. */}
+      <AccountUpsellModal />
     </Modal>
   );
 }

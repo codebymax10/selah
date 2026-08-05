@@ -162,6 +162,11 @@ export default function AskScreen() {
   // Bumped whenever an in-flight ask is abandoned (new ask, opening a recent
   // question) so the stale continuation doesn't resurrect the loader.
   const askSeqRef = useRef(0);
+  // Same guard for follow-ups: bumped whenever the visible thread changes out
+  // from under one in flight ("New", opening another thread) so the stale
+  // continuation can't yank the reader back into the old thread or re-save a
+  // thread they just deleted.
+  const followUpSeqRef = useRef(0);
 
   const [pendingAnswerViews] = useState(() => new PendingAnswerViewTracker());
 
@@ -386,6 +391,7 @@ export default function AskScreen() {
     track('follow_up_asked', { thread_length: answerEntries.length, query_length: question.length });
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     Keyboard.dismiss();
+    const seq = (followUpSeqRef.current += 1);
     setFollowUpLoading(true);
     setFollowUpError(null);
 
@@ -404,6 +410,13 @@ export default function AskScreen() {
         translation: current.translation,
         readerName,
       });
+      if (seq !== followUpSeqRef.current) {
+        // Reader left this thread mid-flight. Keep the answer if the thread
+        // still exists (addFollowUp no-ops on a deleted id), but never re-save
+        // the thread or touch the screen state they've moved past.
+        addFollowUp(current.id, question, answer, newPassages);
+        return;
+      }
       // A thread reopened from a saved insight may no longer exist in recent
       // history (pruned or deleted) — re-enter it so the follow-up persists.
       let threadId = current.id;
@@ -428,14 +441,19 @@ export default function AskScreen() {
       setFollowUpText('');
       pendingScrollRef.current = true;
     } catch (e: unknown) {
-      setFollowUpError(e instanceof Error ? e.message : 'Follow-up failed - please try again');
+      if (seq === followUpSeqRef.current) {
+        setFollowUpError(e instanceof Error ? e.message : 'Follow-up failed - please try again');
+      }
     } finally {
-      setFollowUpLoading(false);
+      // Abandoned continuations leave loading state alone — whoever reset the
+      // thread (startNewQuestion / openSavedInsight) already owns it.
+      if (seq === followUpSeqRef.current) setFollowUpLoading(false);
     }
   }
 
   function startNewQuestion() {
     cancelPendingAsk();
+    followUpSeqRef.current += 1;
     setCurrent(null);
     setQuery('');
     setError(null);
@@ -451,6 +469,8 @@ export default function AskScreen() {
   // (follow-ups intact); otherwise present the insight as a standalone thread.
   function openSavedInsight(insight: SavedInsight) {
     cancelPendingAsk();
+    followUpSeqRef.current += 1;
+    setFollowUpLoading(false);
     const existing = items.find(i => i.question === insight.question && i.answer === insight.answer);
     // No live thread to reopen — rebuild the follow-ups from the saved chat so
     // the whole conversation comes back, not just the first answer. Passages
@@ -755,6 +775,8 @@ export default function AskScreen() {
                     key={item.id}
                     onPress={() => {
                       cancelPendingAsk();
+                      followUpSeqRef.current += 1;
+                      setFollowUpLoading(false);
                       setCurrent(item);
                       setError(null);
                       setFollowUpText('');

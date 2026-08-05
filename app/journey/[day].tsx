@@ -29,6 +29,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useScreenKeyboardPad } from '@/lib/keyboardPad';
 import { fetchPassageVerses, getCachedPassageVerses, prefetchChapters } from '@/lib/bibleApi';
 import { explainBiblePassage, generateJourneyReflectionClose, generateJourneyReflectionQuestion } from '@/lib/bibleExplain';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
@@ -347,10 +348,19 @@ export default function JourneyDayScreen() {
   // by a prefetch (the cached case is adopted during render, above). The result is
   // tagged with this day's passageKey so a fetch that lands after the reader has
   // already moved on is ignored by the `verses` derivation.
+  const errorResetKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (!day || !journey) return;
-    setPassageError(null);
-    setExplainError(null);
+    // Reset errors only when the passage itself changed. This effect also
+    // re-runs when an unrelated journey write (prayer, reflection) replaces the
+    // journey object — clearing explainError then would silently erase a failed
+    // explanation's "Try again" without scheduling a retry (the auto-run effect
+    // keys on day.explanation, which that write didn't touch).
+    if (errorResetKeyRef.current !== passageKey) {
+      errorResetKeyRef.current = passageKey;
+      setPassageError(null);
+      setExplainError(null);
+    }
     if (getCachedPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation)) return;
     let cancelled = false;
     (async () => {
@@ -358,6 +368,7 @@ export default function JourneyDayScreen() {
         const sliced = await fetchPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation);
         if (cancelled) return;
         setLoaded({ key: passageKey, verses: sliced });
+        setPassageError(null);
       } catch {
         if (!cancelled) setPassageError('Couldn’t load this passage. Check your connection and try again.');
       }
@@ -433,6 +444,12 @@ export default function JourneyDayScreen() {
   const mainRef = useRef<ScrollView>(null);
   const reflectionSectionYRef = useRef(0);
   const reflectionInputFocusedRef = useRef(false);
+  // Android keyboard pad (see lib/keyboardPad): KeyboardAvoidingView is iOS-only
+  // app-wide, so without this the reflect answer field only clears the keyboard
+  // when there happens to be enough content below it to scroll against. The pad
+  // gives scrollReflectionIntoView real room to anchor the section above the
+  // keyboard. No pin-to-end — the input sits mid-content.
+  const { padStyle } = useScreenKeyboardPad();
 
   const scrollReflectionIntoView = useCallback(() => {
     // Anchor the whole reflection block near the top of the reading area. If we
@@ -641,6 +658,7 @@ export default function JourneyDayScreen() {
         </View>
       </View>
 
+      <Animated.View style={[styles.scrollArea, padStyle]}>
       <ScrollView
         ref={mainRef}
         style={styles.scrollArea}
@@ -777,6 +795,7 @@ export default function JourneyDayScreen() {
           </Pressable>
         </Animated.View>
       </ScrollView>
+      </Animated.View>
 
       {/* The day picker — a small card that drops from the day button. Each day
           is a serif numeral pinned to a fine rule: the day being read lit gilt

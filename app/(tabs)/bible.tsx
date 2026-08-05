@@ -64,6 +64,7 @@ import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { track } from '@/lib/analytics';
 import { explainBiblePassage, generateReflectionTurn, type BibleChatMessage, type ReflectionExchange } from '@/lib/bibleExplain';
 import ExplanationSheet from '@/components/ExplanationSheet';
+import { AccountUpsellModal } from '@/components/AccountUpsellModal';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
@@ -1991,6 +1992,10 @@ export default function BibleScreen() {
             </View>
           )}
         </View>
+        {/* Guest-limit upsell host for the search sheet — search is a guest-
+            limited AI feature, and the root-level instance can't present over
+            this Modal on iOS (same reason as the Explanation/Reflect sheets). */}
+        <AccountUpsellModal />
       </Modal>
 
       {/* ── AI explanation modal ── */}
@@ -2634,6 +2639,10 @@ export default function BibleScreen() {
             </Pressable>
           )}
         </KeyboardAvoidingView>
+        {/* Guest-limit upsell host for the Reflect sheet — same reason as the
+            ExplanationSheet's: a root-level Modal can't present over this one
+            on iOS, so the upsell must live inside it. */}
+        <AccountUpsellModal />
       </Modal>
 
       {/* ── Translation picker modal ── */}

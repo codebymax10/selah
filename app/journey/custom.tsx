@@ -28,8 +28,6 @@ import Animated, {
 import { usePinScrollToEnd, useScreenKeyboardPad } from '@/lib/keyboardPad';
 import WrapText from '@/components/WrapText';
 import { useJourney } from '@/lib/useJourney';
-import { useAuth } from '@/lib/AuthContext';
-import { useGate } from '@/lib/GateContext';
 import { dayReference, type Journey } from '@/lib/journey/types';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
@@ -83,11 +81,14 @@ export default function CustomJourneyScreen() {
   const insets = useSafeInsets();
   const router = useRouter();
   const { active, buildCustom, reviseCustom, commit } = useJourney();
-  const { user } = useAuth();
-  const { exitGuest } = useGate();
 
   const [focus, setFocus] = useState('');
   const [mode, setMode] = useState<Mode>({ kind: 'compose' });
+  // Android keyboard pad (see lib/keyboardPad): the composer input auto-focuses,
+  // and the suggestion list + "Shape my path" CTA below it must stay reachable
+  // by scrolling while the keyboard is up. No pin-to-end — the focused input is
+  // at the top of the content, not the bottom.
+  const { padStyle } = useScreenKeyboardPad();
 
   // A dedicated, immersive flow — hide the tab bar while composing. Re-hides on
   // every focus (not just mount) so the bar stays hidden across pushes; the tab
@@ -126,17 +127,6 @@ export default function CustomJourneyScreen() {
   }
 
   function onSubmit() {
-    if (!user) {
-      Alert.alert(
-        'Sign in to continue',
-        'Sign in to shape a journey in your own words. Curated paths are always free.',
-        [
-          { text: 'Not now', style: 'cancel' },
-          { text: 'Sign in', onPress: () => exitGuest() },
-        ],
-      );
-      return;
-    }
     runGenerate();
   }
 
@@ -199,6 +189,7 @@ export default function CustomJourneyScreen() {
         />
       ) : (
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
+          <Animated.View style={[styles.flex, padStyle]}>
           <ScrollView
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
@@ -210,68 +201,51 @@ export default function CustomJourneyScreen() {
               style={[styles.sub, { color: C.ink3 }]}
             />
 
-            {user ? (
-              <>
-                <TextInput
-                  value={focus}
-                  onChangeText={setFocus}
-                  placeholder="In your own words…"
-                  placeholderTextColor={C.placeholder}
-                  selectionColor={C.gilt}
-                  autoFocus
-                  multiline
-                  style={[styles.input, { color: C.ink, backgroundColor: C.field, borderColor: C.fieldBorder }]}
-                  textAlignVertical="top"
-                />
-                <View style={styles.suggestHead}>
-                  <View style={[styles.suggestTick, { backgroundColor: C.gilt }]} />
-                  <Text style={[styles.suggestLabel, { color: C.gilt }]}>TRY A STARTING POINT</Text>
-                </View>
-                <View style={styles.suggestList}>
-                  {EXAMPLE_CHIPS.map((c, i) => (
-                    <Pressable
-                      key={c}
-                      onPress={() => { Haptics.selectionAsync(); setFocus(c); }}
-                      style={({ pressed }) => [
-                        styles.suggestRow,
-                        i > 0 && { borderTopColor: C.hairline, borderTopWidth: StyleSheet.hairlineWidth },
-                        { opacity: pressed ? 0.55 : 1 },
-                      ]}
-                    >
-                      <WrapText text={c} style={[styles.suggestText, { color: C.ink }]} />
-                      <Ionicons name="add" size={18} color={C.gilt} />
-                    </Pressable>
-                  ))}
-                </View>
+            <TextInput
+              value={focus}
+              onChangeText={setFocus}
+              placeholder="In your own words…"
+              placeholderTextColor={C.placeholder}
+              selectionColor={C.gilt}
+              autoFocus
+              multiline
+              style={[styles.input, { color: C.ink, backgroundColor: C.field, borderColor: C.fieldBorder }]}
+              textAlignVertical="top"
+            />
+            <View style={styles.suggestHead}>
+              <View style={[styles.suggestTick, { backgroundColor: C.gilt }]} />
+              <Text style={[styles.suggestLabel, { color: C.gilt }]}>TRY A STARTING POINT</Text>
+            </View>
+            <View style={styles.suggestList}>
+              {EXAMPLE_CHIPS.map((c, i) => (
                 <Pressable
-                  onPress={onSubmit}
-                  disabled={!focus.trim()}
+                  key={c}
+                  onPress={() => { Haptics.selectionAsync(); setFocus(c); }}
                   style={({ pressed }) => [
-                    styles.cta,
-                    { backgroundColor: C.ctaFill, borderColor: C.ctaBorder, opacity: !focus.trim() ? 0.4 : pressed ? 0.6 : 1 },
+                    styles.suggestRow,
+                    i > 0 && { borderTopColor: C.hairline, borderTopWidth: StyleSheet.hairlineWidth },
+                    { opacity: pressed ? 0.55 : 1 },
                   ]}
                 >
-                  <Text style={[styles.ctaText, { color: C.accent }]}>Shape my path</Text>
-                  <Text style={[styles.ctaArrow, { color: C.accent }]}>→</Text>
+                  <WrapText text={c} style={[styles.suggestText, { color: C.ink }]} />
+                  <Ionicons name="add" size={18} color={C.gilt} />
                 </Pressable>
-                {mode.kind === 'error' && <WrapText text={mode.message} style={[styles.error, { color: C.gilt }]} />}
-              </>
-            ) : (
-              <Pressable
-                onPress={() => { Haptics.selectionAsync(); exitGuest(); }}
-                style={({ pressed }) => [
-                  styles.signInCard,
-                  { borderColor: C.fieldBorder, backgroundColor: C.field, opacity: pressed ? 0.7 : 1 },
-                ]}
-              >
-                <Ionicons name="lock-closed-outline" size={16} color={C.gilt} />
-                <WrapText
-                  text="Sign in to shape a journey in your own words"
-                  style={[styles.signInText, { color: C.gilt }]}
-                />
-              </Pressable>
-            )}
+              ))}
+            </View>
+            <Pressable
+              onPress={onSubmit}
+              disabled={!focus.trim()}
+              style={({ pressed }) => [
+                styles.cta,
+                { backgroundColor: C.ctaFill, borderColor: C.ctaBorder, opacity: !focus.trim() ? 0.4 : pressed ? 0.6 : 1 },
+              ]}
+            >
+              <Text style={[styles.ctaText, { color: C.accent }]}>Shape my path</Text>
+              <Text style={[styles.ctaArrow, { color: C.accent }]}>→</Text>
+            </Pressable>
+            {mode.kind === 'error' && <WrapText text={mode.message} style={[styles.error, { color: C.gilt }]} />}
           </ScrollView>
+          </Animated.View>
         </KeyboardAvoidingView>
       )}
     </View>
@@ -481,12 +455,6 @@ const styles = StyleSheet.create({
   },
   ctaText: { fontFamily: 'Newsreader_500Medium', fontSize: 15, letterSpacing: 0.2, includeFontPadding: false },
   ctaArrow: { fontFamily: 'Newsreader_400Regular', fontSize: 15, includeFontPadding: false },
-
-  signInCard: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 60, borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 20, paddingVertical: 16, marginTop: 24,
-  },
-  signInText: { flex: 1, fontFamily: 'Newsreader_500Medium', fontSize: 14.5, lineHeight: 20 },
 
   error: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 18 },
 

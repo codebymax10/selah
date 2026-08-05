@@ -178,6 +178,7 @@ const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const retryAttempts = new Map<string, number>();
 const runningSyncs = new Map<string, Promise<void>>();
+const runningAreaSyncs = new Set<Promise<void>>();
 const pendingHydrationUsers = new Set<string>();
 const storageMutationQueues = new Map<string, Promise<void>>();
 let dirtyRevision = Date.now();
@@ -232,6 +233,11 @@ async function readLocalActiveDays(userId: string): Promise<string[]> {
  * the active local-data scope.
  */
 export async function prepareUserDataSyncForScope(userId: string | null) {
+  // Pending hydrations belong to the outgoing scope; the gate schedules the
+  // incoming account's hydration itself after the namespace flips. The
+  // account-switch path reaches here without the sign-out cleanup, so this
+  // clear cannot live only in clearLocalUserDataForSignOut.
+  pendingHydrationUsers.clear();
   await prepareJourneySyncForScope();
   for (const timer of pendingTimers.values()) clearTimeout(timer);
   for (const timer of retryTimers.values()) clearTimeout(timer);
@@ -239,7 +245,7 @@ export async function prepareUserDataSyncForScope(userId: string | null) {
   retryTimers.clear();
   retryAttempts.clear();
 
-  await Promise.allSettled([...runningSyncs.values()]);
+  await Promise.allSettled([...runningSyncs.values(), ...runningAreaSyncs]);
 
   // A completing request can schedule a retry in its failure/finally path.
   for (const timer of pendingTimers.values()) clearTimeout(timer);
@@ -1187,8 +1193,12 @@ export function syncUserData(userId: string, hydrateAccountState = true): Promis
     })
     .finally(() => {
       runningSyncs.delete(syncKey);
+      // The coalesced re-run must go through the tracked timer map. A raw
+      // setTimeout survives the scope barrier and can fire in the gap between
+      // the barrier resolving and the namespace flip, starting a full sync for
+      // the outgoing user that then reads and writes the next account's data.
       if (pendingHydrationUsers.delete(userId)) {
-        setTimeout(() => syncUserData(userId, true), 0);
+        scheduleUserSync(userId, 0, true);
       }
     });
 
@@ -1196,13 +1206,13 @@ export function syncUserData(userId: string, hydrateAccountState = true): Promis
   return next;
 }
 
-function scheduleUserSync(userId: string, delayMs: number) {
+function scheduleUserSync(userId: string, delayMs: number, hydrateAccountState = false) {
   if (!isActiveLocalDataUser(userId)) return;
   const existing = pendingTimers.get(userId);
   if (existing) clearTimeout(existing);
   pendingTimers.set(userId, setTimeout(() => {
     pendingTimers.delete(userId);
-    syncUserData(userId, false);
+    syncUserData(userId, hydrateAccountState);
   }, delayMs));
 }
 
@@ -1225,7 +1235,6 @@ export function scheduleUserDataSync(userId: string) {
 }
 
 export async function clearLocalUserDataForSignOut() {
-  pendingHydrationUsers.clear();
   await prepareUserDataSyncForScope(null);
 }
 
@@ -1233,7 +1242,6 @@ export async function clearLocalUserDataForSignOut() {
 // event from redirecting cleanup into the next active namespace.
 export async function clearLocalUserDataForAccountDeletion(userId?: string) {
   const deletedUserId = userId ?? getActiveLocalDataUserId();
-  pendingHydrationUsers.clear();
   await prepareUserDataSyncForScope(null);
   if (!deletedUserId) {
     await setOnboardingCompleted(false);
@@ -1256,34 +1264,49 @@ async function syncDirtyArea(
   push: () => Promise<void>,
 ) {
   if (!isActiveLocalDataUser(userId)) return;
+  const run = (async () => {
+    try {
+      const dirty = await markDirtyAreas(userId, [area]);
+      const snapshot: DirtyVersions = { [area]: dirty[area] };
+
+      // A full reconciliation already in flight will read the dirty marker and
+      // preserve the local value. Queue a follow-up so a change made after that
+      // reconciliation's snapshot is not stranded.
+      if (runningSyncs.has(userId)) {
+        scheduleUserSync(userId, 600);
+        return;
+      }
+
+      // The scope can move (sign-out, account switch) while the marker write
+      // was in flight. push() reads local data through the ambient scope, so
+      // past this point it would read the NEXT namespace's values and upsert
+      // them under this userId. Aborting loses nothing: the dirty marker stays
+      // set, so this user's next sync still pushes the real value.
+      if (!isActiveLocalDataUser(userId)) return;
+
+      setSyncState({ status: 'syncing', lastError: null });
+      await push();
+      await clearCompletedDirtyAreas(userId, snapshot);
+
+      if (await hasPendingSyncWork(userId)) {
+        scheduleUserSync(userId, 600);
+        return;
+      }
+
+      const now = Date.now();
+      await AsyncStorage.setItem(lastSyncedAtKey(userId), String(now));
+      retryAttempts.delete(userId);
+      if (!isActiveLocalDataUser(userId)) return;
+      setSyncState({ status: 'synced', lastSyncedAt: now, lastError: null });
+    } catch (error) {
+      recordSyncFailure(userId, error);
+    }
+  })();
+  runningAreaSyncs.add(run);
   try {
-    const dirty = await markDirtyAreas(userId, [area]);
-    const snapshot: DirtyVersions = { [area]: dirty[area] };
-
-    // A full reconciliation already in flight will read the dirty marker and
-    // preserve the local value. Queue a follow-up so a change made after that
-    // reconciliation's snapshot is not stranded.
-    if (runningSyncs.has(userId)) {
-      scheduleUserSync(userId, 600);
-      return;
-    }
-
-    setSyncState({ status: 'syncing', lastError: null });
-    await push();
-    await clearCompletedDirtyAreas(userId, snapshot);
-
-    if (await hasPendingSyncWork(userId)) {
-      scheduleUserSync(userId, 600);
-      return;
-    }
-
-    const now = Date.now();
-    await AsyncStorage.setItem(lastSyncedAtKey(userId), String(now));
-    retryAttempts.delete(userId);
-    if (!isActiveLocalDataUser(userId)) return;
-    setSyncState({ status: 'synced', lastSyncedAt: now, lastError: null });
-  } catch (error) {
-    recordSyncFailure(userId, error);
+    await run;
+  } finally {
+    runningAreaSyncs.delete(run);
   }
 }
 

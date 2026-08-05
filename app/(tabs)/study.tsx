@@ -218,7 +218,7 @@ export default function LibraryScreen() {
             ? `${i.questions.join(' ')} ${i.answers.join(' ')} ${i.chapterText}`
             : i.kind === 'insight'
               ? `${i.question} ${i.answer} ${i.passages.map(p => `${p.bookName} ${p.chapter}:${p.verse} ${p.text} ${p.relevanceNote}`).join(' ')}`
-              : i.verseText;
+              : i.verseText ?? '';
         const firstPassage = i.kind === 'insight' ? i.passages[0] : null;
         const ref = i.kind === 'reflection'
           ? `${i.bookName} ${i.chapter}`
