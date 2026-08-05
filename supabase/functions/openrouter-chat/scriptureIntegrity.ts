@@ -158,15 +158,25 @@ export function referenceFreeText(content: string): boolean {
 // A search relevance note describes the verse it rides with, and the app shows
 // that verse's real text beside it — so "This verse teaches..." is
 // interpretation there, not a claimed quotation (the same line Ask prose
-// already draws). Quotes and references stay banned; only the attribution ban
-// is lifted, because a note about a specific verse can hardly avoid it.
-export function referenceFreeRelevanceNote(content: string): boolean {
+// already draws). Quotes stay banned and only the attribution ban is lifted,
+// because a note about a specific verse can hardly avoid it. The note may also
+// name the results it rides beside (passed as `results`): a query like "where
+// should I start reading" forces every honest note into "The Gospel of John…",
+// and those locations are server-validated rows, not model inventions — the
+// same verified-mention escape Ask prose needed. Any other location still
+// fails the note.
+export function referenceFreeRelevanceNote(
+  content: string,
+  results: VerifiedScripturePassage[] = [],
+): boolean {
   const clean = content.trim();
+  if (clean.length === 0) return false;
+  const residue = withoutVerifiedReferenceMentions(clean, results);
+  if (residue === null) return false;
   return (
-    clean.length > 0 &&
-    !BARE_CHAPTER_VERSE_RE.test(clean) &&
-    !MIDSENTENCE_NAME_NUMBER_RE.test(clean) &&
-    !hasUnverifiedScriptureSyntax(clean, false, true)
+    !BARE_CHAPTER_VERSE_RE.test(residue) &&
+    !MIDSENTENCE_NAME_NUMBER_RE.test(residue) &&
+    !hasUnverifiedScriptureSyntax(residue, false, true)
   );
 }
 

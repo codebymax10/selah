@@ -426,6 +426,88 @@ test('search relevance notes may describe their verse but never quote or referen
   );
 });
 
+test('search relevance notes may name a returned result but no other location', async () => {
+  const { referenceFreeRelevanceNote } = await loadIntegrity();
+  const resultPassages = [
+    { id: 'S1', reference: 'John 1:1', text: '' },
+    { id: 'S2', reference: 'Luke 1:1', text: '' },
+  ];
+
+  // The exact phrasing rejected live 3/3 for "Where should I start reading
+  // the Bible?" — the note rides on the John 1:1 result, so naming that
+  // Gospel asserts nothing unverified.
+  assert.equal(
+    referenceFreeRelevanceNote(
+      'The Gospel of John is widely recommended as an ideal starting point because it clearly introduces the identity and mission of Jesus Christ.',
+      resultPassages,
+    ),
+    true,
+  );
+  assert.equal(
+    referenceFreeRelevanceNote(
+      'The Gospel of Luke provides an orderly historical account of the life of Jesus.',
+      resultPassages,
+    ),
+    true,
+  );
+  // Naming the result itself is pointing at the verse the app will show.
+  assert.equal(
+    referenceFreeRelevanceNote('John 1:1 opens with who Jesus is.', resultPassages),
+    true,
+  );
+
+  // Without result context the bans stay exactly as before.
+  assert.equal(
+    referenceFreeRelevanceNote(
+      'The Gospel of John is widely recommended as a starting point.',
+    ),
+    false,
+  );
+  // A book outside the returned results stays banned.
+  assert.equal(
+    referenceFreeRelevanceNote(
+      'The Gospel of Mark is the shortest account.',
+      resultPassages,
+    ),
+    false,
+  );
+  // An unreturned reference stays banned even with results supplied.
+  assert.equal(
+    referenceFreeRelevanceNote('See Philippians 4:13 for strength.', resultPassages),
+    false,
+  );
+  assert.equal(
+    referenceFreeRelevanceNote('John 3:16 sums up the gospel.', resultPassages),
+    false,
+  );
+});
+
+test('bible_search accepts notes naming their own results and rejects other locations', async () => {
+  const { buildOperation } = await import('../supabase/functions/openrouter-chat/operations.ts');
+  const op = buildOperation('bible_search', { query: 'Where should I start reading the Bible?' });
+  assert.equal(typeof op.validate, 'function');
+
+  assert.equal(
+    await op.validate(JSON.stringify({ results: [
+      { book: 'John', chapter: 1, verse: 1, relevanceNote: 'The Gospel of John introduces the identity and mission of Jesus.' },
+      { book: 'Luke', chapter: 1, verse: 1, relevanceNote: 'The Gospel of Luke gives an orderly account of the life of Jesus.' },
+    ] })),
+    true,
+  );
+  assert.equal(
+    await op.validate(JSON.stringify({ results: [
+      { book: 'John', chapter: 1, verse: 1, relevanceNote: 'The Gospel of Mark is the shortest account.' },
+    ] })),
+    false,
+  );
+  assert.equal(
+    await op.validate(JSON.stringify({ results: [
+      { book: 'John', chapter: 1, verse: 1, relevanceNote: 'See Philippians 4:13 for strength.' },
+    ] })),
+    false,
+  );
+});
+
 test('guided reflection accepts only verse numbers present in the supplied passage', async () => {
   const { reflectionVerseNumbersAreValid } = await loadIntegrity();
   assert.equal(typeof reflectionVerseNumbersAreValid, 'function');

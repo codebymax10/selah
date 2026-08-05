@@ -940,26 +940,41 @@ function searchResponseIsSafe(content: string): boolean {
   if (!parsed || !Array.isArray(parsed.results) || parsed.results.length > 4) {
     return false;
   }
-  return parsed.results.every((raw) => {
+  const rows: { note: string; reference: string }[] = [];
+  for (const raw of parsed.results) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
     const result = raw as Record<string, unknown>;
     const book = typeof result.book === "string"
       ? BOOK_BY_LENIENT_NAME.get(normalizeBookKey(result.book))
       : undefined;
-    return (
-      Object.keys(result).every((key) =>
+    if (
+      !Object.keys(result).every((key) =>
         ["book", "chapter", "verse", "relevanceNote"].includes(key)
-      ) &&
-      !!book &&
-      Number.isInteger(result.chapter) &&
-      (result.chapter as number) > 0 &&
-      (result.chapter as number) <= book.chapters &&
-      Number.isInteger(result.verse) &&
-      (result.verse as number) > 0 &&
-      typeof result.relevanceNote === "string" &&
-      referenceFreeRelevanceNote(result.relevanceNote)
-    );
-  });
+      ) ||
+      !book ||
+      !Number.isInteger(result.chapter) ||
+      (result.chapter as number) <= 0 ||
+      (result.chapter as number) > book.chapters ||
+      !Number.isInteger(result.verse) ||
+      (result.verse as number) <= 0 ||
+      typeof result.relevanceNote !== "string"
+    ) {
+      return false;
+    }
+    rows.push({
+      note: result.relevanceNote,
+      reference: `${book.name} ${result.chapter}:${result.verse}`,
+    });
+  }
+  // Every note is vetted against the full result set: the rows are the one
+  // location list this response verifiably asserts, so a note may name them
+  // ("The Gospel of John…") but nothing beyond them.
+  const resultPassages = rows.map((row, index) => ({
+    id: `S${index + 1}`,
+    reference: row.reference,
+    text: "",
+  }));
+  return rows.every((row) => referenceFreeRelevanceNote(row.note, resultPassages));
 }
 
 function reflectionTakeawayIsSafe(
