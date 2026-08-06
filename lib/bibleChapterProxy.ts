@@ -28,6 +28,34 @@ function isTransientFetchError(error: unknown): boolean {
   return typeof message === 'string' && /failed to send a request|network request failed/i.test(message);
 }
 
+// Bound every proxy round-trip: React Native's fetch has no default deadline,
+// so a connection that silently dies mid-request would otherwise leave the
+// reader's chapter spinner up forever — and, on the post-sign-in Home load,
+// hold the auth-handoff veil on screen with no way out. Wider than bibleApi's
+// 10s public-domain deadline because this path adds the edge function and a
+// possible upstream api.bible fetch.
+const INVOKE_TIMEOUT_MS = 15_000;
+
+async function invokeBibleChapter(args: {
+  body: Record<string, unknown>;
+  headers: Record<string, string>;
+}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), INVOKE_TIMEOUT_MS);
+  try {
+    const result = await supabase.functions.invoke('bible-chapter', {
+      ...args,
+      signal: controller.signal,
+    });
+    // An aborted fetch surfaces as a FunctionsFetchError, indistinguishable
+    // from a connectivity blip — the flag lets the caller skip the pointless
+    // transient retry after an already-long wait.
+    return { ...result, timedOut: controller.signal.aborted };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchProxyChapter(
   bookId: string,
   chapter: number,
@@ -46,10 +74,10 @@ export async function fetchProxyChapter(
     body: { translation, bookId, chapter },
     headers: { Authorization: `Bearer ${accessToken}` },
   };
-  let result = await supabase.functions.invoke('bible-chapter', args);
-  if (result.error && isTransientFetchError(result.error)) {
+  let result = await invokeBibleChapter(args);
+  if (result.error && !result.timedOut && isTransientFetchError(result.error)) {
     await new Promise(resolve => setTimeout(resolve, 400));
-    result = await supabase.functions.invoke('bible-chapter', args);
+    result = await invokeBibleChapter(args);
   }
   if (result.error) {
     throw new Error('Could not load this chapter.');

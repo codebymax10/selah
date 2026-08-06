@@ -170,7 +170,7 @@ async function movePendingDataToUser(targetScope: string) {
  */
 export function activateLocalDataScope(userId: string | null): Promise<void> {
   const targetScope = localDataScopeName(userId);
-  activationQueue = activationQueue.then(async () => {
+  const activation = activationQueue.then(async () => {
     const previousScope = activeScope;
     await migrateLegacyStorage(targetScope);
     if (
@@ -181,7 +181,11 @@ export function activateLocalDataScope(userId: string | null): Promise<void> {
     await AsyncStorage.setItem(scopedStorageKey(SCOPE_INITIALIZED_KEY, targetScope), 'true');
     activeScope = targetScope;
   });
-  return activationQueue;
+  // The caller sees the rejection, but the queue itself must absorb it: a
+  // rejected link would fail every later activation instantly — including the
+  // recovery screen's retries — leaving the app unusable until force-quit.
+  activationQueue = activation.catch(() => {});
+  return activation;
 }
 
 export async function clearLocalDataScope(userId?: string | null) {
