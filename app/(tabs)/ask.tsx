@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import Animated, { useAnimatedRef, useSharedValue } from 'react-native-reanimated';
-import { usePinScrollToEnd, useScreenKeyboardPad } from '@/lib/keyboardPad';
+import { usePinScrollToEnd, useScreenKeyboardLift } from '@/lib/keyboardPad';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { useSafeInsets } from '@/lib/useSafeInsets';
@@ -211,10 +211,12 @@ export default function AskScreen() {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const threadYRef = useRef(0);
   const pendingScrollRef = useRef(false);
-  // Android keyboard pad (see lib/keyboardPad). Pin-to-end only while the
+  // Android keyboard lift (see lib/keyboardPad). Pin-to-end only while the
   // follow-up box — the last thing in the thread — is focused; the landing
-  // input sits at the top, where pinning would scroll it away.
-  const { padStyle, keyboardHeight } = useScreenKeyboardPad();
+  // input sits at the top, where pinning would scroll it away (and short
+  // landing content keeps the lift at zero via its slack).
+  const { liftStyle, keyboardHeight, onViewportLayout, onContentSizeChange } =
+    useScreenKeyboardLift();
   const followUpFocused = useSharedValue(false);
   usePinScrollToEnd(keyboardHeight, scrollRef, followUpFocused);
   // A successful response is not necessarily viewed: the reader can leave while
@@ -641,9 +643,12 @@ export default function AskScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={[styles.container, { backgroundColor: colors.background }]}
     >
-      <Animated.View style={[styles.container, padStyle]}>
+      <View style={[styles.container, styles.keyboardClip]}>
+      <Animated.View style={[styles.container, liftStyle]}>
       <Animated.ScrollView
         ref={scrollRef}
+        onLayout={onViewportLayout}
+        onContentSizeChange={onContentSizeChange}
         contentContainerStyle={[
           styles.content,
           { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 108 },
@@ -885,12 +890,14 @@ export default function AskScreen() {
         )}
       </Animated.ScrollView>
       </Animated.View>
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  keyboardClip: { overflow: 'hidden' },
   content: {
     paddingHorizontal: 18,
     gap: 16,

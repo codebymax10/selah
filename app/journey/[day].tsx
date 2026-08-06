@@ -42,7 +42,7 @@ import { setVerseTarget } from '@/lib/verseTarget';
 import { useLastRead } from '@/lib/useLastRead';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import type { Translation } from '@/constants/BibleBooks';
-import type { ScriptureSourcePayload } from '@/lib/openRouterProxy';
+import { GuestLimitError, type ScriptureSourcePayload } from '@/lib/openRouterProxy';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // By Lamplight.
@@ -411,7 +411,17 @@ export default function JourneyDayScreen() {
       setExplainDone(true);
     } catch (e) {
       if (seq !== explainSeqRef.current) return;
-      setExplainError(e instanceof Error ? e.message : 'Couldn’t write the explanation. Please try again.');
+      // GuestLimitError's message is empty (the upsell modal is the one surface
+      // that explains it) — but this section auto-opens, so a wordless body here
+      // reads as broken. Give it a quiet line; "Try again" works once they've
+      // created an account.
+      setExplainError(
+        e instanceof GuestLimitError
+          ? 'The free explanations are used up for now.'
+          : e instanceof Error && e.message
+            ? e.message
+            : 'Couldn’t write the explanation. Please try again.',
+      );
       setExplaining(false);
     }
   }, [day, journey, passageText, explaining, reference, scriptureSource, setDayExplanation, dayIndex, translation]);
@@ -1012,7 +1022,13 @@ function ReflectBlock({
       setQuestion(q);
       setLoadingQuestion(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t shape a question. Please try again.');
+      if (e instanceof GuestLimitError) {
+        // The upsell modal already told them — fold back to the closed row
+        // instead of leaving a bare "REFLECT" label with an empty error body.
+        setOpen(false);
+      } else {
+        setError(e instanceof Error && e.message ? e.message : 'Couldn’t shape a question. Please try again.');
+      }
       setLoadingQuestion(false);
     }
   }
@@ -1044,8 +1060,11 @@ function ReflectBlock({
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
       // GuestLimitError carries an empty message (the upsell modal already
-      // showed); anything else gets a calm inline retry.
-      setSubmitError(e instanceof Error ? e.message : 'Couldn’t respond right now. Please try again.');
+      // showed) — keep the inline area quiet; the input and button remain.
+      // Anything else gets a calm inline retry.
+      if (!(e instanceof GuestLimitError)) {
+        setSubmitError(e instanceof Error && e.message ? e.message : 'Couldn’t respond right now. Please try again.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -1160,7 +1179,13 @@ function PrayBlock({
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setPrayer(result);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t write a prayer right now. Please try again.');
+      if (e instanceof GuestLimitError) {
+        // Upsell modal already showed — fold back to the closed row rather than
+        // leaving "A PRAYER" with an empty error body.
+        setOpen(false);
+      } else {
+        setError(e instanceof Error && e.message ? e.message : 'Couldn’t write a prayer right now. Please try again.');
+      }
     } finally {
       setLoading(false);
     }

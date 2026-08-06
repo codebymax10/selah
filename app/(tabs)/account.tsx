@@ -31,7 +31,7 @@ import Animated, {
   withDelay,
   Easing,
 } from 'react-native-reanimated';
-import { useModalKeyboardPad } from '@/lib/keyboardPad';
+import { useModalKeyboardLift } from '@/lib/keyboardPad';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { useLibrary } from '@/lib/useLibrary';
@@ -261,10 +261,11 @@ export default function AccountScreen() {
 
   // sheets / editing
   const [editingName, setEditingName] = useState(false);
-  // Android keyboard pad for the centered edit-name / support dialogs (see
-  // lib/keyboardPad). Padding the overlay excludes the keyboard from the
-  // centering area, so the sheet re-centers fully above it.
-  const { padStyle: modalKeyboardPad } = useModalKeyboardPad();
+  // Android keyboard lift for the centered edit-name / support dialogs (see
+  // lib/keyboardPad). 'center' lifts the sheet by half the keyboard — the same
+  // place bottom-padding the overlay used to re-center it, without the layout
+  // cost. The lift wraps the sheet, not the overlay, so the dim stays put.
+  const { liftStyle: modalKeyboardLift } = useModalKeyboardLift('center');
   const [nameDraft, setNameDraft] = useState('');
   const [experienceSheet, setExperienceSheet] = useState(false);
   const [translationSheet, setTranslationSheet] = useState(false);
@@ -763,8 +764,8 @@ export default function AccountScreen() {
 
       {/* Edit name */}
       <Modal visible={editingName} animationType="fade" transparent onRequestClose={() => setEditingName(false)}>
-        <Animated.View style={[styles.flex, modalKeyboardPad]}>
         <Pressable style={styles.overlay} onPress={() => setEditingName(false)}>
+          <Animated.View style={[styles.sheetLift, modalKeyboardLift]}>
           <Pressable style={[styles.nameSheet, { backgroundColor: p.sheet, shadowColor: p.shadow }]} onPress={() => {}}>
             <Text style={[styles.sheetKicker, { color: p.ink3 }]}>Your name</Text>
             <TextInput
@@ -787,8 +788,8 @@ export default function AccountScreen() {
               </Pressable>
             </View>
           </Pressable>
+          </Animated.View>
         </Pressable>
-        </Animated.View>
       </Modal>
 
       {/* Support compose — feedback / problem report */}
@@ -797,8 +798,8 @@ export default function AccountScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.flex}
         >
-          <Animated.View style={[styles.flex, modalKeyboardPad]}>
           <Pressable style={styles.overlay} onPress={closeSupport}>
+            <Animated.View style={[styles.sheetLift, modalKeyboardLift]}>
             <Pressable style={[styles.nameSheet, { backgroundColor: p.sheet, shadowColor: p.shadow }]} onPress={() => {}}>
               <Text style={[styles.supportTitle, { color: p.ink }]}>
                 {supportKind === 'problem' ? 'Report a problem' : 'Send feedback'}
@@ -845,8 +846,8 @@ export default function AccountScreen() {
                 </Pressable>
               </View>
             </Pressable>
+            </Animated.View>
           </Pressable>
-          </Animated.View>
         </KeyboardAvoidingView>
       </Modal>
 
@@ -1330,6 +1331,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 32,
   },
+  sheetLift: { alignSelf: 'stretch' },
   nameSheet: {
     width: '100%',
     borderRadius: 22,

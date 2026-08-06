@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { useSafeInsets } from '@/lib/useSafeInsets';
 import ReAnimated, { useAnimatedRef, useSharedValue } from 'react-native-reanimated';
-import { useModalKeyboardPad, usePinScrollToEnd } from '@/lib/keyboardPad';
+import { useModalKeyboardLift, useModalKeyboardPad, usePinScrollToEnd } from '@/lib/keyboardPad';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
@@ -166,13 +166,19 @@ export default function LibraryScreen() {
   // last content), gated on being open so the Library search keyboard never
   // triggers it. The reflection modal instead scrolls the focused answer into
   // view — it has several inputs, so pin-to-end would jump to the wrong one.
-  const { padStyle: modalKeyboardPad, keyboardHeight: modalKeyboardHeight } = useModalKeyboardPad();
+  const { padStyle: modalKeyboardPad } = useModalKeyboardPad();
+  const {
+    liftStyle: noteKeyboardLift,
+    keyboardHeight: noteKeyboardHeight,
+    onViewportLayout: onNoteViewportLayout,
+    onContentSizeChange: onNoteContentSizeChange,
+  } = useModalKeyboardLift();
   const noteScrollRef = useAnimatedRef<ReAnimated.ScrollView>();
   const notePinEnabled = useSharedValue(false);
   useEffect(() => {
     notePinEnabled.value = editNote !== null;
   }, [editNote, notePinEnabled]);
-  usePinScrollToEnd(modalKeyboardHeight, noteScrollRef, notePinEnabled);
+  usePinScrollToEnd(noteKeyboardHeight, noteScrollRef, notePinEnabled);
   const reflectionScrollRef = useRef<ScrollView>(null);
   const reflectionItemYsRef = useRef<number[]>([]);
   const focusedReflectionRef = useRef<number | null>(null);
@@ -865,7 +871,8 @@ export default function LibraryScreen() {
 
           {/* The body scrolls: a long verse range can outgrow the screen, and
               the writing card must stay reachable below it. */}
-          <ReAnimated.View style={[styles.noteModalBody, modalKeyboardPad]}>
+          <View style={[styles.noteModalBody, styles.keyboardClip]}>
+          <ReAnimated.View style={[styles.noteModalBody, noteKeyboardLift]}>
           <ReAnimated.ScrollView
             ref={noteScrollRef}
             style={styles.noteModalBody}
@@ -873,6 +880,8 @@ export default function LibraryScreen() {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
+            onLayout={onNoteViewportLayout}
+            onContentSizeChange={onNoteContentSizeChange}
           >
             {/* Verse */}
             <Text style={[styles.noteSectionLabel, { color: colors.accent }]}>
@@ -900,6 +909,7 @@ export default function LibraryScreen() {
             </View>
           </ReAnimated.ScrollView>
           </ReAnimated.View>
+          </View>
         </View>
       </Modal>
 
@@ -1374,6 +1384,7 @@ const styles = StyleSheet.create({
   noteModalBody: {
     flex: 1,
   },
+  keyboardClip: { overflow: 'hidden' },
   noteModalContent: {
     paddingBottom: 24,
   },

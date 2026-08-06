@@ -28,7 +28,7 @@ import ReAnimated, {
   Easing,
   runOnJS,
 } from 'react-native-reanimated';
-import { useModalKeyboardPad, usePinScrollToEnd } from '@/lib/keyboardPad';
+import { useModalKeyboardLift, usePinScrollToEnd } from '@/lib/keyboardPad';
 import { useFocusEffect } from 'expo-router';
 import { useSafeInsets } from '@/lib/useSafeInsets';
 import { BlurView } from 'expo-blur';
@@ -715,13 +715,25 @@ export default function BibleScreen() {
   const [aiError, setAiError] = useState<string | null>(null);
 
   const [reflectVisible, setReflectVisible] = useState(false);
-  // Android keyboard pad for the note + reflect modals (see lib/keyboardPad —
-  // inside an RN Modal only the keyboardDidShow fallback works). One pad
-  // serves both (only one modal is open at a time); each modal pins its own
-  // scroll to the end — the writing card / answer input is the last content —
-  // gated on its modal actually being open, so the search modal's keyboard
-  // (input at the top) never triggers a pin.
-  const { padStyle: modalKeyboardPad, keyboardHeight: modalKeyboardHeight } = useModalKeyboardPad();
+  // Android keyboard lifts for the note + reflect modals (see lib/keyboardPad —
+  // inside an RN Modal only the keyboardDidShow fallback works). One lift per
+  // modal (their content measurements must not bleed into each other); each
+  // modal pins its own scroll to the end — the writing card / answer input is
+  // the last content — gated on its modal actually being open, so the search
+  // modal's keyboard (input at the top) never triggers a pin. The reflect
+  // modal's content is centered (flexGrow), so it anchors on an inner wrapper.
+  const {
+    liftStyle: noteKeyboardLift,
+    keyboardHeight: noteKeyboardHeight,
+    onViewportLayout: onNoteViewportLayout,
+    onContentSizeChange: onNoteContentSizeChange,
+  } = useModalKeyboardLift();
+  const {
+    liftStyle: reflectKeyboardLift,
+    keyboardHeight: reflectKeyboardHeight,
+    onViewportLayout: onReflectViewportLayout,
+    onAnchorLayout: onReflectAnchorLayout,
+  } = useModalKeyboardLift();
   const noteScrollRef = useAnimatedRef<ReAnimated.ScrollView>();
   const reflectScrollRef = useAnimatedRef<ReAnimated.ScrollView>();
   const notePinEnabled = useSharedValue(false);
@@ -732,8 +744,8 @@ export default function BibleScreen() {
   useEffect(() => {
     reflectPinEnabled.value = reflectVisible;
   }, [reflectVisible, reflectPinEnabled]);
-  usePinScrollToEnd(modalKeyboardHeight, noteScrollRef, notePinEnabled);
-  usePinScrollToEnd(modalKeyboardHeight, reflectScrollRef, reflectPinEnabled);
+  usePinScrollToEnd(noteKeyboardHeight, noteScrollRef, notePinEnabled);
+  usePinScrollToEnd(reflectKeyboardHeight, reflectScrollRef, reflectPinEnabled);
   // Questions arrive one at a time: the opening question is grounded in the
   // chapter, each next one is generated from what the reader just wrote. They
   // accumulate here alongside the parallel answers as the pause unfolds.
@@ -2358,7 +2370,8 @@ export default function BibleScreen() {
 
           {/* The body scrolls: a long verse range can outgrow the screen, and
               the writing card must stay reachable below it. */}
-          <ReAnimated.View style={[styles.noteModalBody, modalKeyboardPad]}>
+          <View style={[styles.noteModalBody, styles.keyboardClip]}>
+          <ReAnimated.View style={[styles.noteModalBody, noteKeyboardLift]}>
           <ReAnimated.ScrollView
             ref={noteScrollRef}
             style={styles.noteModalBody}
@@ -2366,6 +2379,8 @@ export default function BibleScreen() {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
+            onLayout={onNoteViewportLayout}
+            onContentSizeChange={onNoteContentSizeChange}
           >
             {/* Verse */}
             <Text style={[styles.noteSectionLabel, { color: colors.accent }]}>
@@ -2393,6 +2408,7 @@ export default function BibleScreen() {
             </View>
           </ReAnimated.ScrollView>
           </ReAnimated.View>
+          </View>
         </View>
       </Modal>
 
@@ -2510,13 +2526,18 @@ export default function BibleScreen() {
               </View>
             </ScrollView>
           ) : (
-            <ReAnimated.View style={[styles.noteModalBody, modalKeyboardPad]}>
+            <View style={[styles.noteModalBody, styles.keyboardClip]}>
+            <ReAnimated.View style={[styles.noteModalBody, reflectKeyboardLift]}>
             <ReAnimated.ScrollView
               ref={reflectScrollRef}
               contentContainerStyle={[styles.reflectBody, { paddingBottom: insets.bottom + 28 }]}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
+              onLayout={onReflectViewportLayout}
             >
+              {/* reflectBody flexGrows and centers, so the lift anchors on this
+                  wrapper — the real extent of the content. */}
+              <View onLayout={onReflectAnchorLayout}>
               <Text style={[styles.reflectReference, { color: colors.accent }]}>
                 {bookName} {chapter} · {translation.toUpperCase()}
               </Text>
@@ -2591,8 +2612,10 @@ export default function BibleScreen() {
                   )}
                 </Pressable>
               </View>
+              </View>
             </ReAnimated.ScrollView>
             </ReAnimated.View>
+            </View>
           )}
 
           {/* Tapping a "verse 6" link in a question reveals the verse here. An
@@ -3542,6 +3565,7 @@ const styles = StyleSheet.create({
   noteModalBody: {
     flex: 1,
   },
+  keyboardClip: { overflow: 'hidden' },
   noteModalContent: {
     paddingBottom: 24,
   },

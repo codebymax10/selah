@@ -23,14 +23,13 @@ import Animated, {
   ReduceMotion,
   runOnUI,
   scrollTo,
-  useAnimatedKeyboard,
-  useAnimatedReaction,
   useAnimatedRef,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
 import WrapText from '@/components/WrapText';
+import { usePinScrollToEnd, useScreenKeyboardLift } from '@/lib/keyboardPad';
 import {
   completeStagedOnboarding,
   EXPERIENCE_LABELS,
@@ -235,23 +234,21 @@ export default function OnboardingScreen() {
     track('onboarding_step_viewed', { step: STEP_NAMES[step] ?? String(step), step_index: step });
   }, [step, onboarded]);
 
-  // Android edge-to-edge never resizes the window (adjustResize is a no-op) and
-  // KeyboardAvoidingView only jumps after keyboardDidShow. useAnimatedKeyboard
-  // tracks the keyboard frame-by-frame, so padding + pinning the scroll to the
-  // end glides the custom field up in sync with the keyboard, like iOS.
-  const keyboard = useAnimatedKeyboard({
-    isStatusBarTranslucentAndroid: true,
-    isNavigationBarTranslucentAndroid: true,
-  });
-  const keyboardPad = useAnimatedStyle(() => ({
-    paddingBottom: IS_ANDROID ? keyboard.height.value : 0,
+  // Android keyboard lift (see lib/keyboardPad): the scroll area gets the
+  // slack-capped lift, anchored on the step view's layout — the content
+  // container flexGrows and the name step centers, so onContentSizeChange
+  // wouldn't reveal where the real content ends. The footer always needs the
+  // full keyboard height to stay above it.
+  const {
+    liftStyle: scrollLift,
+    keyboardHeight,
+    onViewportLayout,
+    onAnchorLayout,
+  } = useScreenKeyboardLift();
+  const footerLift = useAnimatedStyle(() => ({
+    transform: [{ translateY: IS_ANDROID ? -keyboardHeight.value : 0 }],
   }));
-  useAnimatedReaction(
-    () => keyboard.height.value,
-    (h, prev) => {
-      if (IS_ANDROID && h > 0 && h !== prev) scrollTo(scrollRef, 0, 100000, false);
-    }
-  );
+  usePinScrollToEnd(keyboardHeight, scrollRef);
   const resetScroll = () => {
     runOnUI(() => {
       scrollTo(scrollRef, 0, 0, false);
@@ -518,7 +515,7 @@ export default function OnboardingScreen() {
         </>
       )}
 
-      <Animated.View style={[styles.keyboardFrame, keyboardPad]}>
+      <View style={styles.keyboardFrame}>
       <View style={[styles.topBar, { paddingTop: insets.top + 12 }]}>
         <Pressable
           onPress={goBack}
@@ -543,17 +540,27 @@ export default function OnboardingScreen() {
         <View style={styles.backButton} />
       </View>
 
+      {/* Static clip window below the top bar: the lifts inside slide up with
+          the keyboard, so the top bar never moves and risen content is
+          clipped instead of overlapping the progress track. */}
+      <View style={styles.liftClip}>
+      <Animated.View style={[styles.liftBody, scrollLift]}>
       <Animated.ScrollView
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        onLayout={onViewportLayout}
         contentContainerStyle={[
           styles.content,
           centered && styles.contentCentered,
           { paddingBottom: insets.bottom + 40 },
         ]}
       >
-        <Animated.View key={step} entering={step === 0 ? WELCOME_ENTERING : STEP_ENTERING}>
+        <Animated.View
+          key={step}
+          entering={step === 0 ? WELCOME_ENTERING : STEP_ENTERING}
+          onLayout={onAnchorLayout}
+        >
           {step === 6 && (
             <View style={[styles.datelineRow, centered && styles.datelineRowCentered]}>
               <View style={[styles.datelineTick, { backgroundColor: p.accent }]} />
@@ -780,7 +787,9 @@ export default function OnboardingScreen() {
           )}
         </Animated.View>
       </Animated.ScrollView>
+      </Animated.View>
 
+      <Animated.View style={footerLift}>
       {footerStep && (
         <View style={[styles.footer, { paddingBottom: insets.bottom + 24 }]}>
           {step === 0 ? (
@@ -860,6 +869,8 @@ export default function OnboardingScreen() {
         </View>
       )}
       </Animated.View>
+      </View>
+      </View>
     </KeyboardAvoidingView>
   );
 }
@@ -988,6 +999,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   keyboardFrame: {
+    flex: 1,
+  },
+  liftClip: {
+    flex: 1,
+    overflow: 'hidden',
+  },
+  liftBody: {
     flex: 1,
   },
   topBar: {
