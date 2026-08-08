@@ -44,7 +44,11 @@ const IS_ANDROID = Platform.OS === 'android';
 // reached. Top-anchored content doesn't move when bottom padding grows, so
 // the per-frame relayout cost has no visible stutter there.
 
-function useKeyboardLiftStyle(keyboardHeight: SharedValue<number>, center: boolean) {
+// `gap` reserves that many dp of the measured slack, so lifted content stops
+// `gap` above the keyboard instead of flush against it — needed on screens
+// whose footer also rides the keyboard (onboarding's Continue), where "flush
+// against the keyboard" means flush against the footer.
+function useKeyboardLiftStyle(keyboardHeight: SharedValue<number>, center: boolean, gap = 0) {
   const viewportH = useSharedValue(0);
   const contentBottom = useSharedValue(0);
   const anchorBottom = useSharedValue(0);
@@ -74,7 +78,7 @@ function useKeyboardLiftStyle(keyboardHeight: SharedValue<number>, center: boole
           ? 0
           : center
             ? -keyboardHeight.value / 2
-            : -Math.max(0, keyboardHeight.value - smoothSlack.value),
+            : -Math.max(0, keyboardHeight.value - Math.max(0, smoothSlack.value - gap)),
       },
     ],
   }));
@@ -92,12 +96,12 @@ function useKeyboardLiftStyle(keyboardHeight: SharedValue<number>, center: boole
 
 // Plain screens (no RN Modal): useAnimatedKeyboard tracks the keyboard
 // frame-by-frame, so the lift glides up in sync with it, like iOS.
-export function useScreenKeyboardLift() {
+export function useScreenKeyboardLift(gap = 0) {
   const keyboard = useAnimatedKeyboard({
     isStatusBarTranslucentAndroid: true,
     isNavigationBarTranslucentAndroid: true,
   });
-  return { keyboardHeight: keyboard.height, ...useKeyboardLiftStyle(keyboard.height, false) };
+  return { keyboardHeight: keyboard.height, ...useKeyboardLiftStyle(keyboard.height, false, gap) };
 }
 
 // Inside an RN Modal the IME insets go to the Modal's own window, so

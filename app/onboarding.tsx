@@ -244,7 +244,7 @@ export default function OnboardingScreen() {
     keyboardHeight,
     onViewportLayout,
     onAnchorLayout,
-  } = useScreenKeyboardLift();
+  } = useScreenKeyboardLift(28); // gap: the footer lifts with the keyboard, so "just above the keyboard" is the footer's top edge — keep content clear of it
   const footerLift = useAnimatedStyle(() => ({
     transform: [{ translateY: IS_ANDROID ? -keyboardHeight.value : 0 }],
   }));
@@ -674,10 +674,21 @@ export default function OnboardingScreen() {
                 style={[styles.prompt, styles.centerText, { color: p.ink }]}
               />
               <View style={styles.nameFieldWrap}>
+                {/* Android draws the cursor at the trailing edge of a centered
+                    native placeholder, so the hint is our own Text there and
+                    the input stays hint-less (cursor sits dead center). */}
+                {IS_ANDROID && name === '' && (
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.nameInputCentered, styles.namePlaceholder, { color: p.ink4 }]}
+                  >
+                    your name
+                  </Text>
+                )}
                 <TextInput
                   value={name}
                   onChangeText={setName}
-                  placeholder="your name"
+                  placeholder={IS_ANDROID ? undefined : 'your name'}
                   placeholderTextColor={p.ink4}
                   selectionColor={p.accent}
                   autoCapitalize="words"
@@ -1146,6 +1157,12 @@ const styles = StyleSheet.create({
   nameRuleCentered: {
     height: 1.5,
     borderRadius: 1,
+  },
+  namePlaceholder: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
   },
 
   // Subtle option boxes — faint fill + soft warm hairline; selected gets a soft accent wash
