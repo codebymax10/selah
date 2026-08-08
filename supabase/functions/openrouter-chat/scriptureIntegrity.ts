@@ -268,10 +268,22 @@ export function referenceFreeInterpretation(
   _passageTexts: string[],
 ): boolean {
   // Interpretation may naturally reuse short biblical wording ("Jesus wept",
-  // "God is love") without claiming a quotation. Quotation marks, attribution,
-  // and all named references are still rejected above; exact quotes remain
-  // available only through the structured server-rendered Scripture path.
-  return referenceFreeText(content);
+  // "God is love") without claiming a quotation. Quotation marks and all
+  // named references are still rejected; exact quotes remain available only
+  // through the structured server-rendered Scripture path. Attribution
+  // ("this passage reminds us...") is allowed here for the same reason it is
+  // in relevance notes: every interpretation surface renders beside the real
+  // server-rendered passage text, so pointing at it is interpretation, not a
+  // claimed quotation — and devotional prose can hardly avoid it (the
+  // journey-day explanation converged on "this passage reminds us" on every
+  // attempt and failed closed).
+  const clean = content.trim();
+  return (
+    clean.length > 0 &&
+    !BARE_CHAPTER_VERSE_RE.test(clean) &&
+    !MIDSENTENCE_NAME_NUMBER_RE.test(clean) &&
+    !hasUnverifiedScriptureSyntax(clean, false, true)
+  );
 }
 
 function exactSourceQuote(source: string, requested: string): string | null {

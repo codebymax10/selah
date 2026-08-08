@@ -367,6 +367,39 @@ test('interpretation-only text rejects named references and direct quotations', 
   );
 });
 
+test('interpretation text allows attribution to the passage it rides beside', async () => {
+  const { referenceFreeInterpretation } = await loadIntegrity();
+
+  // The journey-day devotional converged on this phrasing on every attempt and
+  // failed closed (Aug 8 2026): attribution is interpretation when the real
+  // passage text is rendered beside it.
+  assert.equal(
+    referenceFreeInterpretation(
+      'Yet this passage reminds us that the Creator of the universe never grows weary and possesses a depth of understanding far beyond our own.',
+      ['Do you not know? Have you not heard? The Lord is the everlasting God.'],
+    ),
+    true,
+  );
+  assert.equal(
+    referenceFreeInterpretation('Scripture teaches that God meets us in our weakness.', []),
+    true,
+  );
+
+  // Quotes, named references, and verse numbers stay banned in interpretation.
+  assert.equal(
+    referenceFreeInterpretation('This passage says “God will remove every fear.”', []),
+    false,
+  );
+  assert.equal(
+    referenceFreeInterpretation('Isaiah 40:31 reminds us that God renews strength.', []),
+    false,
+  );
+  assert.equal(
+    referenceFreeInterpretation('Verse 31 promises renewed strength.', []),
+    false,
+  );
+});
+
 test('interpretation text allows ordinary numbers while still blocking reference forms', async () => {
   const { referenceFreeText, renderStructuredScriptureResponse } = await loadIntegrity();
   assert.equal(typeof referenceFreeText, 'function');
