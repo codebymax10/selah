@@ -1,0 +1,215 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { parseChapterContent } from '../supabase/functions/bible-chapter/parse.ts';
+import { API_BIBLE_IDS, BOOKS } from '../supabase/functions/bible-chapter/books.ts';
+
+// Fixtures mirror real api.bible responses captured live during design
+// (NLT Genesis 1 with include-verse-numbers=true, NIV Psalm 23 poetry).
+
+// Prose: one paragraph, verse-number tags interleaved with scripture text.
+// The number nodes live inside "verse" tags and carry NO verseId — the parser
+// must exclude them without any special-casing.
+const PROSE_PARA = [
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'm' },
+    items: [
+      {
+        name: 'verse',
+        type: 'tag',
+        attrs: { number: '1', style: 'v', sid: 'GEN 1:1' },
+        items: [{ text: '1', type: 'text' }],
+      },
+      {
+        text: 'In the beginning God created the heavens and the earth.',
+        type: 'text',
+        attrs: { verseId: 'GEN.1.1', verseOrgIds: ['GEN.1.1'] },
+      },
+      { text: ' ', type: 'text', attrs: { verseId: 'GEN.1.1', verseOrgIds: ['GEN.1.1'] } },
+      {
+        name: 'verse',
+        type: 'tag',
+        attrs: { number: '2', style: 'v', sid: 'GEN 1:2' },
+        items: [{ text: '2', type: 'text' }],
+      },
+      {
+        text: 'The earth was formless and empty.',
+        type: 'text',
+        attrs: { verseId: 'GEN.1.2', verseOrgIds: ['GEN.1.2'] },
+      },
+    ],
+  },
+];
+
+test('prose: verses split by verseId, number nodes excluded', () => {
+  const verses = parseChapterContent(PROSE_PARA, 'Genesis', 1);
+  assert.deepEqual(verses, [
+    { book_name: 'Genesis', chapter: 1, verse: 1, text: 'In the beginning God created the heavens and the earth.' },
+    { book_name: 'Genesis', chapter: 1, verse: 2, text: 'The earth was formless and empty.' },
+  ]);
+});
+
+// Poetry: one verse's text fragments span multiple paragraph tags (q1/q2
+// lines). Fragments must join into one verse with single spaces.
+const POETRY_PARAS = [
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'q1' },
+    items: [
+      { text: 'The Lord is my shepherd,', type: 'text', attrs: { verseId: 'PSA.23.1' } },
+    ],
+  },
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'q2' },
+    items: [
+      { text: 'I lack nothing.', type: 'text', attrs: { verseId: 'PSA.23.1' } },
+    ],
+  },
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'q1' },
+    items: [
+      { text: 'He makes me lie down in green pastures,', type: 'text', attrs: { verseId: 'PSA.23.2' } },
+    ],
+  },
+];
+
+test('poetry: fragments across paragraphs join into one verse', () => {
+  const verses = parseChapterContent(POETRY_PARAS, 'Psalms', 23);
+  assert.deepEqual(verses, [
+    { book_name: 'Psalms', chapter: 23, verse: 1, text: 'The Lord is my shepherd, I lack nothing.' },
+    { book_name: 'Psalms', chapter: 23, verse: 2, text: 'He makes me lie down in green pastures,' },
+  ]);
+});
+
+// NLT poetry, captured live (Genesis 1:26–27 with include-verse-numbers=true):
+// verse 27's text nodes carry NO verseId. Its start is marked only by a
+// "verse" milestone tag (whose items are the printed digits — not scripture),
+// and continuation lines only by a paragraph-level vid ("GEN 1:27"). The old
+// verseId-only parser dropped the whole verse.
+const NLT_POETRY_PARAS = [
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'pm' },
+    items: [
+      { name: 'verse', type: 'tag', attrs: { number: '26', style: 'v', sid: 'GEN 1:26' }, items: [{ text: '26', type: 'text' }] },
+      { text: 'Then God said, “Let us make human beings', type: 'text', attrs: { verseId: 'GEN.1.26', verseOrgIds: ['GEN.1.26'] } },
+      { text: ' in our image, to be like us.”', type: 'text', attrs: { verseId: 'GEN.1.26', verseOrgIds: ['GEN.1.26'] } },
+    ],
+  },
+  { name: 'para', type: 'tag', attrs: { style: 'b' }, items: [] },
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'qm1' },
+    items: [
+      { name: 'verse', type: 'tag', attrs: { number: '27', style: 'v', sid: 'GEN 1:27' }, items: [{ text: '27', type: 'text' }] },
+      { text: 'So God created human beings', type: 'text' },
+      { text: ' in his own image.', type: 'text' },
+    ],
+  },
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'qm2', vid: 'GEN 1:27' },
+    items: [{ text: 'In the image of God he created them;', type: 'text' }],
+  },
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'qm2', vid: 'GEN 1:27' },
+    items: [{ text: 'male and female he created them.', type: 'text' }],
+  },
+  {
+    name: 'para',
+    type: 'tag',
+    attrs: { style: 'pm' },
+    items: [
+      { name: 'verse', type: 'tag', attrs: { number: '28', style: 'v', sid: 'GEN 1:28' }, items: [{ text: '28', type: 'text' }] },
+      { text: 'Then God blessed them.', type: 'text', attrs: { verseId: 'GEN.1.28', verseOrgIds: ['GEN.1.28'] } },
+    ],
+  },
+];
+
+test('NLT poetry: verse with no per-node verseId is kept, number digits excluded', () => {
+  const verses = parseChapterContent(NLT_POETRY_PARAS, 'Genesis', 1);
+  assert.deepEqual(verses, [
+    { book_name: 'Genesis', chapter: 1, verse: 26, text: 'Then God said, “Let us make human beings in our image, to be like us.”' },
+    { book_name: 'Genesis', chapter: 1, verse: 27, text: 'So God created human beings in his own image. In the image of God he created them; male and female he created them.' },
+    { book_name: 'Genesis', chapter: 1, verse: 28, text: 'Then God blessed them.' },
+  ]);
+});
+
+test('merged verse range lands on its first verse number', () => {
+  const verses = parseChapterContent(
+    [{ name: 'para', type: 'tag', items: [
+      { text: 'Merged verse text.', type: 'text', attrs: { verseId: 'ROM.3.25-ROM.3.26' } },
+    ] }],
+    'Romans',
+    3,
+  );
+  assert.deepEqual(verses, [
+    { book_name: 'Romans', chapter: 3, verse: 25, text: 'Merged verse text.' },
+  ]);
+});
+
+// A bridged verse can be announced by a milestone number ("1-2"), an sid/vid
+// ref ("GEN 1:1-2") or a verseId range — every path must agree on the FIRST
+// number, or the chapter is cached (permanently, server-side) with a hole where
+// verse 1 should be.
+test('bridged verse ranges key to their first verse on every marker path', () => {
+  const from = nodes => parseChapterContent(nodes, 'Genesis', 1)[0]?.verse;
+
+  assert.equal(
+    from([{ name: 'para', type: 'tag', items: [
+      { name: 'verse', type: 'tag', attrs: { number: '1-2', style: 'v', sid: 'GEN 1:1-2' }, items: [{ text: '1-2', type: 'text' }] },
+      { text: 'Bridged prose.', type: 'text' },
+    ] }]),
+    1,
+  );
+  assert.equal(
+    from([{ name: 'para', type: 'tag', items: [
+      { name: 'verse', type: 'tag', attrs: { sid: 'GEN 1:1-2', style: 'v' }, items: [] },
+      { text: 'Bridged prose.', type: 'text' },
+    ] }]),
+    1,
+  );
+  assert.equal(
+    from([{ name: 'para', type: 'tag', attrs: { style: 'qm2', vid: 'GEN 1:1-2' }, items: [
+      { text: 'Bridged poetry.', type: 'text' },
+    ] }]),
+    1,
+  );
+  assert.equal(
+    from([{ name: 'para', type: 'tag', items: [
+      { text: 'Bridged prose.', type: 'text', attrs: { verseId: 'GEN.1.1-GEN.1.2' } },
+    ] }]),
+    1,
+  );
+});
+
+test('garbage content yields no verses instead of throwing', () => {
+  assert.deepEqual(parseChapterContent(null, 'Genesis', 1), []);
+  assert.deepEqual(parseChapterContent('nonsense', 'Genesis', 1), []);
+  assert.deepEqual(parseChapterContent([{ text: 'headline, no verseId', type: 'text' }], 'Genesis', 1), []);
+});
+
+// The whole canon must be addressable: every app bookId maps to an OSIS code,
+// and both licensed translations have a bible id.
+test('book map covers all 66 books; bible ids present', () => {
+  assert.equal(Object.keys(BOOKS).length, 66);
+  for (const [id, entry] of Object.entries(BOOKS)) {
+    assert.ok(/^[1-3A-Z]{3}$/.test(entry.osis), `${id} osis ${entry.osis}`);
+    assert.ok(entry.chapters >= 1, id);
+    assert.ok(entry.name.length > 0, id);
+  }
+  assert.ok(API_BIBLE_IDS.niv);
+  assert.ok(API_BIBLE_IDS.nlt);
+});

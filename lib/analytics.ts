@@ -1,0 +1,119 @@
+import { posthog } from '@/lib/posthog';
+
+// The single choke point for product analytics. Every event the app sends
+// lives in EventProps below — screens call track(), never posthog.capture().
+//
+// PRIVACY RULE — event names and coarse properties only. Never send free text:
+// no prayers, reflection answers, Ask questions, AI responses, note contents,
+// or user-typed journey topics (a custom journey's title/subtitle derive from
+// what the user typed — never send them). Book/chapter granularity is the
+// ceiling; no verse-level references. To add an event, add it here so its
+// properties pass this rule at one review point.
+
+type EventProps = {
+  // Activation + conversion
+  onboarding_step_viewed: { step: string; step_index: number };
+  onboarding_completed: { auth_method: 'apple' | 'google' | 'guest'; join_reason: string; experience: string };
+  user_signed_in: { provider: 'apple' | 'google' };
+  guest_session_started: { screen: 'sign_in' | 'onboarding' };
+  account_upgraded: { provider: 'apple' | 'google' };
+  upsell_shown: { feature: string | null };
+
+  // Ask
+  question_asked: { query_length: number; translation: string };
+  question_answered: { passage_count: number; translation: string };
+  answer_viewed: { passage_count: number; translation: string };
+  follow_up_asked: { thread_length: number; query_length: number };
+  insight_saved: { passage_count: number; translation: string };
+  passage_opened_from_ask: { book_name: string; chapter: number };
+
+  // Bible reader AI
+  explain_opened: { kind: string; translation: string };
+  explain_saved: { kind: string; translation: string };
+  reflect_started: { translation: string };
+
+  // Reading + library. chapter_read = the chapter stayed open ≥30s with the
+  // reader focused — "actually read", not a bounce. Deliberately no book or
+  // chapter number: WHAT people read isn't the question, THAT they read is.
+  chapter_read: { translation: string };
+  highlight_created: { verse_count: number };
+  note_created: { verse_count: number };
+
+  // Notifications
+  notification_optin: { granted: boolean; source: 'pre_prime' | 'account' };
+  notification_opened: { kind: string };
+
+  // Journeys
+  journey_started: { starter_key: string; day_count: number };
+  custom_journey_tapped: { signed_in: boolean };
+  journey_day_completed: { day_index: number; day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };
+  journey_completed: { day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };
+  /** Reader pushed past the "sealed for today" rest state into the next day. */
+  journey_read_ahead: { day_index: number; day_count: number };
+  /** We asked the OS for the rate-app sheet (it may silently decline to show). */
+  review_prompt_requested: { sealed_days: number };
+
+  // Library. saved_item_opened = a saved thing was revisited — the signal that
+  // saving is a retention feature, not a write-only drawer. Opening the Library
+  // itself is already covered by the global Screen event.
+  saved_item_opened: { kind: 'highlight' | 'note' | 'reflection' | 'insight' | 'explanation' };
+
+  // AI health. Graceful in-app failures never reach Sentry, so this is the only
+  // signal that an edge function/model is degrading. `operation` is the AI op
+  // name (explain, ask, reflect_question, ...), never user content.
+  ai_request_failed: { operation: string; reason: 'network' | 'timeout' | 'auth' | 'guest_limit' | 'server' | 'empty' };
+};
+
+export function track<E extends keyof EventProps>(event: E, props: EventProps[E]): void {
+  // `translation` doubles as a person property so any insight can be filtered
+  // by what the person currently reads — events keep it fresh automatically.
+  const translation = (props as Record<string, unknown>).translation;
+  posthog.capture(event, typeof translation === 'string' ? { ...props, $set: { translation } } : props);
+}
+
+// Traits that make people segmentable in PostHog (filter any chart by who the
+// person is). Same privacy ceiling as events: coarse enum-ish values only.
+// `name` is the one deliberate exception to the no-free-text rule: the
+// onboarding first name makes persons recognizable in the People list instead
+// of a wall of UUIDs. First name only. (The account email is also copied to the
+// person, but via identifyUser below — never through an event property.)
+type PersonProps = {
+  name: string;
+  join_reason: string;
+  experience: string;
+  auth_provider: 'apple' | 'google';
+  translation: string;
+};
+
+export function setPersonProperties(props: Partial<PersonProps>): void {
+  posthog.capture('$set', { $set: props });
+}
+
+// Identity follows the Supabase user id for everyone, guests included — the id
+// survives the guest→account upgrade (linkIdentity), so one person = one
+// lifetime in PostHog with no merge dance.
+//
+// The account email is the ONE identifier copied out of Supabase (deliberate,
+// Jul 2026): it makes a person recognizable in the People list. It is re-sent on
+// every identify, so existing accounts backfill on their next launch and an
+// address change follows. Guests have no email and are left without one — they
+// display by their onboarding first name instead. Erasure still holds:
+// delete-account deletes the whole PostHog person.
+export function identifyUser(
+  userId: string,
+  isGuest: boolean,
+  email?: string | null,
+): void {
+  posthog.identify(userId, {
+    $set: {
+      is_guest: isGuest,
+      ...(email ? { email } : {}),
+    },
+  });
+}
+
+export function resetAnalytics(): void {
+  // Build/OTA stamps survive this: they are applied in before_send, not as
+  // registered super properties (which reset() would wipe).
+  posthog.reset();
+}

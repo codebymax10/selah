@@ -1,0 +1,111 @@
+import { BIBLE_BOOKS } from '@/constants/BibleBooks';
+import type { BibleBook, Translation } from '@/constants/BibleBooks';
+import { fetchChapter } from '@/lib/bibleApi';
+import { callOpenRouterProxy } from '@/lib/openRouterProxy';
+
+export type SearchResult = {
+  bookId: string;
+  bookName: string;
+  chapter: number;
+  verse: number;
+  text: string;
+  relevanceNote: string;
+};
+
+type ClaudeRef = {
+  book: string;
+  chapter: number;
+  verse: number;
+  relevanceNote: string;
+};
+
+function normalise(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+const BOOK_LOOKUP = new Map<string, BibleBook>();
+for (const book of BIBLE_BOOKS) {
+  BOOK_LOOKUP.set(normalise(book.name), book);
+}
+// Common alternate names
+const ALTERNATES: [string, string][] = [
+  ['songofsongs', 'song+of+solomon'],
+  ['canticles', 'song+of+solomon'],
+  ['revelations', 'revelation'],
+  ['psalm', 'psalms'],
+  ['1stsamuel', '1+samuel'],
+  ['2ndsamuel', '2+samuel'],
+  ['1stkings', '1+kings'],
+  ['2ndkings', '2+kings'],
+  ['1stchronicles', '1+chronicles'],
+  ['2ndchronicles', '2+chronicles'],
+  ['1stcorinthians', '1+corinthians'],
+  ['2ndcorinthians', '2+corinthians'],
+  ['1stthessalonians', '1+thessalonians'],
+  ['2ndthessalonians', '2+thessalonians'],
+  ['1sttimothy', '1+timothy'],
+  ['2ndtimothy', '2+timothy'],
+  ['1stpeter', '1+peter'],
+  ['2ndpeter', '2+peter'],
+  ['1stjohn', '1+john'],
+  ['2ndjohn', '2+john'],
+  ['3rdjohn', '3+john'],
+];
+for (const [alt, id] of ALTERNATES) {
+  const book = BIBLE_BOOKS.find(b => b.id === id);
+  if (book) BOOK_LOOKUP.set(alt, book);
+}
+
+function findBook(name: string): BibleBook | undefined {
+  return BOOK_LOOKUP.get(normalise(name));
+}
+
+export async function searchVerses(
+  query: string,
+  translation: Translation,
+): Promise<SearchResult[]> {
+  const rawText = await callOpenRouterProxy(
+    'bible_search',
+    { query },
+    'Search request failed',
+  );
+
+  let refs: ClaudeRef[];
+  try {
+    const cleaned = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
+    const parsed = JSON.parse(cleaned) as { results: ClaudeRef[] };
+    refs = parsed.results ?? [];
+  } catch {
+    throw new Error('Could not parse search results — please try again');
+  }
+
+  const settled = await Promise.allSettled(
+    refs.map(async (ref): Promise<SearchResult | null> => {
+      const book = findBook(ref.book);
+      if (!book) return null;
+      const chapterData = await fetchChapter(book.id, ref.chapter, translation);
+      const verseData = chapterData.verses.find(v => v.verse === ref.verse);
+      if (!verseData) return null;
+      return {
+        bookId: book.id,
+        bookName: book.name,
+        chapter: ref.chapter,
+        verse: ref.verse,
+        text: verseData.text.trim().replace(/\s*\n\s*/g, ' '),
+        relevanceNote: ref.relevanceNote,
+      };
+    }),
+  );
+
+  const results = settled.flatMap(result =>
+    result.status === 'fulfilled' && result.value ? [result.value] : [],
+  );
+  if (results.length === 0) {
+    const failed = settled.find(result => result.status === 'rejected');
+    if (failed?.status === 'rejected') throw failed.reason;
+  }
+
+  // May be empty — e.g. an off-topic query the model declined to map to verses
+  // (it returns {"results":[]}). Callers decide how to handle a gentle redirect.
+  return results;
+}

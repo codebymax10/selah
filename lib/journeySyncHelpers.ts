@@ -1,0 +1,142 @@
+import type { Journey, JourneyDay, JourneyState } from './journey/types';
+
+export function nextJourneyUpdatedAt(previous: number, now = Date.now()): number {
+  return Math.max(now, previous + 1);
+}
+
+export function journeyStatesEqual(left: JourneyState, right: JourneyState): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+export function isEmptyJourneyState(state: JourneyState): boolean {
+  return state.active === null && state.history.length === 0;
+}
+
+function mergeDayCopies(
+  older: JourneyDay,
+  newer: JourneyDay,
+): JourneyDay {
+  const completedAt = Math.max(older.completedAt ?? 0, newer.completedAt ?? 0) || undefined;
+  return {
+    ...older,
+    ...newer,
+    completed: older.completed || newer.completed,
+    ...(completedAt === undefined ? {} : { completedAt }),
+    explanation: newer.explanation ?? older.explanation,
+    reflection: newer.reflection ?? older.reflection,
+    prayer: newer.prayer ?? older.prayer,
+  };
+}
+
+function mergeJourneyCopies(
+  older: Journey,
+  newer: Journey,
+): Journey {
+  const olderDays = new Map(older.days.map(day => [day.index, day]));
+  const newerIndexes = new Set(newer.days.map(day => day.index));
+  const days = newer.days.map(day => {
+    const oldDay = olderDays.get(day.index);
+    return oldDay ? mergeDayCopies(oldDay, day) : day;
+  });
+  for (const day of older.days) {
+    if (!newerIndexes.has(day.index)) days.push(day);
+  }
+  days.sort((left, right) => left.index - right.index);
+
+  const completedAt = Math.max(older.completedAt ?? 0, newer.completedAt ?? 0) || undefined;
+  return {
+    ...older,
+    ...newer,
+    days,
+    ...(completedAt === undefined ? {} : { completedAt }),
+  };
+}
+
+function contentWithoutRevision(state: JourneyState) {
+  return JSON.stringify({ active: state.active, history: state.history });
+}
+
+/**
+ * Merge independently edited copies of the same journey state.
+ *
+ * Empty states with a real revision are clear tombstones and use LWW so an old
+ * device cannot resurrect the cleared journey. Non-empty states keep the newer
+ * active-journey decision while unioning completed history. If both devices are
+ * editing the same active journey, optional day content and completion flags are
+ * combined instead of dropping one device's prayer/reflection/completion.
+ */
+export function mergeJourneyStates(
+  local: JourneyState,
+  remote: JourneyState,
+  now = Date.now(),
+): JourneyState {
+  const localEmpty = isEmptyJourneyState(local);
+  const remoteEmpty = isEmptyJourneyState(remote);
+  if (localEmpty && local.updatedAt > 0 && local.updatedAt >= remote.updatedAt) return local;
+  if (remoteEmpty && remote.updatedAt > 0 && remote.updatedAt >= local.updatedAt) return remote;
+
+  const localIsNewer = local.updatedAt >= remote.updatedAt;
+  const newer = localIsNewer ? local : remote;
+  const older = localIsNewer ? remote : local;
+
+  let active = newer.active;
+  if (local.active && remote.active && local.active.id === remote.active.id) {
+    active = localIsNewer
+      ? mergeJourneyCopies(remote.active, local.active)
+      : mergeJourneyCopies(local.active, remote.active);
+  }
+
+  const historyById = new Map<string, Journey>();
+  for (const journey of [...local.history, ...remote.history]) {
+    const existing = historyById.get(journey.id);
+    if (!existing) {
+      historyById.set(journey.id, journey);
+      continue;
+    }
+    const journeyIsNewer =
+      (journey.completedAt ?? journey.createdAt) >=
+      (existing.completedAt ?? existing.createdAt);
+    historyById.set(
+      journey.id,
+      journeyIsNewer
+        ? mergeJourneyCopies(existing, journey)
+        : mergeJourneyCopies(journey, existing),
+    );
+  }
+
+  // A copy in history means another device completed it. Fold EVERY still-active
+  // copy into the completed one — including a side whose active journey lost the
+  // newer-wins decision above, which is what happens when device B finishes the
+  // journey while device A holds an unsynced reflection or prayer on it. Reading
+  // only the surviving `active` dropped A's writing on the floor. Then keep the
+  // richer merged history copy and do not revive the journey as active.
+  for (const candidate of [local.active, remote.active]) {
+    if (!candidate) continue;
+    const completed = historyById.get(candidate.id);
+    if (!completed) continue;
+    historyById.set(candidate.id, mergeJourneyCopies(candidate, completed));
+  }
+  if (active && historyById.has(active.id)) active = null;
+
+  const history = [...historyById.values()].sort(
+    (left, right) =>
+      (right.completedAt ?? right.createdAt) - (left.completedAt ?? left.createdAt),
+  );
+  const merged: JourneyState = {
+    version: 1,
+    active,
+    history,
+    updatedAt: Math.max(local.updatedAt, remote.updatedAt),
+  };
+
+  // If the merge is exactly one side, retain that side's revision. Otherwise
+  // stamp a strictly newer revision so the combined copy can be conditionally
+  // committed without tying the server row's current version.
+  const mergedContent = contentWithoutRevision(merged);
+  if (mergedContent === contentWithoutRevision(local)) return local;
+  if (mergedContent === contentWithoutRevision(remote)) return remote;
+  return {
+    ...merged,
+    updatedAt: nextJourneyUpdatedAt(Math.max(local.updatedAt, remote.updatedAt), now),
+  };
+}

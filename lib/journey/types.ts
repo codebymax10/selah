@@ -1,0 +1,122 @@
+import type { Translation } from '@/constants/BibleBooks';
+import type { CurrentNeed, ExperienceLevel, JoinReason } from '@/lib/useOnboardingProfile';
+
+// A single day of a journey. The plan skeleton (theme + canonical reference) is
+// produced once at generation time and validated against BibleBooks. The
+// `explanation` and `reflection` are filled in lazily the first time the day is
+// opened, then cached so re-reads are instant, free, and offline-friendly.
+export type JourneyDay = {
+  /** 0-based order within the journey. */
+  index: number;
+  /** Short human title for the day, e.g. "God's promise to Abraham". */
+  theme: string;
+  /** Canonical BibleBooks id (URL-safe), e.g. "1+corinthians". */
+  bookId: string;
+  /** Display name, e.g. "1 Corinthians". */
+  bookName: string;
+  chapter: number;
+  /** 1-based first verse of the focused passage. */
+  verseStart: number;
+  /** Inclusive last verse. Absent → read to the end of the chapter. */
+  verseEnd?: number;
+  completed: boolean;
+  completedAt?: number;
+  /** Cached "what this means" explanation, generated on first open. Pre-authored
+   *  for flagship (starter) plans, so those days are instant and offline. */
+  explanation?: string;
+  /** Optional saved reflection (also mirrored into the Library). `response` is the
+   *  companion's one-line close acknowledging the reader's answer. */
+  reflection?: { questions: string[]; answers: string[]; response?: string };
+  /** Cached prayer for the day, generated on first tap of "Pray about this", so it
+   *  is still here when the reader returns (and when re-reading a finished plan). */
+  prayer?: string;
+};
+
+// The generation inputs captured at creation, so "graduate to the next journey"
+// can build on the same profile plus what the reader just finished.
+export type JourneyBasis = {
+  reason: JoinReason;
+  experience: ExperienceLevel;
+  needs: CurrentNeed[];
+};
+
+export type Journey = {
+  id: string;
+  title: string;
+  /** One-line description of the arc. */
+  subtitle: string;
+  /** Key of the pre-authored starter this was built from; absent on custom (AI)
+   *  journeys. Lets the completion moment skip already-finished starters when
+   *  suggesting what to read next. */
+  starterKey?: string;
+  createdAt: number;
+  completedAt?: number;
+  days: JourneyDay[];
+  /** Translation the passages are read in (matches the reader's at creation). */
+  translation: Translation;
+  basis: JourneyBasis;
+};
+
+export type JourneyState = {
+  version: 1;
+  active: Journey | null;
+  /** Completed journeys, newest first. */
+  history: Journey[];
+  /** Local mtime, used for last-write-wins against the synced copy. */
+  updatedAt: number;
+};
+
+export const EMPTY_JOURNEY_STATE: JourneyState = {
+  version: 1,
+  active: null,
+  history: [],
+  updatedAt: 0,
+};
+
+// ── Derived helpers ─────────────────────────────────────────────────────────
+
+/** A readable reference like "John 3:1-21" or "John 3" for a whole chapter. */
+export function dayReference(day: Pick<JourneyDay, 'bookName' | 'chapter' | 'verseStart' | 'verseEnd'>): string {
+  const wholeChapter = day.verseStart <= 1 && day.verseEnd == null;
+  if (wholeChapter) return `${day.bookName} ${day.chapter}`;
+  if (day.verseEnd && day.verseEnd > day.verseStart) {
+    return `${day.bookName} ${day.chapter}:${day.verseStart}-${day.verseEnd}`;
+  }
+  return `${day.bookName} ${day.chapter}:${day.verseStart}`;
+}
+
+/** Index of the first incomplete day, or the last day once everything is done. */
+export function currentDayIndex(journey: Journey): number {
+  const next = journey.days.findIndex(d => !d.completed);
+  return next === -1 ? journey.days.length - 1 : next;
+}
+
+export function completedCount(journey: Journey): number {
+  return journey.days.reduce((n, d) => (d.completed ? n + 1 : n), 0);
+}
+
+export function isJourneyComplete(journey: Journey): boolean {
+  return journey.days.length > 0 && journey.days.every(d => d.completed);
+}
+
+/** The day sealed on today's local calendar date (latest, if several), or null.
+ *  Drives the home card's rest state: sealed today → "done for today", and at
+ *  local midnight the card flips back to inviting the next day — derived purely
+ *  from completedAt, so it needs no stored schedule and stays right across
+ *  devices via sync. */
+export function daySealedToday(journey: Journey, now: Date = new Date()): JourneyDay | null {
+  let latest: JourneyDay | null = null;
+  for (const d of journey.days) {
+    if (!d.completed || d.completedAt == null) continue;
+    const when = new Date(d.completedAt);
+    if (
+      when.getFullYear() === now.getFullYear() &&
+      when.getMonth() === now.getMonth() &&
+      when.getDate() === now.getDate() &&
+      (latest?.completedAt ?? 0) < d.completedAt
+    ) {
+      latest = d;
+    }
+  }
+  return latest;
+}
