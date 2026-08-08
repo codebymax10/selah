@@ -50,6 +50,8 @@ type EventProps = {
   journey_completed: { day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };
   /** Reader pushed past the "sealed for today" rest state into the next day. */
   journey_read_ahead: { day_index: number; day_count: number };
+  /** We asked the OS for the rate-app sheet (it may silently decline to show). */
+  review_prompt_requested: { sealed_days: number };
 
   // Library. saved_item_opened = a saved thing was revisited — the signal that
   // saving is a retention feature, not a write-only drawer. Opening the Library

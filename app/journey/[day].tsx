@@ -33,6 +33,7 @@ import { useScreenKeyboardPad } from '@/lib/keyboardPad';
 import { fetchPassageVerses, getCachedPassageVerses, prefetchChapters } from '@/lib/bibleApi';
 import { explainBiblePassage, generateJourneyReflectionClose, generateJourneyReflectionQuestion } from '@/lib/bibleExplain';
 import { generateQuickPrayer } from '@/lib/quickPrayer';
+import { maybeAskForReview } from '@/lib/reviewPrompt';
 import { useJourney } from '@/lib/useJourney';
 import { useTranslation } from '@/lib/useTranslation';
 import { capReservePx } from '@/lib/dropCapReserve';
@@ -189,7 +190,7 @@ export default function JourneyDayScreen() {
     setDayIndex(Number(params.day));
   }, [params.day]);
 
-  const { active, loading: journeyLoading, markDayComplete, setDayExplanation, setDayPrayer, saveDayReflection } = useJourney();
+  const { active, history, loading: journeyLoading, markDayComplete, setDayExplanation, setDayPrayer, saveDayReflection } = useJourney();
   // The journey as it looked when the seal was struck. markDayComplete persists
   // IMMEDIATELY on tap (an app killed or crashing during the 1.6–2.6s ceremony
   // must never lose the completion), but on the graduating day that write nulls
@@ -581,6 +582,17 @@ export default function JourneyDayScreen() {
     );
     sealTimers.current.push(
       setTimeout(() => {
+        // Rate-app ask rides the seal's afterglow: fire-and-forget as we leave,
+        // so the sheet (if the gates and the OS allow it) lands over Home, never
+        // over the ceremony. `journey` predates this seal — count today's day in.
+        maybeAskForReview({
+          active: {
+            days: journey.days.map(d =>
+              d.index === dayIndex ? { ...d, completed: true } : d,
+            ),
+          },
+          history,
+        });
         router.back();
       }, graduates ? 2600 : 1600),
     );
