@@ -2298,6 +2298,10 @@ export default function BibleScreen() {
             </BlurView>
           </Pressable>
         </Pressable>
+        {/* Guest-limit upsell host for the more menu — Explain chapter/Reflect
+            guard before dismissing it, and the root-level instance can't
+            present over this Modal on iOS (same reason as the search sheet). */}
+        <AccountUpsellModal />
       </Modal>
 
       {/* ── Reader customization sheet ── */}
