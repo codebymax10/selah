@@ -173,7 +173,9 @@ export function useModalKeyboardPad() {
 // input (the last thing in the content) sits at the end of the viewport
 // before the lift carries it up. Lifts never resize anything, so one pin is
 // enough. `enabled` gates it for screens where the keyboard can also open for
-// an input that is NOT at the end.
+// an input that is NOT at the end. Android-only like the lifts — on iOS the
+// screen-level keyboardHeight still rises (useAnimatedKeyboard is not gated)
+// while KeyboardAvoidingView already handles the keyboard.
 export function usePinScrollToEnd(
   keyboardHeight: SharedValue<number>,
   scrollRef: AnimatedRef<Animated.ScrollView>,
@@ -182,6 +184,7 @@ export function usePinScrollToEnd(
   useAnimatedReaction(
     () => keyboardHeight.value,
     (h, prev) => {
+      if (!IS_ANDROID) return;
       if (h > 0 && (prev ?? 0) === 0 && (enabled === undefined || enabled.value)) {
         scrollTo(scrollRef, 0, 100000, false);
       }
