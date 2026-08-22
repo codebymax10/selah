@@ -7,6 +7,7 @@ import { primeLibrarySnapshot } from '@/lib/useLibrary';
 import { primeOnboardingProfileSnapshot } from '@/lib/useOnboardingProfile';
 import { primeActiveDaySnapshot } from '@/lib/useStreak';
 import { primeTranslationSnapshot } from '@/lib/useTranslation';
+import { migrateReaderThemeToAppearance } from '@/lib/useAppearance';
 
 /**
  * Hydrates every synchronous screen snapshot after the active storage scope and
@@ -24,6 +25,10 @@ export async function primeLocalDataSnapshots(): Promise<void> {
     primeJourneySnapshot(),
     primeActiveDaySnapshot(),
   ]);
+
+  // One-time hand-off from the retired reader Theme toggle into the app-wide
+  // appearance preference. Runs here because it needs the final storage scope.
+  await migrateReaderThemeToAppearance();
 
   // Best-effort disk warming belongs after last-read and translation resolve.
   // A missing cached chapter should never block the rest of the app handoff.

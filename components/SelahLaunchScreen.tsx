@@ -1,4 +1,4 @@
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, useColorScheme, View } from 'react-native';
 import { Colors } from '@/constants/Colors';
 
 const SPLASH_MARK = require('../assets/images/splash-icon.png');
@@ -8,8 +8,9 @@ const SPLASH_MARK = require('../assets/images/splash-icon.png');
 // Every cold-launch fallback renders this exact surface, so crossing that
 // boundary cannot reveal a black frame or a different loading treatment.
 export default function SelahLaunchScreen() {
+  const scheme = useColorScheme() ?? 'light';
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: Colors[scheme].launchBackground }]}>
       <Image source={SPLASH_MARK} resizeMode="contain" fadeDuration={0} style={styles.mark} />
     </View>
   );
@@ -18,7 +19,6 @@ export default function SelahLaunchScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: Colors.light.launchBackground,
     alignItems: 'center',
     justifyContent: 'center',
   },

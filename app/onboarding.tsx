@@ -158,25 +158,29 @@ const palette = {
     ink4: '#A99888',
     accent: '#B5622E',
     onAccent: '#FBF6EE',
+    ctaSolid: '#B5622E',
+    onCtaSolid: '#FBF6EE',
     ctaFill: 'rgba(181, 98, 46, 0.15)',
   },
   dark: {
-    bg: '#0A0B0D',
+    bg: '#151312',
     overlay: 'transparent',
     border: 'rgba(255, 255, 255, 0.22)',
-    rule: 'rgba(255, 255, 255, 0.10)',
-    cardFill: 'rgba(255, 255, 255, 0.04)',
-    cardBorder: 'rgba(255, 255, 255, 0.08)',
-    accentTint: 'rgba(206, 123, 69, 0.13)',
-    accentBorder: 'rgba(206, 123, 69, 0.34)',
+    rule: 'rgba(255, 255, 255, 0.15)',
+    cardFill: 'rgba(255, 255, 255, 0.09)',
+    cardBorder: 'rgba(255, 255, 255, 0.17)',
+    accentTint: 'rgba(255, 255, 255, 0.06)',
+    accentBorder: 'rgba(216, 155, 102, 0.38)',
     shadow: '#000000',
-    ink: '#F1EEE8',
-    ink2: '#D1CEC7',
-    ink3: '#9A9791',
-    ink4: '#74716B',
-    accent: '#CE7B45',
-    onAccent: '#23170C',
-    ctaFill: 'rgba(206, 123, 69, 0.18)',
+    ink: '#F6F4F0',
+    ink2: '#E6E3DD',
+    ink3: '#C9C5BD',
+    ink4: '#A8A49C',
+    accent: '#E0A672',
+    onAccent: '#211307',
+    ctaSolid: '#EFE4D2',
+    onCtaSolid: '#2A1B10',
+    ctaFill: 'rgba(255, 255, 255, 0.07)',
   },
 } as const;
 
@@ -504,7 +508,7 @@ export default function OnboardingScreen() {
     >
       {scheme === 'dark' ? (
         <LinearGradient
-          colors={['#151515', '#101112', '#0A0B0D']}
+          colors={['#171513', '#151312', '#121110']}
           locations={[0, 0.46, 1]}
           style={StyleSheet.absoluteFillObject}
         />
@@ -825,15 +829,15 @@ export default function OnboardingScreen() {
                 style={({ pressed }) => [
                   styles.ctaFilled,
                   {
-                    backgroundColor: p.accent,
-                    shadowColor: p.accent,
+                    backgroundColor: p.ctaSolid,
+                    shadowColor: p.ctaSolid,
                     opacity: !canContinue || saving ? 0.4 : 1,
                     transform: [{ scale: pressed ? 0.97 : 1 }],
                   },
                 ]}
               >
-                <Text style={[styles.ctaFilledText, { color: p.onAccent }]}>{ctaLabel}</Text>
-                <Text style={[styles.ctaFilledArrow, { color: p.onAccent }]}>→</Text>
+                <Text style={[styles.ctaFilledText, { color: p.onCtaSolid }]}>{ctaLabel}</Text>
+                <Text style={[styles.ctaFilledArrow, { color: p.onCtaSolid }]}>→</Text>
               </Pressable>
             </Animated.View>
           ) : (

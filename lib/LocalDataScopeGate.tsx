@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useColorScheme, View } from 'react-native';
 import * as Sentry from '@sentry/react-native';
 import { useAuth } from '@/lib/AuthContext';
 import { activateLocalDataScope } from '@/lib/localDataScope';
@@ -28,6 +28,7 @@ const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms
  * sync settles, the namespace changes, and the permanent account hydrates.
  */
 export function LocalDataScopeGate({ children }: { children: React.ReactNode }) {
+  const scheme = useColorScheme() ?? 'light';
   const { user, loading: authLoading } = useAuth();
   const targetKey = authLoading
     ? null
@@ -117,7 +118,7 @@ export function LocalDataScopeGate({ children }: { children: React.ReactNode }) 
   // the veil while the namespace swaps and remote data settles.
   const ready = targetKey !== null && readyKey === targetKey;
   return (
-    <View style={styles.fill}>
+    <View style={[styles.fill, { backgroundColor: Colors[scheme].launchBackground }]}>
       {ready ? children : null}
       {initialScopeReady ? <ScopeTransitionVeil visible={!ready} /> : null}
       {!ready && failed ? (
@@ -139,5 +140,5 @@ const styles = StyleSheet.create({
   // This view remains mounted while account-scoped descendants are swapped.
   // A real background prevents Android's window/stack white from showing even
   // if the transition veil and the next tree commit on adjacent frames.
-  fill: { flex: 1, backgroundColor: Colors.light.launchBackground },
+  fill: { flex: 1 },
 });

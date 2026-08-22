@@ -14,6 +14,7 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   useWindowDimensions,
+  useColorScheme,
   type NativeSyntheticEvent,
   type NativeScrollEvent,
   type LayoutChangeEvent,
@@ -54,7 +55,6 @@ import {
   useBibleReaderSettings,
   type BibleReaderFont,
   type BibleReaderSettings,
-  type BibleReaderTheme,
 } from '@/lib/useBibleReaderSettings';
 import { useLibrary } from '@/lib/useLibrary';
 import { NativeTabBar } from '@/modules/liquid-glass';
@@ -142,11 +142,6 @@ function highlightFill(hex: string, bgHex: string): string {
   const mix = (c: number, bgc: number) => Math.round(c * a + bgc * (1 - a));
   return `rgb(${mix(r, br)}, ${mix(g, bg)}, ${mix(b, bb)})`;
 }
-
-const READER_THEMES: { label: string; value: BibleReaderTheme }[] = [
-  { label: 'Light', value: 'light' },
-  { label: 'Dark', value: 'dark' },
-];
 
 const READER_FONTS: { label: string; value: BibleReaderFont }[] = [
   { label: 'Newsreader', value: 'newsreader' },
@@ -402,14 +397,6 @@ function ReaderCustomizeSheet({
 
           <View style={styles.readerControls}>
             <ReaderSegmentedControl
-              label="Theme"
-              options={READER_THEMES}
-              value={settings.theme}
-              colors={colors}
-              onSelect={(theme) => onUpdate({ theme })}
-            />
-
-            <ReaderSegmentedControl
               label="Font"
               options={READER_FONTS}
               value={settings.font}
@@ -536,7 +523,9 @@ function ReaderStepper({
 
 export default function BibleScreen() {
   const [readerSettings, setReaderSettings, resetReaderSettings] = useBibleReaderSettings();
-  const scheme = readerSettings.theme;
+  // The reader follows the app-wide appearance (Account → Appearance). The old
+  // reader-local Theme toggle was retired into it — see migrateReaderThemeToAppearance.
+  const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const insets = useSafeInsets();
   // Android ignores presentationStyle="pageSheet" — modals render full-screen

@@ -1,0 +1,92 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Appearance } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { readReaderSettingsData } from '@/lib/localDataStore';
+
+// App-wide appearance preference. Device-local on purpose (NOT scope-keyed in
+// localDataStore, NOT synced): how bright a screen should be is a property of
+// the device in the reader's hand, not of the account — a phone used at night
+// and an iPad on a desk want different answers.
+export type AppearancePreference = 'light' | 'dark' | 'system';
+
+const STORAGE_KEY = 'selah.appearance.v1';
+
+let snapshot: AppearancePreference = 'system';
+const listeners = new Set<() => void>();
+
+function apply(pref: AppearancePreference) {
+  Appearance.setColorScheme(pref === 'system' ? null : pref);
+}
+
+function normalize(raw: unknown): AppearancePreference | null {
+  return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : null;
+}
+
+/**
+ * Called once at app-module load (replaces the old `Appearance.setColorScheme('light')`
+ * light-lock). Until AsyncStorage resolves the app follows the system scheme —
+ * the correct first frame for the 'system' default; an explicit 'light'/'dark'
+ * choice is applied as soon as the read lands (fast enough to precede the veil).
+ */
+export function initAppearance(): void {
+  AsyncStorage.getItem(STORAGE_KEY)
+    .then(raw => {
+      const pref = normalize(raw);
+      if (pref) {
+        snapshot = pref;
+        apply(pref);
+        listeners.forEach(l => l());
+      }
+    })
+    .catch(() => {});
+}
+
+/**
+ * One-time hand-off from the retired Bible-reader Theme toggle: a reader who
+ * had chosen the dark reading theme meant "I read in the dark" — seed the
+ * app-wide preference from it. Runs from primeLocalDataSnapshots, after the
+ * storage scope is final, so it sees the signed-in user's real setting.
+ */
+export async function migrateReaderThemeToAppearance(): Promise<void> {
+  try {
+    const stored = normalize(await AsyncStorage.getItem(STORAGE_KEY));
+    if (stored) return;
+    const reader = await readReaderSettingsData();
+    if (reader.theme === 'dark') {
+      await setAppearancePreferenceValue('dark');
+    } else {
+      // Mark the migration as done so a later reader-theme write can't flip it.
+      await AsyncStorage.setItem(STORAGE_KEY, 'system');
+    }
+  } catch {}
+}
+
+async function setAppearancePreferenceValue(pref: AppearancePreference): Promise<void> {
+  snapshot = pref;
+  apply(pref);
+  listeners.forEach(l => l());
+  await AsyncStorage.setItem(STORAGE_KEY, pref).catch(() => {});
+}
+
+export function useAppearancePreference(): [
+  AppearancePreference,
+  (pref: AppearancePreference) => void,
+] {
+  const [pref, setPrefState] = useState<AppearancePreference>(snapshot);
+
+  useEffect(() => {
+    const listener = () => setPrefState(snapshot);
+    listeners.add(listener);
+    listener();
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+
+  const setPref = useCallback((next: AppearancePreference) => {
+    setPrefState(next);
+    void setAppearancePreferenceValue(next);
+  }, []);
+
+  return [pref, setPref];
+}

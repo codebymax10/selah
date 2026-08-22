@@ -20,7 +20,33 @@ class NativeTabBarManager: NSObject, UITabBarDelegate {
     private weak var containerView: TabBarContainerView?
     private var isSettingProgrammatically = false
     private var installAttempts = 0
+    private var appearance = "light"
     var onTabPress: ((Int) -> Void)?
+
+    // Drives UIKit-level surfaces (the bare tab bar's material, alerts, the
+    // system keyboard) from the JS-resolved scheme so they can never disagree
+    // with the React UI — including when the in-app preference overrides the
+    // system setting.
+    func setAppearance(_ scheme: String) {
+        DispatchQueue.main.async { self._setAppearance(scheme) }
+    }
+
+    private func _setAppearance(_ scheme: String) {
+        appearance = scheme
+        let style: UIUserInterfaceStyle = scheme == "dark" ? .dark : .light
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .forEach { $0.overrideUserInterfaceStyle = style }
+        applyTint()
+    }
+
+    private func applyTint() {
+        guard let tabBar else { return }
+        tabBar.tintColor = appearance == "dark"
+            ? UIColor(red: 0.831, green: 0.584, blue: 0.416, alpha: 1) // #D4956A lifted terracotta
+            : UIColor(red: 0.769, green: 0.514, blue: 0.290, alpha: 1) // #C4834A terracotta
+    }
 
     func install(tabs: [[String: String]]) {
         DispatchQueue.main.async { self._install(tabs: tabs) }
@@ -54,7 +80,6 @@ class NativeTabBarManager: NSObject, UITabBarDelegate {
 
         let nativeTabBar = UITabBar()
         nativeTabBar.delegate = self
-        nativeTabBar.tintColor = UIColor(red: 0.769, green: 0.514, blue: 0.290, alpha: 1) // #C4834A terracotta
         nativeTabBar.items = makeItems(tabs: tabs)
         nativeTabBar.selectedItem = nativeTabBar.items?.first
         nativeTabBar.translatesAutoresizingMaskIntoConstraints = false
@@ -80,6 +105,10 @@ class NativeTabBarManager: NSObject, UITabBarDelegate {
         container.tabBar = nativeTabBar
         self.containerView = container
         self.tabBar = nativeTabBar
+        // Re-apply the last scheme pushed from JS: install can land after the
+        // first setAppearance call, and the bar must never keep light-mode tint
+        // on a dark launch.
+        _setAppearance(appearance)
         relayout()
     }
 

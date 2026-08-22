@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useColorScheme,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -35,32 +36,66 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 // lamp as the reading screen. A featured path, the rest grouped beneath it, a
 // card that opens the custom composer, and the journeys you've already finished.
 // ─────────────────────────────────────────────────────────────────────────────
-const C = {
-  bg: ['#FCF7EF', '#F7EDDC', '#F1E3CE'] as const,
-  bgFlat: '#FBF5EC',
-  lamp: '#E6A258',
-  lampCore: '#F2C277',
-  ink: '#2A1B10',
-  ink2: '#5A4632',
-  ink3: '#8A7156',
-  ink4: '#B6A088',
-  gilt: '#A8662A',
-  giltDim: '#9A6230',
-  giltSoft: 'rgba(168, 102, 42, 0.42)',
-  giltLine: 'rgba(168, 102, 42, 0.24)',
-  hairline: 'rgba(74, 52, 32, 0.12)',
-  card: '#FFFDF8',
-  cardBorder: 'rgba(120, 80, 40, 0.16)',
-  cardTopEdge: 'rgba(255, 255, 255, 0.7)',
-  accent: '#B5622E',
-  accentTint: 'rgba(181, 98, 46, 0.10)',
-  accentBorder: 'rgba(181, 98, 46, 0.28)',
-  ctaFill: 'rgba(181, 98, 46, 0.10)',
-  ctaBorder: 'rgba(181, 98, 46, 0.30)',
-  shadow: '#7A4E22',
+const PAL = {
+  light: {
+    bg: ['#FCF7EF', '#F7EDDC', '#F1E3CE'] as const,
+    bgFlat: '#FBF5EC',
+    lamp: '#E6A258',
+    lampCore: '#F2C277',
+    ink: '#2A1B10',
+    ink2: '#5A4632',
+    ink3: '#8A7156',
+    ink4: '#B6A088',
+    gilt: '#A8662A',
+    giltDim: '#9A6230',
+    giltSoft: 'rgba(168, 102, 42, 0.42)',
+    giltLine: 'rgba(168, 102, 42, 0.24)',
+    hairline: 'rgba(74, 52, 32, 0.12)',
+    card: '#FFFDF8',
+    cardBorder: 'rgba(120, 80, 40, 0.16)',
+    cardTopEdge: 'rgba(255, 255, 255, 0.7)',
+    accent: '#B5622E',
+    accentTint: 'rgba(181, 98, 46, 0.10)',
+    accentBorder: 'rgba(181, 98, 46, 0.28)',
+    ctaFill: 'rgba(181, 98, 46, 0.10)',
+    ctaBorder: 'rgba(181, 98, 46, 0.30)',
+    shadow: '#7A4E22',
+  },
+  // By lamplight — same inks and gilt as the journey-day dark palette.
+  dark: {
+    bg: ['#171513', '#141210', '#111010'] as const,
+    bgFlat: '#131211',
+    lamp: '#C77A3C',
+    lampCore: '#E8A75C',
+    ink: '#F7F2E8',
+    ink2: '#E6E3DD',
+    ink3: '#C9C5BD',
+    ink4: '#A8A49C',
+    gilt: '#E8BF82',
+    giltDim: '#C9A167',
+    giltSoft: 'rgba(224, 178, 110, 0.42)',
+    giltLine: 'rgba(224, 184, 119, 0.26)',
+    hairline: 'rgba(255, 255, 255, 0.17)',
+    card: '#252321',
+    cardBorder: 'rgba(224, 184, 119, 0.15)',
+    cardTopEdge: 'rgba(255, 255, 255, 0.07)',
+    accent: '#E0A672',
+    accentTint: 'rgba(255, 255, 255, 0.05)',
+    accentBorder: 'rgba(216, 155, 102, 0.36)',
+    ctaFill: 'rgba(255, 255, 255, 0.05)',
+    ctaBorder: 'rgba(216, 155, 102, 0.36)',
+    shadow: '#000000',
+  },
 };
 
+function usePal() {
+  const scheme = useColorScheme() ?? 'light';
+  return PAL[scheme];
+}
+
 export default function NewJourneyScreen() {
+  const C = usePal();
+  const scheme = useColorScheme() ?? 'light';
   const insets = useSafeInsets();
   const router = useRouter();
   const { active, history, commit, startStarter } = useJourney();
@@ -147,7 +182,7 @@ export default function NewJourneyScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: C.bgFlat }]}>
-      <StatusBar style="dark" />
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <LinearGradient colors={C.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFillObject} />
       <Lamp />
 
@@ -205,6 +240,7 @@ export default function NewJourneyScreen() {
 // The featured path — the screen's focal card: gilt mark, large serif title,
 // the full arc in a sentence, day count, and the one terracotta action.
 function HeroStarterCard({ starter, onPress }: { starter: StarterJourney; onPress: () => void }) {
+  const C = usePal();
   return (
     <Pressable
       onPress={onPress}
@@ -231,6 +267,7 @@ function HeroStarterCard({ starter, onPress }: { starter: StarterJourney; onPres
 // A secondary path — a compact two-line row inside the grouped "more paths"
 // card: title, a short description, and the day count.
 function StarterRow({ starter, first, onPress }: { starter: StarterJourney; first: boolean; onPress: () => void }) {
+  const C = usePal();
   return (
     <Pressable
       onPress={onPress}
@@ -253,6 +290,7 @@ function StarterRow({ starter, first, onPress }: { starter: StarterJourney; firs
 // The custom path — the closing row of "more paths." Same shape as a starter
 // row, but an accent pencil and a forward arrow mark it as one you write yourself.
 function CustomPathRow({ onPress }: { onPress: () => void }) {
+  const C = usePal();
   return (
     <Pressable
       onPress={onPress}
@@ -274,6 +312,7 @@ function CustomPathRow({ onPress }: { onPress: () => void }) {
 
 // A finished journey — a quiet archive row with a gilt seal and a re-read action.
 function FinishedRow({ journey, first, onPress }: { journey: Journey; first: boolean; onPress: () => void }) {
+  const C = usePal();
   return (
     <Pressable
       onPress={onPress}
@@ -294,6 +333,7 @@ function FinishedRow({ journey, first, onPress }: { journey: Journey; first: boo
 }
 
 function SectionLabel({ label }: { label: string }) {
+  const C = usePal();
   return (
     <View style={styles.sectionLabelRow}>
       <View style={[styles.tick, { backgroundColor: C.gilt }]} />
@@ -304,13 +344,17 @@ function SectionLabel({ label }: { label: string }) {
 
 // The lamp glow — a slow, warm breath high on the page.
 function Lamp() {
+  const C = usePal();
+  // In the dark the lamp is the light source, not an accent — full strength,
+  // matching the journey-day screen's dark lamp.
+  const strength = useColorScheme() === 'dark' ? { lamp: 1, core: 1 } : { lamp: 0.5, core: 0.55 };
   const breath = useSharedValue(0.7);
   useEffect(() => {
     breath.value = withRepeat(withTiming(1, { duration: 4200, easing: Easing.inOut(Easing.quad) }), -1, true);
     return () => cancelAnimation(breath);
   }, [breath]);
-  const lampStyle = useAnimatedStyle(() => ({ opacity: (0.5 + breath.value * 0.5) * 0.5 }));
-  const coreStyle = useAnimatedStyle(() => ({ opacity: (0.5 + breath.value * 0.5) * 0.55 }));
+  const lampStyle = useAnimatedStyle(() => ({ opacity: (0.5 + breath.value * 0.5) * strength.lamp }));
+  const coreStyle = useAnimatedStyle(() => ({ opacity: (0.5 + breath.value * 0.5) * strength.core }));
   return (
     <>
       <Animated.View style={[styles.lamp, { backgroundColor: C.lamp, shadowColor: C.lamp }, lampStyle]} pointerEvents="none" />

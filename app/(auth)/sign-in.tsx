@@ -129,7 +129,7 @@ export default function SignInScreen() {
     <View style={[styles.root, { backgroundColor: p.bg }]}>
       {scheme === 'dark' ? (
         <LinearGradient
-          colors={['#151515', '#101112', '#0A0B0D']}
+          colors={['#171513', '#151312', '#121110']}
           locations={[0, 0.46, 1]}
           style={StyleSheet.absoluteFillObject}
         />
@@ -272,17 +272,17 @@ const palette = {
     accent: '#B5622E',
   },
   dark: {
-    bg: '#0A0B0D',
+    bg: '#151312',
     overlay: 'transparent',
-    cardFill: 'rgba(255, 255, 255, 0.04)',
-    cardBorder: 'rgba(255, 255, 255, 0.08)',
-    accentTint: 'rgba(206, 123, 69, 0.13)',
-    accentBorder: 'rgba(206, 123, 69, 0.34)',
-    ink: '#F1EEE8',
-    ink2: '#D1CEC7',
-    ink3: '#9A9791',
-    ink4: '#74716B',
-    accent: '#CE7B45',
+    cardFill: 'rgba(255, 255, 255, 0.09)',
+    cardBorder: 'rgba(255, 255, 255, 0.17)',
+    accentTint: 'rgba(255, 255, 255, 0.06)',
+    accentBorder: 'rgba(216, 155, 102, 0.38)',
+    ink: '#F6F4F0',
+    ink2: '#E6E3DD',
+    ink3: '#C9C5BD',
+    ink4: '#A8A49C',
+    accent: '#E0A672',
   },
 } as const;
 

@@ -2,6 +2,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useColorScheme,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -23,7 +24,8 @@ import { track } from '@/lib/analytics';
 // a centered setting with generous rhythm, a printer's ornament, the day's reading
 // as the hero, and the brand's terracotta as the one action. Gilt on ivory.
 // ─────────────────────────────────────────────────────────────────────────────
-const C = {
+const PAL = {
+  light: {
   // warm ivory page kept light and even, top to bottom, so the lower edge stays
   // crisp against the parchment instead of fading into it
   vessel: ['#FFFDF8', '#FCF6EC', '#FAF3E5'] as [string, string, string],
@@ -45,7 +47,34 @@ const C = {
   onAccent: '#FCF6EC',
   accent: '#B5622E',
   shadow: '#7A4E22',
+},
+  // The dark home's lamp: the same warm elevated plate as Home's dark palette —
+  // the card is the light source on the espresso page, gilt tooling brightened
+  // to read against it.
+  dark: {
+    vessel: ['#2A2825', '#242220', '#1F1D1B'] as [string, string, string],
+    topSheen: ['rgba(255, 255, 255, 0.06)', 'rgba(255, 255, 255, 0)'] as [string, string],
+    frame: 'rgba(224, 186, 128, 0.52)',
+    edge: 'rgba(0, 0, 0, 0.55)',
+    edgeLight: 'rgba(255, 255, 255, 0.10)',
+    gilt: '#DFB077',
+    giltSoft: 'rgba(224, 186, 128, 0.48)',
+    ink: '#F8F4EC',
+    ink2: '#E6E3DD',
+    ink3: '#C9C5BD',
+    ink4: '#A8A49C',
+    ctaFill: '#EFE4D2',
+    ctaFillPressed: '#E0D2B9',
+    onAccent: '#2A1B10',
+    accent: '#E0A672',
+    shadow: '#000000',
+  },
 } as const;
+
+function usePal() {
+  const scheme = useColorScheme() ?? 'light';
+  return PAL[scheme];
+}
 
 type Props = {
   active: Journey | null;
@@ -69,6 +98,7 @@ export default function JourneyCard({
   onOpenCreate,
   onBeginSuggested,
 }: Props) {
+  const C = usePal();
   const showInvite = !active;
   const showNext = !active && hasHistory && !!suggestion && !!onBeginSuggested;
 
@@ -130,6 +160,7 @@ export default function JourneyCard({
 // The page: a warm ivory gradient, a whisper of light along the top, a hairline
 // warm edge, and an inset gilt frame — the bookplate.
 function Vessel({ children }: { children: React.ReactNode }) {
+  const C = usePal();
   return (
     <View style={[styles.lift, { shadowColor: C.shadow }]}>
       <View style={styles.clip}>
@@ -146,6 +177,7 @@ function Vessel({ children }: { children: React.ReactNode }) {
 
 // A printer's ornament: a small gilt lozenge flanked by fine rules.
 function Ornament() {
+  const C = usePal();
   return (
     <View style={styles.ornament}>
       <View style={[styles.ornRule, { backgroundColor: C.giltSoft }]} />
@@ -162,6 +194,7 @@ function ActiveBody({
   journey: Journey;
   onContinue: (dayIndex: number) => void;
 }) {
+  const C = usePal();
   const total = journey.days.length;
   const done = completedCount(journey);
   const idx = currentDayIndex(journey);
@@ -201,6 +234,7 @@ function RestBody({
   journey: Journey;
   onReadAhead: (dayIndex: number) => void;
 }) {
+  const C = usePal();
   const total = journey.days.length;
   const done = daySealedToday(journey);
   const nextIdx = currentDayIndex(journey);
@@ -244,6 +278,7 @@ function NextBody({
   onBegin: () => void;
   onChooseDifferent: () => void;
 }) {
+  const C = usePal();
   const title = suggestion.kind === 'starter' ? suggestion.starter.title : 'Shape your own';
   const body =
     suggestion.kind === 'starter'
@@ -273,6 +308,7 @@ function InviteBody({
   cta: string;
   onPress: () => void;
 }) {
+  const C = usePal();
   return (
     <>
       <WrapText text={title} style={[styles.theme, { color: C.ink }]} />
@@ -284,6 +320,7 @@ function InviteBody({
 }
 
 function BusyBody({ label }: { label: string }) {
+  const C = usePal();
   return (
     <View style={styles.busy}>
       <WrapText text={label} style={[styles.busyText, { color: C.ink2 }]} />
@@ -295,6 +332,7 @@ function BusyBody({ label }: { label: string }) {
 // The one action — the home's single SOLID terracotta CTA, cream type, lifted on
 // its own shadow. Every secondary card uses the soft tint; this is the hero's.
 function CtaButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const C = usePal();
   return (
     <Pressable
       onPress={onPress}

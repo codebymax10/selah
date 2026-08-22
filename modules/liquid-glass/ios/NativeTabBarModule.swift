@@ -23,5 +23,9 @@ public class NativeTabBarModule: Module {
         Function("setVisible") { (visible: Bool, animated: Bool) in
             NativeTabBarManager.shared.setVisible(visible, animated: animated)
         }
+
+        Function("setAppearance") { (scheme: String) in
+            NativeTabBarManager.shared.setAppearance(scheme)
+        }
     }
 }

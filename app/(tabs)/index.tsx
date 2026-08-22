@@ -113,41 +113,43 @@ const palette = {
     accentBorder: 'rgba(181, 98, 46, 0.30)',
   },
   dark: {
-    bg: '#0A0B0D',
+    // Warm espresso-black, matched to the journey screens' dark ground — the
+    // home must never drift cool/gray against the rest of the dark app.
+    bg: '#151312',
     overlay: 'transparent',
     floor: ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0.35)'] as [string, string],
-    plate: ['#3B2817', '#2E1D0F', '#2A1B0D'] as [string, string, string],
+    plate: ['#2A2825', '#242220', '#1F1D1B'] as [string, string, string],
     plateAmbient: 0.5,
     plateKey: 0.35,
     plateContact: 0.3,
     glow: '#D89A5A',
-    glowFill: 'rgba(216, 154, 90, 0.8)',
+    glowFill: 'rgba(216, 154, 90, 0.9)',
     breathMark: 'rgba(217, 169, 113, 0.62)',
     shadow: '#000000',
     shadowDeep: '#000000',
-    gilt: '#C8955F',
-    giltFrame: 'rgba(217, 169, 113, 0.32)',
-    giltRule: 'rgba(217, 169, 113, 0.50)',
-    plateInk: '#F7EEDF',
+    gilt: '#DFB077',
+    giltFrame: 'rgba(224, 186, 128, 0.50)',
+    giltRule: 'rgba(224, 186, 128, 0.55)',
+    plateInk: '#F5EFE4',
     readerFade: ['rgba(20, 18, 16, 0)', '#141210'] as [string, string],
-    plateAction: 'rgba(217, 163, 107, 0.62)',
-    card: 'rgba(255, 255, 255, 0.06)',
-    cardBorder: 'rgba(255, 255, 255, 0.08)',
-    cardInk: '#F1EEE8',
-    placeholder: '#9A9791',
-    divider: 'rgba(255, 255, 255, 0.10)',
-    rowFill: 'rgba(255, 255, 255, 0.07)',
-    rowFillPressed: 'rgba(255, 255, 255, 0.12)',
-    threadRule: 'rgba(206, 123, 69, 0.40)',
-    ink: '#F1EEE8',
-    ink2: '#D1CEC7',
-    ink3: '#9A9791',
-    ink4: '#74716B',
-    accent: '#CE7B45',
-    accentPressed: '#B96834',
-    onAccent: '#23170C',
-    accentTint: 'rgba(206, 123, 69, 0.13)',
-    accentBorder: 'rgba(206, 123, 69, 0.34)',
+    plateAction: '#D89B66',
+    card: 'rgba(255, 255, 255, 0.09)',
+    cardBorder: 'rgba(255, 255, 255, 0.17)',
+    cardInk: '#F6F4F0',
+    placeholder: '#B8B3AB',
+    divider: 'rgba(255, 255, 255, 0.14)',
+    rowFill: 'rgba(255, 255, 255, 0.09)',
+    rowFillPressed: 'rgba(255, 255, 255, 0.17)',
+    threadRule: 'rgba(216, 155, 102, 0.42)',
+    ink: '#F6F4F0',
+    ink2: '#E6E3DD',
+    ink3: '#C9C5BD',
+    ink4: '#A8A49C',
+    accent: '#E0A672',
+    accentPressed: '#C68A54',
+    onAccent: '#211307',
+    accentTint: 'rgba(255, 255, 255, 0.07)',
+    accentBorder: 'rgba(216, 155, 102, 0.38)',
   },
 } as const;
 
@@ -418,11 +420,13 @@ export default function HomeScreen() {
     >
       {/* ── The table: watercolor parchment, one thin calming wash ── */}
       {scheme === 'dark' ? (
-        <LinearGradient
-          colors={['#151515', '#101112', '#0A0B0D']}
-          locations={[0, 0.46, 1]}
-          style={StyleSheet.absoluteFillObject}
-        />
+        <>
+          <LinearGradient
+            colors={['#171513', '#151312', '#121110']}
+            locations={[0, 0.46, 1]}
+            style={StyleSheet.absoluteFillObject}
+          />
+        </>
       ) : (
         <>
           <Image source={BACKGROUND_TEXTURE} contentFit="cover" style={StyleSheet.absoluteFillObject} transition={0} />

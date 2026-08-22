@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import {
-  Appearance,
   AppState,
   InteractionManager,
   Platform,
+  useColorScheme,
   View,
 } from 'react-native';
 import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
@@ -30,7 +30,7 @@ import AuthHandoffVeil from '@/components/AuthHandoffVeil';
 import SelahLaunchScreen from '@/components/SelahLaunchScreen';
 import SelahLoadingScreen from '@/components/SelahLoadingScreen';
 import RecoveryScreen from '@/components/RecoveryScreen';
-import { NativeLaunchScreen } from '@/modules/liquid-glass';
+import { NativeLaunchScreen, NativeTabBar } from '@/modules/liquid-glass';
 import { useFonts, SourceSerif4_400Regular, SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4';
 import {
   Newsreader_300Light,
@@ -44,6 +44,7 @@ import {
 } from '@expo-google-fonts/newsreader';
 import * as Sentry from '@sentry/react-native';
 import { Colors } from '@/constants/Colors';
+import { initAppearance } from '@/lib/useAppearance';
 
 // Expo Router normally releases the native splash as soon as its navigation
 // container mounts. Our first real route depends on fonts, auth, local storage,
@@ -93,8 +94,10 @@ Sentry.init({
   // spotlight: __DEV__,
 });
 
-// Keep the app shell light. Bible reading has its own page-specific theme.
-Appearance.setColorScheme('light');
+// App-wide appearance: follows the stored Light/Dark/System preference
+// (Account → Appearance). Until the preference loads the app follows the
+// system scheme — the correct first frame for the 'system' default.
+initAppearance();
 
 // How daily-verse notifications present while the app is open (quiet, no badge).
 configureNotificationHandler();
@@ -161,6 +164,7 @@ function useHideLaunchSplashWhenReady() {
 function RootNavigator() {
   const { loading: authLoading } = useAuth();
   const { loading: gateLoading } = useGate();
+  const scheme = useColorScheme() ?? 'light';
   useProtectedRoute();
   useHideLaunchSplashWhenReady();
 
@@ -177,7 +181,7 @@ function RootNavigator() {
         headerShown: false,
         // Native-stack owns the pixels between route surfaces. Match the auth
         // parchment so Android can never expose its default white background.
-        contentStyle: { backgroundColor: Colors.light.launchBackground },
+        contentStyle: { backgroundColor: Colors[scheme].launchBackground },
       }}
     >
       {/* Startup should feel like the launch surface dissolves into Welcome,
@@ -360,6 +364,15 @@ function AuthHandoffHost() {
 }
 
 function RootLayout() {
+  const scheme = useColorScheme() ?? 'light';
+
+  // Keep UIKit surfaces (native tab bar material + tint, alerts, keyboard) on
+  // the JS-resolved scheme, including when the in-app preference overrides the
+  // system setting.
+  useEffect(() => {
+    if (Platform.OS === 'ios') NativeTabBar.setAppearance(scheme);
+  }, [scheme]);
+
   const [fontsLoaded] = useFonts({
     SourceSerif4_400Regular,
     SourceSerif4_600SemiBold,
@@ -391,7 +404,7 @@ function RootLayout() {
           }}
         >
           <AuthProvider>
-            <View style={{ flex: 1, backgroundColor: Colors.light.launchBackground }}>
+            <View style={{ flex: 1, backgroundColor: Colors[scheme].launchBackground }}>
               <LocalDataScopeGate>
                 <GateProvider>
                   <ScreenTracker />

@@ -93,12 +93,12 @@ const palette = {
     ink4: '#A99888',
   },
   dark: {
-    bg: '#0A0B0D',
-    rule: 'rgba(255, 255, 255, 0.10)',
-    ink: '#F1EEE8',
-    ink2: '#D1CEC7',
-    ink3: '#9A9791',
-    ink4: '#74716B',
+    bg: '#151312',
+    rule: 'rgba(255, 255, 255, 0.15)',
+    ink: '#F6F4F0',
+    ink2: '#E6E3DD',
+    ink3: '#C9C5BD',
+    ink4: '#A8A49C',
   },
 } as const;
 
