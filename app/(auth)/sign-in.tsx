@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Linking,
   Platform,
   Pressable,
   StyleSheet,
@@ -20,8 +21,8 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import { useRouter } from 'expo-router';
 import WrapText from '@/components/WrapText';
+import { PRIVACY_POLICY_URL, TERMS_OF_USE_URL } from '@/constants/legalUrls';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { NativeTabBar } from '@/modules/liquid-glass';
@@ -39,7 +40,6 @@ export default function SignInScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeInsets();
-  const router = useRouter();
   const {
     signInWithApple,
     signInWithGoogle,
@@ -200,13 +200,13 @@ export default function SignInScreen() {
             {
               text: 'Terms',
               style: [styles.legalLink, { color: p.ink3 }],
-              onPress: () => router.push('/legal/terms'),
+              onPress: () => Linking.openURL(TERMS_OF_USE_URL).catch(() => {}),
             },
             { text: ' and ' },
             {
               text: 'Privacy Policy',
               style: [styles.legalLink, { color: p.ink3 }],
-              onPress: () => router.push('/legal/privacy'),
+              onPress: () => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {}),
             },
             { text: '.' },
           ]}

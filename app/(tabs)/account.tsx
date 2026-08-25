@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import SelahSpinner from '@/components/SelahSpinner';
 import { useSafeInsets } from '@/lib/useSafeInsets';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
@@ -65,7 +65,7 @@ import {
   hasHiddenTranslations,
   type Translation,
 } from '@/constants/BibleBooks';
-import { ACCOUNT_DELETION_URL } from '@/constants/legalUrls';
+import { ACCOUNT_DELETION_URL, PRIVACY_POLICY_URL, TERMS_OF_USE_URL } from '@/constants/legalUrls';
 import { getStoreSharePayload } from '@/lib/storeShare';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
@@ -129,7 +129,6 @@ export default function AccountScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeInsets();
-  const router = useRouter();
 
   const {
     user,
@@ -644,13 +643,13 @@ export default function AccountScreen() {
                   {
                     text: 'Terms',
                     style: [styles.legalLink, { color: p.ink3 }],
-                    onPress: () => router.push('/legal/terms'),
+                    onPress: () => Linking.openURL(TERMS_OF_USE_URL).catch(() => {}),
                   },
                   { text: ' and ' },
                   {
                     text: 'Privacy Policy',
                     style: [styles.legalLink, { color: p.ink3 }],
-                    onPress: () => router.push('/legal/privacy'),
+                    onPress: () => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {}),
                   },
                   { text: '.' },
                 ]}
@@ -765,8 +764,8 @@ export default function AccountScreen() {
 
           <SectionHeader label="Legal" p={p} />
           <Section p={p}>
-            <Row label="Privacy Policy" onPress={() => router.push('/legal/privacy')} p={p} />
-            <Row label="Terms of Use" onPress={() => router.push('/legal/terms')} p={p} last />
+            <Row label="Privacy Policy" onPress={() => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {})} p={p} />
+            <Row label="Terms of Use" onPress={() => Linking.openURL(TERMS_OF_USE_URL).catch(() => {})} p={p} last />
           </Section>
 
           <Text style={[styles.version, { color: p.ink4 }]}>Selah · Version {version}</Text>

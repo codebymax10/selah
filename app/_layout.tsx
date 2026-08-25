@@ -322,7 +322,6 @@ function screenNameFor(pathname: string): string {
   const named = SCREEN_NAMES[pathname];
   if (named) return named;
   if (/^\/journey\/\d+$/.test(pathname)) return 'Journey Day';
-  if (pathname.startsWith('/legal/')) return 'Legal';
   return pathname;
 }
 

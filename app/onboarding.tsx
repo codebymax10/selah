@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Keyboard,
+  Linking,
   Platform,
   Pressable,
   StyleSheet,
@@ -29,6 +30,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import WrapText from '@/components/WrapText';
+import { PRIVACY_POLICY_URL, TERMS_OF_USE_URL } from '@/constants/legalUrls';
 import { usePinScrollToEnd, useScreenKeyboardLift } from '@/lib/keyboardPad';
 import {
   completeStagedOnboarding,
@@ -38,7 +40,6 @@ import {
   type ExperienceLevel,
   type JoinReason,
 } from '@/lib/useOnboardingProfile';
-import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { NativeTabBar } from '@/modules/liquid-glass';
@@ -200,7 +201,6 @@ export default function OnboardingScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeInsets();
-  const router = useRouter();
   const {
     user,
     signInWithApple,
@@ -869,13 +869,13 @@ export default function OnboardingScreen() {
               {
                 text: 'Terms',
                 style: [styles.legalLink, { color: p.ink3 }],
-                onPress: () => router.push('/legal/terms'),
+                onPress: () => Linking.openURL(TERMS_OF_USE_URL).catch(() => {}),
               },
               { text: ' and ' },
               {
                 text: 'Privacy Policy',
                 style: [styles.legalLink, { color: p.ink3 }],
-                onPress: () => router.push('/legal/privacy'),
+                onPress: () => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {}),
               },
               { text: '.' },
             ]}
