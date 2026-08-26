@@ -30,6 +30,12 @@ export type JourneyDay = {
   /** Cached prayer for the day, generated on first tap of "Pray about this", so it
    *  is still here when the reader returns (and when re-reading a finished plan). */
   prayer?: string;
+  /** One-line teaser for THIS day, shown the evening before (seal ceremony, the
+   *  home card's rest state, and the daily notification) so finishing a day opens
+   *  tomorrow's loop instead of closing it. Hand-written on starters, generated
+   *  with the plan on custom journeys; absent on older plans — every surface
+   *  falls back gracefully. */
+  hook?: string;
 };
 
 // The generation inputs captured at creation, so "graduate to the next journey"

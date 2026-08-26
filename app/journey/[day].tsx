@@ -776,6 +776,7 @@ export default function JourneyDayScreen() {
               source={scriptureSource}
               theme={day.theme}
               explanation={day.explanation}
+              previous={journey.days[dayIndex - 1]?.reflection}
               existing={day.reflection}
               onInputFocus={focusReflectionInput}
               onInputBlur={blurReflectionInput}
@@ -986,6 +987,7 @@ function ReflectBlock({
   source,
   theme,
   explanation,
+  previous,
   existing,
   onInputFocus,
   onInputBlur,
@@ -1001,6 +1003,9 @@ function ReflectBlock({
   // "name a worry, hand it to God" shape.
   theme: string;
   explanation?: string;
+  // The previous day's saved reflection. Sent along with the question request so
+  // today's question can pick up the reader's own thread from yesterday.
+  previous?: { questions: string[]; answers: string[]; response?: string };
   existing?: { questions: string[]; answers: string[]; response?: string };
   onInputFocus: () => void;
   onInputBlur: () => void;
@@ -1008,6 +1013,9 @@ function ReflectBlock({
 }) {
   const [open, setOpen] = useState(!!existing);
   const [question, setQuestion] = useState<string | null>(existing?.questions[0] ?? null);
+  // Tappable beginnings for the answer — a hesitant reader's legitimate first
+  // move. Live only while the input is empty; a tap seeds the input, editable.
+  const [starters, setStarters] = useState<string[]>([]);
   const [answer, setAnswer] = useState(existing?.answers[0] ?? '');
   const [response, setResponse] = useState<string | null>(existing?.response ?? null);
   // A reflection is "done" once the companion has written back. Older saved
@@ -1023,6 +1031,7 @@ function ReflectBlock({
     setLoadingQuestion(true);
     setError(null);
     try {
+      const prevAnswer = previous?.answers[0]?.trim();
       const q = await generateJourneyReflectionQuestion({
         reference,
         passageText,
@@ -1030,8 +1039,10 @@ function ReflectBlock({
         source,
         theme,
         explanation,
+        ...(prevAnswer ? { previousAnswer: prevAnswer, previousQuestion: previous?.questions[0] } : {}),
       });
-      setQuestion(q);
+      setQuestion(q.question);
+      setStarters(q.starters);
       setLoadingQuestion(false);
     } catch (e) {
       if (e instanceof GuestLimitError) {
@@ -1107,19 +1118,43 @@ function ReflectBlock({
           {submitted ? (
             <WrapText text={answer.trim() || 'You sat quietly with this one.'} style={[styles.reflectAnswer, { color: p.gilt }]} />
           ) : (
-            <TextInput
-              value={answer}
-              onChangeText={setAnswer}
-              onFocus={onInputFocus}
-              onBlur={onInputBlur}
-              placeholder="Write your response…"
-              placeholderTextColor={p.placeholder}
-              selectionColor={p.gilt}
-              multiline
-              editable={!submitting}
-              style={[styles.reflectInput, { color: p.gilt, backgroundColor: p.field, borderColor: p.fieldBorder }]}
-              textAlignVertical="top"
-            />
+            <>
+              {/* Tappable beginnings — an honest low-cost first move ("Work,
+                  mostly") instead of a blank box demanding an essay. A tap
+                  seeds the input; typing anything hides them. */}
+              {starters.length > 0 && !answer.trim() ? (
+                <View style={styles.starterRow}>
+                  {starters.map(s => (
+                    <Pressable
+                      key={s}
+                      onPress={() => {
+                        Haptics.selectionAsync();
+                        setAnswer(`${s} `);
+                      }}
+                      style={({ pressed }) => [
+                        styles.starterChip,
+                        { backgroundColor: p.field, borderColor: p.fieldBorder, opacity: pressed ? 0.6 : 1 },
+                      ]}
+                    >
+                      <Text style={[styles.starterText, { color: p.bone2 }]}>{s}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+              <TextInput
+                value={answer}
+                onChangeText={setAnswer}
+                onFocus={onInputFocus}
+                onBlur={onInputBlur}
+                placeholder="Write your response…"
+                placeholderTextColor={p.placeholder}
+                selectionColor={p.gilt}
+                multiline
+                editable={!submitting}
+                style={[styles.reflectInput, { color: p.gilt, backgroundColor: p.field, borderColor: p.fieldBorder }]}
+                textAlignVertical="top"
+              />
+            </>
           )}
 
           {/* The companion's one line back — same type and ink as the question. */}
@@ -1423,6 +1458,15 @@ const styles = StyleSheet.create({
 
   // The reader's saved answer, shown read-only once they've shared it.
   reflectAnswer: { fontFamily: 'Newsreader_400Regular', fontSize: 17.5, lineHeight: 26, marginTop: 12 },
+  // Tappable answer beginnings between the question and the input.
+  starterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+  starterChip: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 17,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+  },
+  starterText: { fontFamily: 'Newsreader_400Regular', fontSize: 14.5, includeFontPadding: false },
   // The companion's one line back — same type as the question above it.
   // Margin lives on the row (reflectResponseRow), not the per-word <Text> — else it
   // would multiply across every wrapped line.

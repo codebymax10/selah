@@ -226,7 +226,8 @@ function ActiveBody({
 // the hero simply signs off until tomorrow in the same title voice as the day
 // theme, the meta states the fact, and the solid CTA withdraws — its absence
 // is the "you're done" signal. One gilt line stays for eager readers; tomorrow's
-// theme keeps its reveal for tomorrow.
+// day keeps its reveal for tomorrow (a "Tomorrow: {hook}" teaser was tried here
+// Aug 26 and removed same day — the hook lives in the morning notification only).
 function RestBody({
   journey,
   onReadAhead,

@@ -223,7 +223,10 @@ export function buildNotificationContent(args: {
       : {
           kind: 'journey',
           title: `Day ${idx + 1} of ${journey.title}`,
-          body: `Today: ${day.theme} · ${dayReference(day)}`,
+          // The day's hook is the open loop planted at last night's seal — the
+          // notification pays it off. Older plans without hooks keep the
+          // theme-and-reference framing.
+          body: day.hook ? day.hook : `Today: ${day.theme} · ${dayReference(day)}`,
           route: `/journey/${idx}`,
         };
   }
