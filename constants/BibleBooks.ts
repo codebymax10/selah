@@ -119,3 +119,23 @@ export const BIBLE_BOOKS: BibleBook[] = [
 
 export const OLD_TESTAMENT = BIBLE_BOOKS.filter(b => b.testament === 'old');
 export const NEW_TESTAMENT = BIBLE_BOOKS.filter(b => b.testament === 'new');
+
+/**
+ * The chapter one step before/after `chapter` in canonical order, crossing
+ * book boundaries (Malachi 4 → Matthew 1, Genesis 2 → Genesis 1). Null at the
+ * very start (Genesis 1) or end (Revelation 22) of the Bible.
+ */
+export function adjacentChapter(
+  bookId: string,
+  chapter: number,
+  delta: 1 | -1,
+): { bookId: string; chapter: number } | null {
+  const idx = BIBLE_BOOKS.findIndex(b => b.id === bookId);
+  if (idx < 0) return null;
+  const book = BIBLE_BOOKS[idx];
+  const next = chapter + delta;
+  if (next >= 1 && next <= book.chapters) return { bookId, chapter: next };
+  const neighbour = BIBLE_BOOKS[idx + delta];
+  if (!neighbour) return null;
+  return { bookId: neighbour.id, chapter: delta > 0 ? 1 : neighbour.chapters };
+}

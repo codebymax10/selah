@@ -14,8 +14,26 @@ const STORAGE_KEY = 'selah.appearance.v1';
 let snapshot: AppearancePreference = 'system';
 const listeners = new Set<() => void>();
 
+// Everything before the tabs — the launch screen, onboarding, sign-in — always
+// renders light, whatever the device or the saved preference says: dark mode is
+// something a reader picks from inside the app (Account tab), so it only takes
+// effect once they reach the tabs. Starts locked so the JS launch screen matches
+// the native splash (which has no dark variant, see app.json); the route gate
+// unlocks it the moment the reader is onboarded with a session.
+let lightLocked = true;
+
 function apply(pref: AppearancePreference) {
+  if (lightLocked) {
+    Appearance.setColorScheme('light');
+    return;
+  }
   Appearance.setColorScheme(pref === 'system' ? null : pref);
+}
+
+export function setAppearanceLightLock(locked: boolean): void {
+  if (lightLocked === locked) return;
+  lightLocked = locked;
+  apply(snapshot);
 }
 
 function normalize(raw: unknown): AppearancePreference | null {
@@ -23,12 +41,12 @@ function normalize(raw: unknown): AppearancePreference | null {
 }
 
 /**
- * Called once at app-module load (replaces the old `Appearance.setColorScheme('light')`
- * light-lock). Until AsyncStorage resolves the app follows the system scheme —
- * the correct first frame for the 'system' default; an explicit 'light'/'dark'
- * choice is applied as soon as the read lands (fast enough to precede the veil).
+ * Called once at app-module load. The first frame is light (locked, matching the
+ * native splash); the stored preference is read now and takes effect once the
+ * route gate lifts the lock on entering the tabs.
  */
 export function initAppearance(): void {
+  apply(snapshot); // light-locked first frame
   AsyncStorage.getItem(STORAGE_KEY)
     .then(raw => {
       const pref = normalize(raw);

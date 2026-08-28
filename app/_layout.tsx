@@ -44,7 +44,7 @@ import {
 } from '@expo-google-fonts/newsreader';
 import * as Sentry from '@sentry/react-native';
 import { Colors } from '@/constants/Colors';
-import { initAppearance } from '@/lib/useAppearance';
+import { initAppearance, setAppearanceLightLock } from '@/lib/useAppearance';
 
 // Expo Router normally releases the native splash as soon as its navigation
 // container mounts. Our first real route depends on fonts, auth, local storage,
@@ -119,6 +119,14 @@ function useProtectedRoute() {
     const target = routeRedirectTarget(segments[0], onboarded, !!session || guest);
     if (target) router.replace(target);
   }, [session, guest, onboarded, authLoading, gateLoading, segments, router]);
+
+  // Everything before the tabs (launch screen, onboarding, sign-in) is always
+  // light; the saved dark/system preference only applies once the reader is
+  // inside the app.
+  useEffect(() => {
+    if (authLoading || gateLoading || onboarded === null) return;
+    setAppearanceLightLock(!(onboarded && (!!session || guest)));
+  }, [session, guest, onboarded, authLoading, gateLoading]);
 }
 
 function useHideLaunchSplashWhenReady() {

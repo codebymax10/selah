@@ -42,6 +42,7 @@ import WrapText, { type WrapSegment } from '@/components/WrapText';
 import {
   BIBLE_TRANSLATIONS,
   BIBLE_BOOKS,
+  adjacentChapter,
   OLD_TESTAMENT,
   NEW_TESTAMENT,
   getVisibleTranslations,
@@ -1070,7 +1071,10 @@ export default function BibleScreen() {
 
   const bookMeta = BIBLE_BOOKS.find(b => b.id === bookId);
   const bookName = bookMeta?.name ?? bookId;
-  const totalChapters = bookMeta?.chapters ?? 1;
+  // Prev/Next roll over into the neighbouring book; only Genesis 1 and
+  // Revelation 22 have nowhere to go.
+  const hasPrevChapter = adjacentChapter(bookId, chapter, -1) !== null;
+  const hasNextChapter = adjacentChapter(bookId, chapter, 1) !== null;
   const visibleTranslations = getVisibleTranslations(BIBLE_TRANSLATIONS, showMoreTranslations);
 
   // Chapter-grid cell size: 5 columns, 20px gutters, 8px gaps → fills the sheet edge-to-edge.
@@ -1158,10 +1162,13 @@ export default function BibleScreen() {
     setHighlights(highlightMap);
 
     load(bookId, chapter, translation).then(() => {
-      if (chapter > 1) fetchChapter(bookId, chapter - 1, translation).catch(() => {});
-      if (chapter < totalChapters) fetchChapter(bookId, chapter + 1, translation).catch(() => {});
+      // Warm both neighbours, crossing into the next/previous book at the edges.
+      const prev = adjacentChapter(bookId, chapter, -1);
+      const next = adjacentChapter(bookId, chapter, 1);
+      if (prev) fetchChapter(prev.bookId, prev.chapter, translation).catch(() => {});
+      if (next) fetchChapter(next.bookId, next.chapter, translation).catch(() => {});
     });
-  }, [bookId, chapter, translation, load, popupAnim, setTabBarVisible, totalChapters]);
+  }, [bookId, chapter, translation, load, popupAnim, setTabBarVisible]);
 
   // Re-sync highlight map whenever the library changes (e.g. deleted from the Library screen)
   useEffect(() => {
@@ -1710,11 +1717,11 @@ export default function BibleScreen() {
     if (tabBarWasShown.current) setTabBarVisible(true, true);
   }
 
-  function goChapter(delta: number) {
-    const next = chapter + delta;
-    if (next < 1 || next > totalChapters) return;
+  function goChapter(delta: 1 | -1) {
+    const target = adjacentChapter(bookId, chapter, delta);
+    if (!target) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setLastRead({ bookId, chapter: next });
+    setLastRead(target);
   }
 
   function pickChapter(book: BibleBook, ch: number) {
@@ -2057,8 +2064,8 @@ export default function BibleScreen() {
               <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
               <Pressable
                 onPress={() => goChapter(-1)}
-                disabled={chapter <= 1}
-                style={({ pressed }) => [styles.navBtn, { opacity: chapter <= 1 ? 0.28 : pressed ? 0.6 : 1 }]}
+                disabled={!hasPrevChapter}
+                style={({ pressed }) => [styles.navBtn, { opacity: !hasPrevChapter ? 0.28 : pressed ? 0.6 : 1 }]}
               >
                 <Ionicons name="chevron-back" size={19} color={colors.accent} />
                 <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Prev</Text>
@@ -2084,8 +2091,8 @@ export default function BibleScreen() {
 
               <Pressable
                 onPress={() => goChapter(1)}
-                disabled={chapter >= totalChapters}
-                style={({ pressed }) => [styles.navBtn, { opacity: chapter >= totalChapters ? 0.28 : pressed ? 0.6 : 1 }]}
+                disabled={!hasNextChapter}
+                style={({ pressed }) => [styles.navBtn, { opacity: !hasNextChapter ? 0.28 : pressed ? 0.6 : 1 }]}
               >
                 <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Next</Text>
                 <Ionicons name="chevron-forward" size={19} color={colors.accent} />
