@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Keyboard,
@@ -252,7 +252,29 @@ export default function OnboardingScreen() {
   const footerLift = useAnimatedStyle(() => ({
     transform: [{ translateY: IS_ANDROID ? -keyboardHeight.value : 0 }],
   }));
+  // iOS: the KeyboardAvoidingView already lifts the footer above the keyboard,
+  // so the home-indicator inset it normally clears becomes dead space between
+  // the button and the keys — fold it away as the keyboard rises.
+  const footerPad = useAnimatedStyle(() => ({
+    paddingBottom:
+      insets.bottom + 24 - (IS_ANDROID ? 0 : Math.min(keyboardHeight.value, insets.bottom)),
+  }));
   usePinScrollToEnd(keyboardHeight, scrollRef);
+  // iOS scrolls only far enough to reveal the focused input, leaving the rule
+  // beneath it under the keyboard; the custom fields are the last thing in the
+  // content, so once the keyboard has landed, show the end.
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useEffect(() => {
+    if (IS_ANDROID) return;
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      if (stepRef.current !== 1 && stepRef.current !== 2) return;
+      runOnUI(() => {
+        scrollTo(scrollRef, 0, 100000, true);
+      })();
+    });
+    return () => sub.remove();
+  }, [scrollRef]);
   const resetScroll = () => {
     runOnUI(() => {
       scrollTo(scrollRef, 0, 0, false);
@@ -806,7 +828,7 @@ export default function OnboardingScreen() {
 
       <Animated.View style={footerLift}>
       {footerStep && (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 24 }]}>
+        <Animated.View style={[styles.footer, footerPad]}>
           {step === 0 ? (
             <Animated.View entering={WELCOME_CTA_ENTERING}>
               <Pressable
@@ -846,18 +868,19 @@ export default function OnboardingScreen() {
               onPress={goNext}
               hitSlop={14}
               style={({ pressed }) => [
-                styles.cta,
-                { opacity: !canContinue || saving ? 0.32 : pressed ? 0.55 : 1 },
+                styles.ctaButton,
+                {
+                  backgroundColor: p.ctaFill,
+                  borderColor: p.accentBorder,
+                  opacity: !canContinue || saving ? 0.32 : pressed ? 0.6 : 1,
+                },
               ]}
             >
-              <View style={styles.ctaRow}>
-                <Text style={[styles.ctaText, { color: p.accent }]}>{ctaLabel}</Text>
-                <Text style={[styles.ctaArrow, { color: p.accent }]}>→</Text>
-              </View>
-              <View style={[styles.ctaRule, { backgroundColor: p.accent }]} />
+              <Text style={[styles.ctaButtonText, { color: p.accent }]}>{ctaLabel}</Text>
+              <Ionicons name="arrow-forward" size={16} color={p.accent} />
             </Pressable>
           )}
-        </View>
+        </Animated.View>
       )}
 
       {/* Login step has no CTA footer — pin the sign-in-wrap notice to the bottom. */}
@@ -1152,10 +1175,11 @@ const styles = StyleSheet.create({
   nameInputCentered: {
     fontFamily: 'Newsreader_300Light',
     fontSize: 36,
-    lineHeight: 44,
+    // No lineHeight — see customInput.
     letterSpacing: -0.4,
     textAlign: 'center',
     padding: 0,
+    paddingTop: 4,
     paddingBottom: 12,
   },
   nameRuleCentered: {
@@ -1217,9 +1241,12 @@ const styles = StyleSheet.create({
   customInput: {
     fontFamily: 'Newsreader_400Regular',
     fontSize: 22,
-    lineHeight: 30,
+    // No lineHeight: on iOS a fixed line box on a single-line TextInput clips
+    // Newsreader's deep descenders (y, g). Spacing comes from padding instead.
     padding: 0,
+    paddingTop: 4,
     paddingBottom: 10,
+    paddingHorizontal: 18, // lines the typed text up with the option labels above
   },
   customRule: {
     height: 1.5,
@@ -1361,9 +1388,6 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     alignItems: 'center',
   },
-  cta: {
-    alignItems: 'center',
-  },
   ctaButton: {
     alignSelf: 'center',
     height: 52,
@@ -1407,28 +1431,5 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 19,
     includeFontPadding: false,
-  },
-  ctaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-  },
-  ctaText: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 22,
-    letterSpacing: 0.2,
-    includeFontPadding: false,
-  },
-  ctaArrow: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 20,
-    lineHeight: 22,
-    includeFontPadding: false,
-  },
-  ctaRule: {
-    width: 54,
-    height: 1.5,
-    borderRadius: 1,
-    marginTop: 11,
   },
 });

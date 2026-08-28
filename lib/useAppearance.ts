@@ -17,9 +17,11 @@ const listeners = new Set<() => void>();
 // Everything before the tabs — the launch screen, onboarding, sign-in — always
 // renders light, whatever the device or the saved preference says: dark mode is
 // something a reader picks from inside the app (Account tab), so it only takes
-// effect once they reach the tabs. Starts locked so the JS launch screen matches
-// the native splash (which has no dark variant, see app.json); the route gate
-// unlocks it the moment the reader is onboarded with a session.
+// effect once they reach the tabs. Starts locked so a first launch is light from
+// the JS launch screen onward (the native splash before it follows the phone —
+// iOS gives no runtime control over it); initAppearance lifts the lock at boot
+// for a reader with a stored choice, and the route gate lifts it on entering
+// the tabs.
 let lightLocked = true;
 
 function apply(pref: AppearancePreference) {
@@ -52,6 +54,13 @@ export function initAppearance(): void {
       const pref = normalize(raw);
       if (pref) {
         snapshot = pref;
+        // An explicit light/dark choice can only have been made from inside
+        // the app (Account tab, or the old reader theme), so this reader is
+        // past onboarding: lift the lock now so the loading screen already
+        // wears their theme. 'system' is also written by the reader-theme
+        // migration on fresh installs, so it proves nothing — stay locked
+        // until the route gate decides.
+        if (pref !== 'system') lightLocked = false;
         apply(pref);
         listeners.forEach(l => l());
       }
