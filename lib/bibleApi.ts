@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BIBLE_TRANSLATIONS, type Translation } from '@/constants/BibleBooks';
+// Relative + extension (not '@/'): node's test runner resolves runtime imports
+// only this way (the alias works for type-only imports, which node erases).
+import { BIBLE_TRANSLATIONS, type Translation } from '../constants/BibleBooks.ts';
 import { selectPassageVerses } from './selectPassageVerses.ts';
 // Relative with an explicit extension (not the '@/' alias) so node's
 // type-stripping test runner can resolve this runtime import — the '@/' alias

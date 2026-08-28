@@ -46,6 +46,7 @@ import {
   NEW_TESTAMENT,
   getVisibleTranslations,
   hasHiddenTranslations,
+  isStructuredTranslation,
 } from '@/constants/BibleBooks';
 import type { BibleBook, Translation } from '@/constants/BibleBooks';
 import { fetchChapter, getCachedChapter, hasCachedChapter } from '@/lib/bibleApi';
@@ -182,7 +183,7 @@ function getReaderFontFamily(font: BibleReaderFont): string | undefined {
 // Verse text arrives with poetry line breaks as "\n"; the reader flows every
 // verse as prose, so collapse them to single spaces.
 function cleanVerseText(text: string) {
-  return text.trim().replace(/\s*\n\s*/g, ' ');
+  return text.replace(/¶/g, ' ').trim().replace(/\s*\n\s*/g, ' ').replace(/ {2,}/g, ' ');
 }
 
 function getSpacingLabel(lineSpacing: number): string {
@@ -570,6 +571,7 @@ function getReaderItalicStyle(fontFamily: string | undefined): TextStyle {
 function ReaderCustomizeSheet({
   visible,
   settings,
+  layoutAvailable,
   colors,
   bottomInset,
   typography,
@@ -579,6 +581,9 @@ function ReaderCustomizeSheet({
 }: {
   visible: boolean;
   settings: BibleReaderSettings;
+  // Paragraph layout needs the publisher's structure, which only the api.bible
+  // translations (NLT / NIV / KJV) carry; the rest are verse-by-verse only.
+  layoutAvailable: boolean;
   colors: BibleColors;
   bottomInset: number;
   typography: ReaderTypography;
@@ -587,6 +592,7 @@ function ReaderCustomizeSheet({
   onClose: () => void;
 }) {
   const lineHeight = settings.fontSize + settings.lineSpacing;
+  const layout: BibleReaderLayout = layoutAvailable ? settings.layout : 'verses';
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
@@ -617,17 +623,26 @@ function ReaderCustomizeSheet({
 
           <View style={[styles.readerPreview, { backgroundColor: colors.background, borderColor: colors.tabBarBorder }]}>
             <Text style={[styles.readerPreviewRef, { color: colors.accent }]}>John 1:1–2</Text>
-            <ReaderPreviewText layout={settings.layout} colors={colors} typography={typography} />
+            <ReaderPreviewText layout={layout} colors={colors} typography={typography} />
           </View>
 
           <View style={styles.readerControls}>
-            <ReaderSegmentedControl
-              label="Layout"
-              options={READER_LAYOUTS}
-              value={settings.layout}
-              colors={colors}
-              onSelect={(layout) => onUpdate({ layout })}
-            />
+            {layoutAvailable ? (
+              <ReaderSegmentedControl
+                label="Layout"
+                options={READER_LAYOUTS}
+                value={settings.layout}
+                colors={colors}
+                onSelect={(next) => onUpdate({ layout: next })}
+              />
+            ) : (
+              <View style={styles.readerControlBlock}>
+                <Text style={[styles.readerControlLabel, { color: colors.textSecondary }]}>Layout</Text>
+                <Text style={[styles.readerControlNote, { color: colors.textSecondary }]}>
+                  Verse by verse. Paragraph layout is available in NLT, NIV and KJV.
+                </Text>
+              </View>
+            )}
 
             <ReaderSegmentedControl
               label="Font"
@@ -828,7 +843,10 @@ export default function BibleScreen() {
       lineHeight: readerSettings.fontSize + readerSettings.lineSpacing,
     };
   }, [readerSettings.font, readerSettings.fontSize, readerSettings.lineSpacing]);
-  const readerLayout = readerSettings.layout;
+  // Paragraph layout only where the text carries real structure (api.bible
+  // translations); bible-api.com texts always read verse-by-verse.
+  const layoutAvailable = isStructuredTranslation(translation);
+  const readerLayout: BibleReaderLayout = layoutAvailable ? readerSettings.layout : 'verses';
 
   const {
     highlights: libraryHighlights,
@@ -2619,6 +2637,7 @@ export default function BibleScreen() {
       <ReaderCustomizeSheet
         visible={customizeVisible}
         settings={readerSettings}
+        layoutAvailable={layoutAvailable}
         colors={colors}
         bottomInset={insets.bottom}
         typography={readerTypography}
@@ -3258,6 +3277,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.7,
     textTransform: 'uppercase',
+  },
+  readerControlNote: {
+    fontSize: 13,
+    lineHeight: 18,
   },
   segmented: {
     flexDirection: 'row',

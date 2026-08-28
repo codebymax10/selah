@@ -134,7 +134,9 @@ export function parseChapter(
   };
   walk(content);
 
-  const clean = (parts: string[]) => parts.join(' ').replace(/\s+/g, ' ').trim();
+  // The KJV text carries its 1611 pilcrows (¶) inline at paragraph starts;
+  // the paragraph structure is delivered as blocks, so the glyph is dropped.
+  const clean = (parts: string[]) => parts.join(' ').replace(/¶/g, ' ').replace(/\s+/g, ' ').trim();
 
   const verses: BibleVerse[] = [];
   for (const [verse, parts] of byVerse) {

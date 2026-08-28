@@ -270,6 +270,18 @@ test('blocks: an unnumbered psalm superscription survives as a heading block', (
   ]);
 });
 
+test('KJV pilcrows are stripped from verse text and runs', () => {
+  const content = [
+    { name: 'para', type: 'tag', attrs: { style: 'p' }, items: [
+      { name: 'verse', type: 'tag', attrs: { number: '6', style: 'v', sid: 'GEN 1:6' }, items: [{ text: '6', type: 'text' }] },
+      { text: '¶ And God said, Let there be a firmament', type: 'text', attrs: { verseId: 'GEN.1.6' } },
+    ] },
+  ];
+  const { verses, blocks } = parseChapter(content, 'Genesis', 1);
+  assert.equal(verses[0].text, 'And God said, Let there be a firmament');
+  assert.equal(blocks[0].type === 'para' && blocks[0].runs[0].text, 'And God said, Let there be a firmament');
+});
+
 // The whole canon must be addressable: every app bookId maps to an OSIS code,
 // and both licensed translations have a bible id.
 test('book map covers all 66 books; bible ids present', () => {
@@ -281,4 +293,5 @@ test('book map covers all 66 books; bible ids present', () => {
   }
   assert.ok(API_BIBLE_IDS.niv);
   assert.ok(API_BIBLE_IDS.nlt);
+  assert.ok(API_BIBLE_IDS.kjv);
 });
