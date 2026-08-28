@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { parseChapterContent } from '../supabase/functions/bible-chapter/parse.ts';
+import { parseChapter, parseChapterContent } from '../supabase/functions/bible-chapter/parse.ts';
 import { API_BIBLE_IDS, BOOKS } from '../supabase/functions/bible-chapter/books.ts';
 
 // Fixtures mirror real api.bible responses captured live during design
@@ -199,6 +199,75 @@ test('garbage content yields no verses instead of throwing', () => {
   assert.deepEqual(parseChapterContent(null, 'Genesis', 1), []);
   assert.deepEqual(parseChapterContent('nonsense', 'Genesis', 1), []);
   assert.deepEqual(parseChapterContent([{ text: 'headline, no verseId', type: 'text' }], 'Genesis', 1), []);
+});
+
+// Blocks: the paragraph structure the reader's flowing layout renders.
+test('blocks: prose paragraph carries one run per verse', () => {
+  const { blocks } = parseChapter(PROSE_PARA, 'Genesis', 1);
+  assert.deepEqual(blocks, [
+    { type: 'para', style: 'm', runs: [
+      { verse: 1, text: 'In the beginning God created the heavens and the earth.' },
+      { verse: 2, text: 'The earth was formless and empty.' },
+    ] },
+  ]);
+});
+
+test('blocks: poetry keeps each line as its own block, verses split across lines', () => {
+  const { blocks } = parseChapter(POETRY_PARAS, 'Psalms', 23);
+  assert.deepEqual(blocks.slice(0, 3), [
+    { type: 'para', style: 'q1', runs: [{ verse: 1, text: 'The Lord is my shepherd,' }] },
+    { type: 'para', style: 'q2', runs: [{ verse: 1, text: 'I lack nothing.' }] },
+    { type: 'para', style: 'q1', runs: [{ verse: 2, text: 'He makes me lie down in green pastures,' }] },
+  ]);
+});
+
+test('blocks: stanza break kept, NLT poetry lines attributed to their verse', () => {
+  const { blocks } = parseChapter(NLT_POETRY_PARAS, 'Genesis', 1);
+  assert.deepEqual(blocks.map(b => b.type === 'para' ? [b.style, b.runs.map(r => r.verse)] : [b.style]), [
+    ['pm', [26]], ['b', []], ['qm1', [27]], ['qm2', [27]], ['qm2', [27]], ['pm', [28]],
+  ]);
+});
+
+test('blocks: section headings become heading blocks and never leak into verse text', () => {
+  const content = [
+    { name: 'para', type: 'tag', attrs: { style: 's1' }, items: [{ text: 'The Word Became Flesh', type: 'text' }] },
+    { name: 'para', type: 'tag', attrs: { style: 'r' }, items: [{ text: '(Matthew 3:1-12)', type: 'text' }] },
+    { name: 'para', type: 'tag', attrs: { style: 'p' }, items: [
+      { name: 'verse', type: 'tag', attrs: { number: '1', style: 'v', sid: 'JHN 1:1' }, items: [{ text: '1', type: 'text' }] },
+      { text: 'In the beginning was the Word.', type: 'text', attrs: { verseId: 'JHN.1.1' } },
+    ] },
+    { name: 'para', type: 'tag', attrs: { style: 's1' }, items: [{ text: 'Mid-verse heading', type: 'text' }] },
+    { name: 'para', type: 'tag', attrs: { style: 'p' }, items: [
+      { text: 'Continuation of verse one.', type: 'text' },
+    ] },
+  ];
+  const { verses, blocks } = parseChapter(content, 'John', 1);
+  assert.deepEqual(verses, [
+    { book_name: 'John', chapter: 1, verse: 1, text: 'In the beginning was the Word. Continuation of verse one.' },
+  ]);
+  assert.deepEqual(blocks, [
+    { type: 'heading', style: 's1', text: 'The Word Became Flesh' },
+    { type: 'heading', style: 'r', text: '(Matthew 3:1-12)' },
+    { type: 'para', style: 'p', runs: [{ verse: 1, text: 'In the beginning was the Word.' }] },
+    { type: 'heading', style: 's1', text: 'Mid-verse heading' },
+    { type: 'para', style: 'p', runs: [{ verse: 1, text: 'Continuation of verse one.' }] },
+  ]);
+});
+
+test('blocks: an unnumbered psalm superscription survives as a heading block', () => {
+  const content = [
+    { name: 'para', type: 'tag', attrs: { style: 'd' }, items: [{ text: 'A psalm of David.', type: 'text' }] },
+    { name: 'para', type: 'tag', attrs: { style: 'q1' }, items: [
+      { name: 'verse', type: 'tag', attrs: { number: '1', style: 'v', sid: 'PSA 23:1' }, items: [{ text: '1', type: 'text' }] },
+      { text: 'The Lord is my shepherd;', type: 'text' },
+    ] },
+  ];
+  const { verses, blocks } = parseChapter(content, 'Psalms', 23);
+  assert.deepEqual(verses, [{ book_name: 'Psalms', chapter: 23, verse: 1, text: 'The Lord is my shepherd;' }]);
+  assert.deepEqual(blocks, [
+    { type: 'heading', style: 'd', text: 'A psalm of David.' },
+    { type: 'para', style: 'q1', runs: [{ verse: 1, text: 'The Lord is my shepherd;' }] },
+  ]);
 });
 
 // The whole canon must be addressable: every app bookId maps to an OSIS code,

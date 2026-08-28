@@ -16,11 +16,34 @@ export type BibleVerse = {
   text: string;
 };
 
+// The chapter's typographic structure, in document order — what the reader's
+// "paragraph" layout renders. One block per USFM paragraph: a `para` block
+// carries its USFM style (p/m/pm = prose, q1/q2/qm1… = poetry lines, b =
+// stanza break, d = psalm title…) and its text split into runs by verse; a
+// `heading` block is a section title (s1/s2/ms…) or parallel reference (r/mr).
+// The client decides how each style looks; the server only preserves it.
+export type ChapterRun = { verse: number; text: string };
+export type ChapterBlock =
+  | { type: 'heading'; style: string; text: string }
+  | { type: 'para'; style: string; runs: ChapterRun[] };
+
+// `d` (psalm superscription — "A psalm of David.") and `sp` (speaker line in
+// Song of Songs / Job) are unnumbered text: they carry no verse marker, so as
+// paragraphs their text would be lost (or glued to a neighbouring verse).
+// Treating them as headings keeps them on the page, outside verse text.
+const HEADING_STYLES = new Set([
+  's', 's1', 's2', 's3', 's4', 'ms', 'ms1', 'ms2', 'ms3', 'mr', 'r', 'sr', 'qa', 'sp', 'd',
+]);
+
+export function isHeadingStyle(style: string): boolean {
+  return HEADING_STYLES.has(style);
+}
+
 type ContentNode = {
   name?: string;
   type?: string;
   text?: string;
-  attrs?: { verseId?: string; number?: string; sid?: string; vid?: string };
+  attrs?: { verseId?: string; number?: string; sid?: string; vid?: string; style?: string };
   items?: ContentNode[];
 };
 
@@ -39,16 +62,43 @@ function verseNumberFrom(ref: string): number | null {
   return Number.isFinite(num) && num > 0 ? num : null;
 }
 
-// Flatten the content tree into BibleVerse[] in document order. Headings and
-// notes are excluded upstream; printed verse-number digits live inside "verse"
-// milestone tags, which set the current verse but are never descended into.
-export function parseChapterContent(
+// Flatten the content tree in document order into (a) BibleVerse[] — every
+// verse's full text — and (b) the paragraph/heading blocks. Notes are excluded
+// upstream; printed verse-number digits live inside "verse" milestone tags,
+// which set the current verse but are never descended into. Heading text never
+// joins a verse (it has no verseId, and the stateful walker would otherwise
+// glue it onto whichever verse is current).
+export function parseChapter(
   content: unknown,
   bookName: string,
   chapter: number,
-): BibleVerse[] {
+): { verses: BibleVerse[]; blocks: ChapterBlock[] } {
   const byVerse = new Map<number, string[]>();
+  const rawBlocks: (
+    | { type: 'heading'; style: string; parts: string[] }
+    | { type: 'para'; style: string; runs: { verse: number; parts: string[] }[] }
+  )[] = [];
   let current: number | null = null;
+  let block: (typeof rawBlocks)[number] | null = null;
+
+  const appendText = (text: string) => {
+    if (block?.type === 'heading') {
+      block.parts.push(text);
+      return;
+    }
+    if (current == null) return;
+    const parts = byVerse.get(current) ?? [];
+    parts.push(text);
+    byVerse.set(current, parts);
+    if (!block) {
+      // Stray text outside any paragraph tag: give it an implicit prose block.
+      block = { type: 'para', style: 'p', runs: [] };
+      rawBlocks.push(block);
+    }
+    const last = block.runs[block.runs.length - 1];
+    if (last && last.verse === current) last.parts.push(text);
+    else block.runs.push({ verse: current, parts: [text] });
+  };
 
   const walk = (nodes: unknown) => {
     if (!Array.isArray(nodes)) return;
@@ -67,20 +117,54 @@ export function parseChapterContent(
         (typeof attrs.verseId === 'string' ? verseNumberFrom(attrs.verseId) : null) ??
         (typeof attrs.vid === 'string' ? verseNumberFrom(attrs.vid) : null);
       if (marked != null) current = marked;
-      if (typeof node.text === 'string' && current != null) {
-        const parts = byVerse.get(current) ?? [];
-        parts.push(node.text);
-        byVerse.set(current, parts);
+      if (node.name === 'para') {
+        const style = typeof attrs.style === 'string' ? attrs.style : 'p';
+        const outer = block;
+        block = isHeadingStyle(style)
+          ? { type: 'heading', style, parts: [] }
+          : { type: 'para', style, runs: [] };
+        rawBlocks.push(block);
+        walk(node.items);
+        block = outer;
+        continue;
       }
+      if (typeof node.text === 'string') appendText(node.text);
       if (node.items) walk(node.items);
     }
   };
   walk(content);
 
+  const clean = (parts: string[]) => parts.join(' ').replace(/\s+/g, ' ').trim();
+
   const verses: BibleVerse[] = [];
   for (const [verse, parts] of byVerse) {
-    const text = parts.join(' ').replace(/\s+/g, ' ').trim();
+    const text = clean(parts);
     if (text) verses.push({ book_name: bookName, chapter, verse, text });
   }
-  return verses;
+
+  const blocks: ChapterBlock[] = [];
+  for (const raw of rawBlocks) {
+    if (raw.type === 'heading') {
+      const text = clean(raw.parts);
+      if (text) blocks.push({ type: 'heading', style: raw.style, text });
+      continue;
+    }
+    const runs: ChapterRun[] = [];
+    for (const run of raw.runs) {
+      const text = clean(run.parts);
+      if (text) runs.push({ verse: run.verse, text });
+    }
+    // Keep empty `b` blocks: a stanza break is meaningful. Drop other empties.
+    if (runs.length > 0 || raw.style === 'b') blocks.push({ type: 'para', style: raw.style, runs });
+  }
+
+  return { verses, blocks };
+}
+
+export function parseChapterContent(
+  content: unknown,
+  bookName: string,
+  chapter: number,
+): BibleVerse[] {
+  return parseChapter(content, bookName, chapter).verses;
 }

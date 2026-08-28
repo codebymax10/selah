@@ -9,7 +9,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { API_BIBLE_IDS, BOOKS } from './books.ts';
-import { parseChapterContent, type BibleVerse } from './parse.ts';
+import { parseChapter, type BibleVerse, type ChapterBlock } from './parse.ts';
 
 const UPSTREAM_TIMEOUT_MS = 10_000;
 const MAX_BODY_BYTES = 2_000;
@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
 
   const { data: cached, error: cacheError } = await admin
     .from('bible_chapters')
-    .select('verses, copyright')
+    .select('verses, copyright, blocks')
     .eq('translation', translation)
     .eq('book_id', bookId)
     .eq('chapter', chapter)
@@ -76,22 +76,27 @@ Deno.serve(async (req) => {
   if (cacheError) {
     console.error(`[bible-chapter] cache read failed: ${cacheError.message}`);
   }
-  if (cached) {
+  // Rows cached before the paragraph structure existed have blocks = null;
+  // treat them as a miss so they self-heal on next read (one upstream fetch
+  // each, then permanent again) instead of purging the whole cache.
+  if (cached && Array.isArray(cached.blocks)) {
     return json(req, {
       verses: cached.verses,
+      blocks: cached.blocks,
       translation_id: translation,
       copyright: cached.copyright ?? undefined,
     }, 200);
   }
 
-  // Cache miss — fetch from api.bible. Notes, titles, and chapter numbers are
-  // stripped upstream. Verse numbers MUST be included: NLT poetry paragraphs
+  // Cache miss — fetch from api.bible. Notes and chapter numbers are stripped
+  // upstream; section titles are kept (they become heading blocks for the
+  // reader's paragraph layout). Verse numbers MUST be included: NLT poetry paragraphs
   // carry no per-text-node verseId, so the "verse" milestone tags the numbers
   // produce are the only marker of where such a verse begins (see parse.ts —
   // without them live NLT Gen 1:27 has no marker at all and vanishes).
   const upstreamUrl =
     `https://rest.api.bible/v1/bibles/${bibleId}/chapters/${book.osis}.${chapter}` +
-    '?content-type=json&include-notes=false&include-titles=false' +
+    '?content-type=json&include-notes=false&include-titles=true' +
     '&include-chapter-numbers=false&include-verse-numbers=true&include-verse-spans=false';
 
   let upstream: Response;
@@ -111,6 +116,7 @@ Deno.serve(async (req) => {
   }
 
   let verses: BibleVerse[];
+  let blocks: ChapterBlock[];
   let copyright: string | null = null;
   let fumsToken: string | null = null;
   try {
@@ -118,7 +124,7 @@ Deno.serve(async (req) => {
       data?: { content?: unknown; copyright?: unknown };
       meta?: { fumsToken?: unknown };
     };
-    verses = parseChapterContent(payload.data?.content, book.name, chapter);
+    ({ verses, blocks } = parseChapter(payload.data?.content, book.name, chapter));
     copyright = typeof payload.data?.copyright === 'string' ? payload.data.copyright.trim() : null;
     fumsToken = typeof payload.meta?.fumsToken === 'string' ? payload.meta.fumsToken : null;
   } catch {
@@ -138,13 +144,14 @@ Deno.serve(async (req) => {
   // A lost upsert race just means two identical writes; last one wins harmlessly.
   const { error: writeError } = await admin
     .from('bible_chapters')
-    .upsert({ translation, book_id: bookId, chapter, verses, copyright });
+    .upsert({ translation, book_id: bookId, chapter, verses, blocks, copyright });
   if (writeError) {
     console.error(`[bible-chapter] cache write failed: ${writeError.message}`);
   }
 
   return json(req, {
     verses,
+    blocks,
     translation_id: translation,
     copyright: copyright ?? undefined,
   }, 200);
