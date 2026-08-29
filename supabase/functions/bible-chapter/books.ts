@@ -7,6 +7,7 @@
 export const API_BIBLE_IDS: Record<string, string> = {
   niv: '78a9f6124f344018-01', // New International Version 2011
   nlt: 'd6e14a625393b4da-01', // New Living Translation
+  kjv: 'de4e12af7f28f599-01', // King James (Authorised) Version, Protestant canon
 };
 
 export type BookEntry = { osis: string; name: string; chapters: number };

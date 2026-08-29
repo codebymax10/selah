@@ -385,10 +385,32 @@ export function renderStructuredScriptureResponse(
   const rendered: string[] = [];
   let scriptureParts = 0;
 
+  // A prose echo of a passage's wording is licensed only when the answer also
+  // renders that passage through a verified QUOTE part: the reader sees the
+  // real word-for-word-checked text right beside the echo, and the copy check
+  // only ever fires on wording genuinely present in the real passage, so the
+  // escape cannot admit fabricated Scripture. The model reliably quotes ONE
+  // clause while paraphrasing another of the same verse (the Aug 26 Genesis 6
+  // passage-chat 502s did this on every attempt), so the license covers the
+  // whole quoted passage, not just the quoted words. A citation alone licenses
+  // nothing — verse text in prose with a bare trailing reference reads as a
+  // quotation and would blend model words into the verse — and echoing a
+  // passage the answer never quotes stays rejected. Quotes are verified up
+  // front because prose often precedes its quote.
+  const quotedPassageIds = new Set<string>();
+  for (const part of parts) {
+    if (part.type !== "scripture") continue;
+    const passage = byId.get(part.passageId);
+    if (!passage) return null;
+    if (!exactSourceQuote(passage.text, part.quote)) return null;
+    quotedPassageIds.add(part.passageId);
+  }
+
   for (const part of parts) {
     if (part.type === "text") {
       if (
         passages.some((passage) =>
+          !quotedPassageIds.has(passage.id) &&
           copiesSourcePhrase(part.text, passage.text)
         )
       ) {
@@ -570,6 +592,7 @@ function withoutVerifiedReferenceMentions(
 function naturalTextChunkIsSafe(
   chunk: string,
   passages: VerifiedScripturePassage[],
+  quotedPassageIds: Set<string> = new Set(),
 ): boolean {
   if (!chunk.trim()) return true;
   const residue = withoutVerifiedReferenceMentions(chunk, passages);
@@ -592,7 +615,14 @@ function naturalTextChunkIsSafe(
   ) {
     return false;
   }
-  return !passages.some((passage) => copiesSourcePhrase(chunk, passage.text));
+  // Prose may echo the wording of a passage this answer quotes through the
+  // verified token path — the real verse renders beside the echo, and the copy
+  // check only fires on wording genuinely present in the real passage (see the
+  // structured renderer's licensing note). Unquoted passages stay protected.
+  return !passages.some((passage) =>
+    !quotedPassageIds.has(passage.id) &&
+    copiesSourcePhrase(chunk, passage.text)
+  );
 }
 
 export function renderNaturalScriptureResponse(
@@ -622,12 +652,25 @@ export function renderNaturalScriptureResponse(
   const rendered: string[] = [];
   let cursor = 0;
   let scriptureCount = 0;
+
+  // Verify every token's quote up front (prose usually precedes its token) so
+  // prose chunks may echo the passages this answer quotes through the
+  // verified path (see naturalTextChunkIsSafe).
+  const quotedPassageIds = new Set<string>();
   NATURAL_SCRIPTURE_TOKEN_RE.lastIndex = 0;
   let match: RegExpExecArray | null;
+  while ((match = NATURAL_SCRIPTURE_TOKEN_RE.exec(answer)) !== null) {
+    const passage = byId.get(match[1]);
+    if (!passage) return null;
+    if (!exactSourceQuote(passage.text, match[2])) return null;
+    quotedPassageIds.add(match[1]);
+  }
+
+  NATURAL_SCRIPTURE_TOKEN_RE.lastIndex = 0;
 
   while ((match = NATURAL_SCRIPTURE_TOKEN_RE.exec(answer)) !== null) {
     const prose = answer.slice(cursor, match.index);
-    if (!naturalTextChunkIsSafe(prose, passages)) return null;
+    if (!naturalTextChunkIsSafe(prose, passages, quotedPassageIds)) return null;
     // A verified quotation may follow a natural lead-in (usually a colon), but
     // it must never be substituted for a noun as the old citation-only parts
     // could be (for example, "A Proverbs 22:3 is one who...").
@@ -672,7 +715,7 @@ export function renderNaturalScriptureResponse(
   }
 
   const tail = answer.slice(cursor);
-  if (!naturalTextChunkIsSafe(tail, passages)) return null;
+  if (!naturalTextChunkIsSafe(tail, passages, quotedPassageIds)) return null;
   rendered.push(tail);
 
   // Any leftover brace pair is either a malformed token or an attempt to add a

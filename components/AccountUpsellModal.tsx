@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useColorScheme,
   View,
 } from 'react-native';
 import SelahSpinner from '@/components/SelahSpinner';
@@ -21,7 +22,60 @@ import WrapText from '@/components/WrapText';
 // it without wiring a callback through every screen. Shown when a guest reaches
 // the free taste limit of an AI feature. New identities link in place; returning
 // accounts use the explicit conflict-safe migration flow.
+
+type Pal = {
+  overlay: string;
+  sheet: string;
+  shadow: string;
+  tick: string;
+  dateline: string;
+  ink: string;
+  ink2: string;
+  accent: string;
+  ctaFill: string;
+  ctaBorder: string;
+  ctaSecondaryFill: string;
+  ctaSecondaryBorder: string;
+  muted: string;
+};
+
+const PAL: Record<'light' | 'dark', Pal> = {
+  light: {
+    overlay: 'rgba(20, 14, 8, 0.34)',
+    sheet: '#FBF7F1',
+    shadow: '#3A2716',
+    tick: '#B5622E',
+    dateline: '#A99888',
+    ink: '#33241A',
+    ink2: '#5A4B3B',
+    accent: '#B5622E',
+    ctaFill: 'rgba(181, 98, 46, 0.10)',
+    ctaBorder: 'rgba(181, 98, 46, 0.30)',
+    ctaSecondaryFill: 'rgba(120, 92, 60, 0.05)',
+    ctaSecondaryBorder: 'rgba(74, 52, 32, 0.12)',
+    muted: '#A99888',
+  },
+  dark: {
+    overlay: 'rgba(0, 0, 0, 0.6)',
+    sheet: '#262523',
+    shadow: '#000000',
+    tick: '#D89B66',
+    dateline: '#C9C5BD',
+    ink: '#F7F2E8',
+    ink2: '#E6E3DD',
+    accent: '#E0A672',
+    ctaFill: 'rgba(255, 255, 255, 0.06)',
+    ctaBorder: 'rgba(216, 155, 102, 0.36)',
+    ctaSecondaryFill: 'rgba(255, 255, 255, 0.05)',
+    ctaSecondaryBorder: 'rgba(255, 255, 255, 0.17)',
+    muted: '#C9C5BD',
+  },
+};
+
 export function AccountUpsellModal() {
+  const scheme = useColorScheme() ?? 'light';
+  const c = PAL[scheme];
+  const styles = STYLES[scheme];
   const { isGuest, createAccount, mergeGuestIntoExistingAccount, signInToExistingAccount } =
     useAuth();
   const [visible, setVisible] = useState(false);
@@ -143,10 +197,10 @@ export function AccountUpsellModal() {
                 ]}
               >
                 {pending === 'apple' ? (
-                  <SelahSpinner size={20} color="#B5622E" />
+                  <SelahSpinner size={20} color={c.accent} />
                 ) : (
                   <>
-                    <Ionicons name="logo-apple" size={18} color="#B5622E" />
+                    <Ionicons name="logo-apple" size={18} color={c.accent} />
                     <Text style={styles.ctaText}>Continue with Apple</Text>
                   </>
                 )}
@@ -161,10 +215,10 @@ export function AccountUpsellModal() {
               ]}
             >
               {pending === 'google' ? (
-                <SelahSpinner size={20} color="#5A4B3B" />
+                <SelahSpinner size={20} color={c.ink2} />
               ) : (
                 <>
-                  <Ionicons name="logo-google" size={18} color="#5A4B3B" />
+                  <Ionicons name="logo-google" size={18} color={c.ink2} />
                   <Text style={styles.ctaSecondaryText}>Continue with Google</Text>
                 </>
               )}
@@ -182,10 +236,11 @@ export function AccountUpsellModal() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c: Pal) =>
+  StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(20, 14, 8, 0.34)',
+    backgroundColor: c.overlay,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 30,
@@ -194,32 +249,32 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     borderRadius: 24,
-    backgroundColor: '#FBF7F1',
+    backgroundColor: c.sheet,
     paddingHorizontal: 24,
     paddingTop: 24,
     paddingBottom: 18,
-    shadowColor: '#3A2716',
+    shadowColor: c.shadow,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.2,
     shadowRadius: 28,
     elevation: 12,
   },
   datelineRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 16 },
-  datelineTick: { width: 16, height: 1.5, borderRadius: 1, backgroundColor: '#B5622E' },
-  dateline: { fontFamily: 'Newsreader_500Medium', fontSize: 10.5, letterSpacing: 2.4, color: '#A99888' },
+  datelineTick: { width: 16, height: 1.5, borderRadius: 1, backgroundColor: c.tick },
+  dateline: { fontFamily: 'Newsreader_500Medium', fontSize: 10.5, letterSpacing: 2.4, color: c.dateline },
   title: {
     fontFamily: 'Newsreader_300Light',
     fontSize: 30,
     lineHeight: 36,
     letterSpacing: -0.5,
-    color: '#33241A',
+    color: c.ink,
     includeFontPadding: false,
   },
   body: {
     fontFamily: 'Newsreader_400Regular',
     fontSize: 16.5,
     lineHeight: 25,
-    color: '#5A4B3B',
+    color: c.ink2,
     marginTop: 14,
   },
   actions: { marginTop: 24, gap: 10 },
@@ -231,9 +286,9 @@ const styles = StyleSheet.create({
     gap: 8,
     height: 52,
     borderRadius: 26,
-    backgroundColor: 'rgba(181, 98, 46, 0.10)',
+    backgroundColor: c.ctaFill,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(181, 98, 46, 0.30)',
+    borderColor: c.ctaBorder,
   },
   ctaSecondary: {
     flexDirection: 'row',
@@ -242,22 +297,22 @@ const styles = StyleSheet.create({
     gap: 8,
     height: 52,
     borderRadius: 26,
-    backgroundColor: 'rgba(120, 92, 60, 0.05)',
+    backgroundColor: c.ctaSecondaryFill,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(74, 52, 32, 0.12)',
+    borderColor: c.ctaSecondaryBorder,
   },
   ctaText: {
     fontFamily: 'Newsreader_500Medium',
     fontSize: 16,
     letterSpacing: 0.2,
-    color: '#B5622E',
+    color: c.accent,
     includeFontPadding: false,
   },
   ctaSecondaryText: {
     fontFamily: 'Newsreader_500Medium',
     fontSize: 16,
     letterSpacing: 0.2,
-    color: '#5A4B3B',
+    color: c.ink2,
     includeFontPadding: false,
   },
   error: {
@@ -265,9 +320,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
-    color: '#B5622E',
+    color: c.accent,
     marginTop: 14,
   },
   later: { alignSelf: 'center', paddingVertical: 10, marginTop: 6 },
-  laterText: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, color: '#A99888' },
+  laterText: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, color: c.dateline },
 });
+
+const STYLES = { light: makeStyles(PAL.light), dark: makeStyles(PAL.dark) };

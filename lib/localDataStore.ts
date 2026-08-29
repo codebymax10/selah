@@ -57,6 +57,7 @@ const DEFAULT_READER_SETTINGS: BibleReaderSettings = {
   font: 'newsreader',
   fontSize: 20,
   lineSpacing: 12,
+  layout: 'paragraph',
 };
 const DEFAULT_NOTIFICATION: NotificationPreference = 'off';
 const DEFAULT_RHYTHM: NotificationRhythm = 'morning';
@@ -207,6 +208,9 @@ export function normalizeReaderSettings(value: unknown): BibleReaderSettings {
     font: parsed.font === 'sourceSerif' || parsed.font === 'system' ? parsed.font : 'newsreader',
     fontSize: clamp(parsed.fontSize, 16, 28, DEFAULT_READER_SETTINGS.fontSize),
     lineSpacing: clamp(parsed.lineSpacing, 8, 18, DEFAULT_READER_SETTINGS.lineSpacing),
+    // Paragraph unless the reader explicitly chose verses — a saved settings
+    // object from before the Layout toggle existed gets the default too.
+    layout: parsed.layout === 'verses' ? 'verses' : DEFAULT_READER_SETTINGS.layout,
   };
 }
 

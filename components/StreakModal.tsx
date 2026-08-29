@@ -1,4 +1,4 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { dayKey, type StreakDetails } from '@/lib/useStreak';
 import WrapText from '@/components/WrapText';
@@ -8,7 +8,27 @@ import WrapText from '@/components/WrapText';
 // bookplate frame, a dateline eyebrow (terracotta tick + gilt caps), a light-
 // serif hero, and terracotta as the one live accent. The kept week reads as a
 // ledger — terracotta discs for days kept, open gilt rings for the rest.
-const c = {
+type Pal = {
+  backdrop: string;
+  vessel: [string, string, string];
+  topSheen: [string, string];
+  frame: string;
+  edge: string;
+  edgeLight: string;
+  gilt: string;
+  giltSoft: string;
+  ink: string;
+  ink2: string;
+  ink3: string;
+  ink4: string;
+  terracotta: string;
+  kept: [string, string];
+  keptShadow: string;
+  shadow: string;
+};
+
+const PAL: Record<'light' | 'dark', Pal> = {
+  light: {
   backdrop: 'rgba(20, 14, 8, 0.42)',
   // warm ivory page, even top-to-bottom, matched to the journey card's vessel
   vessel: ['#FFFDF8', '#FCF6EC', '#FAF3E5'] as [string, string, string],
@@ -26,7 +46,28 @@ const c = {
   kept: ['#C9743E', '#A8521F'] as [string, string], // a day kept, lit in the brand
   keptShadow: 'rgba(120, 58, 22, 0.45)',
   shadow: '#7A4E22',
-} as const;
+},
+  // The dark record: the same warm lamp-plate as the journey card's dark
+  // vessel — kept days glow terracotta against espresso, gilt stays furniture.
+  dark: {
+    backdrop: 'rgba(0, 0, 0, 0.6)',
+    vessel: ['#2A2825', '#242220', '#1F1D1B'],
+    topSheen: ['rgba(255, 255, 255, 0.06)', 'rgba(255, 255, 255, 0)'],
+    frame: 'rgba(224, 186, 128, 0.52)',
+    edge: 'rgba(0, 0, 0, 0.55)',
+    edgeLight: 'rgba(255, 255, 255, 0.10)',
+    gilt: '#DFB077',
+    giltSoft: 'rgba(224, 186, 128, 0.38)',
+    ink: '#F8F4EC',
+    ink2: '#E6E3DD',
+    ink3: '#C9C5BD',
+    ink4: '#A8A49C',
+    terracotta: '#E0A672',
+    kept: ['#E0A470', '#C77E45'],
+    keptShadow: 'rgba(0, 0, 0, 0.5)',
+    shadow: '#000000',
+  },
+};
 
 // Sunday-first weekday initials, indexed by Date.getDay().
 const WEEKDAY = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -38,6 +79,9 @@ type Props = {
 };
 
 export default function StreakModal({ visible, onClose, details }: Props) {
+  const scheme = useColorScheme() ?? 'light';
+  const c = PAL[scheme];
+  const styles = STYLES[scheme];
   const { current, longest, total, activeDays } = details;
 
   // The rolling last seven days, oldest on the left, today on the right.
@@ -144,7 +188,8 @@ export default function StreakModal({ visible, onClose, details }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c: Pal) =>
+  StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: c.backdrop,
@@ -364,3 +409,5 @@ const styles = StyleSheet.create({
     color: c.terracotta,
   },
 });
+
+const STYLES = { light: makeStyles(PAL.light), dark: makeStyles(PAL.dark) };

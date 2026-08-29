@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Linking,
   Platform,
   Pressable,
   StyleSheet,
@@ -20,8 +21,8 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import { useRouter } from 'expo-router';
 import WrapText from '@/components/WrapText';
+import { PRIVACY_POLICY_URL, TERMS_OF_USE_URL } from '@/constants/legalUrls';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { NativeTabBar } from '@/modules/liquid-glass';
@@ -39,7 +40,6 @@ export default function SignInScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeInsets();
-  const router = useRouter();
   const {
     signInWithApple,
     signInWithGoogle,
@@ -129,7 +129,7 @@ export default function SignInScreen() {
     <View style={[styles.root, { backgroundColor: p.bg }]}>
       {scheme === 'dark' ? (
         <LinearGradient
-          colors={['#151515', '#101112', '#0A0B0D']}
+          colors={['#171513', '#151312', '#121110']}
           locations={[0, 0.46, 1]}
           style={StyleSheet.absoluteFillObject}
         />
@@ -200,13 +200,13 @@ export default function SignInScreen() {
             {
               text: 'Terms',
               style: [styles.legalLink, { color: p.ink3 }],
-              onPress: () => router.push('/legal/terms'),
+              onPress: () => Linking.openURL(TERMS_OF_USE_URL).catch(() => {}),
             },
             { text: ' and ' },
             {
               text: 'Privacy Policy',
               style: [styles.legalLink, { color: p.ink3 }],
-              onPress: () => router.push('/legal/privacy'),
+              onPress: () => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {}),
             },
             { text: '.' },
           ]}
@@ -272,17 +272,17 @@ const palette = {
     accent: '#B5622E',
   },
   dark: {
-    bg: '#0A0B0D',
+    bg: '#151312',
     overlay: 'transparent',
-    cardFill: 'rgba(255, 255, 255, 0.04)',
-    cardBorder: 'rgba(255, 255, 255, 0.08)',
-    accentTint: 'rgba(206, 123, 69, 0.13)',
-    accentBorder: 'rgba(206, 123, 69, 0.34)',
-    ink: '#F1EEE8',
-    ink2: '#D1CEC7',
-    ink3: '#9A9791',
-    ink4: '#74716B',
-    accent: '#CE7B45',
+    cardFill: 'rgba(255, 255, 255, 0.09)',
+    cardBorder: 'rgba(255, 255, 255, 0.17)',
+    accentTint: 'rgba(255, 255, 255, 0.06)',
+    accentBorder: 'rgba(216, 155, 102, 0.38)',
+    ink: '#F6F4F0',
+    ink2: '#E6E3DD',
+    ink3: '#C9C5BD',
+    ink4: '#A8A49C',
+    accent: '#E0A672',
   },
 } as const;
 

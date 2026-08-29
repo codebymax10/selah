@@ -10,12 +10,16 @@ import { useAuth } from '@/lib/AuthContext';
 
 export type BibleReaderTheme = 'light' | 'dark';
 export type BibleReaderFont = 'newsreader' | 'sourceSerif' | 'system';
+// 'verses' = every verse starts on its own line (the classic study layout);
+// 'paragraph' = verses flow together like prose, YouVersion-style.
+export type BibleReaderLayout = 'verses' | 'paragraph';
 
 export type BibleReaderSettings = {
   theme: BibleReaderTheme;
   font: BibleReaderFont;
   fontSize: number;
   lineSpacing: number;
+  layout: BibleReaderLayout;
 };
 
 export const DEFAULT_BIBLE_READER_SETTINGS: BibleReaderSettings = {
@@ -23,6 +27,7 @@ export const DEFAULT_BIBLE_READER_SETTINGS: BibleReaderSettings = {
   font: 'newsreader',
   fontSize: 20,
   lineSpacing: 12,
+  layout: 'verses',
 };
 
 // Synchronous snapshot of the persisted settings, primed by the local-data

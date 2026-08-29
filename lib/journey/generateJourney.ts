@@ -79,7 +79,7 @@ export function describeReader(profile: OnboardingProfile, previousTitle?: strin
 
 // ── JSON parsing ──────────────────────────────────────────────────────────────
 
-type RawDay = { theme?: unknown; book?: unknown; chapter?: unknown; verseStart?: unknown; verseEnd?: unknown };
+type RawDay = { theme?: unknown; hook?: unknown; book?: unknown; chapter?: unknown; verseStart?: unknown; verseEnd?: unknown };
 type RawPlan = { title?: unknown; subtitle?: unknown; days?: unknown };
 
 function parsePlan(content: string): RawPlan {
@@ -112,8 +112,16 @@ function validateDay(raw: RawDay): Omit<JourneyDay, 'index' | 'completed'> | nul
   const theme = typeof raw.theme === 'string' ? raw.theme.trim() : '';
   if (!theme) return null;
 
+  // The day's teaser line ("hook"), shown the evening before the day is read.
+  // Optional — a plan whose model roll skipped hooks is still a valid plan; every
+  // surface that shows a hook falls back gracefully when it's absent.
+  const hook = typeof raw.hook === 'string'
+    ? raw.hook.replace(/["“”]/g, '').trim().slice(0, 90)
+    : '';
+
   return {
     theme: theme.slice(0, 80),
+    ...(hook ? { hook } : {}),
     bookId: book.id,
     bookName: book.name,
     chapter,

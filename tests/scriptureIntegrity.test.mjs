@@ -1041,3 +1041,117 @@ test('verified journey proposals resolve every reading before acceptance', async
       : day),
   })), false);
 });
+
+// A question about a famous clause forces every honest answer to echo a few of
+// its words ("when the sons of God..."), and the Aug 26 Genesis 6 passage-chat
+// failure showed all 3 attempts converging on that echo and failing closed.
+// The echo is safe exactly when the answer also renders that wording through
+// the verified quote path — the reader sees the real verse right there.
+const genesisPassage = [
+  {
+    id: 'P1',
+    reference: 'Genesis 6:4',
+    text: 'There were giants in the earth in those days; and also after that, when the sons of God came in unto the daughters of men, and they bare children to them, the same became mighty men which were of old, men of renown.',
+  },
+];
+
+test('structured prose may echo a passage its own verified parts cite', async () => {
+  const { renderStructuredScriptureResponse } = await loadIntegrity();
+
+  // The Aug 26 live shape: the quote covers one clause, the prose echo comes
+  // from ANOTHER clause of the same verse. Citing the passage licenses it.
+  const content = JSON.stringify({
+    parts: [
+      {
+        type: 'text',
+        text: 'Hello Yeish. The passage describes these figures as mighty men of renown who appeared when the sons of God took the daughters of men as wives. It notes that ',
+      },
+      {
+        type: 'scripture',
+        passageId: 'P1',
+        quote: 'There were giants in the earth in those days',
+      },
+      { type: 'citation', passageId: 'P1' },
+    ],
+  });
+
+  const rendered = renderStructuredScriptureResponse(content, genesisPassage, false);
+  assert.notEqual(rendered, null);
+  assert.match(rendered, /when the sons of God took/);
+  assert.match(rendered, /“There were giants/);
+});
+
+test('structured prose echo stays rejected when the passage is never cited', async () => {
+  const { renderStructuredScriptureResponse } = await loadIntegrity();
+
+  // Echoing prose with no verified quote or citation at all: the wording
+  // stands on its own with nothing real rendered beside it, so it must fail.
+  const uncited = JSON.stringify({
+    parts: [
+      {
+        type: 'text',
+        text: 'They were born when the sons of God came in unto the daughters of men.',
+      },
+    ],
+  });
+  assert.equal(
+    renderStructuredScriptureResponse(uncited, genesisPassage, false),
+    null,
+  );
+});
+
+test('structured prose echo of a different passage than the cited one still fails', async () => {
+  const { renderStructuredScriptureResponse } = await loadIntegrity();
+
+  const twoPassages = [
+    ...genesisPassage,
+    {
+      id: 'P2',
+      reference: 'Psalms 56:3',
+      text: 'But when I am afraid, I will put my trust in you.',
+    },
+  ];
+  // Quotes Psalms but echoes Genesis wording — Genesis is never cited, so the
+  // echo is unlicensed and the answer must fail.
+  const crossed = JSON.stringify({
+    parts: [
+      {
+        type: 'text',
+        text: 'They were born when the sons of God came in unto the daughters of men.',
+      },
+      { type: 'scripture', passageId: 'P2', quote: 'when I am afraid, I will put my trust in you' },
+    ],
+  });
+  assert.equal(
+    renderStructuredScriptureResponse(crossed, twoPassages, false),
+    null,
+  );
+});
+
+test('natural prose may echo a passage its own verified token quotes', async () => {
+  const { renderNaturalScriptureResponse } = await loadIntegrity();
+
+  // Token quotes one clause; prose echoes another clause of the same verse.
+  const covered = JSON.stringify({
+    answer:
+      'These were born when the sons of God came in unto the daughters of men. {{scripture:P1|There were giants in the earth in those days}}. They became men of renown.',
+  });
+  const rendered = renderNaturalScriptureResponse(covered, genesisPassage);
+  assert.notEqual(rendered, null);
+  assert.match(rendered, /born when the sons of God came/);
+
+  // Echoing a passage no token ever quotes stays rejected.
+  const twoPassages = [
+    ...genesisPassage,
+    {
+      id: 'P2',
+      reference: 'Psalms 56:3',
+      text: 'But when I am afraid, I will put my trust in you.',
+    },
+  ];
+  const crossed = JSON.stringify({
+    answer:
+      'These were born when the sons of God came in unto the daughters of men. {{scripture:P2|when I am afraid, I will put my trust in you}}. They became men of renown.',
+  });
+  assert.equal(renderNaturalScriptureResponse(crossed, twoPassages), null);
+});

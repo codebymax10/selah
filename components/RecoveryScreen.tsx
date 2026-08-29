@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { NativeLaunchScreen } from '@/modules/liquid-glass';
+import { releaseLaunchCover } from '@/lib/launchCover';
 import WrapText from './WrapText';
 
 // The app's single recovery surface: the same cream parchment as the loading
@@ -23,32 +24,54 @@ export default function RecoveryScreen({
   actionLabel?: string;
   onAction: () => void;
 }) {
+  const scheme = useColorScheme() ?? 'light';
+  const p = palette[scheme];
+  // A recovery surface must never sit under a held launch cover or splash.
   useEffect(() => {
     NativeLaunchScreen.hide();
     SplashScreen.hideAsync().catch(() => {});
+    releaseLaunchCover();
   }, []);
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: p.bg }]}>
       <View style={styles.card}>
-        <Text style={styles.kicker}>SELAH</Text>
-        <WrapText text={title} style={styles.title} />
-        <WrapText text={body} style={styles.body} />
+        <Text style={[styles.kicker, { color: p.kicker }]}>SELAH</Text>
+        <WrapText text={title} style={[styles.title, { color: p.ink }]} />
+        <WrapText text={body} style={[styles.body, { color: p.ink2 }]} />
         <Pressable
           onPress={onAction}
-          style={({ pressed }) => [styles.button, { opacity: pressed ? 0.85 : 1 }]}
+          style={({ pressed }) => [styles.button, { backgroundColor: p.accent, opacity: pressed ? 0.85 : 1 }]}
         >
-          <Text style={styles.buttonLabel}>{actionLabel}</Text>
+          <Text style={[styles.buttonLabel, { color: p.onAccent }]}>{actionLabel}</Text>
         </Pressable>
       </View>
     </View>
   );
 }
 
+const palette = {
+  light: {
+    bg: '#F5EFE5',
+    kicker: '#A99888',
+    ink: '#33241A',
+    ink2: '#83715F',
+    accent: '#C4834A',
+    onAccent: '#FBF7F0',
+  },
+  dark: {
+    bg: '#151312',
+    kicker: '#B8B3AB',
+    ink: '#F7F2E8',
+    ink2: '#C9C5BD',
+    accent: '#EFE4D2',
+    onAccent: '#2A1B10',
+  },
+} as const;
+
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#F5EFE5',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
@@ -61,7 +84,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Newsreader_500Medium',
     fontSize: 11,
     letterSpacing: 3,
-    color: '#A99888',
     marginBottom: 18,
   },
   title: {
@@ -69,7 +91,6 @@ const styles = StyleSheet.create({
     fontSize: 28,
     lineHeight: 34,
     letterSpacing: -0.4,
-    color: '#33241A',
     textAlign: 'center',
     alignSelf: 'stretch',
     marginBottom: 12,
@@ -78,13 +99,11 @@ const styles = StyleSheet.create({
     fontFamily: 'Newsreader_400Regular',
     fontSize: 16,
     lineHeight: 24,
-    color: '#83715F',
     textAlign: 'center',
     alignSelf: 'stretch',
     marginBottom: 28,
   },
   button: {
-    backgroundColor: '#C4834A',
     paddingHorizontal: 32,
     paddingVertical: 14,
     borderRadius: 100,
@@ -92,7 +111,6 @@ const styles = StyleSheet.create({
   buttonLabel: {
     fontFamily: 'Newsreader_500Medium',
     fontSize: 16,
-    color: '#FBF7F0',
     letterSpacing: 0.2,
   },
 });

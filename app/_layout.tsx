@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import {
-  Appearance,
   AppState,
   InteractionManager,
   Platform,
+  useColorScheme,
   View,
 } from 'react-native';
 import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
@@ -27,10 +27,11 @@ import {
 } from '@/lib/notifications/scheduler';
 import { AccountUpsellModal } from '@/components/AccountUpsellModal';
 import AuthHandoffVeil from '@/components/AuthHandoffVeil';
+import LaunchCover from '@/components/LaunchCover';
 import SelahLaunchScreen from '@/components/SelahLaunchScreen';
-import SelahLoadingScreen from '@/components/SelahLoadingScreen';
 import RecoveryScreen from '@/components/RecoveryScreen';
-import { NativeLaunchScreen } from '@/modules/liquid-glass';
+import { releaseLaunchCover } from '@/lib/launchCover';
+import { NativeLaunchScreen, NativeTabBar } from '@/modules/liquid-glass';
 import { useFonts, SourceSerif4_400Regular, SourceSerif4_600SemiBold } from '@expo-google-fonts/source-serif-4';
 import {
   Newsreader_300Light,
@@ -44,11 +45,14 @@ import {
 } from '@expo-google-fonts/newsreader';
 import * as Sentry from '@sentry/react-native';
 import { Colors } from '@/constants/Colors';
+import { initAppearance, setAppearanceLightLock, useWindowStyle } from '@/lib/useAppearance';
 
-// Expo Router normally releases the native splash as soon as its navigation
-// container mounts. Our first real route depends on fonts, auth, local storage,
-// and the onboarding gate, so keep Android's cream "S" surface above React
-// until that final route has actually settled.
+// Expo Router normally releases the OS splash as soon as its navigation
+// container mounts, which can be before React has painted anything. Hold it
+// only until LaunchCover — the app's own copy of the "S" — has painted, then
+// hand off (LaunchCover hides it). The OS splash wears the PHONE's theme and
+// the cover wears the app's, so holding the OS splash any longer meant a
+// dark-phone reader watched a black "S" for the whole cold start.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 SplashScreen.setOptions({ duration: 300, fade: true });
 
@@ -93,8 +97,10 @@ Sentry.init({
   // spotlight: __DEV__,
 });
 
-// Keep the app shell light. Bible reading has its own page-specific theme.
-Appearance.setColorScheme('light');
+// App-wide appearance: follows the stored Light/Dark/System preference
+// (Account → Appearance). Until the preference loads the app follows the
+// system scheme — the correct first frame for the 'system' default.
+initAppearance();
 
 // How daily-verse notifications present while the app is open (quiet, no badge).
 configureNotificationHandler();
@@ -116,9 +122,20 @@ function useProtectedRoute() {
     const target = routeRedirectTarget(segments[0], onboarded, !!session || guest);
     if (target) router.replace(target);
   }, [session, guest, onboarded, authLoading, gateLoading, segments, router]);
+
+  // Everything before the tabs (launch screen, onboarding, sign-in) is always
+  // light; the saved dark/system preference only applies once the reader is
+  // inside the app.
+  useEffect(() => {
+    if (authLoading || gateLoading || onboarded === null) return;
+    setAppearanceLightLock(!(onboarded && (!!session || guest)));
+  }, [session, guest, onboarded, authLoading, gateLoading]);
 }
 
-function useHideLaunchSplashWhenReady() {
+// Releases the cold-launch cover once the gate's chosen first screen has
+// actually painted (the OS splash itself is already gone — LaunchCover let it
+// go the moment the cover painted).
+function useReleaseLaunchCoverWhenReady() {
   const { session, loading: authLoading } = useAuth();
   const { onboarded, guest, loading: gateLoading } = useGate();
   const segments = useSegments();
@@ -138,13 +155,13 @@ function useHideLaunchSplashWhenReady() {
     let secondFrame: number | undefined;
     const interaction = InteractionManager.runAfterInteractions(() => {
       // Let the destination screen commit and paint before uncovering it. This
-      // also keeps the initial stack replacement animation behind the splash.
+      // also keeps the initial stack replacement animation behind the cover.
       firstFrame = requestAnimationFrame(() => {
         secondFrame = requestAnimationFrame(() => {
           if (cancelled) return;
           hidden.current = true;
           NativeLaunchScreen.hide();
-          SplashScreen.hideAsync().catch(() => {});
+          releaseLaunchCover();
         });
       });
     });
@@ -161,14 +178,15 @@ function useHideLaunchSplashWhenReady() {
 function RootNavigator() {
   const { loading: authLoading } = useAuth();
   const { loading: gateLoading } = useGate();
+  const scheme = useColorScheme() ?? 'light';
   useProtectedRoute();
-  useHideLaunchSplashWhenReady();
+  useReleaseLaunchCoverWhenReady();
 
-  // This is normally covered by the held native splash. Keeping an exact React
-  // twin here also prevents a different loading treatment if native teardown
-  // wins a frame on a particular Android device.
+  // Covered by LaunchCover on a cold start. Render its exact twin underneath
+  // anyway so nothing else can ever show through (e.g. a later account swap
+  // that puts the navigator back into loading).
   if (authLoading || gateLoading) {
-    return Platform.OS === 'android' ? <SelahLoadingScreen /> : <SelahLaunchScreen />;
+    return <SelahLaunchScreen />;
   }
 
   return (
@@ -177,7 +195,7 @@ function RootNavigator() {
         headerShown: false,
         // Native-stack owns the pixels between route surfaces. Match the auth
         // parchment so Android can never expose its default white background.
-        contentStyle: { backgroundColor: Colors.light.launchBackground },
+        contentStyle: { backgroundColor: Colors[scheme].launchBackground },
       }}
     >
       {/* Startup should feel like the launch surface dissolves into Welcome,
@@ -318,7 +336,6 @@ function screenNameFor(pathname: string): string {
   const named = SCREEN_NAMES[pathname];
   if (named) return named;
   if (/^\/journey\/\d+$/.test(pathname)) return 'Journey Day';
-  if (pathname.startsWith('/legal/')) return 'Legal';
   return pathname;
 }
 
@@ -360,6 +377,18 @@ function AuthHandoffHost() {
 }
 
 function RootLayout() {
+  const scheme = useColorScheme() ?? 'light';
+  const windowStyle = useWindowStyle();
+
+  // Keep UIKit surfaces (native tab bar material + tint, alerts, keyboard) in
+  // step with the app: the bar tints from the JS-resolved scheme, but the
+  // window override gets the PREFERENCE ('unspecified' for Match system) —
+  // pushing the resolved scheme there would pin the window and the app could
+  // never follow the phone again.
+  useEffect(() => {
+    if (Platform.OS === 'ios') NativeTabBar.setAppearance(scheme, windowStyle);
+  }, [scheme, windowStyle]);
+
   const [fontsLoaded] = useFonts({
     SourceSerif4_400Regular,
     SourceSerif4_600SemiBold,
@@ -373,40 +402,43 @@ function RootLayout() {
     Newsreader_600SemiBold_Italic,
   });
 
-  // The native splash remains mounted while fonts load. Its exact React twin is
-  // a fallback for platforms/dev shells that release the native view early.
-  if (!fontsLoaded) {
-    return <SelahLaunchScreen />;
-  }
-
+  // LaunchCover is the app's "S" splash, mounted from the very first React
+  // frame and kept in the same tree position while fonts load and the tree
+  // beneath it mounts, so it never remounts or flickers. The route gate
+  // releases it once the first real screen has painted.
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
-        <StatusBar style="auto" />
-        <PostHogProvider
-          client={posthog}
-          autocapture={{
-            captureScreens: false,
-            captureTouches: false,
-          }}
-        >
-          <AuthProvider>
-            <View style={{ flex: 1, backgroundColor: Colors.light.launchBackground }}>
-              <LocalDataScopeGate>
-                <GateProvider>
-                  <ScreenTracker />
-                  <GuestDataPrivacyGate />
-                  <NotificationGate />
-                  <RootNavigator />
-                  <AccountUpsellModal />
-                </GateProvider>
-              </LocalDataScopeGate>
-              <AuthHandoffHost />
-            </View>
-          </AuthProvider>
-        </PostHogProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+    <View style={{ flex: 1, backgroundColor: Colors[scheme].launchBackground }}>
+      {fontsLoaded ? (
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <SafeAreaProvider>
+            <StatusBar style="auto" />
+            <PostHogProvider
+              client={posthog}
+              autocapture={{
+                captureScreens: false,
+                captureTouches: false,
+              }}
+            >
+              <AuthProvider>
+                <View style={{ flex: 1, backgroundColor: Colors[scheme].launchBackground }}>
+                  <LocalDataScopeGate>
+                    <GateProvider>
+                      <ScreenTracker />
+                      <GuestDataPrivacyGate />
+                      <NotificationGate />
+                      <RootNavigator />
+                      <AccountUpsellModal />
+                    </GateProvider>
+                  </LocalDataScopeGate>
+                  <AuthHandoffHost />
+                </View>
+              </AuthProvider>
+            </PostHogProvider>
+          </SafeAreaProvider>
+        </GestureHandlerRootView>
+      ) : null}
+      <LaunchCover />
+    </View>
   );
 }
 

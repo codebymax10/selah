@@ -210,6 +210,7 @@ async function mergeSnapshot(args: {
       reader_font: stringValue(readerSettings.font, 'newsreader'),
       reader_font_size: numberValue(readerSettings.fontSize, 20),
       reader_line_spacing: numberValue(readerSettings.lineSpacing, 12),
+      reader_layout: stringValue(readerSettings.layout, 'verses'),
     }), 'preferences');
   }
 

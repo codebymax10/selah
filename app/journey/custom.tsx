@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useColorScheme,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -36,33 +37,66 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 // Selah what you're walking through, hold to begin, watch it shape the plan, then
 // confirm. Same warm-paper / gilt / terracotta language as the reading screen.
 // ─────────────────────────────────────────────────────────────────────────────
-const C = {
-  bg: ['#FCF7EF', '#F7EDDC', '#F1E3CE'] as const,
-  bgFlat: '#FBF5EC',
-  lamp: '#E6A258',
-  lampCore: '#F2C277',
-  ink: '#2A1B10',
-  ink2: '#5A4632',
-  ink3: '#8A7156',
-  ink4: '#B6A088',
-  gilt: '#A8662A',
-  giltSoft: 'rgba(168, 102, 42, 0.42)',
-  hairline: 'rgba(74, 52, 32, 0.12)',
-  field: 'rgba(168, 102, 42, 0.07)',
-  fieldBorder: 'rgba(168, 102, 42, 0.24)',
-  placeholder: '#A8927A',
-  // the home's button language: soft terracotta-tint fill, terracotta hairline + text
-  accent: '#B5622E',
-  ctaFill: 'rgba(181, 98, 46, 0.10)',
-  ctaBorder: 'rgba(181, 98, 46, 0.30)',
-  accentGrad: ['#D08049', '#B5622E', '#9C4F1E'] as const,
-  // the home "Continue reading" CTA: one solid terracotta fill, no gradient
-  actionFill: '#BC7148',
-  actionFillPressed: '#A86138',
-  onAccent: '#FFF7EE',
-  actionShadow: '#9A4E1C',
-  shadow: '#7A4E22',
+const PAL = {
+  light: {
+    bg: ['#FCF7EF', '#F7EDDC', '#F1E3CE'] as const,
+    bgFlat: '#FBF5EC',
+    lamp: '#E6A258',
+    lampCore: '#F2C277',
+    ink: '#2A1B10',
+    ink2: '#5A4632',
+    ink3: '#8A7156',
+    ink4: '#B6A088',
+    gilt: '#A8662A',
+    giltSoft: 'rgba(168, 102, 42, 0.42)',
+    hairline: 'rgba(74, 52, 32, 0.12)',
+    field: 'rgba(168, 102, 42, 0.07)',
+    fieldBorder: 'rgba(168, 102, 42, 0.24)',
+    placeholder: '#A8927A',
+    // the home's button language: soft terracotta-tint fill, terracotta hairline + text
+    accent: '#B5622E',
+    ctaFill: 'rgba(181, 98, 46, 0.10)',
+    ctaBorder: 'rgba(181, 98, 46, 0.30)',
+    accentGrad: ['#D08049', '#B5622E', '#9C4F1E'] as const,
+    // the home "Continue reading" CTA: one solid terracotta fill, no gradient
+    actionFill: '#BC7148',
+    actionFillPressed: '#A86138',
+    onAccent: '#FFF7EE',
+    actionShadow: '#9A4E1C',
+    shadow: '#7A4E22',
+  },
+  // By lamplight — same inks and gilt as the journey-day dark palette.
+  dark: {
+    bg: ['#171513', '#141210', '#111010'] as const,
+    bgFlat: '#131211',
+    lamp: '#C77A3C',
+    lampCore: '#E8A75C',
+    ink: '#F7F2E8',
+    ink2: '#E6E3DD',
+    ink3: '#C9C5BD',
+    ink4: '#A8A49C',
+    gilt: '#E8BF82',
+    giltSoft: 'rgba(224, 184, 119, 0.46)',
+    hairline: 'rgba(255, 255, 255, 0.17)',
+    field: 'rgba(255, 255, 255, 0.05)',
+    fieldBorder: 'rgba(224, 184, 119, 0.20)',
+    placeholder: '#7F7666',
+    accent: '#E0A672',
+    ctaFill: 'rgba(255, 255, 255, 0.05)',
+    ctaBorder: 'rgba(216, 155, 102, 0.36)',
+    accentGrad: ['#E5AC72', '#D6935C', '#BC7844'] as const,
+    actionFill: '#EFE4D2',
+    actionFillPressed: '#E0D2B9',
+    onAccent: '#2A1B10',
+    actionShadow: '#6E3F18',
+    shadow: '#000000',
+  },
 };
+
+function usePal() {
+  const scheme = useColorScheme() ?? 'light';
+  return PAL[scheme];
+}
 
 const EXAMPLE_CHIPS = [
   'I feel anxious about the future',
@@ -78,6 +112,8 @@ type Mode =
   | { kind: 'error'; message: string };
 
 export default function CustomJourneyScreen() {
+  const C = usePal();
+  const scheme = useColorScheme() ?? 'light';
   const insets = useSafeInsets();
   const router = useRouter();
   const { active, buildCustom, reviseCustom, commit } = useJourney();
@@ -162,7 +198,7 @@ export default function CustomJourneyScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: C.bgFlat }]}>
-      <StatusBar style="dark" />
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <LinearGradient colors={C.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFillObject} />
       <Lamp generating={mode.kind === 'generating'} />
 
@@ -254,6 +290,10 @@ export default function CustomJourneyScreen() {
 
 // The lamp glow; swells while generating (the "suspense" breath).
 function Lamp({ generating }: { generating: boolean }) {
+  const C = usePal();
+  // In the dark the lamp is the light source, not an accent — full strength,
+  // matching the journey-day screen's dark lamp.
+  const dark = useColorScheme() === 'dark';
   const breath = useSharedValue(0.7);
   useEffect(() => {
     breath.value = withRepeat(
@@ -263,8 +303,8 @@ function Lamp({ generating }: { generating: boolean }) {
     );
     return () => cancelAnimation(breath);
   }, [generating, breath]);
-  const lampStyle = useAnimatedStyle(() => ({ opacity: (0.5 + breath.value * 0.5) * (generating ? 0.85 : 0.5) }));
-  const coreStyle = useAnimatedStyle(() => ({ opacity: (0.5 + breath.value * 0.5) * (generating ? 0.9 : 0.55) }));
+  const lampStyle = useAnimatedStyle(() => ({ opacity: (0.5 + breath.value * 0.5) * (dark ? 1 : generating ? 0.85 : 0.5) }));
+  const coreStyle = useAnimatedStyle(() => ({ opacity: (0.5 + breath.value * 0.5) * (dark ? 1 : generating ? 0.9 : 0.55) }));
   return (
     <>
       <Animated.View style={[styles.lamp, { backgroundColor: C.lamp, shadowColor: C.lamp }, lampStyle]} pointerEvents="none" />
@@ -274,6 +314,7 @@ function Lamp({ generating }: { generating: boolean }) {
 }
 
 function Generating() {
+  const C = usePal();
   return (
     <View style={styles.center}>
       <Text style={[styles.generatingText, { color: C.ink2 }]}>Shaping your journey…</Text>
@@ -297,6 +338,7 @@ function Reveal({
   onBegin: () => void;
   onRevise: (instruction: string) => void;
 }) {
+  const C = usePal();
   // Open the edit field automatically when returning from a failed revision, so
   // the error has somewhere to live and the reader can retry.
   const [editing, setEditing] = useState(!!reviseError);
@@ -404,6 +446,7 @@ function Reveal({
 }
 
 function Ornament() {
+  const C = usePal();
   return (
     <View style={styles.ornament}>
       <View style={[styles.ornRule, { backgroundColor: C.giltSoft }]} />

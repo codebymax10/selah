@@ -2,6 +2,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useColorScheme,
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -23,7 +24,8 @@ import { track } from '@/lib/analytics';
 // a centered setting with generous rhythm, a printer's ornament, the day's reading
 // as the hero, and the brand's terracotta as the one action. Gilt on ivory.
 // ─────────────────────────────────────────────────────────────────────────────
-const C = {
+const PAL = {
+  light: {
   // warm ivory page kept light and even, top to bottom, so the lower edge stays
   // crisp against the parchment instead of fading into it
   vessel: ['#FFFDF8', '#FCF6EC', '#FAF3E5'] as [string, string, string],
@@ -45,7 +47,34 @@ const C = {
   onAccent: '#FCF6EC',
   accent: '#B5622E',
   shadow: '#7A4E22',
+},
+  // The dark home's lamp: the same warm elevated plate as Home's dark palette —
+  // the card is the light source on the espresso page, gilt tooling brightened
+  // to read against it.
+  dark: {
+    vessel: ['#2A2825', '#242220', '#1F1D1B'] as [string, string, string],
+    topSheen: ['rgba(255, 255, 255, 0.06)', 'rgba(255, 255, 255, 0)'] as [string, string],
+    frame: 'rgba(224, 186, 128, 0.52)',
+    edge: 'rgba(0, 0, 0, 0.55)',
+    edgeLight: 'rgba(255, 255, 255, 0.10)',
+    gilt: '#DFB077',
+    giltSoft: 'rgba(224, 186, 128, 0.48)',
+    ink: '#F8F4EC',
+    ink2: '#E6E3DD',
+    ink3: '#C9C5BD',
+    ink4: '#A8A49C',
+    ctaFill: '#EFE4D2',
+    ctaFillPressed: '#E0D2B9',
+    onAccent: '#2A1B10',
+    accent: '#E0A672',
+    shadow: '#000000',
+  },
 } as const;
+
+function usePal() {
+  const scheme = useColorScheme() ?? 'light';
+  return PAL[scheme];
+}
 
 type Props = {
   active: Journey | null;
@@ -69,13 +98,17 @@ export default function JourneyCard({
   onOpenCreate,
   onBeginSuggested,
 }: Props) {
+  const C = usePal();
   const showInvite = !active;
   const showNext = !active && hasHistory && !!suggestion && !!onBeginSuggested;
 
   // With an active plan, the eyebrow carries the plan's own name; without one it
   // keeps the "your journey" framing for the invite states.
+  const sealed = active ? daySealedToday(active) : null;
   const eyebrow = active
-    ? (active.title?.trim() ? active.title.trim().toUpperCase() : 'YOUR JOURNEY')
+    ? sealed
+      ? `DAY ${sealed.index + 1} OF ${active.days.length} COMPLETE`
+      : (active.title?.trim() ? active.title.trim().toUpperCase() : 'YOUR JOURNEY')
     : hasHistory
       ? 'CONTINUE YOUR PATH'
       : 'START HERE';
@@ -93,7 +126,7 @@ export default function JourneyCard({
         {loading && showInvite ? (
           <BusyBody label="Your journey" />
         ) : active ? (
-          daySealedToday(active) ? (
+          sealed ? (
             <RestBody journey={active} onReadAhead={onContinue} />
           ) : (
             <ActiveBody journey={active} onContinue={onContinue} />
@@ -130,6 +163,7 @@ export default function JourneyCard({
 // The page: a warm ivory gradient, a whisper of light along the top, a hairline
 // warm edge, and an inset gilt frame — the bookplate.
 function Vessel({ children }: { children: React.ReactNode }) {
+  const C = usePal();
   return (
     <View style={[styles.lift, { shadowColor: C.shadow }]}>
       <View style={styles.clip}>
@@ -146,6 +180,7 @@ function Vessel({ children }: { children: React.ReactNode }) {
 
 // A printer's ornament: a small gilt lozenge flanked by fine rules.
 function Ornament() {
+  const C = usePal();
   return (
     <View style={styles.ornament}>
       <View style={[styles.ornRule, { backgroundColor: C.giltSoft }]} />
@@ -162,6 +197,7 @@ function ActiveBody({
   journey: Journey;
   onContinue: (dayIndex: number) => void;
 }) {
+  const C = usePal();
   const total = journey.days.length;
   const done = completedCount(journey);
   const idx = currentDayIndex(journey);
@@ -189,11 +225,12 @@ function ActiveBody({
   );
 }
 
-// The rest state — today's reading is done, so the card sets itself at rest:
-// the hero simply signs off until tomorrow in the same title voice as the day
-// theme, the meta states the fact, and the solid CTA withdraws — its absence
-// is the "you're done" signal. One gilt line stays for eager readers; tomorrow's
-// theme keeps its reveal for tomorrow.
+// The rest state — today's reading is done, so the solid CTA withdraws (its
+// absence is the "you're done" signal). "Until tomorrow" stays the hero, and
+// tomorrow's hook sits under it as a bare subtitle (no "Tomorrow:" prefix —
+// that Aug 26 version was dropped; hook-as-hero was tried Aug 29 and found too
+// big): a sign-off alone gave the reader nothing to come back for. Older plans
+// without hooks show the sign-off only. One gilt line stays for eager readers.
 function RestBody({
   journey,
   onReadAhead,
@@ -201,21 +238,25 @@ function RestBody({
   journey: Journey;
   onReadAhead: (dayIndex: number) => void;
 }) {
+  const C = usePal();
   const total = journey.days.length;
   const done = daySealedToday(journey);
   const nextIdx = currentDayIndex(journey);
   const next = journey.days[nextIdx];
   if (!done || !next) return null;
 
+  const hook = next.hook?.trim();
+
   return (
     <>
       <WrapText text="Until tomorrow" style={[styles.theme, { color: C.ink }]} maxLines={2} />
 
-      <Text style={styles.metaLine} numberOfLines={1}>
-        <Text style={{ color: C.ink4 }}>{`DAY ${done.index + 1} OF ${total}`}</Text>
-        <Text style={{ color: C.giltSoft }}>{'   ·   '}</Text>
-        <Text style={{ color: C.gilt }}>COMPLETE</Text>
-      </Text>
+      {/* Tomorrow's hook, set as the card's subtitle in the same body voice
+          as the invite copy (Newsreader Regular — italic and tracked-caps
+          versions were both hard to read), straight under the sign-off. */}
+      {hook ? (
+        <WrapText text={hook} style={[styles.invite, styles.tease, { color: C.ink2 }]} maxLines={3} />
+      ) : null}
 
       <Pressable
         onPress={() => {
@@ -224,9 +265,14 @@ function RestBody({
           onReadAhead(nextIdx);
         }}
         hitSlop={10}
-        style={({ pressed }) => [styles.restLink, { opacity: pressed ? 0.5 : 1 }]}
+        style={({ pressed }) => [styles.restLink, hook && styles.restLinkTight, { opacity: pressed ? 0.5 : 1 }]}
       >
-        <Text style={[styles.altLinkText, { color: C.gilt }]}>Read ahead →</Text>
+        {/* The arrow is its own untracked span — the eyebrow's letterSpacing
+            would otherwise add trailing space after it and shift the line. */}
+        <Text style={[styles.eyebrow, { color: C.accent }]}>
+          READ AHEAD
+          <Text style={styles.eyebrowArrow}>{' →'}</Text>
+        </Text>
       </Pressable>
     </>
   );
@@ -244,6 +290,7 @@ function NextBody({
   onBegin: () => void;
   onChooseDifferent: () => void;
 }) {
+  const C = usePal();
   const title = suggestion.kind === 'starter' ? suggestion.starter.title : 'Shape your own';
   const body =
     suggestion.kind === 'starter'
@@ -273,6 +320,7 @@ function InviteBody({
   cta: string;
   onPress: () => void;
 }) {
+  const C = usePal();
   return (
     <>
       <WrapText text={title} style={[styles.theme, { color: C.ink }]} />
@@ -284,6 +332,7 @@ function InviteBody({
 }
 
 function BusyBody({ label }: { label: string }) {
+  const C = usePal();
   return (
     <View style={styles.busy}>
       <WrapText text={label} style={[styles.busyText, { color: C.ink2 }]} />
@@ -295,6 +344,7 @@ function BusyBody({ label }: { label: string }) {
 // The one action — the home's single SOLID terracotta CTA, cream type, lifted on
 // its own shadow. Every secondary card uses the soft tint; this is the hero's.
 function CtaButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const C = usePal();
   return (
     <Pressable
       onPress={onPress}
@@ -367,6 +417,11 @@ const styles = StyleSheet.create({
     letterSpacing: 3.4,
     textAlign: 'center',
   },
+  eyebrowArrow: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 12,
+    letterSpacing: 0,
+  },
 
   // Hero — the day's theme, set large and light like a fine title page.
   theme: {
@@ -380,10 +435,22 @@ const styles = StyleSheet.create({
   },
   // The rest state's one action — a quiet gilt line where the solid CTA would
   // sit, with enough air above it that the card keeps its title-page calm.
+  // Extra bottom padding matches the card's roomy top so the sealed card sits
+  // evenly (measured Aug 29: gaps read 21/36/44 with a 52-top/38-bottom).
   restLink: {
     marginTop: 46,
-    paddingVertical: 6,
+    paddingTop: 6,
+    paddingBottom: 20,
     alignItems: 'center',
+  },
+  // With the tease in place the card already has its height; the link tucks in.
+  restLinkTight: {
+    marginTop: 16,
+  },
+  // Tomorrow's hook — the invite voice, wrapping to a few centered lines.
+  tease: {
+    maxWidth: 280,
+    marginTop: 10,
   },
   // Day position + reference on one centered line; color is set per span.
   metaLine: {

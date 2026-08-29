@@ -14,9 +14,13 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   useWindowDimensions,
+  useColorScheme,
   type NativeSyntheticEvent,
   type NativeScrollEvent,
   type LayoutChangeEvent,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import SelahSpinner from '@/components/SelahSpinner';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -34,28 +38,32 @@ import { useSafeInsets } from '@/lib/useSafeInsets';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Path } from 'react-native-svg';
 import { Colors } from '@/constants/Colors';
 import WrapText, { type WrapSegment } from '@/components/WrapText';
 import {
   BIBLE_TRANSLATIONS,
   BIBLE_BOOKS,
+  adjacentChapter,
   OLD_TESTAMENT,
   NEW_TESTAMENT,
   getVisibleTranslations,
   hasHiddenTranslations,
+  isStructuredTranslation,
 } from '@/constants/BibleBooks';
 import type { BibleBook, Translation } from '@/constants/BibleBooks';
 import { fetchChapter, getCachedChapter, hasCachedChapter } from '@/lib/bibleApi';
-import type { BibleVerse } from '@/lib/bibleApi';
+import type { BibleVerse, ChapterBlock } from '@/lib/bibleApi';
 import { useLastRead } from '@/lib/useLastRead';
 import { useReadingHistory } from '@/lib/useReadingHistory';
 import { useTranslation } from '@/lib/useTranslation';
 import {
   useBibleReaderSettings,
   type BibleReaderFont,
+  type BibleReaderLayout,
   type BibleReaderSettings,
-  type BibleReaderTheme,
 } from '@/lib/useBibleReaderSettings';
+import { buildReaderBlocks, type HeadingLevel, type ReaderBlock, type ReaderRun } from '@/lib/readerParagraphs';
 import { useLibrary } from '@/lib/useLibrary';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { searchVerses } from '@/lib/bibleSearch';
@@ -143,9 +151,9 @@ function highlightFill(hex: string, bgHex: string): string {
   return `rgb(${mix(r, br)}, ${mix(g, bg)}, ${mix(b, bb)})`;
 }
 
-const READER_THEMES: { label: string; value: BibleReaderTheme }[] = [
-  { label: 'Light', value: 'light' },
-  { label: 'Dark', value: 'dark' },
+const READER_LAYOUTS: { label: string; value: BibleReaderLayout }[] = [
+  { label: 'Verses', value: 'verses' },
+  { label: 'Paragraph', value: 'paragraph' },
 ];
 
 const READER_FONTS: { label: string; value: BibleReaderFont }[] = [
@@ -175,32 +183,162 @@ function getReaderFontFamily(font: BibleReaderFont): string | undefined {
   return undefined;
 }
 
+// Verse text arrives with poetry line breaks as "\n"; the reader flows every
+// verse as prose, so collapse them to single spaces.
+function cleanVerseText(text: string) {
+  return text.replace(/¶/g, ' ').trim().replace(/\s*\n\s*/g, ' ').replace(/ {2,}/g, ' ');
+}
+
 function getSpacingLabel(lineSpacing: number): string {
   if (lineSpacing <= 9) return 'Tight';
   if (lineSpacing >= 15) return 'Open';
   return 'Comfort';
 }
 
-const VerseRow = React.memo(function VerseRow({
-  verse,
+// One decorated word cell (highlight band / selection underline / note rule).
+// The band spans number + word, as in the verses layout; underlines start at
+// the word. Underlines are siblings of the band, not inside it: the band is
+// clipped to its own rounded box, which would cut off a rule that sits below
+// the descenders. Cells butt edge-to-edge (each spans its word + trailing
+// space), so the per-cell rules join into one line.
+const DecoratedWordCell = React.memo(function DecoratedWordCell({
+  style,
+  number,
+  numberStyle,
+  word,
+  wordStyle,
+  onPress,
+  bandTop,
+  bandHeight,
+  bandFill,
+  bandRight,
+  underline,
+  underlineTop,
+  accent,
+  noteInk,
+  noteDotSize,
+}: {
+  style?: StyleProp<ViewStyle>;
+  number: string | null;
+  numberStyle: StyleProp<TextStyle>;
+  word: string;
+  wordStyle: StyleProp<TextStyle>;
+  onPress?: () => void;
+  bandTop: number;
+  bandHeight: number;
+  bandFill: string | null;
+  bandRight?: number;
+  underline: 'solid' | 'dotted' | null;
+  underlineTop: number;
+  accent: string;
+  noteInk: string;
+  noteDotSize: number;
+}) {
+  // The dotted rule needs the cell's x in the row (and, for a numbered cell,
+  // the number's width) so its dots snap to one row-wide grid — a pattern
+  // that restarted at every word's left edge lands unevenly at the joins.
+  const [box, setBox] = useState<{ x: number; width: number } | null>(null);
+  const [numberWidth, setNumberWidth] = useState(0);
+  const measure = underline === 'dotted';
+  const inset = number ? numberWidth : 0;
+  return (
+    <View
+      style={[styles.wordCell, number ? styles.numberedCell : null, style]}
+      onLayout={measure ? e => setBox({ x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width }) : undefined}
+    >
+      <View
+        pointerEvents="none"
+        style={[
+          styles.wordDecor,
+          { top: bandTop, height: bandHeight, backgroundColor: bandFill || 'transparent' },
+          bandRight !== undefined ? { right: bandRight } : null,
+        ]}
+      />
+      {underline === 'solid' ? (
+        <View pointerEvents="none" style={[styles.wordUnderline, { top: underlineTop, left: inset, backgroundColor: accent }]} />
+      ) : underline === 'dotted' && box ? (
+        <NoteRule x={box.x + inset} width={box.width - inset} top={underlineTop} left={inset} color={noteInk} size={noteDotSize} />
+      ) : null}
+      {number ? (
+        <Text onPress={onPress} style={wordStyle}>
+          <Text style={numberStyle} onLayout={measure ? e => setNumberWidth(e.nativeEvent.layout.width) : undefined}>
+            {number}
+          </Text>
+        </Text>
+      ) : null}
+      <Text onPress={onPress} style={wordStyle}>
+        {word}
+      </Text>
+    </View>
+  );
+});
+
+// The dotted note rule under one cell: round dots on a fixed 4pt grid measured
+// from the ROW's left edge (`x` is the cell's offset), so neighbouring cells'
+// dots continue the same rhythm across the join. Each cell draws exactly the
+// dots whose centres fall inside it, as one path, in an SVG padded on both
+// sides so a dot at the join isn't half-clipped by its own cell.
+const NOTE_DOT_PERIOD = 4;
+const NOTE_RULE_PAD = 2;
+function NoteRule({ x, width, top, left, color, size }: { x: number; width: number; top: number; left: number; color: string; size: number }) {
+  if (width <= 0) return null;
+  const first = (NOTE_DOT_PERIOD - (x % NOTE_DOT_PERIOD)) % NOTE_DOT_PERIOD;
+  const r = size / 2;
+  const segments: string[] = [];
+  for (let t = first; t < width; t += NOTE_DOT_PERIOD) {
+    segments.push(`M${(t + NOTE_RULE_PAD).toFixed(2)} ${r}h0.01`);
+  }
+  if (segments.length === 0) return null;
+  return (
+    <Svg
+      pointerEvents="none"
+      width={width + NOTE_RULE_PAD * 2}
+      height={size}
+      style={{ position: 'absolute', top, left: left - NOTE_RULE_PAD }}
+    >
+      <Path d={segments.join(' ')} stroke={color} strokeWidth={size} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+// The number + word cells of ONE verse, shared by both layouts. In the
+// 'verses' layout the enclosing VerseRow is the Pressable and the number is
+// its own cell at the row's start. In the 'paragraph' layout (`inline`) many
+// verses share one wrap row, so: each cell carries its own onPress (Text's
+// native onPress — no wrapper views); the number is nested INTO the first
+// word's <Text> so it can never be orphaned at a line end with its verse
+// starting on the next line; and the last word keeps a trailing space so the
+// next verse's number doesn't butt against it.
+function VerseCells({
+  verseNumber,
+  showNumber = true,
   cleanText,
   isSelected,
   highlightColor,
-  hasNote,
   colors,
   typography,
-  onPress,
-  onOpenNote,
+  textStyle,
+  onPressVerse,
+  inline,
+  noted = false,
 }: {
-  verse: BibleVerse;
+  verseNumber: number;
+  // Inline only: a verse's later runs (poetry lines, a paragraph resumed after
+  // a heading) repeat the verse without repeating its number.
+  showNumber?: boolean;
   cleanText: string;
   isSelected: boolean;
   highlightColor: string | null;
-  hasNote: boolean;
   colors: BibleColors;
   typography: ReaderTypography;
-  onPress: (verse: number) => void;
-  onOpenNote: (verse: number) => void;
+  textStyle?: StyleProp<TextStyle>;
+  onPressVerse?: (verse: number) => void;
+  inline: boolean;
+  // The verse is covered by a saved note: its words carry a dotted accent
+  // underline (the reader's "there is a note on this text" mark, distinct from
+  // the solid selection underline) so the noted span is legible even when the
+  // verse shares a line with its neighbours in the paragraph layout.
+  noted?: boolean;
 }) {
   const verseNumberSize = Math.max(10, Math.round(typography.fontSize * 0.55));
   // Render the verse one word per <Text> in a flex-wrap row instead of a single
@@ -234,16 +372,154 @@ const VerseRow = React.memo(function VerseRow({
   // or is selected. The overwhelming majority of verses are neither, so for them
   // we render the number + each word as a BARE <Text> and skip the wrappers —
   // halving this verse's native view count. Fewer views is the main lever on the
-  // un-virtualized reader's scroll cost (and on Sentry replay's masking walk).
-  const decorated = bandFill !== null || isSelected;
-  const underlineTop = leadingHalf + fontSize * 0.96;
+  // reader's scroll cost.
+  const decorated = bandFill !== null || isSelected || noted;
+  // Underlines sit clear BELOW the descenders (g, p, y bottom out near
+  // 1.2em from the font box's top), not through them.
+  const underlineTop = leadingHalf + fontSize * 1.22;
   // The number cell and the word cells share one lineHeight and the row is
   // flex-start aligned, so all cells are the same height with their tops level.
   // The number's band therefore uses the SAME top as the word bands — any nudge
   // would step it off the line. (A -2.5 nudge used to compensate for the old
   // baseline alignment, which shifted the number cell down; flex-start doesn't.)
   const numberBandTop = bandTop;
+  const onPress = onPressVerse ? () => onPressVerse(verseNumber) : undefined;
+  // Every word carries its trailing space INSIDE its <Text> (so neighbouring
+  // cells touch and their decoration joins) — except the verse's last word.
+  // Inline, that space used to live in the last cell too, so its highlight band
+  // (which already overhangs by 5pt) reached across it onto the NEXT verse's
+  // number. The gap is now a margin on the last cell: outside the band, same
+  // width for wrapping, and it simply hangs if the word ends a line.
+  const isLastWord = (i: number) => i === words.length - 1;
+  const wordText = (word: string, i: number) => (isLastWord(i) ? word : `${word} `);
+  const spaceWidth = Math.round(fontSize * 0.25);
+  const lastWordGap = (i: number) => (inline && isLastWord(i) ? { marginRight: spaceWidth } : null);
+  const numberStyle = [
+    styles.verseNumber,
+    { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
+  ];
+  // Inline: the number rides inside word 0's <Text> (a nested span); a thin
+  // space + space stands in for the standalone cell's 5pt marginRight.
+  const wordContent = (word: string, i: number) =>
+    inline && showNumber && i === 0 ? (
+      <>
+        <Text style={numberStyle}>{`${verseNumber}\u2009 `}</Text>
+        {wordText(word, i)}
+      </>
+    ) : (
+      wordText(word, i)
+    );
 
+  if (decorated) {
+    return (
+      <>
+        {inline ? null : (
+          <View style={styles.wordCell}>
+            {/* The number shares the highlight band but is NOT underlined when
+                the verse is selected — only the words carry the underline. */}
+            {bandFill ? (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.wordDecor,
+                  { top: numberBandTop, height: bandHeight, backgroundColor: bandFill },
+                ]}
+              />
+            ) : null}
+            <Text onPress={onPress} style={numberStyle}>
+              {verseNumber}
+            </Text>
+          </View>
+        )}
+        {words.map((word, i) => (
+          <DecoratedWordCell
+            key={i}
+            style={lastWordGap(i)}
+            // Inline first word: the number stays glued to its word (one flex
+            // item, so it can't orphan at a line end) but is rendered in its
+            // OWN <Text> beside the word rather than nested in it, so the
+            // underline can start at the word. The number rides inside a
+            // word-sized <Text> so its baseline lands exactly where the nested
+            // span's does — the verse doesn't shift when it gets decorated.
+            number={inline && showNumber && i === 0 ? `${verseNumber}\u2009 ` : null}
+            numberStyle={numberStyle}
+            word={wordText(word, i)}
+            wordStyle={[{ color: colors.text }, typography, textStyle]}
+            onPress={onPress}
+            bandTop={bandTop}
+            bandHeight={bandHeight}
+            bandFill={bandFill}
+            // The last inline word's band stops short of the gap before the
+            // next verse's number.
+            bandRight={inline && isLastWord(i) ? -2 : undefined}
+            underline={isSelected ? 'solid' : noted ? 'dotted' : null}
+            underlineTop={underlineTop}
+            accent={colors.accent}
+            noteInk={colors.noteRule}
+            // Thin dots on cream need more mass than on near-black.
+            noteDotSize={colors === Colors.light ? 2.25 : 1.75}
+          />
+        ))}
+      </>
+    );
+  }
+
+  // Undecorated fast path: no band/underline, so no wrapper <View>s.
+  // Still one <Text> per word (the flex-wrap line-drop workaround), but
+  // each is a bare flex child — ~half the views of the decorated path.
+  return (
+    <>
+      {inline ? null : (
+        <Text onPress={onPress} style={numberStyle}>
+          {verseNumber}
+        </Text>
+      )}
+      {words.map((word, i) => (
+        <Text key={i} onPress={onPress} style={[{ color: colors.text }, typography, textStyle, lastWordGap(i)]}>
+          {wordContent(word, i)}
+        </Text>
+      ))}
+    </>
+  );
+}
+
+// The reader's note mark: the same pencil-in-square the verse popup's "Note"
+// action and the Library's Notes filter use, so the glyph already means
+// "note" to the reader before they tap it. Dipped while pressed.
+function NoteGlyph({ color, pressed }: { color: string; pressed: boolean }) {
+  return (
+    <View style={{ opacity: pressed ? 0.4 : 1, transform: [{ scale: pressed ? 0.85 : 1 }] }}>
+      <Ionicons name="create-outline" size={15} color={color} />
+    </View>
+  );
+}
+
+// 'verses' layout: one verse per row, the whole row is the tap target.
+const VerseRow = React.memo(function VerseRow({
+  verse,
+  cleanText,
+  isSelected,
+  highlightColor,
+  hasNote,
+  noted,
+  colors,
+  typography,
+  onPress,
+  onOpenNote,
+}: {
+  verse: BibleVerse;
+  cleanText: string;
+  isSelected: boolean;
+  highlightColor: string | null;
+  // hasNote: a note STARTS on this verse (it gets the margin glyph);
+  // noted: this verse lies inside a note's span (it gets the underline).
+  hasNote: boolean;
+  noted: boolean;
+  colors: BibleColors;
+  typography: ReaderTypography;
+  onPress: (verse: number) => void;
+  onOpenNote: (verse: number) => void;
+}) {
   return (
     <Pressable onPress={() => onPress(verse.verse)}>
       {/* Full-bleed row. The reading inset lives on `verseContent`, not the list
@@ -252,77 +528,21 @@ const VerseRow = React.memo(function VerseRow({
           (a child outside its item's box does not get taps). */}
       <View>
         <View style={[styles.verseContent, styles.verseWrap]}>
-          {decorated ? (
-            <>
-              <View style={styles.wordCell}>
-                {/* The number shares the highlight band but is NOT underlined when
-                    the verse is selected — only the words carry the underline. */}
-                {bandFill ? (
-                  <View
-                    pointerEvents="none"
-                    style={[
-                      styles.wordDecor,
-                      { top: numberBandTop, height: bandHeight, backgroundColor: bandFill },
-                    ]}
-                  />
-                ) : null}
-                <Text
-                  style={[
-                    styles.verseNumber,
-                    { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
-                  ]}
-                >
-                  {verse.verse}
-                </Text>
-              </View>
-              {words.map((word, i) => (
-                <View key={i} style={styles.wordCell}>
-                  <View
-                    pointerEvents="none"
-                    style={[
-                      styles.wordDecor,
-                      { top: bandTop, height: bandHeight, backgroundColor: bandFill || 'transparent' },
-                    ]}
-                  >
-                    {/* Underline lives inside the band so the overlap that hides
-                        the band's rounded seams also keeps the underline unbroken
-                        (each covering band carries its own segment across). */}
-                    {isSelected ? (
-                      <View style={[styles.wordUnderline, { top: underlineTop - bandTop, backgroundColor: colors.accent }]} />
-                    ) : null}
-                  </View>
-                  <Text style={[{ color: colors.text }, typography]}>
-                    {i === words.length - 1 ? word : `${word} `}
-                  </Text>
-                </View>
-              ))}
-            </>
-          ) : (
-            // Undecorated fast path: no band/underline, so no wrapper <View>s.
-            // Still one <Text> per word (the flex-wrap line-drop workaround), but
-            // each is a bare flex child — ~half the views of the decorated path.
-            <>
-              <Text
-                style={[
-                  styles.verseNumber,
-                  { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
-                ]}
-              >
-                {verse.verse}
-              </Text>
-              {words.map((word, i) => (
-                <Text key={i} style={[{ color: colors.text }, typography]}>
-                  {i === words.length - 1 ? word : `${word} `}
-                </Text>
-              ))}
-            </>
-          )}
+          <VerseCells
+            verseNumber={verse.verse}
+            cleanText={cleanText}
+            isSelected={isSelected}
+            highlightColor={highlightColor}
+            colors={colors}
+            typography={typography}
+            inline={false}
+            noted={noted}
+          />
         </View>
-        {/* Note marker — a small dot in the right margin (mirrors the left reading
-            inset, nudged just clear of the text so it never covers a glyph). The
-            visible dot is ~7pt; the Pressable is a 44pt tap target centered on
-            it. Vertically centered on the first line, level with the verse
-            number. */}
+        {/* Note marker — the Library's note pencil, in the right margin (mirrors
+            the left reading inset, just clear of the text so it never covers a
+            glyph). The Pressable is a 44pt tap target centered on it, vertically
+            centered on the first line, level with the verse number. */}
         {hasNote ? (
           <Pressable
             onPress={() => onOpenNote(verse.verse)}
@@ -330,12 +550,7 @@ const VerseRow = React.memo(function VerseRow({
             style={[styles.noteHit, { top: typography.lineHeight / 2 - 22 }]}
           >
             {({ pressed }) => (
-              <View
-                style={[
-                  styles.noteDot,
-                  { backgroundColor: colors.accent, opacity: pressed ? 0.4 : 1, transform: [{ scale: pressed ? 0.8 : 1 }] },
-                ]}
-              />
+              <NoteGlyph color={colors.accent} pressed={pressed} />
             )}
           </Pressable>
         ) : null}
@@ -344,9 +559,159 @@ const VerseRow = React.memo(function VerseRow({
   );
 });
 
+// 'paragraph' layout: one block (prose paragraph or poetry line) = one row =
+// one list item; its runs of verse text flow through ONE wrap row (see
+// buildReaderBlocks for where blocks come from). Verse taps are per-cell
+// (VerseCells.onPressVerse). A note has no "first line of the verse" to anchor
+// a margin mark to once verses share lines, so it is marked IN the text: every
+// verse the note covers carries the dotted note underline, and the Library's
+// note pencil sits inline right after the span's last word (tap = open).
+const ParagraphRow = React.memo(function ParagraphRow({
+  kind,
+  runs,
+  indent,
+  italic,
+  gapAfter,
+  selectedVerses,
+  highlights,
+  noteSpans,
+  noteEnds,
+  colors,
+  typography,
+  onPress,
+  onOpenNote,
+}: {
+  kind: 'prose' | 'poetry';
+  runs: ReaderRun[];
+  indent: number;
+  italic: boolean;
+  gapAfter: 'none' | 'small' | 'paragraph';
+  selectedVerses: number[];
+  highlights: Record<number, string>;
+  noteSpans: ReadonlyMap<number, number>;
+  noteEnds: ReadonlyMap<number, number>;
+  colors: BibleColors;
+  typography: ReaderTypography;
+  onPress: (verse: number) => void;
+  onOpenNote: (verse: number) => void;
+}) {
+  const italicStyle = italic ? getReaderItalicStyle(typography.fontFamily) : undefined;
+  // Poetry is set in from the prose margin as a whole (~1em, as YouVersion /
+  // bible.com do), each deeper level a further step, and every line hangs: a
+  // wrapped continuation is indented past the line's own start, so a long
+  // line reads as one line rather than a new one.
+  const em = typography.fontSize;
+  const hang = Math.round(em * 0.9);
+  const poetryInset = kind === 'poetry' ? Math.round(em * 1.0) + hang : 0;
+  return (
+    <View
+      style={[
+        styles.verseContent,
+        styles.verseWrap,
+        {
+          marginLeft: 22 + indent * Math.round(em * 1.1) + poetryInset,
+          marginBottom: gapAfter === 'paragraph' ? 16 : gapAfter === 'small' ? 4 : 0,
+        },
+      ]}
+    >
+      {kind === 'poetry' ? (
+        // Hanging indent: pull the first line back by the hang amount. A
+        // negative marginLeft on the FIRST cell shifts only line one; wrapped
+        // lines start at the row's (inset) left edge.
+        <View style={{ width: 0, marginLeft: -hang }} />
+      ) : null}
+      {runs.map((run, i) => (
+        <React.Fragment key={`${run.verse}-${i}`}>
+          <VerseCells
+            verseNumber={run.verse}
+            showNumber={run.showNumber}
+            cleanText={cleanVerseText(run.text)}
+            isSelected={selectedVerses.includes(run.verse)}
+            highlightColor={highlights[run.verse] ?? null}
+            colors={colors}
+            typography={typography}
+            textStyle={italicStyle}
+            onPressVerse={onPress}
+            inline
+            noted={noteSpans.has(run.verse)}
+          />
+          {run.isLast && noteEnds.has(run.verse) ? (
+            <Pressable
+              onPress={() => onOpenNote(noteEnds.get(run.verse)!)}
+              accessibilityLabel="Open note"
+              hitSlop={10}
+              style={[styles.inlineNoteHit, { height: typography.lineHeight }]}
+            >
+              {({ pressed }) => <NoteGlyph color={colors.accent} pressed={pressed} />}
+            </Pressable>
+          ) : null}
+        </React.Fragment>
+      ))}
+    </View>
+  );
+});
+
+// Section heading in the paragraph layout (NIV/NLT carry these; public-domain
+// texts don't). Same serif as the text, semibold, a step smaller; a `ref`
+// (parallel-passage line under a heading) is small italic secondary.
+function HeadingRow({
+  level,
+  text,
+  attached,
+  colors,
+  typography,
+}: {
+  level: HeadingLevel;
+  text: string;
+  attached: boolean;
+  colors: BibleColors;
+  typography: ReaderTypography;
+}) {
+  const base = typography.fontSize;
+  if (level === 'ref' || level === 'title') {
+    const italicFamily = getReaderItalicStyle(typography.fontFamily);
+    return (
+      <View style={[styles.verseContent, attached ? styles.headingRefAttached : styles.headingRef]}>
+        <WrapText
+          text={text}
+          style={[
+            level === 'title'
+              ? { fontSize: Math.round(base * 0.9), lineHeight: Math.round(base * 1.3), color: colors.text }
+              : { fontSize: Math.round(base * 0.78), lineHeight: Math.round(base * 1.1), color: colors.textSecondary },
+            italicFamily,
+          ]}
+        />
+      </View>
+    );
+  }
+  const size = level === 'major' ? Math.round(base * 1.05) : level === 'minor' ? Math.round(base * 0.8) : Math.round(base * 0.92);
+  return (
+    <View style={[styles.verseContent, level === 'major' ? styles.headingMajor : styles.heading]}>
+      <WrapText
+        text={text}
+        style={{
+          fontFamily: 'Newsreader_600SemiBold',
+          fontSize: size,
+          lineHeight: Math.round(size * 1.3),
+          color: colors.text,
+          ...(level === 'minor' ? { letterSpacing: 0.6, textTransform: 'uppercase' as const, color: colors.textSecondary } : null),
+        }}
+      />
+    </View>
+  );
+}
+
+// Italic for the reader's current font. Newsreader ships a real italic face;
+// SourceSerif4 is loaded upright-only, so it (and the system font) synthesize.
+function getReaderItalicStyle(fontFamily: string | undefined): TextStyle {
+  if (fontFamily === 'Newsreader_400Regular') return { fontFamily: 'Newsreader_400Regular_Italic' };
+  return { fontStyle: 'italic' };
+}
+
 function ReaderCustomizeSheet({
   visible,
   settings,
+  layoutAvailable,
   colors,
   bottomInset,
   typography,
@@ -356,6 +721,9 @@ function ReaderCustomizeSheet({
 }: {
   visible: boolean;
   settings: BibleReaderSettings;
+  // Paragraph layout needs the publisher's structure, which only the api.bible
+  // translations (NLT / NIV / KJV) carry; the rest are verse-by-verse only.
+  layoutAvailable: boolean;
   colors: BibleColors;
   bottomInset: number;
   typography: ReaderTypography;
@@ -364,6 +732,7 @@ function ReaderCustomizeSheet({
   onClose: () => void;
 }) {
   const lineHeight = settings.fontSize + settings.lineSpacing;
+  const layout: BibleReaderLayout = layoutAvailable ? settings.layout : 'verses';
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
@@ -393,21 +762,27 @@ function ReaderCustomizeSheet({
           </View>
 
           <View style={[styles.readerPreview, { backgroundColor: colors.background, borderColor: colors.tabBarBorder }]}>
-            <Text style={[styles.readerPreviewRef, { color: colors.accent }]}>John 1:1</Text>
-            <WrapText
-              text="In the beginning was the Word, and the Word was with God."
-              style={[styles.readerPreviewText, { color: colors.text }, typography]}
-            />
+            <Text style={[styles.readerPreviewRef, { color: colors.accent }]}>John 1:1–2</Text>
+            <ReaderPreviewText layout={layout} colors={colors} typography={typography} />
           </View>
 
           <View style={styles.readerControls}>
-            <ReaderSegmentedControl
-              label="Theme"
-              options={READER_THEMES}
-              value={settings.theme}
-              colors={colors}
-              onSelect={(theme) => onUpdate({ theme })}
-            />
+            {layoutAvailable ? (
+              <ReaderSegmentedControl
+                label="Layout"
+                options={READER_LAYOUTS}
+                value={settings.layout}
+                colors={colors}
+                onSelect={(next) => onUpdate({ layout: next })}
+              />
+            ) : (
+              <View style={styles.readerControlBlock}>
+                <Text style={[styles.readerControlLabel, { color: colors.textSecondary }]}>Layout</Text>
+                <Text style={[styles.readerControlNote, { color: colors.textSecondary }]}>
+                  Verse by verse. Paragraph layout is available in NLT, NIV and KJV.
+                </Text>
+              </View>
+            )}
 
             <ReaderSegmentedControl
               label="Font"
@@ -445,6 +820,52 @@ function ReaderCustomizeSheet({
         </Pressable>
       </Pressable>
     </Modal>
+  );
+}
+
+// Live preview of the layout choice: the same two verses either stacked one
+// per line or flowing as prose, with the reader's inline verse numbers.
+const PREVIEW_VERSES = [
+  { verse: 1, text: 'In the beginning was the Word, and the Word was with God, and the Word was God.' },
+  { verse: 2, text: 'He was with God in the beginning.' },
+];
+
+function ReaderPreviewText({
+  layout,
+  colors,
+  typography,
+}: {
+  layout: BibleReaderLayout;
+  colors: BibleColors;
+  typography: ReaderTypography;
+}) {
+  const numberStyle = {
+    fontFamily: 'Newsreader_600SemiBold',
+    color: colors.accent,
+    fontSize: Math.max(10, Math.round(typography.fontSize * 0.55)),
+  };
+  const segmentsFor = (v: { verse: number; text: string }, trailing: boolean): WrapSegment[] => [
+    { text: `${v.verse}\u2009 `, style: numberStyle },
+    { text: trailing ? `${v.text} ` : v.text },
+  ];
+  if (layout === 'paragraph') {
+    return (
+      <WrapText
+        segments={PREVIEW_VERSES.flatMap((v, i) => segmentsFor(v, i < PREVIEW_VERSES.length - 1))}
+        style={[styles.readerPreviewText, { color: colors.text }, typography]}
+      />
+    );
+  }
+  return (
+    <View style={styles.readerPreviewStack}>
+      {PREVIEW_VERSES.map(v => (
+        <WrapText
+          key={v.verse}
+          segments={segmentsFor(v, false)}
+          style={[styles.readerPreviewText, { color: colors.text }, typography]}
+        />
+      ))}
+    </View>
   );
 }
 
@@ -536,7 +957,9 @@ function ReaderStepper({
 
 export default function BibleScreen() {
   const [readerSettings, setReaderSettings, resetReaderSettings] = useBibleReaderSettings();
-  const scheme = readerSettings.theme;
+  // The reader follows the app-wide appearance (Account → Appearance). The old
+  // reader-local Theme toggle was retired into it — see migrateReaderThemeToAppearance.
+  const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const insets = useSafeInsets();
   // Android ignores presentationStyle="pageSheet" — modals render full-screen
@@ -560,6 +983,10 @@ export default function BibleScreen() {
       lineHeight: readerSettings.fontSize + readerSettings.lineSpacing,
     };
   }, [readerSettings.font, readerSettings.fontSize, readerSettings.lineSpacing]);
+  // Paragraph layout only where the text carries real structure (api.bible
+  // translations); bible-api.com texts always read verse-by-verse.
+  const layoutAvailable = isStructuredTranslation(translation);
+  const readerLayout: BibleReaderLayout = layoutAvailable ? readerSettings.layout : 'verses';
 
   const {
     highlights: libraryHighlights,
@@ -585,6 +1012,11 @@ export default function BibleScreen() {
   const [verses, setVerses] = useState<BibleVerse[]>(
     () => getCachedChapter(bookId, chapter, translation)?.verses ?? [],
   );
+  // Paragraph/heading structure for the paragraph layout (NIV/NLT only; null
+  // → derived from the verse text, see buildReaderBlocks).
+  const [blocks, setBlocks] = useState<ChapterBlock[] | null>(
+    () => getCachedChapter(bookId, chapter, translation)?.blocks ?? null,
+  );
   // Publisher notice for licensed translations (NIV / NLT) — shown under the
   // chapter. Public-domain chapters carry none.
   const [chapterCopyright, setChapterCopyright] = useState<string | null>(
@@ -603,6 +1035,14 @@ export default function BibleScreen() {
   const [noteSelectedVerses, setNoteSelectedVerses] = useState<number[]>([]);
   const [noteDraftText, setNoteDraftText] = useState('');
   const [focusRange, setFocusRange] = useState<{ start: number; end: number } | null>(null);
+  // Paragraph-layout blocks (see lib/readerParagraphs). Memoized so the
+  // FlatList's data identity only changes when the chapter does.
+  const readerBlocks = useMemo(() => buildReaderBlocks(verses, blocks), [verses, blocks]);
+  const focusVerses = useMemo(
+    () => (focusRange ? verses.filter(v => v.verse >= focusRange.start && v.verse <= focusRange.end) : []),
+    [verses, focusRange],
+  );
+  const focusReaderBlocks = useMemo(() => buildReaderBlocks(focusVerses, blocks), [focusVerses, blocks]);
   const [popupOpen, setPopupOpen] = useState(false);
   const selectedVersesRef = useRef<Set<number>>(new Set());
   const popupOpenRef = useRef(false);
@@ -622,7 +1062,7 @@ export default function BibleScreen() {
   const headerCollapsed = useSharedValue(0);
   const headerCollapsedRef = useRef(false);
 
-  const scrollRef = useRef<FlatList<BibleVerse>>(null);
+  const scrollRef = useRef<FlatList<BibleVerse | ReaderBlock>>(null);
   const lastScrollY = useRef(0);
   const tabBarShown = useRef(true);
   const setTabBarVisible = useCallback((visible: boolean, animated: boolean) => {
@@ -770,7 +1210,10 @@ export default function BibleScreen() {
 
   const bookMeta = BIBLE_BOOKS.find(b => b.id === bookId);
   const bookName = bookMeta?.name ?? bookId;
-  const totalChapters = bookMeta?.chapters ?? 1;
+  // Prev/Next roll over into the neighbouring book; only Genesis 1 and
+  // Revelation 22 have nowhere to go.
+  const hasPrevChapter = adjacentChapter(bookId, chapter, -1) !== null;
+  const hasNextChapter = adjacentChapter(bookId, chapter, 1) !== null;
   const visibleTranslations = getVisibleTranslations(BIBLE_TRANSLATIONS, showMoreTranslations);
 
   // Chapter-grid cell size: 5 columns, 20px gutters, 8px gaps → fills the sheet edge-to-edge.
@@ -813,6 +1256,7 @@ export default function BibleScreen() {
     const cached = getCachedChapter(bId, ch, tr);
     if (cached) {
       setVerses(cached.verses);
+      setBlocks(cached.blocks ?? null);
       setChapterCopyright(cached.copyright ?? null);
     } else {
       setLoading(true);
@@ -822,6 +1266,7 @@ export default function BibleScreen() {
       const data = await fetchChapter(bId, ch, tr);
       if (loadRequestId.current === requestId) {
         setVerses(data.verses);
+        setBlocks(data.blocks ?? null);
         setChapterCopyright(data.copyright ?? null);
       }
     } catch {
@@ -856,10 +1301,13 @@ export default function BibleScreen() {
     setHighlights(highlightMap);
 
     load(bookId, chapter, translation).then(() => {
-      if (chapter > 1) fetchChapter(bookId, chapter - 1, translation).catch(() => {});
-      if (chapter < totalChapters) fetchChapter(bookId, chapter + 1, translation).catch(() => {});
+      // Warm both neighbours, crossing into the next/previous book at the edges.
+      const prev = adjacentChapter(bookId, chapter, -1);
+      const next = adjacentChapter(bookId, chapter, 1);
+      if (prev) fetchChapter(prev.bookId, prev.chapter, translation).catch(() => {});
+      if (next) fetchChapter(next.bookId, next.chapter, translation).catch(() => {});
     });
-  }, [bookId, chapter, translation, load, popupAnim, setTabBarVisible, totalChapters]);
+  }, [bookId, chapter, translation, load, popupAnim, setTabBarVisible]);
 
   // Re-sync highlight map whenever the library changes (e.g. deleted from the Library screen)
   useEffect(() => {
@@ -873,15 +1321,22 @@ export default function BibleScreen() {
     setHighlights(highlightMap);
   }, [libraryHighlights, bookId, chapter, translation]);
 
-  // The set of verses in the open chapter that have a saved note, so the reader
-  // can mark each one with a tappable note glyph. Recomputes when a note is
-  // added or removed (here or from the Library screen).
-  const notesByVerse = useMemo(() => {
-    const set = new Set<number>();
+  // Notes in the open chapter, indexed for the reader's marks (notes stay keyed
+  // by their START verse, see openNoteForSelection):
+  //   spans — every verse a note covers → its start verse (dotted underline)
+  //   ends  — the LAST verse of each note → its start verse (paragraph-layout
+  //           pencil after the span; the verses layout puts it on the start row)
+  // Recomputes when a note is added or removed (here or from the Library).
+  const noteMarks = useMemo(() => {
+    const spans = new Map<number, number>();
+    const ends = new Map<number, number>();
     libraryNotes.forEach(n => {
-      if (n.bookId === bookId && n.chapter === chapter && n.translation === translation) set.add(n.verse);
+      if (n.bookId !== bookId || n.chapter !== chapter || n.translation !== translation) return;
+      const end = Math.max(n.verse, n.verseEnd ?? n.verse);
+      for (let v = n.verse; v <= end; v++) spans.set(v, n.verse);
+      ends.set(end, n.verse);
     });
-    return set;
+    return { spans, ends };
   }, [libraryNotes, bookId, chapter, translation]);
 
   // The saved note (if any) for the verse the note modal is open on — used to
@@ -951,10 +1406,6 @@ export default function BibleScreen() {
     setVerseTarget(result.verse);
     setLastRead({ bookId: result.bookId, chapter: result.chapter });
     closeSearch();
-  }
-
-  function cleanVerseText(text: string) {
-    return text.trim().replace(/\s*\n\s*/g, ' ');
   }
 
   // Compress a sorted selection into range notation: [1,2,3] → "1-3",
@@ -1412,11 +1863,11 @@ export default function BibleScreen() {
     if (tabBarWasShown.current) setTabBarVisible(true, true);
   }
 
-  function goChapter(delta: number) {
-    const next = chapter + delta;
-    if (next < 1 || next > totalChapters) return;
+  function goChapter(delta: 1 | -1) {
+    const target = adjacentChapter(bookId, chapter, delta);
+    if (!target) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setLastRead({ bookId, chapter: next });
+    setLastRead(target);
   }
 
   function pickChapter(book: BibleBook, ch: number) {
@@ -1490,6 +1941,34 @@ export default function BibleScreen() {
   const openNoteRef = useRef(openNoteForVerse);
   openNoteRef.current = openNoteForVerse;
   const onVersePress = useCallback((verseNum: number) => versePressRef.current(verseNum), []);
+
+  // One block of the paragraph layout (used by both the chapter list and the
+  // focused-passage view).
+  const renderReaderBlock = (block: ReaderBlock) => {
+    if (block.kind === 'heading') {
+      return <HeadingRow level={block.level} text={block.text} attached={block.attached} colors={colors} typography={readerTypography} />;
+    }
+    if (block.kind === 'blank') {
+      return <View style={{ height: Math.round(readerTypography.lineHeight * 0.5) }} />;
+    }
+    return (
+      <ParagraphRow
+        kind={block.kind}
+        runs={block.runs}
+        indent={block.indent}
+        italic={block.italic}
+        gapAfter={block.gapAfter}
+        selectedVerses={selectedVerses}
+        highlights={highlights}
+        noteSpans={noteMarks.spans}
+        noteEnds={noteMarks.ends}
+        colors={colors}
+        typography={readerTypography}
+        onPress={onVersePress}
+        onOpenNote={onVerseOpenNote}
+      />
+    );
+  };
   const onVerseOpenNote = useCallback((verseNum: number) => openNoteRef.current(verseNum), []);
 
   async function copySelectedVerse() {
@@ -1647,24 +2126,23 @@ export default function BibleScreen() {
           contentContainerStyle={[styles.passageFocus, { paddingTop: headerH, paddingBottom: insets.bottom + 60 }]}
           showsVerticalScrollIndicator={false}
         >
-          {verses.filter(v => v.verse >= focusRange.start && v.verse <= focusRange.end).map((v) => {
-            const isSelected = selectedVerses.includes(v.verse);
-            const cleanText = cleanVerseText(v.text);
-            return (
-              <VerseRow
-                key={v.verse}
-                verse={v}
-                cleanText={cleanText}
-                isSelected={isSelected}
-                highlightColor={highlights[v.verse] ?? null}
-                hasNote={notesByVerse.has(v.verse)}
-                colors={colors}
-                typography={readerTypography}
-                onPress={onVersePress}
-                onOpenNote={onVerseOpenNote}
-              />
-            );
-          })}
+          {readerLayout === 'paragraph'
+            ? focusReaderBlocks.map(block => <React.Fragment key={block.key}>{renderReaderBlock(block)}</React.Fragment>)
+            : focusVerses.map((v) => (
+                <VerseRow
+                  key={v.verse}
+                  verse={v}
+                  cleanText={cleanVerseText(v.text)}
+                  isSelected={selectedVerses.includes(v.verse)}
+                  highlightColor={highlights[v.verse] ?? null}
+                  hasNote={noteMarks.spans.get(v.verse) === v.verse}
+                  noted={noteMarks.spans.has(v.verse)}
+                  colors={colors}
+                  typography={readerTypography}
+                  onPress={onVersePress}
+                  onOpenNote={onVerseOpenNote}
+                />
+              ))}
           <Pressable
             onPress={() => setFocusRange(null)}
             style={({ pressed }) => [
@@ -1677,28 +2155,35 @@ export default function BibleScreen() {
           </Pressable>
         </ScrollView>
       ) : (
-        <FlatList
+        <FlatList<BibleVerse | ReaderBlock>
           ref={scrollRef}
-          data={verses}
-          keyExtractor={(v) => String(v.verse)}
-          renderItem={({ item: v }) => (
-            <VerseRow
-              verse={v}
-              cleanText={cleanVerseText(v.text)}
-              isSelected={selectedVerses.includes(v.verse)}
-              highlightColor={highlights[v.verse] ?? null}
-              hasNote={notesByVerse.has(v.verse)}
-              colors={colors}
-              typography={readerTypography}
-              onPress={onVersePress}
-              onOpenNote={onVerseOpenNote}
-            />
-          )}
+          // One item per verse in the 'verses' layout, one per block (heading /
+          // paragraph / poetry line) in the 'paragraph' layout — both stay windowed.
+          data={readerLayout === 'paragraph' ? readerBlocks : verses}
+          keyExtractor={(item) => ('kind' in item ? `b${item.key}` : `v${item.verse}`)}
+          renderItem={({ item }) =>
+            'kind' in item ? (
+              renderReaderBlock(item)
+            ) : (
+              <VerseRow
+                verse={item}
+                cleanText={cleanVerseText(item.text)}
+                isSelected={selectedVerses.includes(item.verse)}
+                highlightColor={highlights[item.verse] ?? null}
+                hasNote={noteMarks.spans.get(item.verse) === item.verse}
+                noted={noteMarks.spans.has(item.verse)}
+                colors={colors}
+                typography={readerTypography}
+                onPress={onVersePress}
+                onOpenNote={onVerseOpenNote}
+              />
+            )
+          }
           // FlatList only re-renders cells when `data` or `extraData` changes, so
           // feed it every value the rows depend on (selection, highlights, notes,
           // theme, type settings). The memoized VerseRow then skips any verse
           // whose props didn't actually change.
-          extraData={[selectedVerses, highlights, notesByVerse, readerTypography, colors]}
+          extraData={[selectedVerses, highlights, noteMarks, readerTypography, colors]}
           contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + 100 }]}
           showsVerticalScrollIndicator={false}
           onScroll={handleScroll}
@@ -1728,8 +2213,8 @@ export default function BibleScreen() {
               <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
               <Pressable
                 onPress={() => goChapter(-1)}
-                disabled={chapter <= 1}
-                style={({ pressed }) => [styles.navBtn, { opacity: chapter <= 1 ? 0.28 : pressed ? 0.6 : 1 }]}
+                disabled={!hasPrevChapter}
+                style={({ pressed }) => [styles.navBtn, { opacity: !hasPrevChapter ? 0.28 : pressed ? 0.6 : 1 }]}
               >
                 <Ionicons name="chevron-back" size={19} color={colors.accent} />
                 <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Prev</Text>
@@ -1755,8 +2240,8 @@ export default function BibleScreen() {
 
               <Pressable
                 onPress={() => goChapter(1)}
-                disabled={chapter >= totalChapters}
-                style={({ pressed }) => [styles.navBtn, { opacity: chapter >= totalChapters ? 0.28 : pressed ? 0.6 : 1 }]}
+                disabled={!hasNextChapter}
+                style={({ pressed }) => [styles.navBtn, { opacity: !hasNextChapter ? 0.28 : pressed ? 0.6 : 1 }]}
               >
                 <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Next</Text>
                 <Ionicons name="chevron-forward" size={19} color={colors.accent} />
@@ -2308,6 +2793,7 @@ export default function BibleScreen() {
       <ReaderCustomizeSheet
         visible={customizeVisible}
         settings={readerSettings}
+        layoutAvailable={layoutAvailable}
         colors={colors}
         bottomInset={insets.bottom}
         typography={readerTypography}
@@ -2933,6 +3419,9 @@ const styles = StyleSheet.create({
   readerPreviewText: {
     marginBottom: 0,
   },
+  readerPreviewStack: {
+    gap: 6,
+  },
   readerControls: {
     gap: 14,
   },
@@ -2944,6 +3433,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.7,
     textTransform: 'uppercase',
+  },
+  readerControlNote: {
+    fontSize: 13,
+    lineHeight: 18,
   },
   segmented: {
     flexDirection: 'row',
@@ -3021,11 +3514,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  noteDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-  },
+  // Dotted note underline: a 2pt clip window over a taller dotted-bordered
+  // box, so only the box's top edge (one dotted rule) is visible.
   verseWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -3040,14 +3530,40 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: 10,
   },
+  heading: {
+    marginTop: 18,
+    marginBottom: 8,
+  },
+  headingMajor: {
+    marginTop: 26,
+    marginBottom: 10,
+  },
+  headingRef: {
+    marginTop: 4,
+    marginBottom: 12,
+  },
+  headingRefAttached: {
+    marginTop: -6,
+    marginBottom: 10,
+  },
   verseNumber: {
     fontFamily: 'Newsreader_600SemiBold',
     marginRight: 5,
+  },
+  // Paragraph-layout note marker: an inline cell after the span's last word
+  // (which keeps its trailing space), the pencil centered on the line box so
+  // it sits level with the text.
+  inlineNoteHit: {
+    justifyContent: 'center',
+    marginRight: 7,
   },
   // One cell per word; the trailing space lives inside the cell so neighbouring
   // cells touch and their decoration layers form one continuous stroke per line.
   wordCell: {
     position: 'relative',
+  },
+  numberedCell: {
+    flexDirection: 'row',
   },
   wordDecor: {
     position: 'absolute',

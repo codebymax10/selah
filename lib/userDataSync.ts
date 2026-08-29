@@ -72,6 +72,7 @@ type RemotePreferences = {
   reader_font: string | null;
   reader_font_size: number | null;
   reader_line_spacing: number | null;
+  reader_layout: string | null;
   updated_at: string | null;
 };
 
@@ -738,6 +739,7 @@ async function pushPreferences(userId: string) {
       reader_font: readerSettings.font,
       reader_font_size: readerSettings.fontSize,
       reader_line_spacing: readerSettings.lineSpacing,
+      reader_layout: readerSettings.layout,
     }),
   );
 }
@@ -1123,6 +1125,7 @@ async function syncUserDataInner(userId: string) {
               : 'newsreader',
           fontSize: remote.preferences.reader_font_size ?? 20,
           lineSpacing: remote.preferences.reader_line_spacing ?? 12,
+          layout: remote.preferences.reader_layout === 'paragraph' ? 'paragraph' : 'verses',
         })
       : Promise.resolve(),
     progressAction.applyRemote && remote.progress

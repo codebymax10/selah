@@ -1,0 +1,166 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Appearance } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { readReaderSettingsData } from '@/lib/localDataStore';
+
+// App-wide appearance preference. Device-local on purpose (NOT scope-keyed in
+// localDataStore, NOT synced): how bright a screen should be is a property of
+// the device in the reader's hand, not of the account — a phone used at night
+// and an iPad on a desk want different answers.
+export type AppearancePreference = 'light' | 'dark' | 'system';
+
+const STORAGE_KEY = 'selah.appearance.v1';
+// Where the last launch ended: '1' while the light lock is lifted (the reader
+// is in the tabs), '0' once it re-engages (sign-out / delete account), absent
+// on an install that predates the flag. Lets the next cold launch know whether
+// it will land in the tabs, so the launch cover wears the right theme from its
+// first frame instead of guessing and flipping. It is deliberately '0' rather
+// than removed on re-lock: a stored Dark choice survives sign-out, and without
+// the '0' the next launch would paint a dark "S" and snap to the cream sign-in.
+const UNLOCKED_KEY = 'selah.appearance.unlocked.v1';
+
+let snapshot: AppearancePreference = 'system';
+const listeners = new Set<() => void>();
+
+// Everything before the tabs — the launch screen, onboarding, sign-in — always
+// renders light, whatever the device or the saved preference says: dark mode is
+// something a reader picks from inside the app (Account tab), so it only takes
+// effect once they reach the tabs. Starts locked so a first launch is light from
+// the JS launch screen onward (the native splash before it follows the phone —
+// iOS gives no runtime control over it); initAppearance lifts the lock at boot
+// for a reader with a stored choice, and the route gate lifts it on entering
+// the tabs.
+let lightLocked = true;
+
+function apply(pref: AppearancePreference) {
+  if (lightLocked) {
+    Appearance.setColorScheme('light');
+    return;
+  }
+  Appearance.setColorScheme(pref === 'system' ? null : pref);
+}
+
+export function setAppearanceLightLock(locked: boolean): void {
+  if (lightLocked === locked) return;
+  lightLocked = locked;
+  apply(snapshot);
+  listeners.forEach(l => l());
+  AsyncStorage.setItem(UNLOCKED_KEY, locked ? '0' : '1').catch(() => {});
+}
+
+// What the UIKit window override should be right now: an explicit scheme
+// while the app is forcing one (light-locked, or a Light/Dark choice), or
+// 'unspecified' so the window follows the phone for 'system'. This — not the
+// resolved scheme — is what native code must write to
+// `overrideUserInterfaceStyle`; writing the resolved scheme there pins the
+// window and "Match system" can never follow the phone again.
+export type WindowStyle = 'light' | 'dark' | 'unspecified';
+
+export function getWindowStyle(): WindowStyle {
+  if (lightLocked) return 'light';
+  return snapshot === 'system' ? 'unspecified' : snapshot;
+}
+
+export function useWindowStyle(): WindowStyle {
+  const [style, setStyle] = useState<WindowStyle>(getWindowStyle);
+  useEffect(() => {
+    const listener = () => setStyle(getWindowStyle());
+    listeners.add(listener);
+    listener();
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+  return style;
+}
+
+function normalize(raw: unknown): AppearancePreference | null {
+  return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : null;
+}
+
+let readyPromise: Promise<void> = Promise.resolve();
+
+/**
+ * Called once at app-module load. The first frame is light (locked); the stored
+ * preference is read now and, for a reader known to be past onboarding, takes
+ * effect immediately so the launch cover already wears their theme. Otherwise
+ * it waits for the route gate to lift the lock on entering the tabs.
+ */
+export function initAppearance(): void {
+  apply(snapshot); // light-locked first frame
+  readyPromise = AsyncStorage.multiGet([STORAGE_KEY, UNLOCKED_KEY])
+    .then(([[, raw], [, unlocked]]) => {
+      const pref = normalize(raw);
+      if (pref) snapshot = pref;
+      // Lift the lock now only when this launch will land in the tabs: the last
+      // one ended there ('1'). '0' means the reader signed out — the next stop
+      // is sign-in, which is always light whatever they chose. Absent means an
+      // install from before the flag: fall back to "an explicit Light/Dark
+      // choice was made inside the app, so this reader is past onboarding" —
+      // wrong once for a pre-flag reader who signed out (the gate re-locks and
+      // writes '0', so it self-corrects on the next launch). Otherwise stay
+      // locked until the route gate decides.
+      const landsInTabs =
+        unlocked === '1' || (unlocked === null && pref !== null && pref !== 'system');
+      if (!pref && !landsInTabs) return;
+      if (landsInTabs) lightLocked = false;
+      apply(snapshot);
+      listeners.forEach(l => l());
+    })
+    .catch(() => {});
+}
+
+/** Resolves once the stored preference has been applied (or failed to read). */
+export function whenAppearanceReady(): Promise<void> {
+  return readyPromise;
+}
+
+/**
+ * One-time hand-off from the retired Bible-reader Theme toggle: a reader who
+ * had chosen the dark reading theme meant "I read in the dark" — seed the
+ * app-wide preference from it. Runs from primeLocalDataSnapshots, after the
+ * storage scope is final, so it sees the signed-in user's real setting.
+ */
+export async function migrateReaderThemeToAppearance(): Promise<void> {
+  try {
+    const stored = normalize(await AsyncStorage.getItem(STORAGE_KEY));
+    if (stored) return;
+    const reader = await readReaderSettingsData();
+    if (reader.theme === 'dark') {
+      await setAppearancePreferenceValue('dark');
+    } else {
+      // Mark the migration as done so a later reader-theme write can't flip it.
+      await AsyncStorage.setItem(STORAGE_KEY, 'system');
+    }
+  } catch {}
+}
+
+async function setAppearancePreferenceValue(pref: AppearancePreference): Promise<void> {
+  snapshot = pref;
+  apply(pref);
+  listeners.forEach(l => l());
+  await AsyncStorage.setItem(STORAGE_KEY, pref).catch(() => {});
+}
+
+export function useAppearancePreference(): [
+  AppearancePreference,
+  (pref: AppearancePreference) => void,
+] {
+  const [pref, setPrefState] = useState<AppearancePreference>(snapshot);
+
+  useEffect(() => {
+    const listener = () => setPrefState(snapshot);
+    listeners.add(listener);
+    listener();
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+
+  const setPref = useCallback((next: AppearancePreference) => {
+    setPrefState(next);
+    void setAppearancePreferenceValue(next);
+  }, []);
+
+  return [pref, setPref];
+}

@@ -39,6 +39,9 @@ type EventProps = {
   highlight_created: { verse_count: number };
   note_created: { verse_count: number };
 
+  // Preferences
+  appearance_changed: { appearance: 'light' | 'dark' | 'system' };
+
   // Notifications
   notification_optin: { granted: boolean; source: 'pre_prime' | 'account' };
   notification_opened: { kind: string };

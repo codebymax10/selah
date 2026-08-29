@@ -99,6 +99,8 @@ export async function generateJourneyReflectionQuestion({
   source,
   theme,
   explanation,
+  previousQuestion,
+  previousAnswer,
 }: {
   reference: string;
   passageText: string;
@@ -109,7 +111,12 @@ export async function generateJourneyReflectionQuestion({
   // the angle this day actually took instead of re-deriving one from the passage.
   theme?: string;
   explanation?: string;
-}): Promise<string> {
+  // The previous day's reflection, so today's question can pick up the reader's
+  // own thread — the plan's readings are fixed, but this live beat is where the
+  // journey remembers them. Absent on day one and on days where nothing was written.
+  previousQuestion?: string;
+  previousAnswer?: string;
+}): Promise<{ question: string; starters: string[] }> {
   const content = await callOpenRouterProxy('journey_reflect_question', {
     reference,
     passageText: truncatePassage(passageText),
@@ -117,14 +124,31 @@ export async function generateJourneyReflectionQuestion({
     source,
     ...(theme?.trim() ? { theme: theme.trim() } : {}),
     ...(explanation?.trim() ? { explanation: explanation.trim().slice(0, 2_500) } : {}),
+    ...(previousAnswer?.trim()
+      ? {
+          previousAnswer: previousAnswer.trim().slice(0, 1_200),
+          ...(previousQuestion?.trim() ? { previousQuestion: previousQuestion.trim().slice(0, 300) } : {}),
+        }
+      : {}),
   }, 'Reflection request failed');
 
   try {
     const clean = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
-    const parsed = JSON.parse(clean) as { question?: unknown };
+    const parsed = JSON.parse(clean) as { question?: unknown; starters?: unknown };
     const question = typeof parsed.question === 'string' ? parsed.question.trim() : '';
     if (!question) throw new Error('empty');
-    return question;
+    // Tappable starting points for the answer. Best-effort: a roll without them
+    // (or an older deployed prompt) still yields a usable question.
+    const all = Array.isArray(parsed.starters)
+      ? parsed.starters
+          .filter((s): s is string => typeof s === 'string')
+          .map(s => s.replace(/["“”]/g, '').trim())
+          .filter(s => s.length > 0 && s.length <= 40)
+      : [];
+    // Cap at three, but the LAST starter is the graceful out ("Nothing comes to
+    // mind") — when the model over-delivers, drop from the middle, never the out.
+    const starters = all.length > 3 ? [...all.slice(0, 2), all[all.length - 1]] : all;
+    return { question, starters };
   } catch {
     throw new Error('Reflection request failed: the response was not usable. Please try again.');
   }

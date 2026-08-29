@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { Translation } from '@/constants/BibleBooks';
+// Relative + extension (not '@/'): node's test runner resolves runtime imports
+// only this way (the alias works for type-only imports, which node erases).
+import { BIBLE_TRANSLATIONS, type Translation } from '../constants/BibleBooks.ts';
 import { selectPassageVerses } from './selectPassageVerses.ts';
 // Relative with an explicit extension (not the '@/' alias) so node's
 // type-stripping test runner can resolve this runtime import — the '@/' alias
@@ -13,18 +15,32 @@ export type BibleVerse = {
   text: string;
 };
 
+// Typographic structure of a chapter (paragraphs, poetry lines, stanza breaks,
+// section headings) — the reader's "paragraph" layout renders these. Present
+// for translations served by the bible-chapter edge function (NIV/NLT, parsed
+// from api.bible's USFM styles); absent for bible-api.com texts, where the
+// reader derives a best-effort structure (see lib/readerParagraphs.ts).
+export type ChapterRun = { verse: number; text: string };
+export type ChapterBlock =
+  | { type: 'heading'; style: string; text: string }
+  | { type: 'para'; style: string; runs: ChapterRun[] };
+
 export type ChapterResponse = {
   verses: BibleVerse[];
+  blocks?: ChapterBlock[];
   translation_id: string;
   // Publisher notice for licensed translations (NIV / NLT via api.bible); the
   // reader must display it with the chapter. Absent for public-domain texts.
   copyright?: string;
 };
 
-// Licensed translations served by the bible-chapter edge function (which owns
-// the api.bible key and a permanent server-side chapter cache). Everything
-// else fetches straight from the keyless bible-api.com.
-const PROXY_TRANSLATIONS: ReadonlySet<Translation> = new Set(['niv', 'nlt']);
+// Translations served by the bible-chapter edge function (which owns the
+// api.bible key and a permanent server-side chapter cache) — the featured
+// NLT / NIV / KJV, with paragraph structure. Everything else fetches straight
+// from the keyless bible-api.com.
+const PROXY_TRANSLATIONS: ReadonlySet<Translation> = new Set(
+  BIBLE_TRANSLATIONS.filter(t => t.structured).map(t => t.value),
+);
 
 const cache = new Map<string, ChapterResponse>();
 // Coalesce concurrent requests for the same chapter (e.g. a background prefetch
@@ -44,8 +60,10 @@ const REQUEST_TIMEOUT_MS = 10_000;
 // bible-chapter parser dropped verses whose api.bible text nodes carry no
 // verseId — e.g. NLT Gen 1:27). The bump discards those poisoned copies; the
 // orphaned v1 keys are just dead weight AsyncStorage never reads again.
-const DISK_PREFIX = 'bible_chapter_v2:';
-const DISK_INDEX_KEY = 'bible_chapter_index_v2';
+// v3: NIV/NLT copies gain `blocks` (paragraph structure); v2 copies lack them,
+// so the reader's paragraph layout would fall back to guessed breaks forever.
+const DISK_PREFIX = 'bible_chapter_v3:';
+const DISK_INDEX_KEY = 'bible_chapter_index_v3';
 const DISK_CAP = 400;
 
 // Seed the bundled chapters (Genesis 1, the first-launch landing) so the very
@@ -81,12 +99,19 @@ function isValidChapter(data: unknown): data is ChapterResponse {
   );
 }
 
-async function readChapterFromDisk(key: string): Promise<ChapterResponse | null> {
+// A licensed-translation copy is only complete with its paragraph structure;
+// one saved without (fetched before the server produced blocks) is treated as
+// missing so it re-fetches once instead of rendering guessed paragraphs forever.
+function isComplete(data: ChapterResponse, translation: Translation): boolean {
+  return !PROXY_TRANSLATIONS.has(translation) || Array.isArray(data.blocks);
+}
+
+async function readChapterFromDisk(key: string, translation: Translation): Promise<ChapterResponse | null> {
   try {
     const raw = await AsyncStorage.getItem(DISK_PREFIX + key);
     if (!raw) return null;
     const data = JSON.parse(raw) as ChapterResponse;
-    return isValidChapter(data) ? data : null;
+    return isValidChapter(data) && isComplete(data, translation) ? data : null;
   } catch {
     return null;
   }
@@ -152,7 +177,7 @@ export async function warmChapterFromDisk(
 ): Promise<boolean> {
   const key = cacheKey(bookId, chapter, translation);
   if (cache.has(key)) return true;
-  const fromDisk = await readChapterFromDisk(key);
+  const fromDisk = await readChapterFromDisk(key, translation);
   if (fromDisk) {
     cache.set(key, fromDisk);
     return true;
@@ -173,7 +198,7 @@ export async function fetchChapter(
 
   const request = (async () => {
     // Disk before network: a chapter read once paints instantly on later launches.
-    const fromDisk = await readChapterFromDisk(key);
+    const fromDisk = await readChapterFromDisk(key, translation);
     if (fromDisk) {
       cache.set(key, fromDisk);
       return fromDisk;

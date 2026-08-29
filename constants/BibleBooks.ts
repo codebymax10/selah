@@ -1,17 +1,20 @@
 export const BIBLE_TRANSLATIONS = [
-  // NIV and NLT are licensed texts served by api.bible through the bible-chapter
-  // edge function (see lib/bibleApi.ts), not by the keyless bible-api.com.
-  { label: 'NLT', value: 'nlt', name: 'New Living Translation', description: 'Recommended, warm everyday English', featured: true },
-  { label: 'NIV', value: 'niv', name: 'New International Version', description: 'The world’s most read modern Bible', featured: true },
-  { label: 'WEB', value: 'web', name: 'World English Bible', description: 'Clear modern English, always available', featured: true },
-  { label: 'KJV', value: 'kjv', name: 'King James Version', description: 'The timeless classic, poetic and grand', featured: true },
-  { label: 'ASV', value: 'asv', name: 'American Standard Version', description: 'Word for word precision for study', featured: false },
-  { label: 'WEBBE', value: 'webbe', name: 'World English Bible, British Edition', description: 'The WEB in British spelling', featured: false },
-  { label: 'BBE', value: 'bbe', name: 'Bible in Basic English', description: 'Very simple English, easy to follow', featured: false },
-  { label: 'Darby', value: 'darby', name: 'Darby Bible', description: 'A literal classic for close comparison', featured: false },
-  { label: 'DRA', value: 'dra', name: 'Douay-Rheims 1899 American Edition', description: 'The classic Catholic translation', featured: false },
-  { label: 'OEB-US', value: 'oeb-us', name: 'Open English Bible, US Edition', description: 'Modern open translation, US spelling', featured: false },
-  { label: 'OEB-CW', value: 'oeb-cw', name: 'Open English Bible, Commonwealth Edition', description: 'Modern open translation, British spelling', featured: false },
+  // The featured three (NLT, NIV, KJV) are served by api.bible through the
+  // bible-chapter edge function (see lib/bibleApi.ts): they come with the
+  // publisher's paragraph/heading/poetry structure, so the reader can offer its
+  // paragraph layout. Everything under "Show more translations" comes from the
+  // keyless, verse-only bible-api.com and reads verse-by-verse only.
+  { label: 'NLT', value: 'nlt', name: 'New Living Translation', description: 'Recommended, warm everyday English', featured: true, structured: true },
+  { label: 'NIV', value: 'niv', name: 'New International Version', description: 'The world’s most read modern Bible', featured: true, structured: true },
+  { label: 'KJV', value: 'kjv', name: 'King James Version', description: 'The timeless classic, poetic and grand', featured: true, structured: true },
+  { label: 'WEB', value: 'web', name: 'World English Bible', description: 'Clear modern English, always available', featured: false, structured: false },
+  { label: 'ASV', value: 'asv', name: 'American Standard Version', description: 'Word for word precision for study', featured: false, structured: false },
+  { label: 'WEBBE', value: 'webbe', name: 'World English Bible, British Edition', description: 'The WEB in British spelling', featured: false, structured: false },
+  { label: 'BBE', value: 'bbe', name: 'Bible in Basic English', description: 'Very simple English, easy to follow', featured: false, structured: false },
+  { label: 'Darby', value: 'darby', name: 'Darby Bible', description: 'A literal classic for close comparison', featured: false, structured: false },
+  { label: 'DRA', value: 'dra', name: 'Douay-Rheims 1899 American Edition', description: 'The classic Catholic translation', featured: false, structured: false },
+  { label: 'OEB-US', value: 'oeb-us', name: 'Open English Bible, US Edition', description: 'Modern open translation, US spelling', featured: false, structured: false },
+  { label: 'OEB-CW', value: 'oeb-cw', name: 'Open English Bible, Commonwealth Edition', description: 'Modern open translation, British spelling', featured: false, structured: false },
 ] as const;
 
 export type Translation = typeof BIBLE_TRANSLATIONS[number]['value'];
@@ -25,6 +28,11 @@ export type BibleBook = {
 
 export function isTranslation(value: unknown): value is Translation {
   return BIBLE_TRANSLATIONS.some(t => t.value === value);
+}
+
+// Served by api.bible with paragraph structure (→ paragraph layout available).
+export function isStructuredTranslation(value: Translation): boolean {
+  return BIBLE_TRANSLATIONS.some(t => t.value === value && t.structured);
 }
 
 export function getVisibleTranslations<T extends (typeof BIBLE_TRANSLATIONS)[number]>(
@@ -111,3 +119,23 @@ export const BIBLE_BOOKS: BibleBook[] = [
 
 export const OLD_TESTAMENT = BIBLE_BOOKS.filter(b => b.testament === 'old');
 export const NEW_TESTAMENT = BIBLE_BOOKS.filter(b => b.testament === 'new');
+
+/**
+ * The chapter one step before/after `chapter` in canonical order, crossing
+ * book boundaries (Malachi 4 → Matthew 1, Genesis 2 → Genesis 1). Null at the
+ * very start (Genesis 1) or end (Revelation 22) of the Bible.
+ */
+export function adjacentChapter(
+  bookId: string,
+  chapter: number,
+  delta: 1 | -1,
+): { bookId: string; chapter: number } | null {
+  const idx = BIBLE_BOOKS.findIndex(b => b.id === bookId);
+  if (idx < 0) return null;
+  const book = BIBLE_BOOKS[idx];
+  const next = chapter + delta;
+  if (next >= 1 && next <= book.chapters) return { bookId, chapter: next };
+  const neighbour = BIBLE_BOOKS[idx + delta];
+  if (!neighbour) return null;
+  return { bookId: neighbour.id, chapter: delta > 0 ? 1 : neighbour.chapters };
+}

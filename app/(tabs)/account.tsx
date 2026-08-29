@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import SelahSpinner from '@/components/SelahSpinner';
 import { useSafeInsets } from '@/lib/useSafeInsets';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
@@ -41,6 +41,7 @@ import { useGuestAiUsage } from '@/lib/aiQuota';
 import type { SyncStatus } from '@/lib/userDataSync';
 import { sendSupportMessage, SupportRateLimitError, SUPPORT_EMAIL, type SupportKind } from '@/lib/supportEmail';
 import { useTranslation } from '@/lib/useTranslation';
+import { useAppearancePreference, type AppearancePreference } from '@/lib/useAppearance';
 import { useNotificationPreference, type NotificationPreference } from '@/lib/useNotificationPreference';
 import { useNotificationRhythm, type NotificationRhythm } from '@/lib/useNotificationRhythm';
 import {
@@ -64,13 +65,20 @@ import {
   hasHiddenTranslations,
   type Translation,
 } from '@/constants/BibleBooks';
-import { ACCOUNT_DELETION_URL } from '@/constants/legalUrls';
+import { ACCOUNT_DELETION_URL, PRIVACY_POLICY_URL, TERMS_OF_USE_URL } from '@/constants/legalUrls';
 import { getStoreSharePayload } from '@/lib/storeShare';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
 
 const EXPERIENCE_OPTIONS = Object.keys(EXPERIENCE_LABELS) as ExperienceLevel[];
+
+const APPEARANCE_LABELS: Record<AppearancePreference, string> = {
+  system: 'Match system',
+  light: 'Light',
+  dark: 'Dark',
+};
+const APPEARANCE_OPTIONS = Object.keys(APPEARANCE_LABELS) as AppearancePreference[];
 const NOTIFICATION_RHYTHM_OPTIONS: { value: NotificationRhythm; label: string }[] = [
   { value: 'morning', label: 'Mornings' },
   { value: 'evening', label: 'Evenings' },
@@ -121,7 +129,6 @@ export default function AccountScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeInsets();
-  const router = useRouter();
 
   const {
     user,
@@ -141,6 +148,7 @@ export default function AccountScreen() {
   const syncState = useSyncStatus();
   const { profile, update: updateProfile } = useOnboardingProfile();
   const [translation, setTranslation] = useTranslation();
+  const [appearance, setAppearance] = useAppearancePreference();
   const [notificationPreference, setNotificationPreference] = useNotificationPreference();
   const [notificationRhythm, setNotificationRhythm] = useNotificationRhythm();
   const quota = useGuestAiUsage();
@@ -268,6 +276,7 @@ export default function AccountScreen() {
   const { liftStyle: modalKeyboardLift } = useModalKeyboardLift('center');
   const [nameDraft, setNameDraft] = useState('');
   const [experienceSheet, setExperienceSheet] = useState(false);
+  const [appearanceSheet, setAppearanceSheet] = useState(false);
   const [translationSheet, setTranslationSheet] = useState(false);
   const [showMoreTranslations, setShowMoreTranslations] = useState(false);
   const [notificationSheet, setNotificationSheet] = useState(false);
@@ -544,7 +553,7 @@ export default function AccountScreen() {
     <View style={[styles.root, { backgroundColor: p.bg }]}>
       {scheme === 'dark' ? (
         <LinearGradient
-          colors={['#151515', '#101112', '#0A0B0D']}
+          colors={['#171513', '#151312', '#121110']}
           locations={[0, 0.45, 1]}
           style={StyleSheet.absoluteFillObject}
         />
@@ -634,13 +643,13 @@ export default function AccountScreen() {
                   {
                     text: 'Terms',
                     style: [styles.legalLink, { color: p.ink3 }],
-                    onPress: () => router.push('/legal/terms'),
+                    onPress: () => Linking.openURL(TERMS_OF_USE_URL).catch(() => {}),
                   },
                   { text: ' and ' },
                   {
                     text: 'Privacy Policy',
                     style: [styles.legalLink, { color: p.ink3 }],
-                    onPress: () => router.push('/legal/privacy'),
+                    onPress: () => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {}),
                   },
                   { text: '.' },
                 ]}
@@ -684,6 +693,7 @@ export default function AccountScreen() {
         <Animated.View style={s2}>
           <SectionHeader label="Preferences" p={p} />
           <Section p={p}>
+            <Row label="Appearance" value={APPEARANCE_LABELS[appearance]} onPress={() => setAppearanceSheet(true)} p={p} />
             <Row label="Bible version" value={translationMeta.label} onPress={() => setTranslationSheet(true)} p={p} />
             <Row
               label="Notifications"
@@ -754,8 +764,8 @@ export default function AccountScreen() {
 
           <SectionHeader label="Legal" p={p} />
           <Section p={p}>
-            <Row label="Privacy Policy" onPress={() => router.push('/legal/privacy')} p={p} />
-            <Row label="Terms of Use" onPress={() => router.push('/legal/terms')} p={p} last />
+            <Row label="Privacy Policy" onPress={() => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {})} p={p} />
+            <Row label="Terms of Use" onPress={() => Linking.openURL(TERMS_OF_USE_URL).catch(() => {})} p={p} last />
           </Section>
 
           <Text style={[styles.version, { color: p.ink4 }]}>Selah · Version {version}</Text>
@@ -859,6 +869,22 @@ export default function AccountScreen() {
         current={profile?.experience ?? ''}
         onSelect={v => { updateProfile({ experience: v as ExperienceLevel }); setExperienceSheet(false); }}
         onClose={() => setExperienceSheet(false)}
+        p={p}
+      />
+
+      {/* Appearance — the app-wide Light/Dark/System preference */}
+      <OptionSheet
+        visible={appearanceSheet}
+        title="Appearance"
+        options={APPEARANCE_OPTIONS.map(v => ({ value: v, label: APPEARANCE_LABELS[v] }))}
+        current={appearance}
+        onSelect={v => {
+          const next = v as AppearancePreference;
+          setAppearance(next);
+          track('appearance_changed', { appearance: next });
+          setAppearanceSheet(false);
+        }}
+        onClose={() => setAppearanceSheet(false)}
         p={p}
       />
 
@@ -1194,23 +1220,23 @@ const palette = {
     ok: '#5E7B57',
   },
   dark: {
-    bg: '#0A0B0D',
+    bg: '#151312',
     bgOverlay: 'transparent',
-    sectionFill: 'rgba(255, 255, 255, 0.045)',
-    cardBorder: 'rgba(255, 255, 255, 0.07)',
-    sheet: '#1A1816',
-    field: 'rgba(255, 255, 255, 0.05)',
+    sectionFill: 'rgba(255, 255, 255, 0.09)',
+    cardBorder: 'rgba(255, 255, 255, 0.17)',
+    sheet: '#262523',
+    field: 'rgba(255, 255, 255, 0.09)',
     shadow: '#000000',
-    rule: 'rgba(255, 255, 255, 0.10)',
-    ink: '#F1EEE8',
-    ink2: '#D1CEC7',
-    ink3: '#9A9791',
-    ink4: '#74716B',
-    accent: '#CE7B45',
-    accentBorder: 'rgba(206, 123, 69, 0.34)',
-    ctaFill: 'rgba(206, 123, 69, 0.13)',
-    danger: '#D9745F',
-    ok: '#7FA277',
+    rule: 'rgba(255, 255, 255, 0.15)',
+    ink: '#F6F4F0',
+    ink2: '#E6E3DD',
+    ink3: '#C9C5BD',
+    ink4: '#A8A49C',
+    accent: '#E0A672',
+    accentBorder: 'rgba(216, 155, 102, 0.38)',
+    ctaFill: 'rgba(216, 155, 102, 0.14)',
+    danger: '#E08672',
+    ok: '#8FB086',
   },
 } as const;
 

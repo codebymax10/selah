@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -22,7 +22,51 @@ import WrapText from '@/components/WrapText';
 // readers whose synced history already qualifies are invited only after they
 // engage with Home. Accepting it pre-primes the OS permission dialog so an
 // early, irreversible "Don't Allow" is far less likely.
+
+type Pal = {
+  backdrop: string;
+  card: string;
+  shadow: string;
+  glow: string;
+  glowIcon: string;
+  ink: string;
+  ink2: string;
+  primary: string;
+  onPrimary: string;
+  muted: string;
+};
+
+const PAL: Record<'light' | 'dark', Pal> = {
+  light: {
+    backdrop: 'rgba(26, 24, 20, 0.38)',
+    card: '#FBF7F0',
+    shadow: '#1A1814',
+    glow: '#F0E6D8',
+    glowIcon: '#C4834A',
+    ink: '#33241A',
+    ink2: '#83715F',
+    primary: '#C4834A',
+    onPrimary: '#FBF7F0',
+    muted: '#A99888',
+  },
+  dark: {
+    backdrop: 'rgba(0, 0, 0, 0.6)',
+    card: '#262523',
+    shadow: '#000000',
+    glow: '#2B2721',
+    glowIcon: '#E8B379',
+    ink: '#F7F2E8',
+    ink2: '#C9C5BD',
+    primary: '#EFE4D2',
+    onPrimary: '#2A1B10',
+    muted: '#B8B3AB',
+  },
+};
+
 export default function NotificationPrePrime({ homeEngaged }: { homeEngaged: boolean }) {
+  const scheme = useColorScheme() ?? 'light';
+  const c = PAL[scheme];
+  const styles = STYLES[scheme];
   const { highlights } = useLibrary();
   const { active: journey, history: journeyHistory } = useJourney();
   const [preference, setPreference] = useNotificationPreference();
@@ -110,7 +154,7 @@ export default function NotificationPrePrime({ homeEngaged }: { homeEngaged: boo
         {/* Stop propagation so taps on the card don't dismiss it. */}
         <Pressable style={styles.card} onPress={() => {}}>
           <View style={styles.glow}>
-            <Ionicons name="sunny-outline" size={28} color="#C4834A" />
+            <Ionicons name="sunny-outline" size={28} color={c.glowIcon} />
           </View>
 
           <Text style={styles.title}>A verse each morning</Text>
@@ -135,10 +179,11 @@ export default function NotificationPrePrime({ homeEngaged }: { homeEngaged: boo
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c: Pal) =>
+  StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(26, 24, 20, 0.38)',
+    backgroundColor: c.backdrop,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
@@ -146,13 +191,13 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 360,
-    backgroundColor: '#FBF7F0',
+    backgroundColor: c.card,
     borderRadius: 28,
     paddingTop: 32,
     paddingBottom: 20,
     paddingHorizontal: 28,
     alignItems: 'center',
-    shadowColor: '#1A1814',
+    shadowColor: c.shadow,
     shadowOpacity: 0.18,
     shadowRadius: 32,
     shadowOffset: { width: 0, height: 16 },
@@ -162,7 +207,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#F0E6D8',
+    backgroundColor: c.glow,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 22,
@@ -172,7 +217,7 @@ const styles = StyleSheet.create({
     fontSize: 25,
     lineHeight: 30,
     letterSpacing: -0.4,
-    color: '#33241A',
+    color: c.ink,
     textAlign: 'center',
     marginBottom: 12,
   },
@@ -180,13 +225,13 @@ const styles = StyleSheet.create({
     fontFamily: 'Newsreader_400Regular',
     fontSize: 16,
     lineHeight: 24,
-    color: '#83715F',
+    color: c.ink2,
     textAlign: 'center',
     marginBottom: 26,
   },
   primary: {
     alignSelf: 'stretch',
-    backgroundColor: '#C4834A',
+    backgroundColor: c.primary,
     paddingVertical: 15,
     borderRadius: 100,
     alignItems: 'center',
@@ -194,7 +239,7 @@ const styles = StyleSheet.create({
   primaryLabel: {
     fontFamily: 'Newsreader_500Medium',
     fontSize: 16,
-    color: '#FBF7F0',
+    color: c.onPrimary,
     letterSpacing: 0.2,
   },
   secondary: {
@@ -204,7 +249,9 @@ const styles = StyleSheet.create({
   secondaryLabel: {
     fontFamily: 'Newsreader_400Regular',
     fontSize: 15,
-    color: '#A99888',
+    color: c.muted,
     letterSpacing: 0.2,
   },
 });
+
+const STYLES = { light: makeStyles(PAL.light), dark: makeStyles(PAL.dark) };
