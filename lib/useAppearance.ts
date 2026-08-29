@@ -10,6 +10,11 @@ import { readReaderSettingsData } from '@/lib/localDataStore';
 export type AppearancePreference = 'light' | 'dark' | 'system';
 
 const STORAGE_KEY = 'selah.appearance.v1';
+// Present while the light lock is lifted (the reader is in the tabs), removed
+// when it re-engages (sign-out). Lets the next cold launch know a 'system'
+// reader will land in the tabs, so the launch cover can follow the phone from
+// its first frame instead of painting cream and flipping.
+const UNLOCKED_KEY = 'selah.appearance.unlocked.v1';
 
 let snapshot: AppearancePreference = 'system';
 const listeners = new Set<() => void>();
@@ -36,36 +41,74 @@ export function setAppearanceLightLock(locked: boolean): void {
   if (lightLocked === locked) return;
   lightLocked = locked;
   apply(snapshot);
+  listeners.forEach(l => l());
+  (locked ? AsyncStorage.removeItem(UNLOCKED_KEY) : AsyncStorage.setItem(UNLOCKED_KEY, '1')).catch(
+    () => {},
+  );
+}
+
+// What the UIKit window override should be right now: an explicit scheme
+// while the app is forcing one (light-locked, or a Light/Dark choice), or
+// 'unspecified' so the window follows the phone for 'system'. This — not the
+// resolved scheme — is what native code must write to
+// `overrideUserInterfaceStyle`; writing the resolved scheme there pins the
+// window and "Match system" can never follow the phone again.
+export type WindowStyle = 'light' | 'dark' | 'unspecified';
+
+export function getWindowStyle(): WindowStyle {
+  if (lightLocked) return 'light';
+  return snapshot === 'system' ? 'unspecified' : snapshot;
+}
+
+export function useWindowStyle(): WindowStyle {
+  const [style, setStyle] = useState<WindowStyle>(getWindowStyle);
+  useEffect(() => {
+    const listener = () => setStyle(getWindowStyle());
+    listeners.add(listener);
+    listener();
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+  return style;
 }
 
 function normalize(raw: unknown): AppearancePreference | null {
   return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : null;
 }
 
+let readyPromise: Promise<void> = Promise.resolve();
+
 /**
- * Called once at app-module load. The first frame is light (locked, matching the
- * native splash); the stored preference is read now and takes effect once the
- * route gate lifts the lock on entering the tabs.
+ * Called once at app-module load. The first frame is light (locked); the stored
+ * preference is read now and, for a reader known to be past onboarding, takes
+ * effect immediately so the launch cover already wears their theme. Otherwise
+ * it waits for the route gate to lift the lock on entering the tabs.
  */
 export function initAppearance(): void {
   apply(snapshot); // light-locked first frame
-  AsyncStorage.getItem(STORAGE_KEY)
-    .then(raw => {
+  readyPromise = AsyncStorage.multiGet([STORAGE_KEY, UNLOCKED_KEY])
+    .then(([[, raw], [, unlocked]]) => {
       const pref = normalize(raw);
-      if (pref) {
-        snapshot = pref;
-        // An explicit light/dark choice can only have been made from inside
-        // the app (Account tab, or the old reader theme), so this reader is
-        // past onboarding: lift the lock now so the loading screen already
-        // wears their theme. 'system' is also written by the reader-theme
-        // migration on fresh installs, so it proves nothing — stay locked
-        // until the route gate decides.
-        if (pref !== 'system') lightLocked = false;
-        apply(pref);
-        listeners.forEach(l => l());
-      }
+      if (!pref) return;
+      snapshot = pref;
+      // An explicit light/dark choice can only have been made from inside the
+      // app (Account tab, or the old reader theme), so this reader is past
+      // onboarding. 'system' is also written by the reader-theme migration on
+      // fresh installs, so on its own it proves nothing — but if the last
+      // launch ended in the tabs (UNLOCKED_KEY), this one will too. Either way
+      // lift the lock now so the launch cover wears the right theme from its
+      // first frame. Otherwise stay locked until the route gate decides.
+      if (pref !== 'system' || unlocked === '1') lightLocked = false;
+      apply(pref);
+      listeners.forEach(l => l());
     })
     .catch(() => {});
+}
+
+/** Resolves once the stored preference has been applied (or failed to read). */
+export function whenAppearanceReady(): Promise<void> {
+  return readyPromise;
 }
 
 /**

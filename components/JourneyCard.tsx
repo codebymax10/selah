@@ -104,8 +104,11 @@ export default function JourneyCard({
 
   // With an active plan, the eyebrow carries the plan's own name; without one it
   // keeps the "your journey" framing for the invite states.
+  const sealed = active ? daySealedToday(active) : null;
   const eyebrow = active
-    ? (active.title?.trim() ? active.title.trim().toUpperCase() : 'YOUR JOURNEY')
+    ? sealed
+      ? `DAY ${sealed.index + 1} OF ${active.days.length} COMPLETE`
+      : (active.title?.trim() ? active.title.trim().toUpperCase() : 'YOUR JOURNEY')
     : hasHistory
       ? 'CONTINUE YOUR PATH'
       : 'START HERE';
@@ -123,7 +126,7 @@ export default function JourneyCard({
         {loading && showInvite ? (
           <BusyBody label="Your journey" />
         ) : active ? (
-          daySealedToday(active) ? (
+          sealed ? (
             <RestBody journey={active} onReadAhead={onContinue} />
           ) : (
             <ActiveBody journey={active} onContinue={onContinue} />
@@ -222,12 +225,12 @@ function ActiveBody({
   );
 }
 
-// The rest state — today's reading is done, so the card sets itself at rest:
-// the hero simply signs off until tomorrow in the same title voice as the day
-// theme, the meta states the fact, and the solid CTA withdraws — its absence
-// is the "you're done" signal. One gilt line stays for eager readers; tomorrow's
-// day keeps its reveal for tomorrow (a "Tomorrow: {hook}" teaser was tried here
-// Aug 26 and removed same day — the hook lives in the morning notification only).
+// The rest state — today's reading is done, so the solid CTA withdraws (its
+// absence is the "you're done" signal). "Until tomorrow" stays the hero, and
+// tomorrow's hook sits under it as a bare subtitle (no "Tomorrow:" prefix —
+// that Aug 26 version was dropped; hook-as-hero was tried Aug 29 and found too
+// big): a sign-off alone gave the reader nothing to come back for. Older plans
+// without hooks show the sign-off only. One gilt line stays for eager readers.
 function RestBody({
   journey,
   onReadAhead,
@@ -242,15 +245,17 @@ function RestBody({
   const next = journey.days[nextIdx];
   if (!done || !next) return null;
 
+  const hook = next.hook?.trim();
+
   return (
     <>
       <WrapText text="Until tomorrow" style={[styles.theme, { color: C.ink }]} maxLines={2} />
 
-      <Text style={styles.metaLine} numberOfLines={1}>
-        <Text style={{ color: C.ink4 }}>{`DAY ${done.index + 1} OF ${total}`}</Text>
-        <Text style={{ color: C.giltSoft }}>{'   ·   '}</Text>
-        <Text style={{ color: C.gilt }}>COMPLETE</Text>
-      </Text>
+      {/* Tomorrow's hook, set in the meta voice (small tracked caps) under the
+          title; the day position moved up into the card's eyebrow. */}
+      {hook ? (
+        <WrapText text={hook} style={[styles.metaLine, styles.tease, { color: C.ink4 }]} maxLines={3} />
+      ) : null}
 
       <Pressable
         onPress={() => {
@@ -259,7 +264,7 @@ function RestBody({
           onReadAhead(nextIdx);
         }}
         hitSlop={10}
-        style={({ pressed }) => [styles.restLink, { opacity: pressed ? 0.5 : 1 }]}
+        style={({ pressed }) => [styles.restLink, hook && styles.restLinkTight, { opacity: pressed ? 0.5 : 1 }]}
       >
         <Text style={[styles.altLinkText, { color: C.gilt }]}>Read ahead →</Text>
       </Pressable>
@@ -423,6 +428,16 @@ const styles = StyleSheet.create({
     marginTop: 46,
     paddingVertical: 6,
     alignItems: 'center',
+  },
+  // With the tease in place the card already has its height; the link tucks in.
+  restLinkTight: {
+    marginTop: 34,
+  },
+  // Tomorrow's hook in the meta voice, wrapping to a few centered lines.
+  tease: {
+    lineHeight: 19,
+    maxWidth: 270,
+    marginTop: 16,
   },
   // Day position + reference on one centered line; color is set per span.
   metaLine: {

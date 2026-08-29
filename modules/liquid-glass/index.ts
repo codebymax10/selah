@@ -48,7 +48,8 @@ export const NativeTabBar = {
   install:          (tabs: TabConfig[]) => _module?.install(tabs),
   setSelectedIndex: (index: number)     => _module?.setSelectedIndex(index),
   setVisible:       (visible: boolean, animated: boolean) => _module?.setVisible(visible, animated),
-  setAppearance:    (scheme: 'light' | 'dark')            => _module?.setAppearance(scheme),
+  setAppearance:    (scheme: 'light' | 'dark', windowStyle: 'light' | 'dark' | 'unspecified') =>
+    _module?.setAppearance(scheme, windowStyle),
   addTabPressListener: (cb: (index: number) => void) =>
     (_emitter as any)?.addListener('onTabPress', (e: { index: number }) => cb(e.index)),
 };

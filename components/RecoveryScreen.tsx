@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { NativeLaunchScreen } from '@/modules/liquid-glass';
+import { releaseLaunchCover } from '@/lib/launchCover';
 import WrapText from './WrapText';
 
 // The app's single recovery surface: the same cream parchment as the loading
@@ -25,9 +26,11 @@ export default function RecoveryScreen({
 }) {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
+  // A recovery surface must never sit under a held launch cover or splash.
   useEffect(() => {
     NativeLaunchScreen.hide();
     SplashScreen.hideAsync().catch(() => {});
+    releaseLaunchCover();
   }, []);
 
   return (

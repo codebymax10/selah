@@ -21,19 +21,34 @@ class NativeTabBarManager: NSObject, UITabBarDelegate {
     private var isSettingProgrammatically = false
     private var installAttempts = 0
     private var appearance = "light"
+    private var windowStyle = "light"
     var onTabPress: ((Int) -> Void)?
 
     // Drives UIKit-level surfaces (the bare tab bar's material, alerts, the
     // system keyboard) from the JS-resolved scheme so they can never disagree
     // with the React UI — including when the in-app preference overrides the
     // system setting.
-    func setAppearance(_ scheme: String) {
-        DispatchQueue.main.async { self._setAppearance(scheme) }
+    //
+    // `scheme` is the JS-resolved light/dark (drives the bar's tint).
+    // `windowStyle` is what the window override must be: "light"/"dark" while
+    // the app forces a scheme, "unspecified" when it follows the phone. They
+    // differ for "Match system": the resolved scheme is whatever the phone
+    // says, but writing THAT to the window override would pin it there and the
+    // app could never follow the phone again (the bug where "Match system" on a
+    // dark phone stayed light).
+    func setAppearance(_ scheme: String, windowStyle: String) {
+        DispatchQueue.main.async { self._setAppearance(scheme, windowStyle: windowStyle) }
     }
 
-    private func _setAppearance(_ scheme: String) {
+    private func _setAppearance(_ scheme: String, windowStyle: String) {
         appearance = scheme
-        let style: UIUserInterfaceStyle = scheme == "dark" ? .dark : .light
+        self.windowStyle = windowStyle
+        let style: UIUserInterfaceStyle
+        switch windowStyle {
+        case "dark": style = .dark
+        case "light": style = .light
+        default: style = .unspecified
+        }
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
@@ -108,7 +123,7 @@ class NativeTabBarManager: NSObject, UITabBarDelegate {
         // Re-apply the last scheme pushed from JS: install can land after the
         // first setAppearance call, and the bar must never keep light-mode tint
         // on a dark launch.
-        _setAppearance(appearance)
+        _setAppearance(appearance, windowStyle: windowStyle)
         relayout()
     }
 
