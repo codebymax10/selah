@@ -9,6 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import SelahLoadingScreen from './SelahLoadingScreen';
+import { useFrozenScheme } from '@/lib/useFrozenScheme';
 
 // The animated form of the loading surface: a cream SelahLoadingScreen that
 // covers the moment LocalDataScopeGate swaps the active data namespace (sign-in,
@@ -22,6 +23,7 @@ import SelahLoadingScreen from './SelahLoadingScreen';
 // component is mounted only after the first scope is ready and starts hidden;
 // the native "S" splash remains the sole startup surface.
 export default function ScopeTransitionVeil({ visible }: { visible: boolean }) {
+  const scheme = useFrozenScheme(visible);
   const opacity = useSharedValue(visible ? 1 : 0);
   const [mounted, setMounted] = useState(visible);
 
@@ -55,7 +57,7 @@ export default function ScopeTransitionVeil({ visible }: { visible: boolean }) {
       pointerEvents={visible ? 'auto' : 'none'}
       style={[StyleSheet.absoluteFillObject, veilStyle]}
     >
-      <SelahLoadingScreen />
+      <SelahLoadingScreen scheme={scheme} />
     </Animated.View>
   );
 }

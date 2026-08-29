@@ -29,8 +29,20 @@ const palette = {
 // showMark defaults on. Pass showMark={false} for the pre-font-load instant,
 // where the custom serif isn't ready yet and the word would fall back to the
 // system font (breaking the serif design) — there we show just the parchment.
-export default function SelahLoadingScreen({ showMark = true }: { showMark?: boolean }) {
-  const scheme = useColorScheme() ?? 'light';
+//
+// `scheme` pins the surface to one theme regardless of the live color scheme —
+// the veils use it so the app's light-lock engaging or lifting underneath them
+// (sign-in → tabs, sign-out → sign-in) reads as their fade into the destination
+// rather than an instant flip while they are opaque.
+export default function SelahLoadingScreen({
+  showMark = true,
+  scheme: pinned,
+}: {
+  showMark?: boolean;
+  scheme?: 'light' | 'dark';
+}) {
+  const live = useColorScheme() ?? 'light';
+  const scheme = pinned ?? live;
   const p = palette[scheme];
   return (
     <View style={[styles.root, { backgroundColor: p.bg }]}>

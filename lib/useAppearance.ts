@@ -10,10 +10,13 @@ import { readReaderSettingsData } from '@/lib/localDataStore';
 export type AppearancePreference = 'light' | 'dark' | 'system';
 
 const STORAGE_KEY = 'selah.appearance.v1';
-// Present while the light lock is lifted (the reader is in the tabs), removed
-// when it re-engages (sign-out). Lets the next cold launch know a 'system'
-// reader will land in the tabs, so the launch cover can follow the phone from
-// its first frame instead of painting cream and flipping.
+// Where the last launch ended: '1' while the light lock is lifted (the reader
+// is in the tabs), '0' once it re-engages (sign-out / delete account), absent
+// on an install that predates the flag. Lets the next cold launch know whether
+// it will land in the tabs, so the launch cover wears the right theme from its
+// first frame instead of guessing and flipping. It is deliberately '0' rather
+// than removed on re-lock: a stored Dark choice survives sign-out, and without
+// the '0' the next launch would paint a dark "S" and snap to the cream sign-in.
 const UNLOCKED_KEY = 'selah.appearance.unlocked.v1';
 
 let snapshot: AppearancePreference = 'system';
@@ -42,9 +45,7 @@ export function setAppearanceLightLock(locked: boolean): void {
   lightLocked = locked;
   apply(snapshot);
   listeners.forEach(l => l());
-  (locked ? AsyncStorage.removeItem(UNLOCKED_KEY) : AsyncStorage.setItem(UNLOCKED_KEY, '1')).catch(
-    () => {},
-  );
+  AsyncStorage.setItem(UNLOCKED_KEY, locked ? '0' : '1').catch(() => {});
 }
 
 // What the UIKit window override should be right now: an explicit scheme
@@ -90,17 +91,20 @@ export function initAppearance(): void {
   readyPromise = AsyncStorage.multiGet([STORAGE_KEY, UNLOCKED_KEY])
     .then(([[, raw], [, unlocked]]) => {
       const pref = normalize(raw);
-      if (!pref) return;
-      snapshot = pref;
-      // An explicit light/dark choice can only have been made from inside the
-      // app (Account tab, or the old reader theme), so this reader is past
-      // onboarding. 'system' is also written by the reader-theme migration on
-      // fresh installs, so on its own it proves nothing — but if the last
-      // launch ended in the tabs (UNLOCKED_KEY), this one will too. Either way
-      // lift the lock now so the launch cover wears the right theme from its
-      // first frame. Otherwise stay locked until the route gate decides.
-      if (pref !== 'system' || unlocked === '1') lightLocked = false;
-      apply(pref);
+      if (pref) snapshot = pref;
+      // Lift the lock now only when this launch will land in the tabs: the last
+      // one ended there ('1'). '0' means the reader signed out — the next stop
+      // is sign-in, which is always light whatever they chose. Absent means an
+      // install from before the flag: fall back to "an explicit Light/Dark
+      // choice was made inside the app, so this reader is past onboarding" —
+      // wrong once for a pre-flag reader who signed out (the gate re-locks and
+      // writes '0', so it self-corrects on the next launch). Otherwise stay
+      // locked until the route gate decides.
+      const landsInTabs =
+        unlocked === '1' || (unlocked === null && pref !== null && pref !== 'system');
+      if (!pref && !landsInTabs) return;
+      if (landsInTabs) lightLocked = false;
+      apply(snapshot);
       listeners.forEach(l => l());
     })
     .catch(() => {});

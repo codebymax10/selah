@@ -9,12 +9,14 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import SelahLoadingScreen from '@/components/SelahLoadingScreen';
+import { useFrozenScheme } from '@/lib/useFrozenScheme';
 
 /**
  * Keeps the standard Selah loading surface continuously above OAuth return,
  * account hydration, route replacement, and Home's stable first paint.
  */
 export default function AuthHandoffVeil({ visible }: { visible: boolean }) {
+  const scheme = useFrozenScheme(visible);
   const opacity = useSharedValue(visible ? 1 : 0);
 
   useEffect(() => {
@@ -59,7 +61,7 @@ export default function AuthHandoffVeil({ visible }: { visible: boolean }) {
       pointerEvents={visible ? 'auto' : 'none'}
       style={[StyleSheet.absoluteFillObject, styles.root, veilStyle]}
     >
-      <SelahLoadingScreen />
+      <SelahLoadingScreen scheme={scheme} />
     </Animated.View>
   );
 }

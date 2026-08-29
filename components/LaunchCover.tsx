@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { Appearance, StyleSheet } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import Animated, {
   Easing,
@@ -28,6 +28,14 @@ import { whenAppearanceReady } from '@/lib/useAppearance';
 export default function LaunchCover() {
   const [mounted, setMounted] = useState(true);
   const [released, setReleased] = useState(isLaunchCoverReleased);
+  // The theme the cover commits to once the stored preference has been read.
+  // Frozen from then on: if the route gate later decides differently (a
+  // stored Dark choice but the session has expired, so sign-in — always light —
+  // is next; or a pre-flag install whose 'system' reader lands in the tabs on a
+  // dark phone), the cover keeps its colour and the 300ms fade-out becomes a
+  // cross-fade into the first screen, instead of the cover snapping to the new
+  // theme while it is still fully opaque.
+  const [scheme, setScheme] = useState<'light' | 'dark' | null>(null);
   const opacity = useSharedValue(1);
 
   // Uncover once the cover has painted in the RIGHT theme: wait for the stored
@@ -42,6 +50,7 @@ export default function LaunchCover() {
     const timeout = new Promise<void>(resolve => setTimeout(resolve, 1000));
     Promise.race([whenAppearanceReady(), timeout]).then(() => {
       if (cancelled) return;
+      setScheme(Appearance.getColorScheme() === 'dark' ? 'dark' : 'light');
       first = requestAnimationFrame(() => {
         second = requestAnimationFrame(() => {
           if (cancelled) return;
@@ -96,7 +105,7 @@ export default function LaunchCover() {
       pointerEvents={released ? 'none' : 'auto'}
       style={[StyleSheet.absoluteFillObject, styles.root, style]}
     >
-      <SelahLaunchScreen />
+      <SelahLaunchScreen scheme={scheme ?? undefined} />
     </Animated.View>
   );
 }
