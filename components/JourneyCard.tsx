@@ -251,10 +251,11 @@ function RestBody({
     <>
       <WrapText text="Until tomorrow" style={[styles.theme, { color: C.ink }]} maxLines={2} />
 
-      {/* Tomorrow's hook, set in the meta voice (small tracked caps) under the
-          title; the day position moved up into the card's eyebrow. */}
+      {/* Tomorrow's hook, set as the card's subtitle in the same body voice
+          as the invite copy (Newsreader Regular — italic and tracked-caps
+          versions were both hard to read), straight under the sign-off. */}
       {hook ? (
-        <WrapText text={hook} style={[styles.metaLine, styles.tease, { color: C.ink4 }]} maxLines={3} />
+        <WrapText text={hook} style={[styles.invite, styles.tease, { color: C.ink2 }]} maxLines={3} />
       ) : null}
 
       <Pressable
@@ -266,7 +267,12 @@ function RestBody({
         hitSlop={10}
         style={({ pressed }) => [styles.restLink, hook && styles.restLinkTight, { opacity: pressed ? 0.5 : 1 }]}
       >
-        <Text style={[styles.altLinkText, { color: C.gilt }]}>Read ahead →</Text>
+        {/* The arrow is its own untracked span — the eyebrow's letterSpacing
+            would otherwise add trailing space after it and shift the line. */}
+        <Text style={[styles.eyebrow, { color: C.accent }]}>
+          READ AHEAD
+          <Text style={styles.eyebrowArrow}>{' →'}</Text>
+        </Text>
       </Pressable>
     </>
   );
@@ -411,6 +417,11 @@ const styles = StyleSheet.create({
     letterSpacing: 3.4,
     textAlign: 'center',
   },
+  eyebrowArrow: {
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 12,
+    letterSpacing: 0,
+  },
 
   // Hero — the day's theme, set large and light like a fine title page.
   theme: {
@@ -424,20 +435,22 @@ const styles = StyleSheet.create({
   },
   // The rest state's one action — a quiet gilt line where the solid CTA would
   // sit, with enough air above it that the card keeps its title-page calm.
+  // Extra bottom padding matches the card's roomy top so the sealed card sits
+  // evenly (measured Aug 29: gaps read 21/36/44 with a 52-top/38-bottom).
   restLink: {
     marginTop: 46,
-    paddingVertical: 6,
+    paddingTop: 6,
+    paddingBottom: 20,
     alignItems: 'center',
   },
   // With the tease in place the card already has its height; the link tucks in.
   restLinkTight: {
-    marginTop: 34,
-  },
-  // Tomorrow's hook in the meta voice, wrapping to a few centered lines.
-  tease: {
-    lineHeight: 19,
-    maxWidth: 270,
     marginTop: 16,
+  },
+  // Tomorrow's hook — the invite voice, wrapping to a few centered lines.
+  tease: {
+    maxWidth: 280,
+    marginTop: 10,
   },
   // Day position + reference on one centered line; color is set per span.
   metaLine: {

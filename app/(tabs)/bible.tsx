@@ -20,6 +20,7 @@ import {
   type LayoutChangeEvent,
   type StyleProp,
   type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import SelahSpinner from '@/components/SelahSpinner';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -37,6 +38,7 @@ import { useSafeInsets } from '@/lib/useSafeInsets';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Path } from 'react-native-svg';
 import { Colors } from '@/constants/Colors';
 import WrapText, { type WrapSegment } from '@/components/WrapText';
 import {
@@ -193,6 +195,112 @@ function getSpacingLabel(lineSpacing: number): string {
   return 'Comfort';
 }
 
+// One decorated word cell (highlight band / selection underline / note rule).
+// The band spans number + word, as in the verses layout; underlines start at
+// the word. Underlines are siblings of the band, not inside it: the band is
+// clipped to its own rounded box, which would cut off a rule that sits below
+// the descenders. Cells butt edge-to-edge (each spans its word + trailing
+// space), so the per-cell rules join into one line.
+const DecoratedWordCell = React.memo(function DecoratedWordCell({
+  style,
+  number,
+  numberStyle,
+  word,
+  wordStyle,
+  onPress,
+  bandTop,
+  bandHeight,
+  bandFill,
+  bandRight,
+  underline,
+  underlineTop,
+  accent,
+  noteInk,
+  noteDotSize,
+}: {
+  style?: StyleProp<ViewStyle>;
+  number: string | null;
+  numberStyle: StyleProp<TextStyle>;
+  word: string;
+  wordStyle: StyleProp<TextStyle>;
+  onPress?: () => void;
+  bandTop: number;
+  bandHeight: number;
+  bandFill: string | null;
+  bandRight?: number;
+  underline: 'solid' | 'dotted' | null;
+  underlineTop: number;
+  accent: string;
+  noteInk: string;
+  noteDotSize: number;
+}) {
+  // The dotted rule needs the cell's x in the row (and, for a numbered cell,
+  // the number's width) so its dots snap to one row-wide grid — a pattern
+  // that restarted at every word's left edge lands unevenly at the joins.
+  const [box, setBox] = useState<{ x: number; width: number } | null>(null);
+  const [numberWidth, setNumberWidth] = useState(0);
+  const measure = underline === 'dotted';
+  const inset = number ? numberWidth : 0;
+  return (
+    <View
+      style={[styles.wordCell, number ? styles.numberedCell : null, style]}
+      onLayout={measure ? e => setBox({ x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width }) : undefined}
+    >
+      <View
+        pointerEvents="none"
+        style={[
+          styles.wordDecor,
+          { top: bandTop, height: bandHeight, backgroundColor: bandFill || 'transparent' },
+          bandRight !== undefined ? { right: bandRight } : null,
+        ]}
+      />
+      {underline === 'solid' ? (
+        <View pointerEvents="none" style={[styles.wordUnderline, { top: underlineTop, left: inset, backgroundColor: accent }]} />
+      ) : underline === 'dotted' && box ? (
+        <NoteRule x={box.x + inset} width={box.width - inset} top={underlineTop} left={inset} color={noteInk} size={noteDotSize} />
+      ) : null}
+      {number ? (
+        <Text onPress={onPress} style={wordStyle}>
+          <Text style={numberStyle} onLayout={measure ? e => setNumberWidth(e.nativeEvent.layout.width) : undefined}>
+            {number}
+          </Text>
+        </Text>
+      ) : null}
+      <Text onPress={onPress} style={wordStyle}>
+        {word}
+      </Text>
+    </View>
+  );
+});
+
+// The dotted note rule under one cell: round dots on a fixed 4pt grid measured
+// from the ROW's left edge (`x` is the cell's offset), so neighbouring cells'
+// dots continue the same rhythm across the join. Each cell draws exactly the
+// dots whose centres fall inside it, as one path, in an SVG padded on both
+// sides so a dot at the join isn't half-clipped by its own cell.
+const NOTE_DOT_PERIOD = 4;
+const NOTE_RULE_PAD = 2;
+function NoteRule({ x, width, top, left, color, size }: { x: number; width: number; top: number; left: number; color: string; size: number }) {
+  if (width <= 0) return null;
+  const first = (NOTE_DOT_PERIOD - (x % NOTE_DOT_PERIOD)) % NOTE_DOT_PERIOD;
+  const r = size / 2;
+  const segments: string[] = [];
+  for (let t = first; t < width; t += NOTE_DOT_PERIOD) {
+    segments.push(`M${(t + NOTE_RULE_PAD).toFixed(2)} ${r}h0.01`);
+  }
+  if (segments.length === 0) return null;
+  return (
+    <Svg
+      pointerEvents="none"
+      width={width + NOTE_RULE_PAD * 2}
+      height={size}
+      style={{ position: 'absolute', top, left: left - NOTE_RULE_PAD }}
+    >
+      <Path d={segments.join(' ')} stroke={color} strokeWidth={size} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 // The number + word cells of ONE verse, shared by both layouts. In the
 // 'verses' layout the enclosing VerseRow is the Pressable and the number is
 // its own cell at the row's start. In the 'paragraph' layout (`inline`) many
@@ -212,6 +320,7 @@ function VerseCells({
   textStyle,
   onPressVerse,
   inline,
+  noted = false,
 }: {
   verseNumber: number;
   // Inline only: a verse's later runs (poetry lines, a paragraph resumed after
@@ -225,6 +334,11 @@ function VerseCells({
   textStyle?: StyleProp<TextStyle>;
   onPressVerse?: (verse: number) => void;
   inline: boolean;
+  // The verse is covered by a saved note: its words carry a dotted accent
+  // underline (the reader's "there is a note on this text" mark, distinct from
+  // the solid selection underline) so the noted span is legible even when the
+  // verse shares a line with its neighbours in the paragraph layout.
+  noted?: boolean;
 }) {
   const verseNumberSize = Math.max(10, Math.round(typography.fontSize * 0.55));
   // Render the verse one word per <Text> in a flex-wrap row instead of a single
@@ -259,8 +373,10 @@ function VerseCells({
   // we render the number + each word as a BARE <Text> and skip the wrappers —
   // halving this verse's native view count. Fewer views is the main lever on the
   // reader's scroll cost.
-  const decorated = bandFill !== null || isSelected;
-  const underlineTop = leadingHalf + fontSize * 0.96;
+  const decorated = bandFill !== null || isSelected || noted;
+  // Underlines sit clear BELOW the descenders (g, p, y bottom out near
+  // 1.2em from the font box's top), not through them.
+  const underlineTop = leadingHalf + fontSize * 1.22;
   // The number cell and the word cells share one lineHeight and the row is
   // flex-start aligned, so all cells are the same height with their tops level.
   // The number's band therefore uses the SAME top as the word bands — any nudge
@@ -268,8 +384,16 @@ function VerseCells({
   // baseline alignment, which shifted the number cell down; flex-start doesn't.)
   const numberBandTop = bandTop;
   const onPress = onPressVerse ? () => onPressVerse(verseNumber) : undefined;
-  const wordText = (word: string, i: number) =>
-    i === words.length - 1 && !inline ? word : `${word} `;
+  // Every word carries its trailing space INSIDE its <Text> (so neighbouring
+  // cells touch and their decoration joins) — except the verse's last word.
+  // Inline, that space used to live in the last cell too, so its highlight band
+  // (which already overhangs by 5pt) reached across it onto the NEXT verse's
+  // number. The gap is now a margin on the last cell: outside the band, same
+  // width for wrapping, and it simply hangs if the word ends a line.
+  const isLastWord = (i: number) => i === words.length - 1;
+  const wordText = (word: string, i: number) => (isLastWord(i) ? word : `${word} `);
+  const spaceWidth = Math.round(fontSize * 0.25);
+  const lastWordGap = (i: number) => (inline && isLastWord(i) ? { marginRight: spaceWidth } : null);
   const numberStyle = [
     styles.verseNumber,
     { color: colors.accent, fontSize: verseNumberSize, lineHeight: typography.lineHeight },
@@ -308,25 +432,33 @@ function VerseCells({
           </View>
         )}
         {words.map((word, i) => (
-          <View key={i} style={styles.wordCell}>
-            <View
-              pointerEvents="none"
-              style={[
-                styles.wordDecor,
-                { top: bandTop, height: bandHeight, backgroundColor: bandFill || 'transparent' },
-              ]}
-            >
-              {/* Underline lives inside the band so the overlap that hides
-                  the band's rounded seams also keeps the underline unbroken
-                  (each covering band carries its own segment across). */}
-              {isSelected ? (
-                <View style={[styles.wordUnderline, { top: underlineTop - bandTop, backgroundColor: colors.accent }]} />
-              ) : null}
-            </View>
-            <Text onPress={onPress} style={[{ color: colors.text }, typography, textStyle]}>
-              {wordContent(word, i)}
-            </Text>
-          </View>
+          <DecoratedWordCell
+            key={i}
+            style={lastWordGap(i)}
+            // Inline first word: the number stays glued to its word (one flex
+            // item, so it can't orphan at a line end) but is rendered in its
+            // OWN <Text> beside the word rather than nested in it, so the
+            // underline can start at the word. The number rides inside a
+            // word-sized <Text> so its baseline lands exactly where the nested
+            // span's does — the verse doesn't shift when it gets decorated.
+            number={inline && showNumber && i === 0 ? `${verseNumber}\u2009 ` : null}
+            numberStyle={numberStyle}
+            word={wordText(word, i)}
+            wordStyle={[{ color: colors.text }, typography, textStyle]}
+            onPress={onPress}
+            bandTop={bandTop}
+            bandHeight={bandHeight}
+            bandFill={bandFill}
+            // The last inline word's band stops short of the gap before the
+            // next verse's number.
+            bandRight={inline && isLastWord(i) ? -2 : undefined}
+            underline={isSelected ? 'solid' : noted ? 'dotted' : null}
+            underlineTop={underlineTop}
+            accent={colors.accent}
+            noteInk={colors.noteRule}
+            // Thin dots on cream need more mass than on near-black.
+            noteDotSize={colors === Colors.light ? 2.25 : 1.75}
+          />
         ))}
       </>
     );
@@ -343,11 +475,22 @@ function VerseCells({
         </Text>
       )}
       {words.map((word, i) => (
-        <Text key={i} onPress={onPress} style={[{ color: colors.text }, typography, textStyle]}>
+        <Text key={i} onPress={onPress} style={[{ color: colors.text }, typography, textStyle, lastWordGap(i)]}>
           {wordContent(word, i)}
         </Text>
       ))}
     </>
+  );
+}
+
+// The reader's note mark: the same pencil-in-square the verse popup's "Note"
+// action and the Library's Notes filter use, so the glyph already means
+// "note" to the reader before they tap it. Dipped while pressed.
+function NoteGlyph({ color, pressed }: { color: string; pressed: boolean }) {
+  return (
+    <View style={{ opacity: pressed ? 0.4 : 1, transform: [{ scale: pressed ? 0.85 : 1 }] }}>
+      <Ionicons name="create-outline" size={15} color={color} />
+    </View>
   );
 }
 
@@ -358,6 +501,7 @@ const VerseRow = React.memo(function VerseRow({
   isSelected,
   highlightColor,
   hasNote,
+  noted,
   colors,
   typography,
   onPress,
@@ -367,7 +511,10 @@ const VerseRow = React.memo(function VerseRow({
   cleanText: string;
   isSelected: boolean;
   highlightColor: string | null;
+  // hasNote: a note STARTS on this verse (it gets the margin glyph);
+  // noted: this verse lies inside a note's span (it gets the underline).
   hasNote: boolean;
+  noted: boolean;
   colors: BibleColors;
   typography: ReaderTypography;
   onPress: (verse: number) => void;
@@ -389,13 +536,13 @@ const VerseRow = React.memo(function VerseRow({
             colors={colors}
             typography={typography}
             inline={false}
+            noted={noted}
           />
         </View>
-        {/* Note marker — a small dot in the right margin (mirrors the left reading
-            inset, nudged just clear of the text so it never covers a glyph). The
-            visible dot is ~7pt; the Pressable is a 44pt tap target centered on
-            it. Vertically centered on the first line, level with the verse
-            number. */}
+        {/* Note marker — the Library's note pencil, in the right margin (mirrors
+            the left reading inset, just clear of the text so it never covers a
+            glyph). The Pressable is a 44pt tap target centered on it, vertically
+            centered on the first line, level with the verse number. */}
         {hasNote ? (
           <Pressable
             onPress={() => onOpenNote(verse.verse)}
@@ -403,12 +550,7 @@ const VerseRow = React.memo(function VerseRow({
             style={[styles.noteHit, { top: typography.lineHeight / 2 - 22 }]}
           >
             {({ pressed }) => (
-              <View
-                style={[
-                  styles.noteDot,
-                  { backgroundColor: colors.accent, opacity: pressed ? 0.4 : 1, transform: [{ scale: pressed ? 0.8 : 1 }] },
-                ]}
-              />
+              <NoteGlyph color={colors.accent} pressed={pressed} />
             )}
           </Pressable>
         ) : null}
@@ -420,9 +562,10 @@ const VerseRow = React.memo(function VerseRow({
 // 'paragraph' layout: one block (prose paragraph or poetry line) = one row =
 // one list item; its runs of verse text flow through ONE wrap row (see
 // buildReaderBlocks for where blocks come from). Verse taps are per-cell
-// (VerseCells.onPressVerse); a note is marked by a small inline dot right after
-// the verse's last run — there is no "first line of the verse" to anchor a
-// margin dot to once verses share lines.
+// (VerseCells.onPressVerse). A note has no "first line of the verse" to anchor
+// a margin mark to once verses share lines, so it is marked IN the text: every
+// verse the note covers carries the dotted note underline, and the Library's
+// note pencil sits inline right after the span's last word (tap = open).
 const ParagraphRow = React.memo(function ParagraphRow({
   kind,
   runs,
@@ -431,7 +574,8 @@ const ParagraphRow = React.memo(function ParagraphRow({
   gapAfter,
   selectedVerses,
   highlights,
-  notesByVerse,
+  noteSpans,
+  noteEnds,
   colors,
   typography,
   onPress,
@@ -444,7 +588,8 @@ const ParagraphRow = React.memo(function ParagraphRow({
   gapAfter: 'none' | 'small' | 'paragraph';
   selectedVerses: number[];
   highlights: Record<number, string>;
-  notesByVerse: ReadonlySet<number>;
+  noteSpans: ReadonlyMap<number, number>;
+  noteEnds: ReadonlyMap<number, number>;
   colors: BibleColors;
   typography: ReaderTypography;
   onPress: (verse: number) => void;
@@ -488,22 +633,16 @@ const ParagraphRow = React.memo(function ParagraphRow({
             textStyle={italicStyle}
             onPressVerse={onPress}
             inline
+            noted={noteSpans.has(run.verse)}
           />
-          {run.isLast && notesByVerse.has(run.verse) ? (
+          {run.isLast && noteEnds.has(run.verse) ? (
             <Pressable
-              onPress={() => onOpenNote(run.verse)}
+              onPress={() => onOpenNote(noteEnds.get(run.verse)!)}
               accessibilityLabel="Open note"
               hitSlop={10}
               style={[styles.inlineNoteHit, { height: typography.lineHeight }]}
             >
-              {({ pressed }) => (
-                <View
-                  style={[
-                    styles.noteDot,
-                    { backgroundColor: colors.accent, opacity: pressed ? 0.4 : 1, transform: [{ scale: pressed ? 0.8 : 1 }] },
-                  ]}
-                />
-              )}
+              {({ pressed }) => <NoteGlyph color={colors.accent} pressed={pressed} />}
             </Pressable>
           ) : null}
         </React.Fragment>
@@ -1182,15 +1321,22 @@ export default function BibleScreen() {
     setHighlights(highlightMap);
   }, [libraryHighlights, bookId, chapter, translation]);
 
-  // The set of verses in the open chapter that have a saved note, so the reader
-  // can mark each one with a tappable note glyph. Recomputes when a note is
-  // added or removed (here or from the Library screen).
-  const notesByVerse = useMemo(() => {
-    const set = new Set<number>();
+  // Notes in the open chapter, indexed for the reader's marks (notes stay keyed
+  // by their START verse, see openNoteForSelection):
+  //   spans — every verse a note covers → its start verse (dotted underline)
+  //   ends  — the LAST verse of each note → its start verse (paragraph-layout
+  //           pencil after the span; the verses layout puts it on the start row)
+  // Recomputes when a note is added or removed (here or from the Library).
+  const noteMarks = useMemo(() => {
+    const spans = new Map<number, number>();
+    const ends = new Map<number, number>();
     libraryNotes.forEach(n => {
-      if (n.bookId === bookId && n.chapter === chapter && n.translation === translation) set.add(n.verse);
+      if (n.bookId !== bookId || n.chapter !== chapter || n.translation !== translation) return;
+      const end = Math.max(n.verse, n.verseEnd ?? n.verse);
+      for (let v = n.verse; v <= end; v++) spans.set(v, n.verse);
+      ends.set(end, n.verse);
     });
-    return set;
+    return { spans, ends };
   }, [libraryNotes, bookId, chapter, translation]);
 
   // The saved note (if any) for the verse the note modal is open on — used to
@@ -1814,7 +1960,8 @@ export default function BibleScreen() {
         gapAfter={block.gapAfter}
         selectedVerses={selectedVerses}
         highlights={highlights}
-        notesByVerse={notesByVerse}
+        noteSpans={noteMarks.spans}
+        noteEnds={noteMarks.ends}
         colors={colors}
         typography={readerTypography}
         onPress={onVersePress}
@@ -1988,7 +2135,8 @@ export default function BibleScreen() {
                   cleanText={cleanVerseText(v.text)}
                   isSelected={selectedVerses.includes(v.verse)}
                   highlightColor={highlights[v.verse] ?? null}
-                  hasNote={notesByVerse.has(v.verse)}
+                  hasNote={noteMarks.spans.get(v.verse) === v.verse}
+                  noted={noteMarks.spans.has(v.verse)}
                   colors={colors}
                   typography={readerTypography}
                   onPress={onVersePress}
@@ -2022,7 +2170,8 @@ export default function BibleScreen() {
                 cleanText={cleanVerseText(item.text)}
                 isSelected={selectedVerses.includes(item.verse)}
                 highlightColor={highlights[item.verse] ?? null}
-                hasNote={notesByVerse.has(item.verse)}
+                hasNote={noteMarks.spans.get(item.verse) === item.verse}
+                noted={noteMarks.spans.has(item.verse)}
                 colors={colors}
                 typography={readerTypography}
                 onPress={onVersePress}
@@ -2034,7 +2183,7 @@ export default function BibleScreen() {
           // feed it every value the rows depend on (selection, highlights, notes,
           // theme, type settings). The memoized VerseRow then skips any verse
           // whose props didn't actually change.
-          extraData={[selectedVerses, highlights, notesByVerse, readerTypography, colors]}
+          extraData={[selectedVerses, highlights, noteMarks, readerTypography, colors]}
           contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + 100 }]}
           showsVerticalScrollIndicator={false}
           onScroll={handleScroll}
@@ -3365,11 +3514,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  noteDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-  },
+  // Dotted note underline: a 2pt clip window over a taller dotted-bordered
+  // box, so only the box's top edge (one dotted rule) is visible.
   verseWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -3404,16 +3550,20 @@ const styles = StyleSheet.create({
     fontFamily: 'Newsreader_600SemiBold',
     marginRight: 5,
   },
-  // Paragraph-layout note marker: an inline cell after the verse's last word,
-  // the dot centered on the line box so it sits level with the text.
+  // Paragraph-layout note marker: an inline cell after the span's last word
+  // (which keeps its trailing space), the pencil centered on the line box so
+  // it sits level with the text.
   inlineNoteHit: {
     justifyContent: 'center',
-    marginRight: 8,
+    marginRight: 7,
   },
   // One cell per word; the trailing space lives inside the cell so neighbouring
   // cells touch and their decoration layers form one continuous stroke per line.
   wordCell: {
     position: 'relative',
+  },
+  numberedCell: {
+    flexDirection: 'row',
   },
   wordDecor: {
     position: 'absolute',

@@ -163,8 +163,9 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
     const chips = showMore ? [...CORE_FEELINGS, ...MORE_FEELINGS] : CORE_FEELINGS;
     return (
       <View style={cardStyle}>
-        <Eyebrow tint={c.accent} ink={c.ink3} text="BRING IT TO SCRIPTURE" />
-        <Text style={[styles.prompt, { color: c.ink3 }]}>Tap what you’re carrying today.</Text>
+        {/* The eyebrow asks the question itself; the italic "Tap what you're
+            carrying" hint was a redundant affordance line (Aug 29). */}
+        <Eyebrow tint={c.accent} ink={c.ink3} text="HOW ARE YOU TODAY?" />
         <View style={styles.chipWrap}>
           {chips.map(f => (
             <Pressable
@@ -278,13 +279,6 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     letterSpacing: 2.4,
   },
-  prompt: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 16,
-    lineHeight: 22,
-    marginTop: 11,
-  },
-
   // Chips
   chipWrap: {
     flexDirection: 'row',
