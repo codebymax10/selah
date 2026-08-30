@@ -260,13 +260,13 @@ const DecoratedWordCell = React.memo(function DecoratedWordCell({
         <NoteRule x={box.x + inset} width={box.width - inset} top={underlineTop} left={inset} color={noteInk} size={noteDotSize} />
       ) : null}
       {number ? (
-        <Text onPress={onPress} style={wordStyle}>
+        <Text onPress={onPress} suppressHighlighting style={wordStyle}>
           <Text style={numberStyle} onLayout={measure ? e => setNumberWidth(e.nativeEvent.layout.width) : undefined}>
             {number}
           </Text>
         </Text>
       ) : null}
-      <Text onPress={onPress} style={wordStyle}>
+      <Text onPress={onPress} suppressHighlighting style={wordStyle}>
         {word}
       </Text>
     </View>
@@ -426,7 +426,7 @@ function VerseCells({
                 ]}
               />
             ) : null}
-            <Text onPress={onPress} style={numberStyle}>
+            <Text onPress={onPress} suppressHighlighting style={numberStyle}>
               {verseNumber}
             </Text>
           </View>
@@ -470,12 +470,12 @@ function VerseCells({
   return (
     <>
       {inline ? null : (
-        <Text onPress={onPress} style={numberStyle}>
+        <Text onPress={onPress} suppressHighlighting style={numberStyle}>
           {verseNumber}
         </Text>
       )}
       {words.map((word, i) => (
-        <Text key={i} onPress={onPress} style={[{ color: colors.text }, typography, textStyle, lastWordGap(i)]}>
+        <Text key={i} onPress={onPress} suppressHighlighting style={[{ color: colors.text }, typography, textStyle, lastWordGap(i)]}>
           {wordContent(word, i)}
         </Text>
       ))}
