@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Appearance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { readReaderSettingsData } from '@/lib/localDataStore';
+import { resolveLaunchScheme, type LaunchScheme } from '@/lib/launchScheme';
 
 // App-wide appearance preference. Device-local on purpose (NOT scope-keyed in
 // localDataStore, NOT synced): how bright a screen should be is a property of
@@ -31,6 +32,13 @@ const listeners = new Set<() => void>();
 // for a reader with a stored choice, and the route gate lifts it on entering
 // the tabs.
 let lightLocked = true;
+
+// The phone's own scheme, read once at boot BEFORE the first override is
+// applied — the only moment RN can still see it (`Appearance.getColorScheme()`
+// reports the override from then on, and on iOS not even that until the
+// trait-change notification lands a frame or two after `setColorScheme`).
+// Only the launch cover needs the real system scheme this early.
+let systemSchemeAtBoot: LaunchScheme = 'light';
 
 function apply(pref: AppearancePreference) {
   if (lightLocked) {
@@ -87,6 +95,7 @@ let readyPromise: Promise<void> = Promise.resolve();
  * it waits for the route gate to lift the lock on entering the tabs.
  */
 export function initAppearance(): void {
+  systemSchemeAtBoot = Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
   apply(snapshot); // light-locked first frame
   readyPromise = AsyncStorage.multiGet([STORAGE_KEY, UNLOCKED_KEY])
     .then(([[, raw], [, unlocked]]) => {
@@ -108,6 +117,15 @@ export function initAppearance(): void {
       listeners.forEach(l => l());
     })
     .catch(() => {});
+}
+
+/**
+ * The theme the launch cover must wear right now. Derived from the lock, the
+ * stored preference and the boot-time system scheme — never from
+ * `Appearance.getColorScheme()`, which lags the override it just applied.
+ */
+export function getLaunchScheme(): LaunchScheme {
+  return resolveLaunchScheme(lightLocked, snapshot, systemSchemeAtBoot);
 }
 
 /** Resolves once the stored preference has been applied (or failed to read). */

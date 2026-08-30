@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Appearance, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import Animated, {
   Easing,
@@ -11,7 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import SelahLaunchScreen from '@/components/SelahLaunchScreen';
 import { isLaunchCoverReleased, subscribeLaunchCover } from '@/lib/launchCover';
-import { whenAppearanceReady } from '@/lib/useAppearance';
+import { getLaunchScheme, whenAppearanceReady } from '@/lib/useAppearance';
 
 // The cold-launch cover: the app's own copy of the "S" splash, held above the
 // whole tree from the first React frame until the route gate says the first
@@ -43,6 +43,10 @@ export default function LaunchCover() {
   // hung read can't hold the OS splash), then two frames: one for the commit,
   // one for the paint. Without the wait a "Match system" reader on a dark
   // phone would see the cover paint cream and flip dark a few frames later.
+  // The theme comes from getLaunchScheme(), NOT Appearance.getColorScheme():
+  // on iOS the latter still reports the pre-lift 'light' for a frame or two
+  // after the lock lifts (lib/launchScheme.ts), which froze the cover cream
+  // between a dark OS splash and a dark Home.
   useEffect(() => {
     let cancelled = false;
     let first: number | undefined;
@@ -50,7 +54,7 @@ export default function LaunchCover() {
     const timeout = new Promise<void>(resolve => setTimeout(resolve, 1000));
     Promise.race([whenAppearanceReady(), timeout]).then(() => {
       if (cancelled) return;
-      setScheme(Appearance.getColorScheme() === 'dark' ? 'dark' : 'light');
+      setScheme(getLaunchScheme());
       first = requestAnimationFrame(() => {
         second = requestAnimationFrame(() => {
           if (cancelled) return;
