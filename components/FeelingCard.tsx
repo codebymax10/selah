@@ -1,3 +1,4 @@
+import { useKeyedAsyncResult } from '@/lib/useKeyedAsyncResult';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import SelahSpinner from '@/components/SelahSpinner';
@@ -63,14 +64,13 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
   const [selected, setSelected] = useState<Feeling | null>(null);
   const [passageIdx, setPassageIdx] = useState(0);
   const [showMore, setShowMore] = useState(false);
-  const [prayer, setPrayer] = useState<string | null>(null);
-  const [prayerLoading, setPrayerLoading] = useState(false);
-  const [prayerError, setPrayerError] = useState<string | null>(null);
 
   // The curated verses are KJV; show them in the app's current translation.
   const [translation] = useTranslation();
   const currentPassage = selected ? selected.passages[passageIdx] : null;
   const verseText = usePassageText(currentPassage, currentPassage?.verseText ?? '', translation);
+  const prayerKey = JSON.stringify([selected?.id, currentPassage?.bookId, currentPassage?.chapter, currentPassage?.verse, currentPassage?.verseEnd, translation]);
+  const { value: prayer, loading: prayerLoading, error: prayerError, reset: resetPrayer, run: generatePrayer } = useKeyedAsyncResult(prayerKey);
 
   // Under a non-KJV translation a feeling's verse must be fetched, so without this
   // its bundled KJV would paint first and then visibly swap to the translation a
@@ -86,12 +86,6 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
       translation,
     );
   }, [translation, showMore]);
-
-  function resetPrayer() {
-    setPrayer(null);
-    setPrayerError(null);
-    setPrayerLoading(false);
-  }
 
   function pickFeeling(f: Feeling) {
     Haptics.selectionAsync();
@@ -129,28 +123,19 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
   async function prayWith(passage: FeelingPassage) {
     if (prayerLoading || !selected) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setPrayerError(null);
-    setPrayerLoading(true);
-    try {
-      const heart = `I'm feeling ${selected.label.toLowerCase()}. Help me respond honestly to what I just read.`;
-      const result = await generateQuickPrayer(
-        heart,
-        verseText,
-        {
-          bookId: passage.bookId,
-          chapter: passage.chapter,
-          verseStart: passage.verse,
-          verseEnd: passage.verseEnd ?? passage.verse,
-        },
-        translation,
-      );
-      setPrayer(result);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (e) {
-      setPrayerError(e instanceof Error ? e.message : 'Could not write a prayer right now. Please try again.');
-    } finally {
-      setPrayerLoading(false);
-    }
+    const heart = `I'm feeling ${selected.label.toLowerCase()}. Help me respond honestly to what I just read.`;
+    const generated = await generatePrayer(() => generateQuickPrayer(
+      heart,
+      verseText,
+      {
+        bookId: passage.bookId,
+        chapter: passage.chapter,
+        verseStart: passage.verse,
+        verseEnd: passage.verseEnd ?? passage.verse,
+      },
+      translation,
+    ), 'Could not write a prayer right now. Please try again.');
+    if (generated) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   }
 
   const cardStyle = [

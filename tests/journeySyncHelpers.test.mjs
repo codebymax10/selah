@@ -57,11 +57,12 @@ test('same-journey edits preserve completion, prayer, and reflection across devi
     40,
   );
 
-  assert.equal(merged.active.days[0].completed, true);
-  assert.equal(merged.active.days[0].completedAt, 30);
-  assert.equal(merged.active.days[0].prayer, 'Keep me close.');
+  assert.equal(merged.active, null);
+  assert.equal(merged.history[0].days[0].completed, true);
+  assert.equal(merged.history[0].days[0].completedAt, 30);
+  assert.equal(merged.history[0].days[0].prayer, 'Keep me close.');
   assert.deepEqual(
-    merged.active.days[0].reflection,
+    merged.history[0].days[0].reflection,
     { questions: ['What changed?'], answers: ['I listened.'] },
   );
   assert.equal(merged.updatedAt, 40);
@@ -150,4 +151,22 @@ test('work created after an older clear tombstone remains active', () => {
   const cleared = state(null, 20);
   const newerWork = state(journey(), 30);
   assert.deepEqual(mergeJourneyStates(newerWork, cleared, 40), newerWork);
+});
+
+
+test('complementary device completions archive the merged journey with a stable timestamp', () => {
+  const base = journey();
+  base.days.push({ ...base.days[0], index: 1 });
+  const left = structuredClone(base), right = structuredClone(base);
+  left.days[0] = { ...left.days[0], completed: true, completedAt: 30 };
+  right.days[1] = { ...right.days[1], completed: true, completedAt: 40 };
+  const local = state(left, 31), remote = state(right, 41);
+  const merged = mergeJourneyStates(local, remote, 50);
+  assert.equal(merged.active, null);
+  assert.equal(merged.history.length, 1);
+  assert.equal(merged.history[0].completedAt, 40);
+  assert.ok(merged.history[0].days.every(day => day.completed));
+  assert.deepEqual(mergeJourneyStates(remote, local, 50), merged);
+  assert.deepEqual(mergeJourneyStates(merged, remote, 60), merged);
+  assert.deepEqual(mergeJourneyStates(merged, local, 70), merged);
 });

@@ -62,10 +62,24 @@ function IOSNativeTabBar({ navigation, state }: BottomTabBarProps) {
   _routes   = state.routes.map(r => r.name);
   _currentIndex = state.index;
 
+  // The native UITabBar lives on the window, ABOVE the React launch cover, so
+  // a bar installed while the cover is still up shows over the "S" a beat
+  // before the first screen is uncovered (hiding it right after install still
+  // leaked one frame — install and hide are separate main-queue turns).
+  // Install it the moment the cover releases instead: the bar exists within a
+  // frame, as the fade begins, and never earlier.
   useEffect(() => {
     if (installed.current) return;
-    installed.current = true;
-    NativeTabBar.install(TABS);
+    const install = () => {
+      installed.current = true;
+      NativeTabBar.install(TABS);
+      NativeTabBar.setSelectedIndex(_currentIndex);
+    };
+    if (isLaunchCoverReleased()) {
+      install();
+      return;
+    }
+    return subscribeLaunchCover(install);
   }, []);
 
   // Sync the native bar when the active tab changes via back-nav / deep links.
@@ -98,18 +112,8 @@ function AndroidTabBar(props: BottomTabBarProps) {
 
 export default function TabLayout() {
   const scheme = useColorScheme() ?? 'light';
-  // The native UITabBar sits on the window, ABOVE the React launch cover, so
-  // on a cold start it would pop in over the "S" before the first screen is
-  // uncovered (a dark bar on the cover, a beat before the Home fades in). Hold
-  // it off-screen until the cover releases, then show it as the fade begins.
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-    if (isLaunchCoverReleased()) {
-      NativeTabBar.setVisible(true, false);
-      return;
-    }
-    NativeTabBar.setVisible(false, false);
-    return subscribeLaunchCover(() => NativeTabBar.setVisible(true, false));
+    if (Platform.OS === 'ios') NativeTabBar.setVisible(true, false);
   }, []);
 
   return (

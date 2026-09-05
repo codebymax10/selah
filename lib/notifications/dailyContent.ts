@@ -28,6 +28,7 @@ export type ReturnVerse = {
   verse: number;
   verseEnd?: number;
   verseText: string;
+  translation?: string;
 };
 
 // dayOfYear drives which saved highlight resurfaces, rotated so a different one

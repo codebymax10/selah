@@ -12,51 +12,67 @@ export const GUEST_AI_LIMITS: Record<string, number> = {
   search: 12,
 };
 
-// In-memory snapshot of the current guest's per-feature usage, so an exhausted
-// feature can be blocked INSTANTLY (no network round-trip, no spinner) instead of
-// waiting for the edge function to return GUEST_LIMIT. The server stays the
-// source of truth; this is a best-effort fast path that is:
-//   • primed from the server when a guest session starts (AuthContext),
-//   • bumped optimistically on each successful guest call,
-//   • marked exhausted if the server ever does return GUEST_LIMIT.
-// It only holds data while an anonymous guest is the active user — AuthContext
-// clears it the moment they upgrade or sign out — so a pure cache read is safe.
+// Every writer carries the guest activation it started under. Clearing the
+// cache invalidates outstanding prefetches and AI completions, including an
+// anonymous account upgraded in place without changing its user id.
+export type GuestUsageOwner = { userId: string; generation: number };
+let owner: GuestUsageOwner | null = null;
+let generation = 0;
 let cachedUsage: Record<string, number> | null = null;
 
 export function clearGuestUsageCache(): void {
+  generation += 1;
+  owner = null;
   cachedUsage = null;
 }
 
-export function primeGuestUsage(usage: Record<string, number>): void {
-  cachedUsage = usage;
+export function setGuestUsageIdentity(userId: string): void {
+  if (owner?.userId === userId) return;
+  clearGuestUsageCache();
+  owner = { userId, generation };
 }
 
-export function bumpGuestUsage(feature: string): void {
-  if (GUEST_AI_LIMITS[feature] == null) return;
+export function captureGuestUsageOwner(userId?: string): GuestUsageOwner | null {
+  return owner && (!userId || owner.userId === userId) ? owner : null;
+}
+
+export function isCurrentGuestUsageOwner(candidate: GuestUsageOwner | null): boolean {
+  return candidate !== null && candidate === owner;
+}
+
+export function primeGuestUsage(usage: Record<string, number>, candidate: GuestUsageOwner | null): void {
+  if (!isCurrentGuestUsageOwner(candidate)) return;
+  // A prefetch started before a successful call must not roll its count back.
+  const next = { ...cachedUsage };
+  for (const [feature, count] of Object.entries(usage)) {
+    next[feature] = Math.max(next[feature] ?? 0, count);
+  }
+  cachedUsage = next;
+}
+
+export function bumpGuestUsage(feature: string, candidate: GuestUsageOwner | null): void {
+  if (!isCurrentGuestUsageOwner(candidate) || GUEST_AI_LIMITS[feature] == null) return;
   if (!cachedUsage) cachedUsage = {};
   cachedUsage[feature] = (cachedUsage[feature] ?? 0) + 1;
 }
 
-export function markGuestExhausted(feature: string | null): void {
-  if (!feature) return;
+export function markGuestExhausted(feature: string | null, candidate: GuestUsageOwner | null): void {
+  if (!isCurrentGuestUsageOwner(candidate) || !feature) return;
   const limit = GUEST_AI_LIMITS[feature];
   if (limit == null) return;
   if (!cachedUsage) cachedUsage = {};
   cachedUsage[feature] = limit;
 }
 
-// True only when we're confident the guest is out (cache loaded + at limit);
-// otherwise false, so the edge function makes the real decision.
 export function guestFeatureExhausted(feature: string): boolean {
-  if (cachedUsage == null) return false;
+  if (!owner || cachedUsage == null) return false;
   const limit = GUEST_AI_LIMITS[feature];
-  if (limit == null) return false;
-  return (cachedUsage[feature] ?? 0) >= limit;
+  return limit != null && (cachedUsage[feature] ?? 0) >= limit;
 }
 
-// Load the guest's usage from the server into the cache so the very first tap can
-// be blocked instantly (no round-trip) for a returning guest.
 export async function prefetchGuestUsage(userId: string): Promise<void> {
+  const candidate = captureGuestUsageOwner(userId);
+  if (!candidate) return;
   try {
     const { data, error } = await supabase
       .from('ai_usage')
@@ -67,8 +83,8 @@ export async function prefetchGuestUsage(userId: string): Promise<void> {
     for (const row of (data ?? []) as { feature: string; count: number }[]) {
       usage[row.feature] = row.count;
     }
-    primeGuestUsage(usage);
+    primeGuestUsage(usage, candidate);
   } catch {
-    // Leave the cache as-is; the edge function still enforces.
+    // The server remains the source of truth when the cache cannot be loaded.
   }
 }

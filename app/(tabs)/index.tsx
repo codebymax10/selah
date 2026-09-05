@@ -1,3 +1,5 @@
+import { useKeyedAsyncResult } from '@/lib/useKeyedAsyncResult';
+import { isTranslation } from '@/constants/BibleBooks';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -183,9 +185,6 @@ export default function HomeScreen() {
     [journey, journeyHistory],
   );
   const [translation] = useTranslation();
-  const [devotional, setDevotional] = useState<string | null>(null);
-  const [devotionalLoading, setDevotionalLoading] = useState(false);
-  const [devotionalError, setDevotionalError] = useState<string | null>(null);
   const [notificationHomeEngaged, setNotificationHomeEngaged] = useState(false);
   // The reflection, once generated, is cached. The × minimizes it (collapsed=true)
   // rather than deleting it, so tapping "Reflect on this" again brings the same
@@ -246,11 +245,17 @@ export default function HomeScreen() {
   // exact wording the reader highlighted, so normally only curated verses are
   // re-fetched. The exception: a saved highlight whose text is missing (an empty
   // or legacy save) — fetch that one too, or the card renders a blank quote.
+  const devotionalTranslation = !isCurated && isTranslation(returnVerse?.translation)
+    ? returnVerse.translation : translation;
+  const devotionalKey = JSON.stringify([returnVerse?.bookId, returnVerse?.chapter, returnVerse?.verse, returnVerse?.verseEnd, devotionalTranslation]);
+  const { value: devotional, loading: devotionalLoading, error: devotionalError, run: generateReflection } = useKeyedAsyncResult(devotionalKey);
+  useEffect(() => { setDevotionalCollapsed(false); }, [devotionalKey]);
+
   const needsFetch = returnVerse != null && (isCurated || returnVerse.verseText.trim() === '');
   const { text: effectiveVerseText, loading: returnVerseTextLoading } = usePassageTextState(
     needsFetch ? returnVerse : null,
     returnVerse?.verseText ?? '',
-    translation,
+    devotionalTranslation,
   );
 
   // Shown in full, never "…"-truncated: pickReturnVerse only ever returns
@@ -389,28 +394,19 @@ export default function HomeScreen() {
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setDevotionalError(null);
-    setDevotionalLoading(true);
-    try {
-      const ref = `${returnVerse.bookName} ${returnVerse.chapter}:${returnVerse.verse}`;
-      const result = await generateDevotional(
-        effectiveVerseText,
-        ref,
-        {
-          bookId: returnVerse.bookId,
-          chapter: returnVerse.chapter,
-          verseStart: returnVerse.verse,
-          verseEnd: returnVerse.verseEnd ?? returnVerse.verse,
-        },
-        translation,
-      );
-      setDevotional(result);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (e) {
-      setDevotionalError(e instanceof Error ? e.message : 'Could not write a devotional right now. Please try again.');
-    } finally {
-      setDevotionalLoading(false);
-    }
+    const ref = `${returnVerse.bookName} ${returnVerse.chapter}:${returnVerse.verse}`;
+    const generated = await generateReflection(() => generateDevotional(
+      effectiveVerseText,
+      ref,
+      {
+        bookId: returnVerse.bookId,
+        chapter: returnVerse.chapter,
+        verseStart: returnVerse.verse,
+        verseEnd: returnVerse.verseEnd ?? returnVerse.verse,
+      },
+      devotionalTranslation,
+    ), 'Could not write a devotional right now. Please try again.');
+    if (generated) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   }
 
   return (

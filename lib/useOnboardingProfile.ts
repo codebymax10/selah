@@ -1,3 +1,4 @@
+import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 import { notifyLocalData, subscribeLocalData } from '@/lib/localDataStore';
@@ -5,6 +6,7 @@ import { setPersonProperties } from '@/lib/analytics';
 import { useAuth } from '@/lib/AuthContext';
 import {
   scopedStorageKey,
+  captureLocalDataOwner,
   setOnboardingCompletionPending,
   setOnboardingCompleted,
 } from '@/lib/localDataScope';
@@ -192,8 +194,9 @@ export async function clearOnboardingProfile() {
 export async function updateOnboardingProfile(
   patch: Partial<Omit<OnboardingProfile, 'version' | 'completed' | 'completedAt'>>,
 ): Promise<OnboardingProfile | null> {
+  const isCurrent = captureLocalDataOwner();
   const current = await readOnboardingProfile();
-  if (!current) return null;
+  if (!current || !isCurrent()) return null;
   return saveOnboardingProfile({ ...current, ...patch });
 }
 
@@ -210,6 +213,7 @@ export async function primeOnboardingProfileSnapshot(): Promise<void> {
 
 export function useOnboardingProfile() {
   const { user, isSignedIn } = useAuth();
+  const isCurrent = useLocalDataOwner();
   const [profile, setProfile] = useState<OnboardingProfile | null>(() => snapshot ?? null);
   const [loading, setLoading] = useState(snapshot === undefined);
 
@@ -218,15 +222,18 @@ export function useOnboardingProfile() {
   // curated card) for the length of a disk read.
   const refresh = useCallback(async () => {
     const next = await readOnboardingProfile();
+    if (!isCurrent()) return null;
     snapshot = next;
     setProfile(next);
     setLoading(false);
     return next;
-  }, []);
+  }, [isCurrent]);
 
   const update = useCallback(
     async (patch: Partial<Omit<OnboardingProfile, 'version' | 'completed' | 'completedAt'>>) => {
+      if (!isCurrent()) return null;
       const next = await updateOnboardingProfile(patch);
+      if (!isCurrent()) return null;
       if (next) setProfile(next);
       if (next && user && isSignedIn) {
         import('@/lib/userDataSync').then(({ syncLocalProfile }) => {
@@ -235,7 +242,7 @@ export function useOnboardingProfile() {
       }
       return next;
     },
-    [user, isSignedIn],
+    [isCurrent, user, isSignedIn],
   );
 
   useEffect(() => {

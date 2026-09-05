@@ -77,7 +77,6 @@ export function mergeJourneyStates(
 
   const localIsNewer = local.updatedAt >= remote.updatedAt;
   const newer = localIsNewer ? local : remote;
-  const older = localIsNewer ? remote : local;
 
   let active = newer.active;
   if (local.active && remote.active && local.active.id === remote.active.id) {
@@ -117,6 +116,15 @@ export function mergeJourneyStates(
     historyById.set(candidate.id, mergeJourneyCopies(candidate, completed));
   }
   if (active && historyById.has(active.id)) active = null;
+
+  if (active && active.days.length > 0 && active.days.every(day => day.completed)) {
+    const completedAt = Math.max(
+      active.completedAt ?? 0,
+      ...active.days.map(day => day.completedAt ?? 0),
+    ) || Math.max(local.updatedAt, remote.updatedAt, active.createdAt);
+    historyById.set(active.id, { ...active, completedAt });
+    active = null;
+  }
 
   const history = [...historyById.values()].sort(
     (left, right) =>

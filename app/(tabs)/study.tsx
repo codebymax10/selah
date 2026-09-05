@@ -1,3 +1,4 @@
+import { groupLibraryItemsByTime } from '@/lib/libraryTimeGroups';
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
   View,
@@ -83,18 +84,6 @@ function itemVerseForSort(item: LibraryItem): number {
   if (item.kind === 'insight') return item.passages[0]?.verse ?? 0;
   return item.kind === 'reflection' ? 0 : item.verse;
 }
-
-function getTimeGroup(ts: number): string {
-  const now = new Date();
-  const d = new Date(ts);
-  if (d.toDateString() === now.toDateString()) return 'TODAY';
-  const diff = Date.now() - ts;
-  if (diff < 7 * 86400000) return 'THIS WEEK';
-  if (diff < 30 * 86400000) return 'THIS MONTH';
-  return 'EARLIER';
-}
-
-const TIME_GROUP_ORDER = ['TODAY', 'THIS WEEK', 'THIS MONTH', 'EARLIER'];
 
 // Readers often type Ask questions without punctuation — the insight card
 // presents them with a closing "?" so the line reads as the question it is.
@@ -248,20 +237,7 @@ export default function LibraryScreen() {
       return combined.length > 0 ? [{ title: 'ALL', data: combined }] : [];
     }
 
-    if (sortOrder === 'oldest') combined.sort((a, b) => a.savedAt - b.savedAt);
-    else combined.sort((a, b) => b.savedAt - a.savedAt);
-
-    // Group by time
-    const groups: Record<string, LibraryItem[]> = {};
-    for (const item of combined) {
-      const g = getTimeGroup(item.savedAt);
-      if (!groups[g]) groups[g] = [];
-      groups[g].push(item);
-    }
-
-    return TIME_GROUP_ORDER
-      .filter(g => groups[g]?.length)
-      .map(g => ({ title: g, data: groups[g] }));
+    return groupLibraryItemsByTime(combined, sortOrder);
   }, [highlights, notes, reflections, insights, typeFilter, bookFilter, searchQuery, sortOrder]);
 
   const bookFilterName = bookFilter

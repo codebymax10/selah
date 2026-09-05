@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import * as Sentry from '@sentry/react-native';
 import { useAuth } from '@/lib/AuthContext';
-import { supabase } from '@/lib/supabase';
+import { supabase, signOutLocally } from '@/lib/supabase';
 import { subscribeLocalData } from '@/lib/localDataStore';
 import { readOnboardingCompleted } from '@/lib/localDataScope';
 import { hasPermanentAccount } from '@/lib/localDataScopeCore';
@@ -67,10 +67,9 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Signing out an anonymous user discards it; the gate then routes to sign-in.
-  // Local scope (as in AuthContext.signOut): the global scope needs the network,
-  // so offline this threw and the "Sign in" affordances did nothing at all.
+  // The shared helper clears credentials even when revocation is offline.
   const exitGuest = useCallback(async () => {
-    await supabase.auth.signOut({ scope: 'local' });
+    await signOutLocally();
   }, []);
 
   const deleteGuestData = useCallback(async () => {
@@ -86,7 +85,7 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
     // gate away from Account.
     const { clearLocalUserDataForAccountDeletion } = await import('@/lib/userDataSync');
     await clearLocalUserDataForAccountDeletion(userData.user.id);
-    await supabase.auth.signOut({ scope: 'local' });
+    await signOutLocally();
   }, []);
 
   const value = useMemo<GateContextValue>(

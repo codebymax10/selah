@@ -3170,6 +3170,7 @@ export default function BibleScreen() {
       >
         <Pressable
           style={styles.overlay}
+          accessible={false}
           onPress={() => {
             setTranslationPickerVisible(false);
             setShowMoreTranslations(false);

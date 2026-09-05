@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
-import { scopedStorageKey } from '@/lib/localDataScope';
+import { scopedStorageKey, captureLocalDataOwner } from '@/lib/localDataScope';
 
 const KEY = 'selah_active_days_v1';
 const CAP = 400;
@@ -153,10 +153,12 @@ function useActiveDayLog(): string[] {
 
   useEffect(() => {
     let cancelled = false;
+    const isCurrent = captureLocalDataOwner();
     (async () => {
       const log = await readAndMarkActiveDay(today);
+      if (cancelled || !isCurrent()) return;
       activeDaySnapshot = log;
-      if (!cancelled) setLogged(log);
+      setLogged(log);
     })();
     return () => {
       cancelled = true;

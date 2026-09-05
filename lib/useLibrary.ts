@@ -1,8 +1,7 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useSyncExternalStore, useCallback, useEffect } from 'react';
 import type { AskPassage } from '@/lib/bibleAsk';
 import type { BibleChatMessage } from '@/lib/bibleExplain';
 import {
-  clearLibraryData,
   readLibraryData,
   subscribeLocalData,
   writeLibraryData,
@@ -16,6 +15,8 @@ import {
   scheduleUserDataSync,
 } from '@/lib/userDataSync';
 import { useAuth } from '@/lib/AuthContext';
+import { createScopedCollectionStore } from '@/lib/scopedCollectionStore';
+import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
 
 export interface SavedHighlight {
   id: string;
@@ -82,43 +83,28 @@ export interface SavedInsight {
   chat?: BibleChatMessage[];
 }
 
-// Synchronous snapshot of the persisted library, primed by the local-data
-// scope gate. Without it every consumer first paints with an empty
-// library and repaints a tick later when AsyncStorage resolves — highlights
-// pop into the open chapter, saved marks flick on in Ask, the Library tab
-// flashes its empty state.
-let snapshot: LibraryData | null = null;
+const store = createScopedCollectionStore<LibraryData>(
+  { highlights: [], notes: [], reflections: [], insights: [] },
+  readLibraryData,
+  writeLibraryData,
+);
 
-export async function primeLibrarySnapshot(): Promise<void> {
-  snapshot = await readLibraryData();
-}
+export const primeLibrarySnapshot = store.refresh;
 
 export function useLibrary() {
   const { user, isSignedIn } = useAuth();
-  const dataRef = useRef<LibraryData>(snapshot ?? { highlights: [], notes: [], reflections: [], insights: [] });
-  const [highlights, setHighlights] = useState<SavedHighlight[]>(() => snapshot?.highlights ?? []);
-  const [notes, setNotes] = useState<SavedNote[]>(() => snapshot?.notes ?? []);
-  const [reflections, setReflections] = useState<SavedReflection[]>(() => snapshot?.reflections ?? []);
-  const [insights, setInsights] = useState<SavedInsight[]>(() => snapshot?.insights ?? []);
-
-  const applyData = useCallback((data: LibraryData) => {
-    snapshot = data;
-    dataRef.current = data;
-    setHighlights(data.highlights);
-    setNotes(data.notes);
-    setReflections(data.reflections);
-    setInsights(data.insights);
-  }, []);
+  const isCurrent = useLocalDataOwner();
+  const { highlights, notes, reflections, insights } = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
   const persist = useCallback((patch: Partial<LibraryData>, sync = true) => {
-    const next = { ...dataRef.current, ...patch };
-    applyData(next);
-    writeLibraryData(next, false).catch(() => {});
+    if (!isCurrent()) return;
+    const next = store.mutate(current => ({ ...current, ...patch }));
     if (sync && user && isSignedIn) scheduleUserDataSync(user.id);
     return next;
-  }, [applyData, user, isSignedIn]);
+  }, [isCurrent, user, isSignedIn]);
 
   const saveHighlight = useCallback((h: Omit<SavedHighlight, 'id' | 'savedAt'>) => {
+    if (!isCurrent()) return;
     const start = h.verse;
     const end = h.verseEnd ?? h.verse;
     // Replace every existing highlight whose range OVERLAPS the new one — not
@@ -132,8 +118,8 @@ export function useLibrary() {
       x.translation === h.translation &&
       x.verse <= end &&
       (x.verseEnd ?? x.verse) >= start;
-    const removed = dataRef.current.highlights.filter(overlaps);
-    const kept = dataRef.current.highlights.filter(x => !overlaps(x));
+    const removed = store.getSnapshot().highlights.filter(overlaps);
+    const kept = store.getSnapshot().highlights.filter(x => !overlaps(x));
     persist({
       highlights: [...kept, { ...h, id: `${h.bookId}-${h.chapter}-${h.verse}-${h.translation}`, savedAt: Date.now() }],
     });
@@ -148,81 +134,82 @@ export function useLibrary() {
         if (x.verse !== h.verse) deleteRemoteHighlight(user.id, x.bookId, x.chapter, x.verse, x.translation);
       }
     }
-  }, [persist, user, isSignedIn]);
+  }, [persist, isCurrent, user, isSignedIn]);
 
   const deleteHighlight = useCallback((bookId: string, chapter: number, verse: number, translation: string) => {
-    const next = dataRef.current.highlights.filter(
+    if (!isCurrent()) return;
+    const next = store.getSnapshot().highlights.filter(
       x => !(x.bookId === bookId && x.chapter === chapter && x.verse === verse && x.translation === translation)
     );
     persist({ highlights: next }, false);
     if (user && isSignedIn) deleteRemoteHighlight(user.id, bookId, chapter, verse, translation);
-  }, [persist, user, isSignedIn]);
+  }, [persist, isCurrent, user, isSignedIn]);
 
   const saveNote = useCallback((n: Omit<SavedNote, 'id' | 'savedAt'>) => {
-    const existing = dataRef.current.notes.find(
+    const existing = store.getSnapshot().notes.find(
       x => x.bookId === n.bookId && x.chapter === n.chapter && x.verse === n.verse && x.translation === n.translation
     );
     const next = existing
-      ? dataRef.current.notes.map(x =>
+      ? store.getSnapshot().notes.map(x =>
           x.id === existing.id ? { ...x, ...n, noteText: n.noteText, savedAt: Date.now() } : x
         )
-      : [...dataRef.current.notes, { ...n, id: `note-${n.bookId}-${n.chapter}-${n.verse}-${n.translation}`, savedAt: Date.now() }];
+      : [...store.getSnapshot().notes, { ...n, id: `note-${n.bookId}-${n.chapter}-${n.verse}-${n.translation}`, savedAt: Date.now() }];
     persist({ notes: next });
   }, [persist]);
 
   const deleteNote = useCallback((id: string) => {
-    persist({ notes: dataRef.current.notes.filter(x => x.id !== id) }, false);
+    if (!isCurrent()) return;
+    persist({ notes: store.getSnapshot().notes.filter(x => x.id !== id) }, false);
     if (user && isSignedIn) deleteRemoteNote(user.id, id);
-  }, [persist, user, isSignedIn]);
+  }, [persist, isCurrent, user, isSignedIn]);
 
   const updateNote = useCallback((id: string, text: string) => {
     persist({
-      notes: dataRef.current.notes.map(x => x.id === id ? { ...x, noteText: text, savedAt: Date.now() } : x),
+      notes: store.getSnapshot().notes.map(x => x.id === id ? { ...x, noteText: text, savedAt: Date.now() } : x),
     });
   }, [persist]);
 
   const saveReflection = useCallback((r: Omit<SavedReflection, 'id' | 'savedAt'>) => {
     const id = `reflection-${r.bookId}-${r.chapter}-${Date.now()}`;
-    persist({ reflections: [...dataRef.current.reflections, { ...r, id, savedAt: Date.now() }] });
+    persist({ reflections: [...store.getSnapshot().reflections, { ...r, id, savedAt: Date.now() }] });
   }, [persist]);
 
   const updateReflection = useCallback((id: string, answers: string[]) => {
     persist({
-      reflections: dataRef.current.reflections.map(x => x.id === id ? { ...x, answers, savedAt: Date.now() } : x),
+      reflections: store.getSnapshot().reflections.map(x => x.id === id ? { ...x, answers, savedAt: Date.now() } : x),
     });
   }, [persist]);
 
   const deleteReflection = useCallback((id: string) => {
-    persist({ reflections: dataRef.current.reflections.filter(x => x.id !== id) }, false);
+    if (!isCurrent()) return;
+    persist({ reflections: store.getSnapshot().reflections.filter(x => x.id !== id) }, false);
     if (user && isSignedIn) deleteRemoteByClientId(user.id, 'reflections', id);
-  }, [persist, user, isSignedIn]);
+  }, [persist, isCurrent, user, isSignedIn]);
 
   const saveInsight = useCallback((i: Omit<SavedInsight, 'id' | 'savedAt'>) => {
     const id = `insight-${Date.now()}`;
-    persist({ insights: [{ ...i, id, savedAt: Date.now() }, ...dataRef.current.insights] });
+    persist({ insights: [{ ...i, id, savedAt: Date.now() }, ...store.getSnapshot().insights] });
   }, [persist]);
 
   const deleteInsight = useCallback((id: string) => {
-    persist({ insights: dataRef.current.insights.filter(x => x.id !== id) }, false);
+    if (!isCurrent()) return;
+    persist({ insights: store.getSnapshot().insights.filter(x => x.id !== id) }, false);
     if (user && isSignedIn) deleteRemoteByClientId(user.id, 'saved_insights', id);
-  }, [persist, user, isSignedIn]);
+  }, [persist, isCurrent, user, isSignedIn]);
 
   const updateInsightChat = useCallback((id: string, chat: BibleChatMessage[]) => {
     persist({
-      insights: dataRef.current.insights.map(x => x.id === id ? { ...x, chat, savedAt: Date.now() } : x),
+      insights: store.getSnapshot().insights.map(x => x.id === id ? { ...x, chat, savedAt: Date.now() } : x),
     });
   }, [persist]);
 
-  const refresh = useCallback(async () => {
-    applyData(await readLibraryData());
-  }, [applyData]);
+  const refresh = store.refresh;
 
   const clearAll = useCallback(() => {
-    const empty = { highlights: [], notes: [], reflections: [], insights: [] };
-    applyData(empty);
-    clearLibraryData().catch(() => {});
+    if (!isCurrent()) return;
+    persist({ highlights: [], notes: [], reflections: [], insights: [] }, false);
     if (user && isSignedIn) clearRemoteLibrary(user.id);
-  }, [applyData, user, isSignedIn]);
+  }, [persist, isCurrent, user, isSignedIn]);
 
   useEffect(() => {
     refresh();

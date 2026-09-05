@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import type { Translation } from '@/constants/BibleBooks';
 import type { AskPassage } from '@/lib/bibleAsk';
-import { clearAskHistoryData, readAskHistoryData, subscribeLocalData, writeAskHistoryData } from '@/lib/localDataStore';
+import { readAskHistoryData, subscribeLocalData, writeAskHistoryData } from '@/lib/localDataStore';
 import { clearRemoteAskHistory, deleteRemoteByClientId, scheduleUserDataSync } from '@/lib/userDataSync';
 import { useAuth } from '@/lib/AuthContext';
+import { createScopedCollectionStore } from '@/lib/scopedCollectionStore';
+import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
 
 export type AskFollowUp = {
   id: string;
@@ -27,38 +29,30 @@ export type AskHistoryItem = {
 
 const MAX_RECENT_ASK_ITEMS = 20;
 
-// Synchronous snapshot of the persisted history, primed by the local-data
-// scope gate. Without it the Ask landing first paints its empty-state
-// ("Try asking" rows), then swaps to the recent-questions list a tick later
-// when AsyncStorage resolves — a visible flash on the tab's first open.
-let snapshot: AskHistoryItem[] | null = null;
+const store = createScopedCollectionStore<AskHistoryItem[]>([], readAskHistoryData, writeAskHistoryData);
 
-export async function primeAskHistorySnapshot(): Promise<void> {
-  snapshot = await readAskHistoryData();
-}
+export const primeAskHistorySnapshot = store.refresh;
 
 export function useAskHistory() {
   const { user, isSignedIn } = useAuth();
-  const itemsRef = useRef<AskHistoryItem[]>(snapshot ?? []);
-  const [items, setItems] = useState<AskHistoryItem[]>(() => snapshot ?? []);
+  const isCurrent = useLocalDataOwner();
+  const items = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
-  const persist = useCallback((next: AskHistoryItem[], sync = true) => {
-    snapshot = next;
-    itemsRef.current = next;
-    setItems(next);
-    writeAskHistoryData(next, false).catch(() => {});
+  const persist = useCallback((update: (current: AskHistoryItem[]) => AskHistoryItem[], sync = true) => {
+    if (!isCurrent()) return;
+    store.mutate(update);
     if (sync && user && isSignedIn) scheduleUserDataSync(user.id);
-  }, [user, isSignedIn]);
+  }, [isCurrent, user, isSignedIn]);
 
-  const saveResult = useCallback((result: Omit<AskHistoryItem, 'id' | 'createdAt' | 'followUps'>) => {
+  const saveResult = useCallback((result: Omit<AskHistoryItem, 'id' | 'createdAt' | 'followUps'> & { followUps?: AskFollowUp[] }) => {
     const item: AskHistoryItem = {
       ...result,
       id: `ask-${Date.now()}`,
       createdAt: Date.now(),
-      followUps: [],
+      followUps: result.followUps ?? [],
     };
 
-    persist([item, ...itemsRef.current].slice(0, MAX_RECENT_ASK_ITEMS));
+    persist(current => [item, ...current].slice(0, MAX_RECENT_ASK_ITEMS));
 
     return item;
   }, [persist]);
@@ -72,7 +66,7 @@ export function useAskHistory() {
       createdAt: Date.now(),
     };
 
-    persist(itemsRef.current.map(item => (
+    persist(current => current.map(item => (
       item.id === itemId
         ? { ...item, followUps: [...item.followUps, followUp] }
         : item
@@ -82,24 +76,18 @@ export function useAskHistory() {
   }, [persist]);
 
   const deleteItem = useCallback((itemId: string) => {
-    persist(itemsRef.current.filter(item => item.id !== itemId), false);
+    if (!isCurrent()) return;
+    persist(current => current.filter(item => item.id !== itemId), false);
     if (user && isSignedIn) deleteRemoteByClientId(user.id, 'ask_history', itemId);
-  }, [persist, user, isSignedIn]);
+  }, [persist, isCurrent, user, isSignedIn]);
 
   const clearAll = useCallback(() => {
-    snapshot = [];
-    itemsRef.current = [];
-    setItems([]);
-    clearAskHistoryData().catch(() => {});
+    if (!isCurrent()) return;
+    persist(() => [], false);
     if (user && isSignedIn) clearRemoteAskHistory(user.id).catch(() => {});
-  }, [user, isSignedIn]);
+  }, [persist, isCurrent, user, isSignedIn]);
 
-  const refresh = useCallback(async () => {
-    const next = await readAskHistoryData();
-    snapshot = next;
-    itemsRef.current = next;
-    setItems(next);
-  }, []);
+  const refresh = store.refresh;
 
   useEffect(() => {
     refresh();
