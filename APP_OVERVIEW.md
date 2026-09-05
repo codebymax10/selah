@@ -111,19 +111,23 @@ Journeys are structured reading plans that guide users through Scripture one day
 
 Current curated journeys include:
 
-- **Who Is Jesus?** — 7 days
-- **Finding Peace in Anxiety** — 7 days
-- **Hope When Life Is Hard** — 7 days
-- **Learning to Pray** — 7 days
-- **God's Love for You** — 7 days
-- **Start at the Beginning** — 10 days
-- **Living It Out** — 7 days
+- **Getting to Know Jesus** — 7 days
+- **When Worry Takes Over** — 7 days
+- **Faith on Hard Days** — 7 days
+- **Talk to God Honestly** — 7 days
+- **Loved Before You Achieve** — 7 days
+- **The Story You Belong In** — 10 days
+- **Following Jesus on Monday** — 7 days
+
+Every curated day opens with an original, beginner-friendly devotional that teaches one practical Christian lesson, grounded in a focused Bible passage. Each includes a fresh daily title, an honest preview hook, and a hand-authored reflection question. The devotional comes before the Scripture reading rows and is bundled with the app for immediate, offline access. Custom journeys use the same editorial approach when their devotionals are generated.
+
+When a curated plan’s passages change, an untouched saved plan picks up the new edition. Plans with reading progress, reflections, or prayers keep their original edition so personal responses stay attached to the passages that prompted them. Starting the plan again uses the new edition.
 
 Each journey day can contain:
 
 - A theme and Bible reference
 - Focused Scripture text
-- A short explanation of what the passage means
+- A practical devotional that teaches a Christian truth and a concrete way to respond
 - A personal reflection question
 - A private written response
 - A short response to the user's reflection

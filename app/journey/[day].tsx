@@ -417,10 +417,10 @@ export default function JourneyDayScreen() {
       // created an account.
       setExplainError(
         e instanceof GuestLimitError
-          ? 'The free explanations are used up for now.'
+          ? 'The free devotional readings are used up for now.'
           : e instanceof Error && e.message
             ? e.message
-            : 'Couldn’t write the explanation. Please try again.',
+            : 'Couldn’t write today’s devotional. Please try again.',
       );
       setExplaining(false);
     }
@@ -666,7 +666,7 @@ export default function JourneyDayScreen() {
           {/* ── The lit opening ── */}
           <WrapText text={day.theme} style={[styles.theme, { color: p.bone }]} />
 
-          {/* ── The chapter comes first: the story, then the sources under it. ── */}
+          {/* ── The devotional comes first, followed by its Scripture readings. ── */}
           <View style={styles.chapter}>
             <ExplanationBlock
               p={p}
@@ -889,7 +889,7 @@ function ExplanationBlock({
       ) : loading ? (
         <View style={styles.loadingRow}>
           <SelahSpinner size={20} color={p.gilt} fill done={done} onDone={onDone} />
-          <Text style={[styles.loadingText, { color: p.bone3 }]}>Reading it closely…</Text>
+          <Text style={[styles.loadingText, { color: p.bone3 }]}>Preparing your devotional…</Text>
         </View>
       ) : error ? (
         <View>

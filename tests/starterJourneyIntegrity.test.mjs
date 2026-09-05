@@ -66,7 +66,7 @@ test('starter pause lines are well-formed where present', async () => {
     ...source.matchAll(/pause:\s*'((?:[^'\\]|\\.)*)'/g),
   ].map(match => match[1].replace(/\\'/g, "'"));
 
-  assert.ok(pauses.length >= 7, 'Who Is Jesus carries a pause line on every day');
+  assert.equal(pauses.length, 52, 'every devotional carries its own reflection question');
   pauses.forEach((pause, index) => {
     assert.ok(pause.trim().length >= 10, `starter pause ${index + 1} is too short`);
     assert.ok(pause.length <= 160, `starter pause ${index + 1} is too long`);
@@ -85,7 +85,7 @@ test('starter reading notes are well-formed where present', async () => {
     'utf8',
   );
   const notes = [...source.matchAll(/note:\s*'((?:[^'\\]|\\.)*)'/g)].map(match => match[1]);
-  assert.ok(notes.length >= 7, 'Who Is Jesus carries an extra reading on every day');
+  assert.equal(notes.length, 7, 'each plan opens with a supporting reading');
   notes.forEach((note, index) => {
     assert.ok(note.length <= 90, `reading note ${index + 1} is too long`);
     assert.equal(referenceFreeInterpretation(note, []), true, `reading note ${index + 1} contains quotation or reference-like text`);

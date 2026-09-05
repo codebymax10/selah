@@ -8,8 +8,8 @@ import type { OnboardingProfile } from '@/lib/useOnboardingProfile';
 //
 // `explanation` is the day's devotional: a few short paragraphs (blank-line
 // separated) in a plain, natural voice that TEACHES the beginner one concrete
-// thing about the passage — who wrote it, what a word meant, what the first
-// readers would have heard — rather than re-telling the verses. Everyday
+// truth about following Jesus and helps them respond in ordinary life.
+// Scripture grounds the lesson throughout; this is not a passage recap. Everyday
 // language, no poetry, no big words; it should read like a good human
 // Christian writer talking to a friend. Hand-authored, instant, offline.
 export type StarterDay = Pick<
@@ -18,8 +18,8 @@ export type StarterDay = Pick<
 > & {
   explanation: string;
   /** One-line teaser for this day, shown the evening BEFORE it is read (seal
-   *  ceremony, home rest card, morning notification). Curiosity, not summary:
-   *  it should make tomorrow feel worth opening without giving the day away.
+   *  ceremony, home rest card, morning notification). An honest invitation:
+   *  name a real question or need the devotional addresses, without clickbait.
    *  No Bible references or quotation marks — surfaces render it bare. */
   hook: string;
   /** The day's one "sit with it" line (see JourneyDay.pause). Optional: starters
@@ -31,7 +31,7 @@ export type StarterDay = Pick<
 };
 
 // A curated, fixed plan. Its reading path and teaching are identical for
-// everyone; each day's reflection question is generated from its passage.
+// everyone, including a hand-authored reflection question for every day.
 export type StarterJourney = {
   /** Stable key used to instantiate and to track selection. */
   key: string;
@@ -48,889 +48,911 @@ export type StarterJourney = {
 export const STARTER_JOURNEYS: StarterJourney[] = [
   {
     key: 'who-is-jesus',
-    title: 'Who Is Jesus?',
-    subtitle: 'Seven days with the people who watched him, in the order they saw it.',
-    blurb: 'The center of the whole story.',
+    title: 'Getting to Know Jesus',
+    subtitle: 'Discover the person at the center of Christianity and what it means to trust him.',
+    blurb: 'Start with a person worth knowing.',
     icon: 'star-outline',
-    // Written as ONE serial: every devotional picks up the thread from
-    // yesterday, teaches one concrete thing, and ends on the gap the next day
-    // fills. The hook is that gap, restated for the evening before.
     days: [
       {
-        theme: 'The sentence that should not exist',
-        hook: 'Before Bethlehem, before creation — where Jesus actually begins',
-        bookId: 'john', bookName: 'John', chapter: 1, verseStart: 1, verseEnd: 14,
-        explanation: `Most stories about Jesus start with a baby in a manger. John, one of his closest friends, starts somewhere else entirely. "In the beginning was the Word," he writes, "and the Word was with God, and the Word was God."
+        theme: 'You Can Start Here',
+        hook: 'What if you do not know what you believe yet?',
+        bookId: 'john', bookName: 'John', chapter: 1, verseStart: 35, verseEnd: 42,
+        explanation: `You can be interested in Jesus and still feel awkward about Christianity. Other people seem to know when to pray, what to believe, and where to find things in the Bible. You might just have a question you can't leave alone.
 
-That word "Word" is doing a lot of work. In Greek it is logos, and it meant something like the reason behind everything, the idea that holds the world together. John says that idea is not an idea at all. It is a person. And a few lines later he says the most surprising thing in the whole chapter: "The Word became flesh and lived among us."
+In today's reading, two people begin following Jesus before they know very much about him. When they ask where he is staying, he invites them to come and see. They spend time with him. That is how their relationship begins.
 
-Here is why that matters. John was Jewish. His people had one belief above every other: there is one God, and nothing and no one else gets called God. Saying otherwise could get you killed. Yet here is John, an old man by the time he writes this, calmly saying that the friend he ate with, walked with, and watched die was God himself, and that he had been there before anything was made.
+There is a helpful distinction here: learning about someone and getting to know them are connected, but they aren't identical. You could read a friend's biography and still need an actual conversation. Christianity includes beliefs worth understanding, but those beliefs lead us toward a person. Jesus is someone to listen to, trust, and follow.
 
-John did not start out believing that. He was a fisherman who followed a teacher. Something happened along the way that changed his mind completely. That is what this week is about. We are going to walk through what the people closest to Jesus actually saw, in the order they saw it, and let you decide what to make of it.
+That doesn't mean switching off your questions. These first followers are asking questions from the start. Nor does it mean every impression you have is Jesus speaking. We get to know him by paying attention to what he actually says and does in Scripture, rather than inventing the version we would prefer.
 
-For now, notice one thing. If God really did become a human being, then the most important question you can ask is not "Is there a God?" It is "What is he like?" John's answer is right there in verse 14: full of grace and truth. Both at once. That is the person we are about to meet.`,
-        pause: 'Before any of this, what do you actually believe about Jesus right now? Say it plainly, even if it is not much.',
-        readings: [{ bookId: 'genesis', bookName: 'Genesis', chapter: 1, verseStart: 1, verseEnd: 5, note: 'The opening line John is echoing on purpose' }],
+For this week, give yourself permission to begin there. Read with one simple question in mind: What am I learning about Jesus? You don't need to sound religious or pretend certainty. You can take him seriously enough to listen, even while you are still finding your words.`,
+        pause: 'What would you most like to understand about Jesus this week?',
+        readings: [{ bookId: 'john', bookName: 'John', chapter: 20, verseStart: 30, verseEnd: 31, note: 'Why these accounts of Jesus were written down' }],
       },
       {
-        theme: 'Who he told first',
-        hook: 'Why God announced his Son to night-shift workers first',
-        bookId: 'luke', bookName: 'Luke', chapter: 2, verseStart: 8, verseEnd: 20,
-        explanation: `If you were announcing the most important birth in history, you would probably tell important people. Kings. Priests. Anyone with influence. God told shepherds.
+        theme: 'A Seat at the Table',
+        hook: 'Do you need to sort yourself out before coming to Jesus?',
+        bookId: 'mark', bookName: 'Mark', chapter: 2, verseStart: 13, verseEnd: 17,
+        explanation: `It is easy to imagine a future version of yourself who would be better at faith. More disciplined. Less angry. Finally past that habit. Perhaps that person could approach Jesus without feeling embarrassed.
 
-It helps to know what shepherds were like in first-century Israel. They were near the bottom of the social ladder. They lived outside town with the animals, smelled like it, and could not keep the religious rules that required regular washing and worship. Some rabbis lumped them in with tax collectors and thieves. These were not the people you invited to things.
+But look at who Jesus sits down to eat with. Levi is a tax collector, and the company at his table draws criticism from religious teachers. Jesus doesn't wait for a room full of respectable people. He explains his presence by comparing himself to a doctor: sick people are the ones who need help.
 
-Yet they were the ones an angel woke up in the middle of the night. And look at what the angel said: "I bring you good news of great joy that will be for all the people." Not for the religious. Not for the respectable. For all the people, starting with the men no one else would have picked.
+This teaches us something essential about grace. Grace is God's kindness that we can't earn. Jesus moves toward people who need him, including people whose choices need to change. Their need is the reason to come, rather than a reason to stay away.
 
-Then the shepherds did something simple. They went and looked. They found exactly what they had been told, a baby lying in a feeding trough, and they went home telling everyone. Luke says people were amazed, and that Mary "treasured up all these things and pondered them in her heart."
+There is a difference between being welcomed and being told that everything you do is fine. A good doctor takes an illness seriously precisely because the patient matters. Jesus calls Levi to follow him. His welcome opens the possibility of a different life.
 
-This tells us something about who Jesus is before he says a single word. He arrived at the bottom, and he was announced to the bottom. If you have ever felt like you are not the kind of person God would bother with, this story is for you. The first people to hear about Jesus were the last people anyone expected.
+We often reverse that order. We think we must become different so that God will want us. This encounter shows Jesus offering himself to someone who needs a new beginning. Change grows from responding to that invitation.
 
-Tomorrow we will see what happened when he grew up and started asking people to come with him.`,
-        pause: 'Who in your life would you never expect God to speak to first? Sit with why.',
-        readings: [{ bookId: 'micah', bookName: 'Micah', chapter: 5, verseStart: 2, verseEnd: 4, note: 'Bethlehem, named centuries before the shepherds heard it' }],
+Bring the real version of yourself to him today. Name one thing you would rather hide, without excuses and without a speech about how terrible you are. You can ask for help before you have the improvement to show for it.`,
+        pause: 'What have you been treating as something you must fix before you can approach Jesus?',
       },
       {
-        theme: 'Four seconds',
-        hook: 'What made four fishermen walk off the job mid-shift',
-        bookId: 'mark', bookName: 'Mark', chapter: 1, verseStart: 14, verseEnd: 20,
-        explanation: `When Jesus was about thirty, he walked along the Sea of Galilee and said two words to some fishermen: "Follow me." Mark says they left their nets "at once." No long conversation. No time to think it over. They just went.
+        theme: 'What God Is Like',
+        hook: 'Where do your assumptions about God come from?',
+        bookId: 'john', bookName: 'John', chapter: 14, verseStart: 5, verseEnd: 11,
+        explanation: `When you picture God, what comes to mind? An impatient authority figure? Someone disappointed with you? A distant presence who has more important things to do? We all bring assumptions, often shaped by the people who first taught us about him.
 
-That seems strange until you understand how teachers worked back then. A rabbi did not go looking for students. Students came to him and applied, and only the best were accepted. Most young men were turned down and went back to the family trade. Fishing was what you did when you were not good enough for anything else.
+Philip asks Jesus to show the disciples the Father. Jesus answers by pointing to himself. To know him is to know what the Father is like. This is one reason Christians give Jesus such a central place: he does more than offer advice about God. He makes God known.
 
-So when Jesus walked up to working fishermen and chose them, it turned the whole system upside down. He was saying, "I want you. I think you can become what I am." To men who had been told they were not enough, that was not a burden. It was the best news they had ever heard.
+That gives us somewhere solid to begin when our ideas about God conflict. We can look at Jesus. His patience with confused disciples matters. His attention to overlooked people matters. So do his honesty about wrongdoing and his call to follow him. We should let all of him shape our understanding, rather than selecting only the qualities we find comfortable.
 
-Notice also what Jesus asked for. He did not ask them to believe a list of things about him. He did not hand them a set of rules. He said, "Follow me." Come with me, watch what I do, and we will figure out the rest as we walk. Believing came later, after they had seen enough to know who he was.
+Jesus also calls himself the way to the Father. The Christian invitation is to trust him, rather than work out a route to God through being impressive enough or knowing enough. Our hope rests in who he is and what he does for us.
 
-That is still how it works. Following Jesus is not agreeing to a system. It is walking with a person and finding out along the way what he is like. Many people wait until they understand everything before they take a step. The first disciples did it the other way around.
-
-Next, we will hear the first big thing Jesus taught them, and it was not what anyone expected.`,
-        pause: 'He asked them to walk before he asked them to believe. What would walking look like for you this week?',
-        readings: [{ bookId: 'luke', bookName: 'Luke', chapter: 5, verseStart: 1, verseEnd: 11, note: 'The same call, with the catch of fish Luke remembers' }],
+Today, notice one assumption you have carried about God. Then hold it beside what you are learning about Jesus. An assumption can feel familiar without being accurate. You don't have to defend every idea you arrived with; getting to know someone includes allowing them to surprise you.`,
+        pause: 'Which assumption about God do you want to examine in light of Jesus?',
       },
       {
-        theme: 'The wrong list',
-        hook: 'The people Jesus calls fortunate — no one saw the list coming',
-        bookId: 'matthew', bookName: 'Matthew', chapter: 5, verseStart: 1, verseEnd: 12,
-        explanation: `The first long teaching we have from Jesus starts with a list. "Blessed are the poor in spirit. Blessed are those who mourn. Blessed are the meek." The word "blessed" basically means fortunate, or well off. So Jesus is saying: here are the people who have it good.
+        theme: 'Help My Unbelief',
+        hook: 'Can trust and doubt exist in the same prayer?',
+        bookId: 'mark', bookName: 'Mark', chapter: 9, verseStart: 14, verseEnd: 27,
+        explanation: `Sometimes we think faith means feeling completely certain. If doubt turns up, we assume we have failed the test. That can make prayer feel dishonest: either we hide our questions or we stop praying until they are settled.
 
-Then look at the list. The poor in spirit, people who know they are running on empty. The mourning. The meek, who never push their way to the front. The hungry, the merciful, the persecuted. It is a list of people no one envies. If you asked a crowd to name the fortunate ones, they would say the rich, the confident, the healthy, the well-connected. Jesus names the opposite.
+The father in today's passage takes a different approach. His child is suffering, and he asks Jesus for help. When Jesus speaks about belief, the father admits that he both believes and needs help with his unbelief. He brings his trust and his struggle into the same conversation.
 
-He is not saying that suffering is good. He is saying something about how God's kingdom works. In God's kingdom the entrance requirement is not having it together. It is knowing you do not. "Theirs is the kingdom of heaven," he says of the poor in spirit. Present tense. It belongs to them now.
+Faith is trust placed in someone. Its strength doesn't come from our ability to maintain a confident mood. What matters is the person we are trusting. This father isn't confident in himself; he is asking Jesus to do what he can't.
 
-This is why beginners often understand Jesus better than experts. If you come to him knowing you need help, you are exactly the kind of person he says is fortunate. If you come to him thinking you are already fine, there is not much he can do for you.
+The account ends with Jesus helping his son. It isn't a formula promising that every request will have the same outcome if we believe hard enough. That would turn someone else's suffering into a verdict on their faith. What we can see here is that an honest admission of struggle doesn't stop this father from approaching Jesus.
 
-The crowd that day was full of ordinary, struggling people. Jesus looked at them and said, in effect, "You are the ones God is looking for." Somewhere on that list is a line that describes where you are right now. He says that is a good place to be.
-
-Tomorrow the disciples get a look at Jesus that frightens them more than any storm.`,
-        pause: 'Which line on his list is closest to where you are right now?',
-        readings: [{ bookId: 'isaiah', bookName: 'Isaiah', chapter: 61, verseStart: 1, verseEnd: 3, note: 'The promise the poor and the mourning had been waiting on' }],
+You can do that too. Perhaps you believe God cares but can't understand what is happening. Perhaps you want to follow Jesus but have a question you are frightened to say aloud. Start with the truth. A prayer can be as simple as asking for help with the trust you do have and the trust you are still learning.`,
+        pause: 'What would an honest prayer about your doubts sound like today?',
       },
       {
-        theme: 'Scared of him',
-        hook: 'The question the disciples whispered when the wind went silent',
-        bookId: 'mark', bookName: 'Mark', chapter: 4, verseStart: 35, verseEnd: 41,
-        explanation: `One evening Jesus fell asleep in a boat. A storm came up fast, the way storms on the Sea of Galilee still do, and the boat began to fill with water. Several of the men on board were professional fishermen. If they were scared, it was serious.
+        theme: 'Why the Cross Matters',
+        hook: 'Why does Christianity put a cross at the center?',
+        bookId: 'romans', bookName: 'Romans', chapter: 5, verseStart: 6, verseEnd: 11,
+        explanation: `If Jesus came to teach kindness, it might seem strange that Christians talk so much about his death. Why put a cross at the center of a faith about love?
 
-They woke Jesus up, and he spoke to the wind and the waves like you would speak to a dog. "Quiet. Be still." Mark says there was a great calm. Then comes the detail people miss. The disciples were afraid during the storm. After the storm stopped, Mark says they were terrified.
+Paul's answer is that our problem goes deeper than needing better advice. Sin means turning away from God in how we live, think, and treat other people. It damages relationships, including our relationship with him. We need forgiveness and reconciliation: a broken relationship being put right.
 
-Why would they be more afraid after the danger had passed? Because of what it meant. In Jewish thinking the sea stood for chaos, the one thing no human could control. Only God ruled the sea. Psalm 107 describes sailors crying out in a storm, and it is the Lord who "stilled the storm to a whisper." Every one of those men would have known that psalm. And they had just watched a man do what only God does.
+Today's passage says that Jesus died for us while we were still sinners. God didn't wait for us to become lovable enough to help. The cross is his love taking the cost of our rescue seriously. Christians understand Jesus' death as something he did for us, so that we can be forgiven and brought into peace with God.
 
-So they asked the question that sits under this whole week: "Who is this? Even the wind and the waves obey him." They did not have the answer yet. They just knew that the person asleep in the back of their boat was more than a teacher.
+Notice what this says about both wrongdoing and worth. Our sin matters enough to require more than being brushed aside. And we matter enough that God didn't leave us in it. You don't have to minimize your failures to believe you are loved.
 
-It is worth being honest about this. A Jesus who only comforts is easy to keep at arm's length. The real Jesus unsettled the people who knew him best, because he kept turning out to be bigger than they thought. That is not a reason to back away. It is a reason to keep looking.
+This also changes how we approach an apology to God. We aren't persuading a reluctant person to care. We are responding to the love he has already shown in Jesus. We can admit the truth, ask for forgiveness, and begin to live differently.
 
-Next, we go to the worst day of all, and to a conversation that happened while Jesus was dying.`,
-        pause: 'They went from afraid to terrified when the danger stopped. What about Jesus unsettles you more than it comforts you?',
-        readings: [{ bookId: 'psalms', bookName: 'Psalms', chapter: 107, verseStart: 23, verseEnd: 31, note: 'The old song about who stills a storm' }],
+Take a moment to thank Jesus for something more specific than being a good example. Thank him for making a way for you to be reconciled to God.`,
+        pause: 'How does the cross change what you think you need to do to earn God’s love?',
       },
       {
-        theme: 'The man next to him',
-        hook: 'What Jesus promised the man dying next to him',
-        bookId: 'luke', bookName: 'Luke', chapter: 23, verseStart: 32, verseEnd: 46,
-        explanation: `Jesus was crucified between two criminals. Crucifixion was designed to be slow and public, and it was reserved for the worst offenders. Everyone watching assumed the story was over.
+        theme: 'More Than a Memory',
+        hook: 'What difference does it make that Jesus is alive?',
+        bookId: 'john', bookName: 'John', chapter: 20, verseStart: 19, verseEnd: 29,
+        explanation: `We can admire someone from history without expecting them to have anything to do with our lives now. Their words may inspire us, but the relationship only goes one way.
 
-Luke records a conversation that happened during those hours. One of the criminals joined the crowd in mocking Jesus. The other one stopped him. "We are punished justly," he said, "but this man has done nothing wrong." Then he turned to Jesus and asked for one thing: "Remember me when you come into your kingdom."
+Christianity makes a different claim about Jesus. His followers said that the person who had been killed was alive again. In today's reading, they meet him, see his wounds, and hear him speak. Thomas moves from refusing to accept their report to addressing Jesus as his Lord and his God.
 
-Think about what that man did not have. He could not go to church, give money, fix his past, or live a better life. He had hours left, and he could not even move his hands. All he had was a request. And Jesus answered him immediately: "Today you will be with me in paradise."
+The resurrection means that the cross was not the end of Jesus' story. Christians believe he defeated death and is alive now. When we pray, we are responding to a living Lord, rather than keeping a teacher's memory alive. When we face death, our hope rests in what he has done, rather than in our ability to think positively.
 
-This is the clearest picture in the Bible of how a person gets right with God. Not by earning it. By asking. The criminal did nothing except admit the truth about himself and trust that Jesus was who he said he was. That was enough.
+That is a large claim, and it deserves serious attention. You don't need to pretend it is easy to understand. Thomas's questions are included in the account. So is Jesus' invitation to believe, which reaches beyond those who could see him in that room.
 
-Notice too how Jesus died. He was not a victim who lost control. He prayed for the people killing him. He made promises. His last words were "Father, into your hands I commit my spirit," which is a bedtime prayer Jewish children still say. He died the way he lived, trusting his Father, even there.
-
-Something else was going on at that cross that the people watching could not see. Isaiah wrote about it seven hundred years earlier, and it is in today's second reading if you want to look. Tomorrow, the part of the story no one was ready for.`,
-        pause: 'The criminal had nothing to offer and asked anyway. What stops you from asking?',
-        readings: [{ bookId: 'isaiah', bookName: 'Isaiah', chapter: 53, verseStart: 3, verseEnd: 6, note: 'Written long before, and it reads like a report of that day' }],
+Consider how you have been approaching Jesus this week. As an interesting figure? A source of useful ideas? There is room to begin there, but the resurrection asks us to consider more. If he is alive, getting to know him can become a relationship of trust and response. You can speak to him today about what you are beginning to understand.`,
+        pause: 'What would change if you approached Jesus as someone alive and present rather than only a historical teacher?',
       },
       {
-        theme: 'He said her name',
-        hook: 'She mistook him for the gardener — then he said her name',
-        bookId: 'john', bookName: 'John', chapter: 20, verseStart: 1, verseEnd: 18,
-        explanation: `Early on Sunday morning, a woman named Mary Magdalene went to the tomb where Jesus had been buried and found it open and empty. She ran to get Peter and John. They saw the grave clothes lying there, and then they went home. Mary stayed, crying.
+        theme: 'Stay Close',
+        hook: 'How do you keep going after the first few days?',
+        bookId: 'john', bookName: 'John', chapter: 15, verseStart: 1, verseEnd: 12,
+        explanation: `Starting something can feel easier than continuing it. You finish a plan, feel encouraged, and then ordinary life returns. You miss a morning. An old reaction comes back. You wonder whether any of it counted.
 
-A man spoke to her. She assumed he was the gardener and asked where the body had been taken. Then he said one word: "Mary." And she knew.
+Jesus describes life with him using a vine and its branches. A branch produces fruit because it stays connected to the vine. He tells his followers to remain in him, to let his words remain in them, and to live in his love.
 
-If you were inventing a story to convince people that Jesus rose from the dead, you would not write it this way. In that culture a woman's testimony was not accepted in court. You would have Jesus appear first to Peter, or to a crowd, or to the religious leaders. Instead, all four Gospels agree that the first person to see him alive was a woman, and one with a troubled past. The writers kept that detail because it is what happened.
+This helps us understand Christian growth. Love, patience, honesty, and courage develop through an ongoing dependence on Jesus. We can't manufacture that life simply by trying to look like good Christians. We need him, and we keep responding to him.
 
-Here is the other thing. Mary did not recognize Jesus by his face or by an argument. She recognized him when he said her name. That is how Jesus described himself weeks earlier: the shepherd who "calls his own sheep by name." The relationship came before the explanation.
+Remaining is active. In this passage it includes listening to Jesus, praying, and obeying his command to love one another. A relationship with him has a shape in everyday life. It might mean reading a short passage carefully, asking for help before a difficult conversation, or doing the loving thing when you would prefer to avoid it.
 
-This is where the week has been going. John started by saying the Word became flesh. Now the same John tells us the Word was killed, and then was not dead, and knew his friends by name. He wrote all of it, he says, "so that you may believe that Jesus is the Messiah, the Son of God, and that by believing you may have life in his name."
+Choose a small rhythm you can return to, including after you miss it. Read a little. Speak honestly to God. Act on something you understand. Look for a trustworthy church community where you can learn alongside others.
 
-So, who is Jesus? You have now seen what his friends saw. The question Mary answered with a single word, "Teacher," is the one that is now in front of you.`,
-        pause: 'He said her name and she knew. If he said yours right now, what would you want to say back?',
-        readings: [{ bookId: 'john', bookName: 'John', chapter: 20, verseStart: 19, verseEnd: 29, note: 'A week later, the locked room' }],
+The purpose of this week was to help you begin knowing Jesus. You don't graduate from needing him when the final day is complete. You keep getting to know him, and you learn to carry that relationship into the life you already have.`,
+        pause: 'What simple rhythm will help you keep getting to know Jesus after this week?',
       },
     ],
   },
   {
     key: 'peace-in-anxiety',
-    title: 'Finding Peace in Anxiety',
-    subtitle: 'A gentle path from worry toward a settled heart.',
-    blurb: 'Quiet for a restless mind.',
+    title: 'When Worry Takes Over',
+    subtitle: 'Learn to bring worry to God and take the next step without needing every answer.',
+    blurb: 'Faith for a mind that will not settle.',
     icon: 'leaf-outline',
     days: [
       {
-        theme: 'Do not be anxious',
-        hook: 'A recipe for peace, written from a prison cell',
-        bookId: 'philippians', bookName: 'Philippians', chapter: 4, verseStart: 4, verseEnd: 9,
-        explanation: `"Do not be anxious about anything." If you struggle with anxiety, a sentence like that can feel like a door slammed in your face. Easy for you to say, Paul.
+        theme: 'You Do Not Have to Hide It',
+        hook: 'Does feeling anxious mean you are failing at faith?',
+        bookId: 'psalms', bookName: 'Psalms', chapter: 56, verseStart: 1, verseEnd: 4,
+        explanation: `Worry can come with a second problem: feeling guilty for being worried. You believe God cares, so why are you still running through everything that might go wrong? Soon you are anxious about the situation and about whether you are a bad Christian.
 
-Except it was not easy for him. Paul wrote this letter from prison, chained to a guard, not knowing whether he would be released or executed. He had real reasons to be afraid. So this is not a man with a calm life telling anxious people to relax. It is a man in a cell explaining what he does with fear when it shows up.
+Today's psalm gives us a more honest place to start. The writer describes being afraid and choosing to trust God. Fear is present in the same passage as faith. He doesn't wait to feel calm before turning toward God.
 
-And notice that he does not just say "stop." He gives you something to do instead. "In everything, by prayer and petition, with thanksgiving, present your requests to God." Anxiety and prayer are actually similar. Both involve going over the same thing again and again. The difference is who you are talking to. Anxiety talks to yourself. Prayer takes the very same worry and turns it toward someone who can do something about it.
+That distinction matters. An emotion tells you something about what you are experiencing; it isn't a complete report on your relationship with God. Trust can mean bringing fear to him while your stomach is still tight and your thoughts are still busy. You don't have to produce a peaceful feeling to make the prayer count.
 
-Then Paul makes a promise. "The peace of God, which transcends all understanding, will guard your hearts and your minds." The word "guard" is a military word. Philippi was a Roman colony full of retired soldiers, so everyone reading this pictured a sentry at a gate. Peace is not a feeling you work up. It is something God posts at the door of your mind while you keep handing things over.
+The psalm also names the danger. It doesn't use religious language to pretend that nothing is wrong. Christian trust takes real concerns seriously while remembering that they aren't the only reality. There is also a God to whom we can speak.
 
-Finally, Paul says to think about whatever is true, honorable, lovely, and good. Worry feeds on what you focus on. You cannot always stop a thought from arriving, but you can choose what you keep turning over.
-
-Try it with one thing today. Take the worry that is loudest, say it to God plainly, thank him for one thing, and leave it there.`,
+Begin this week by being specific. Instead of trying to sound grateful enough or faithful enough, tell God what you are afraid might happen. You can ask for his help without first solving your feelings. This plan is a place to practice that honesty, not a deadline by which your anxiety must disappear.`,
+        pause: 'What fear could you name honestly to God instead of feeling ashamed of it?',
+        readings: [{ bookId: 'psalms', bookName: 'Psalms', chapter: 62, verseStart: 5, verseEnd: 8, note: 'An invitation to tell God what is really going on' }],
       },
       {
-        theme: 'Cast your cares on him',
-        hook: 'What to actually do with the weight you keep carrying',
-        bookId: '1+peter', bookName: '1 Peter', chapter: 5, verseStart: 6, verseEnd: 11,
-        explanation: `Peter wrote this letter to Christians scattered across what is now Turkey, people who were being pushed out of jobs and families because of their faith. They had a lot to worry about. His advice fits in one line: "Cast all your anxiety on him, because he cares for you."
-
-The word "cast" means to throw. It is the same word used when the disciples threw their cloaks onto a donkey for Jesus to ride. It is not gentle. Peter is picturing you taking the thing you have been carrying and heaving it onto God's back.
-
-What is interesting is the sentence right before it: "Humble yourselves under God's mighty hand." Why would humility come up in a passage about worry? Because a lot of anxiety is a kind of pride we do not recognize. We keep carrying things because deep down we think it all depends on us. Humbling yourself here just means admitting the truth: you are not strong enough to hold all this, and you were never meant to.
-
-Peter knew this from experience. He was the disciple who once tried to walk on water, panicked, and sank. He was the one who swore he would never abandon Jesus and then did it three times in one night. When he says God cares for you, he is speaking as a man who failed badly and was still loved.
-
-He is also honest that the trouble may not end right away. "After you have suffered a little while," he writes, God will "restore you and make you strong." Not instead of suffering. Through it.
-
-So today, pick up the heaviest thing and throw it. Not because it will magically vanish, but because someone stronger than you has offered to take it, and he means it.`,
-      },
-      {
-        theme: 'Come to me, you who are weary',
-        hook: 'An open invitation Jesus made to the exhausted',
-        bookId: 'matthew', bookName: 'Matthew', chapter: 11, verseStart: 28, verseEnd: 30,
-        explanation: `"Come to me, all you who are weary and burdened, and I will give you rest." People love this verse, but it makes more sense when you know who Jesus was talking to.
-
-The religious leaders of his day had turned faith into a heavy load. There were hundreds of rules about the Sabbath alone. Ordinary people were made to feel they could never do enough to be right with God. Jesus said they tied up heavy loads and put them on other people's shoulders.
-
-Into that world he says, "Take my yoke upon you." A yoke was the wooden bar that joined two oxen so they could pull together. Rabbis also used the word for their teaching. To take a rabbi's yoke was to live by his way. So Jesus is saying: the way you have been given is crushing you. Try mine instead. "My yoke is easy and my burden is light."
-
-Notice he does not say there is no yoke at all. Following him still means going somewhere, still means work. But a yoke is built for two. You are not pulling alone. He is in the harness beside you, and he says of himself, "I am gentle and humble in heart." That is not how most people picture God. It is how Jesus describes himself.
-
-The invitation is also simply to come. Not to get your life sorted first. Not to feel better first. Come tired. Come exactly as you are. Rest is not a technique you master. It is a person you go to.
-
-If you are exhausted today, do not try to fix that before you pray. Just tell him you are tired, and come.`,
-      },
-      {
-        theme: 'The Lord is my shepherd',
-        hook: 'The most famous poem ever written about not being afraid',
-        bookId: 'psalms', bookName: 'Psalms', chapter: 23, verseStart: 1, verseEnd: 6,
-        explanation: `Psalm 23 is probably the most famous poem ever written, but it is easy to read it as a pretty greeting card and miss what it actually says.
-
-David wrote it, and David had been a shepherd before he was a king. He knew what sheep are like. They cannot find their own water. They will drink from a rushing stream and get swept away, which is why the shepherd leads them to "still waters." They cannot defend themselves. If they fall on their back they cannot get up. A sheep without a shepherd does not last long.
-
-So when David says "The Lord is my shepherd," he is not being sentimental. He is saying: I am the helpless one here, and someone competent is looking after me. "I shall not want" means I will not lack what I need, because that is his job, not mine.
-
-Then the psalm walks into the dark. "Even though I walk through the valley of the shadow of death, I will fear no evil." Notice it does not say the shepherd keeps you out of the valley. It says he walks through it with you. Something changes in the language here too. Up to this point David talks about God: "he leads me, he restores me." In the valley he starts talking to God: "you are with me." Trouble turned his description into a conversation.
-
-Finally there is a table set "in the presence of my enemies." Not after the enemies leave. While they are still there. God does not always remove the threat before he provides.
-
-Anxiety usually tells us we are alone and unprovided for. This psalm says the opposite is true, and it was written by a man who had been hunted for years and knew it firsthand.`,
-      },
-      {
-        theme: 'Be still and know',
-        hook: 'A song written for the moment the ground gives way',
-        bookId: 'psalms', bookName: 'Psalms', chapter: 46, verseStart: 1, verseEnd: 11,
-        explanation: `"Be still, and know that I am God." You have probably seen that verse on a wall somewhere, next to a picture of a calm lake. The psalm it comes from is not calm at all.
-
-Psalm 46 opens with the earth giving way, mountains falling into the sea, waters roaring, and nations in an uproar. It was likely sung in Jerusalem during a time when an enemy army surrounded the city. This is a song for when everything is coming apart.
-
-And in the middle of all that, it says, "God is our refuge and strength, a very present help in trouble." A refuge is where you run when you cannot fight. "Very present" means he is right here, right now, not somewhere far away you have to reach.
-
-Then comes the famous line, and it helps to know what "be still" really means. The Hebrew word means something closer to "let go" or "stop striving." One old translation puts it, "Cease striving, and know that I am God." It is not mainly about sitting quietly. It is about putting down the effort of trying to hold the whole world together yourself.
-
-Anxiety is often exactly that effort. We run scenarios, plan for every outcome, brace for what might come, as if our vigilance is what keeps things from falling apart. This psalm says: you can loosen your grip. Not because nothing bad will happen, but because God has never loosened his.
-
-The song ends with a line it repeats twice, as if to make sure you hear it: "The Lord of hosts is with us." Hosts means armies. The God who commands every power there is has taken your side and is standing next to you. You can stop straining.`,
-      },
-      {
-        theme: 'Consider the lilies',
-        hook: 'What birds and wildflowers know about tomorrow',
+        theme: 'Today Is Enough to Carry',
+        hook: 'How much of tomorrow are you trying to live today?',
         bookId: 'matthew', bookName: 'Matthew', chapter: 6, verseStart: 25, verseEnd: 34,
-        explanation: `Jesus once told a crowd to look at birds. "They do not sow or reap or store away in barns, and yet your heavenly Father feeds them." Then he asked a question that is worth sitting with: "Can any one of you by worrying add a single hour to your life?"
+        explanation: `Planning and worrying can look similar from the outside. Both involve thinking about the future. But planning helps you decide what to do; worry can keep asking for a certainty that no amount of thinking can provide.
 
-He is not being naive about money or food. Most of the people listening were poor. They genuinely did not know if there would be enough. Jesus is not saying their needs were imaginary. He is saying that worrying about them accomplishes nothing, and that they have a Father who already knows what they need.
+Jesus speaks to people concerned about basic needs: food, drink, and clothing. He points them toward their Father's care and tells them that tomorrow has concerns of its own. He isn't giving a lecture about being better organized. He is teaching them whose care they live under.
 
-That word "Father" is the center of the passage. Jesus uses it over and over. Worry makes sense if the universe is indifferent and you are on your own. It makes much less sense if the one running things is a good parent who is paying attention. Jesus points to birds and wildflowers as evidence. If God takes care of things that small, "will he not much more clothe you?"
+His instruction to seek God's kingdom means giving first place to God's ways and purposes. We ask what faithfulness looks like in the day we actually have. We still make responsible plans. We also acknowledge that we can't live all our future days in advance.
 
-Then he gives the practical instruction: "Seek first his kingdom and his righteousness, and all these things will be given to you as well." Put God's concerns first, and let him handle yours. It is a trade. You stop trying to be your own provider, and you take up the much lighter job of simply following.
+That can make the next step smaller. You may need to send an application; you can't decide every employer's response. You may need an honest conversation; you can't control every word the other person will say. Responsibility has limits. Recognizing them doesn't mean you have stopped caring.
 
-The last line is one of the most useful things Jesus ever said about anxiety. "Do not worry about tomorrow, for tomorrow will worry about itself. Each day has enough trouble of its own." Grace comes one day at a time. You are not given strength today for what might happen next month. You are given enough for today. That is all you have to carry.`,
+Choose one concern today and separate the next useful action from the outcome you can't guarantee. Bring both to God. Then do the action that belongs to today. Jesus doesn't promise a trouble-free tomorrow in this passage. He directs our attention toward a Father who knows what we need, and a present day in which we can follow him.`,
+        pause: 'What part of a future concern can you responsibly act on today?',
       },
       {
-        theme: 'Peace I leave with you',
-        hook: 'The parting gift Jesus gave the night before he died',
-        bookId: 'john', bookName: 'John', chapter: 14, verseStart: 25, verseEnd: 27,
-        explanation: `The night before he died, Jesus sat with his friends and told them he was leaving. They were confused and frightened. Into that moment he said, "Peace I leave with you; my peace I give you."
+        theme: 'Make It a Request',
+        hook: 'What happens when a circling worry becomes an honest prayer?',
+        bookId: 'philippians', bookName: 'Philippians', chapter: 4, verseStart: 4, verseEnd: 9,
+        explanation: `A worry often begins as a sentence: What if I can't manage? What if this goes wrong? The sentence repeats, but it never quite becomes a conversation.
 
-In Jewish culture, "peace" (shalom) was what you said when you said goodbye. It was ordinary. But Jesus made it something else. "I do not give to you as the world gives." The world's version of peace is a wish: I hope things go well for you. Jesus is not wishing. He is giving. He calls it "my peace," the same steadiness he carried through crowds, storms, and, within hours, arrest and execution. He hands them that.
+Paul invites the Philippians to bring their requests to God, with thanksgiving. That is more personal than telling yourself to stop worrying. A request names what you need and brings it to someone who can hear you. You are allowed to be specific.
 
-He also explains how it would work when he was gone. "The Advocate, the Holy Spirit, whom the Father will send in my name, will teach you all things and will remind you of everything I have said." The word "Advocate" means someone called alongside to help. Jesus was not leaving them alone. God himself would be with them, inside them, closer than Jesus had been sitting across the table.
+Thanksgiving doesn't require calling a painful situation good. It means remembering actual reasons for gratitude alongside the concern: help someone has offered, a need already met, or God's welcome when you pray. Fear can make one uncertain outcome occupy your whole view. Gratitude makes room for things that are also true.
 
-Then he says, "Do not let your hearts be troubled and do not be afraid." Notice that this is a command, not a description. He is not saying you will never feel troubled. He is saying you do not have to let trouble run the place. There is a difference between a feeling showing up and a feeling taking over.
+Paul describes God's peace guarding hearts and minds in Christ. He doesn't say that prayer gives us control over outcomes. We are bringing our needs into a relationship, rather than using the correct words to secure a result. Nor does an unsettled feeling afterward mean we prayed incorrectly.
 
-This is the last day of this plan, so here is the summary. Peace is not the absence of problems. It is the presence of a person. Jesus did not leave his friends a method. He left them himself, and the same Spirit he promised them is available to you today, in the middle of whatever is still unfinished.`,
+Try turning one recurring worry into a direct request. Ask for the help, provision, courage, or wisdom you need. Add one thing you can honestly thank God for. You can return to that prayer when the thought returns.
+
+The point isn't to perform a technique perfectly. It is to practice talking to God about the things you otherwise carry around alone. A concern can become a conversation, even when the situation remains unfinished.`,
+        pause: 'What specific request is underneath the worry you keep returning to?',
+      },
+      {
+        theme: 'Being Limited Is Human',
+        hook: 'Do you feel responsible for keeping everything from falling apart?',
+        bookId: 'psalms', bookName: 'Psalms', chapter: 131, verseStart: 1, verseEnd: 3,
+        explanation: `Sometimes the pressure we feel comes from a job we have quietly given ourselves: make sure nothing bad happens to anyone, and never let anybody down. No one could do that job. Still, we blame ourselves when we can't keep up.
+
+The writer of this short psalm steps back from things too great for him. He describes a quieted soul using the picture of a child with its mother. The child's safety rests in a relationship, without requiring the child to understand or manage everything around them.
+
+This is humility in an everyday form. Humility includes admitting that we are creatures with limits. We can care deeply without knowing everything. We can act responsibly without being responsible for every outcome. God hasn't asked us to become God.
+
+That is different from neglect. Some things really are ours to do, and trust doesn't give us permission to ignore them. But many of us need to learn where a responsibility ends. You can offer someone support without choosing their life for them. You can work carefully and still need rest. You can ask for help before you reach the end of yourself.
+
+Notice one place where you have confused caring with controlling. Bring it to God in plain words. Then consider what it would mean to do your part and leave room for someone else to do theirs. A quiet soul isn't a person who has solved everything. This psalm places its hope in the Lord.`,
+        pause: 'Where are you taking responsibility for something you cannot actually control?',
+      },
+      {
+        theme: 'Let Someone Know',
+        hook: 'What if receiving help is part of trusting God?',
+        bookId: 'galatians', bookName: 'Galatians', chapter: 6, verseStart: 1, verseEnd: 5,
+        explanation: `When something is worrying you, it can be tempting to keep it private until you have a better story to tell. You don't want to be dramatic. You don't want to need too much. So you tell everyone you are fine and keep carrying it.
+
+Paul tells Christians to carry one another's burdens. He also speaks about each person carrying their own load. Together, these instructions describe a community where we take responsibility for our lives and help each other with what is heavy. Needing support doesn't cancel your responsibility; having responsibility doesn't cancel your need for support.
+
+This matters for how we understand God's care. We often look for help to arrive as a private feeling of strength. Sometimes care reaches us through a person who listens, prays, brings a meal, or helps with a practical task. Accepting that help can be an act of trust.
+
+You don't need to share everything with everyone. Choose someone trustworthy, and name one thing that would actually help. You could ask them to listen without rushing to advise, check in after a difficult appointment, or sit with you while you make a decision.
+
+Prayer and help from other people belong together. Being part of Christ's community means you are allowed to be the person receiving care sometimes. You won't always have the energy to carry someone else's burden. Today, letting someone know about yours may be the faithful next step.`,
+        pause: 'Who could you ask for one specific kind of help this week?',
+      },
+      {
+        theme: 'When Nothing Changes Yet',
+        hook: 'Can you trust God without knowing how this will end?',
+        bookId: 'habakkuk', bookName: 'Habakkuk', chapter: 3, verseStart: 17, verseEnd: 19,
+        explanation: `It is easier to talk about trust after a situation has worked out. Looking back, we can point to what helped. Waiting is different. We don't have the ending, and reassurance can sound empty when it skips that fact.
+
+Habakkuk describes a world where the things people depend on have failed: crops, fruit, and animals. These are serious losses, not minor inconveniences. Yet he chooses to place his joy in God and calls the Lord his strength.
+
+He doesn't predict an immediate turnaround. His confidence has a different basis. God remains worthy of trust even when the visible conditions give him little to celebrate. This is one of the harder things Christian faith asks us to learn: our relationship with God can't depend entirely on getting the outcome we wanted.
+
+That doesn't make disappointment wrong. The book contains searching questions and distress. The closing trust belongs to someone who has brought those struggles to God, rather than someone who has never had them.
+
+If your circumstances are still uncertain, you don't have to announce that everything will be fine. You can say something smaller and truer: I don't know what will happen, and I want to keep turning to God for strength. Let that be enough for today.
+
+Choose a practical way to express that trust while you wait. Keep a commitment, accept support, or pray honestly again. Faithfulness is possible before the explanation arrives.`,
+        pause: 'What would trusting God look like today if you did not have to predict the outcome?',
+      },
+      {
+        theme: 'A Practice You Can Return To',
+        hook: 'What do you do when the same worry comes back?',
+        bookId: '1+peter', bookName: '1 Peter', chapter: 5, verseStart: 6, verseEnd: 11,
+        explanation: `You might finish this week and recognize the same worry tomorrow. That doesn't erase what you have learned. A relationship with God is something we practice through changing days, not a lesson we pass once and never need again.
+
+Peter tells his readers to bring their anxieties to God because he cares for them. That reason is the heart of the invitation. We aren't handing our concerns to someone annoyed by the interruption. We are turning toward someone who cares.
+
+The surrounding passage is realistic about hardship. Peter calls for alertness, perseverance, and solidarity with others who suffer. Trusting God doesn't mean becoming passive or expecting life to stop being difficult. It means living through those difficulties with a different source of support and hope.
+
+You now have a few simple ways to respond when worry returns. Name what is frightening you. Turn it into a request. Identify the part that belongs to today. Let someone trustworthy help. You don't need to do all of these in a perfect order. Start with the one you can manage.
+
+Most of all, remember why you can return. God's care is the reason Peter gives, and you don't have to become less needy to qualify for it. If tomorrow is harder than today, you can pray again. If it is lighter, receive that with gratitude. The next step is learning to keep bringing your actual life to the God who cares for you.`,
+        pause: 'Which practice from this week will you return to when worry rises again?',
       },
     ],
   },
   {
     key: 'hope-when-hard',
-    title: 'Hope When Life Is Hard',
-    subtitle: 'Comfort and hope for seasons of pain.',
-    blurb: 'For grief and heavy days.',
+    title: 'Faith on Hard Days',
+    subtitle: 'Make room for grief, honest questions, and hope that does not depend on an easy life.',
+    blurb: 'You can bring the unfinished story.',
     icon: 'sunny-outline',
     days: [
       {
-        theme: 'Near to the brokenhearted',
-        hook: 'Where God stands when a heart breaks',
-        bookId: 'psalms', bookName: 'Psalms', chapter: 34, verseStart: 15, verseEnd: 19,
-        explanation: `The heading on Psalm 34 tells you when David wrote it. He was running for his life from King Saul, fled to an enemy city, and got out alive only by pretending to be insane. Not a high point. So when he writes about God being near to the brokenhearted, he is not speaking in theory.
+        theme: 'You Can Say This Hurts',
+        hook: 'Why does the Bible include prayers that sound upset with God?',
+        bookId: 'psalms', bookName: 'Psalms', chapter: 13, verseStart: 1, verseEnd: 6,
+        explanation: `Sometimes people try to comfort us so quickly that there is no room to say what hurts. We learn to add a positive ending before anyone becomes uncomfortable. Before long, we start doing the same thing in prayer.
 
-Here is the line: "The Lord is close to the brokenhearted and saves those who are crushed in spirit." Read it slowly. It does not say God is close to the strong, or the ones who are handling it well. It says he is close to the broken. Your pain does not push him away. It is where he moves in.
+But the Bible includes prayers that begin with questions, frustration, and tears. This psalm asks how long God will seem absent. It names sorrow and asks him to respond. Christians call this kind of prayer lament: telling God the truth about suffering and asking for his help.
 
-A lot of people assume the opposite. When life falls apart, they feel God must be distant, or angry, or busy with something else. David says that is backward. His eyes are on you. His ears are open to your cry. He is closer in the worst moments than in the easy ones.
+Lament is part of a relationship with God. The writer keeps addressing him, even when he feels forgotten. He brings the complaint to the very person whose presence he misses. That is a form of faith, although it may sound different from the confident prayers we expect.
 
-David is also honest about something religious people sometimes hide. "The righteous person may have many troubles." Many. Not a few, and not none. Being loved by God has never meant being spared from hard things. It means not being alone in them, and it means they do not get the last word: "the Lord delivers him from them all."
+The psalm ends in trust, but its opening isn't a mistake to rush past. We have been given the whole prayer. You don't have to force yourself through every stage before you close your eyes tonight.
 
-If your heart is broken right now, you do not have to clean yourself up to pray. Brokenness is not a barrier between you and God. According to this psalm, it is the very place he has promised to be.`,
+Start by naming what hurts. You can tell God what you miss, what you don't understand, and what you wish were different. Ask him for the help you need. An honest prayer may be unfinished, emotional, or short. You are still speaking to him. There is room in the life of faith for the words you have been afraid to say.`,
+        pause: 'What have you felt you needed to tidy up before saying it to God?',
+        readings: [{ bookId: 'psalms', bookName: 'Psalms', chapter: 34, verseStart: 17, verseEnd: 18, note: 'God’s attention to people whose hearts are broken' }],
       },
       {
-        theme: 'Joy comes in the morning',
-        hook: 'Why weeping gets the night — but not the morning',
-        bookId: 'psalms', bookName: 'Psalms', chapter: 30, verseStart: 4, verseEnd: 12,
-        explanation: `"Weeping may stay for the night, but rejoicing comes in the morning." That line from Psalm 30 has gotten a lot of people through a lot of nights.
+        theme: 'Love Makes Room for Tears',
+        hook: 'Why did Jesus weep when he knew what he would do?',
+        bookId: 'john', bookName: 'John', chapter: 11, verseStart: 28, verseEnd: 36,
+        explanation: `Knowing the right belief doesn't make loss stop hurting. You can believe in eternal life and still miss someone at breakfast. You can trust God and still find an ordinary reminder unexpectedly painful.
 
-It helps to know what David meant by it. He is looking back on a time when he was seriously ill, maybe close to death, and he was honest about how he got there. Things had been going well and he had grown confident: "I said, I will never be shaken." Then the ground gave way. "You hid your face, and I was dismayed."
+In today's reading, Jesus meets Mary after her brother Lazarus has died. He sees her tears and the grief around her, and he weeps. In the wider account, he will raise Lazarus. Yet knowing what comes next doesn't keep him from entering the sorrow of that moment.
 
-That is a familiar pattern. When life is good we quietly start to trust the good life instead of the God who gave it. Hard seasons have a way of showing us what we were really leaning on.
+This teaches us something about Christian compassion. Hope doesn't require emotional distance. Jesus doesn't treat grieving people as though they should have understood enough theology to stop crying. His love includes being present with them in their pain.
 
-But notice what David did in the dark. He did not go quiet. He argued with God, out loud: "What is gained if I am silenced? Will the dust praise you?" That is a real prayer, and God did not scold him for it. He healed him. And David's reflection afterward is the line we started with. Weeping gets the night. It does not get the morning.
+We can learn to receive that kind of care, and to offer it. When someone is hurting, we don't always need a reason, a lesson, or a sentence beginning with at least. We can listen. We can remember the person they miss. We can stay after the first wave of support has passed.
 
-Two things are worth holding onto here. First, the night is real. The psalm does not pretend it is not. Grief is allowed to take its time. Second, the night is not permanent. God's "anger lasts only a moment, but his favor lasts a lifetime." The proportions are not equal.
-
-David ends with mourning turned into dancing and sackcloth swapped for joy. If you are still in the night, you are not doing anything wrong. But the morning is on the way, and David wrote this so you would know it.`,
+If you are grieving, let yourself be honest about what today brings. Tears don't contradict love for God. And if you are beside someone who is grieving, consider a simple act of presence. You don't have to explain the loss to be useful. Jesus' tears show us that love can take sorrow seriously even where hope is real.`,
+        pause: 'Where do you need space to grieve without being rushed toward a positive conclusion?',
       },
       {
-        theme: 'I lift my eyes to the hills',
-        hook: 'A song sung by travelers on a dangerous road',
-        bookId: 'psalms', bookName: 'Psalms', chapter: 121, verseStart: 1, verseEnd: 8,
-        explanation: `Psalm 121 has a heading: "A song of ascents." That means it was sung by people walking uphill to Jerusalem for the yearly festivals. The roads went through rough country. There were bandits. There was heat by day and cold by night. So the opening question is a real one: "I lift up my eyes to the hills. From where does my help come?"
+        theme: 'When You Have No Words',
+        hook: 'What if all you can bring to prayer is a sigh?',
+        bookId: 'romans', bookName: 'Romans', chapter: 8, verseStart: 22, verseEnd: 27,
+        explanation: `Some days prayer feels beyond you. There is too much to explain, or you have explained it so often that you can't bear to begin again. You sit quietly and wonder whether this counts as turning to God at all.
 
-Hills were also where the pagan shrines were, up on the high places. So the question has an edge. Looking up at those hills, where do I actually turn for help? The answer comes right back: "My help comes from the Lord, the Maker of heaven and earth." Not from the hills. From the one who made them.
+Paul writes about a world that groans and people who groan as they wait for God's promised restoration. In the middle of that unfinished world, the Holy Spirit helps us in our weakness, including when we don't know what to pray.
 
-Then the psalm uses one word six times in eight verses: keep, or watch over. "He who watches over you will not slumber." "The Lord watches over you." "The Lord will keep you from all harm." It is almost repetitive on purpose, like a parent saying it again because you need to hear it again.
+Christians believe the Spirit is God present and at work in his people. This passage describes his help at the point where our own words run out. Our relationship with God doesn't depend on our ability to produce an articulate account of what is happening inside us.
 
-The most comforting line for a hard season may be the simplest one. "He who watches over Israel will neither slumber nor sleep." At night, when a traveler had to sleep out in the open, someone had to stay awake and keep watch. This psalm says God is that someone. He does not get tired. He does not doze off during your worst hour. You can sleep, because he is not going to.
+That is different from assuming that every feeling is a message from God. Paul is speaking about God's help in prayer. The comfort lies in God's understanding and care, rather than in our skill at interpreting ourselves.
 
-It ends with "your coming and going, both now and forevermore." That covers every trip you will ever take, including the one you are on right now. You are being watched over, on the road, by someone who never closes his eyes.`,
+You can bring the prayer you have today. It may be one sentence asking for help. It may be the name of the person you are worried about. It may be quiet attention when speaking feels impossible.
+
+You don't have to make your pain easy to understand before approaching God. He already knows more than you can say. Let that give you permission to come without a polished prayer, and without apologizing for how little energy you have.`,
+        pause: 'What would you want God to understand today if you did not have to explain it perfectly?',
       },
       {
-        theme: 'Hope that does not disappoint',
-        hook: 'What suffering can grow that ease never could',
-        bookId: 'romans', bookName: 'Romans', chapter: 5, verseStart: 1, verseEnd: 5,
-        explanation: `Most of us assume suffering is the opposite of hope. Paul, who suffered more than almost anyone, put them in the same sentence.
+        theme: 'You Do Not Need a Reason Yet',
+        hook: 'Can you stay close to God without explaining your suffering?',
+        bookId: 'job', bookName: 'Job', chapter: 2, verseStart: 11, verseEnd: 13,
+        explanation: `When something painful happens, people often look for a reason. Sometimes they offer one before they have really listened: perhaps God is teaching you patience, closing a door, or preparing something better. Those explanations may sound comforting to the speaker and crushing to the person who is hurting.
 
-He starts with what is already true: "Since we have been justified through faith, we have peace with God." Justified is a courtroom word. It means declared right. Before anything else, before any hard thing is discussed, Paul says your standing with God is settled. You are not on trial anymore.
+Job's friends begin by coming to him, grieving with him, and sitting quietly. For seven days they don't speak because they see how great his suffering is. Later in the book, their attempts to explain his situation cause further pain. This first response offers a simpler lesson: presence can be loving when explanations would be premature.
 
-Then he says something surprising. "We also glory in our sufferings." Not because suffering is pleasant, but because of what it produces. And he walks through the chain: "suffering produces perseverance; perseverance, character; and character, hope."
+The Bible doesn't give us permission to claim that we know the hidden purpose of someone else's suffering. Trusting God's wisdom includes admitting the limits of ours. We can believe that God is good without having a convincing answer to why this particular thing happened.
 
-Look at that carefully. Endurance does not come from reading about it. It comes from having to endure. Character is what you have after you have kept going when you wanted to quit. And hope, in Paul's sense, is not wishful thinking. It is confidence that has been tested. A hope that has been through something is worth more than one that has not.
+If you are suffering, you don't owe anyone a lesson that makes your experience easier for them to accept. You can say that you don't know why, and that you would appreciate company, practical help, or prayer.
 
-The last line explains why this hope holds. "Hope does not put us to shame, because God's love has been poured out into our hearts through the Holy Spirit." The reason you can keep hoping is not that things always improve. It is that God's love has already been given, poured out, not dripped. What you are waiting for is guaranteed by what you have already received.
-
-If you are in a hard stretch, it may not feel like anything is being built. Paul says something is. This is where endurance comes from, and endurance is the road to a hope that does not disappoint.`,
+If you are supporting someone, resist the urge to make their situation meaningful on demand. Ask what would help today. Follow through on something ordinary. Faithful presence may look like bringing dinner or sitting in a waiting room. You can point someone toward God's care by offering your own, without claiming to explain his plans.`,
+        pause: 'What kind of support would help you more than another explanation right now?',
       },
       {
-        theme: 'Light, momentary affliction',
-        hook: 'How a beaten, shipwrecked man could call his troubles light',
-        bookId: '2+corinthians', bookName: '2 Corinthians', chapter: 4, verseStart: 16, verseEnd: 18,
-        explanation: `Paul once called his troubles "light and momentary." That sounds like something a person with a comfortable life would say. Paul's life was not comfortable. In the same letter he lists what he had been through: beaten with rods three times, whipped five times, stoned once and left for dead, shipwrecked three times, often hungry, often in danger. This is the man calling his troubles light.
+        theme: 'Strength Can Include Weakness',
+        hook: 'What if God helps you without removing the hard thing?',
+        bookId: '2+corinthians', bookName: '2 Corinthians', chapter: 12, verseStart: 7, verseEnd: 10,
+        explanation: `It is natural to measure God's help by what changes. The problem goes away, the door opens, or the pain eases. When the difficulty remains, we can wonder whether he has heard us at all.
 
-He does not mean they were small. He means they were light compared to something. "Our light and momentary troubles are achieving for us an eternal glory that far outweighs them all." He is putting the trouble on one side of a scale and what God is doing on the other, and the second side wins by so much that the first side barely registers.
+Paul describes repeatedly asking the Lord to remove an affliction he calls a thorn. He doesn't tell us exactly what it was, and we don't need to guess. The answer he records is that Christ's grace is sufficient and his power is made perfect in weakness.
 
-That only makes sense if you believe there is another side. Paul did, and it changed how he looked at everything. "We fix our eyes not on what is seen, but on what is unseen, since what is seen is temporary, but what is unseen is eternal." Your body, your circumstances, the pain you can point to: those are real, but they are not the whole picture, and they are not permanent.
+Paul learns that God's help can take the form of sustaining him in a condition he wanted removed. Weakness doesn't disqualify him from being loved by God or useful to others. His life can show Christ's strength without making him look impressive.
 
-He is also honest about the cost. "Outwardly we are wasting away." He does not pretend the hard things are not hard. But "inwardly we are being renewed day by day." Both are happening at once. The outside is running down and the inside is being rebuilt, and the second is what lasts.
+This doesn't make suffering good in itself. It isn't an instruction to refuse help, stay in danger, or stop asking for change. Paul did ask. The passage challenges the assumption that a continuing struggle proves God is absent or that our lives can matter only after we overcome it.
 
-If you are worn thin today, this passage does not ask you to pretend. It asks you to look a little further than what is in front of you, the way Paul learned to.`,
+You may be able to do less than you once could. You may need more help than you expected. That doesn't make you a failed version of a Christian. Ask God for what you need today, including the strength to receive care. Your limits are real, and they aren't the full measure of what God can do in your life.`,
+        pause: 'Where have you assumed you must become stronger before your life can be useful to God?',
       },
       {
-        theme: 'Nothing can separate us',
-        hook: 'The list of everything that cannot come between you and God',
-        bookId: 'romans', bookName: 'Romans', chapter: 8, verseStart: 31, verseEnd: 39,
-        explanation: `Romans 8 ends with what sounds like a lawyer's closing argument, and that is basically what it is. Paul asks a series of questions that all have the same answer.
+        theme: 'What Hope Actually Promises',
+        hook: 'Is Christian hope just believing things will get better soon?',
+        bookId: 'revelation', bookName: 'Revelation', chapter: 21, verseStart: 1, verseEnd: 5,
+        explanation: `Sometimes hope gets reduced to predicting a better week. We tell ourselves that everything will work out, then feel unprepared when some things can't be put back the way they were.
 
-"If God is for us, who can be against us?" "Who will bring any charge against those whom God has chosen?" "Who is he that condemns?" It is courtroom language. Paul is picturing every accusation that could be brought against you, and then pointing out that the judge himself has already ruled in your favor, and that Jesus is standing beside you speaking on your behalf.
+Christian hope makes a deeper claim. Today's passage describes God dwelling with his people in a renewed creation, where death, mourning, crying, and pain will no longer have a place. God promises to make all things new. The final Christian hope is a world put right by him.
 
-Then he asks the question that matters most in hard seasons: "Who shall separate us from the love of Christ?" And he does not answer it vaguely. He lists things. "Trouble or hardship or persecution or famine or nakedness or danger or sword." These were not hypotheticals for the people reading this. Some of them would die for their faith within a few years.
+That promise doesn't give us a timetable for relief in our present circumstances. It does tell us that suffering isn't something God plans to leave untouched forever. Death is an enemy he overcomes, and the tears of his people matter to him.
 
-His answer is the most confident sentence in the letter. "I am convinced that neither death nor life, neither angels nor demons, neither the present nor the future, nor any powers, neither height nor depth, nor anything else in all creation, will be able to separate us from the love of God that is in Christ Jesus our Lord."
+Notice how personal the picture is. God is with his people, wiping away tears. The promised future is about restored life with him, rather than simply escaping everything human or forgetting what love meant.
 
-Read that list again and notice how complete it is. Death and life. Present and future. Anything that exists. There is no gap for your situation to fall through.
+You don't have to use that future to silence today's grief. It can give you a reason to keep trusting while grief is still here. We can admit that something is terribly wrong and believe God will finally put things right.
 
-When life is hard, the fear underneath is often that we have somehow slipped out of God's care. Paul wrote this so you would know that is impossible. Not unlikely. Impossible. Whatever you are facing is on that list, and it has already lost.`,
+When you hear yourself demanding certainty about next week, remember the promise this passage actually gives. We don't know every turn ahead. We do know the future Christians are taught to hope for: life with God, where suffering and death no longer rule.`,
+        pause: 'How is the hope of God putting things right different from needing everything to improve immediately?',
       },
       {
-        theme: 'He will wipe every tear',
-        hook: 'A look at the very last pages of the whole story',
-        bookId: 'revelation', bookName: 'Revelation', chapter: 21, verseStart: 1, verseEnd: 7,
-        explanation: `The Bible ends with a picture of where everything is going. It is worth reading when you are in pain, because it tells you the pain is not the end of the story.
+        theme: 'Enough for the Next Step',
+        hook: 'What can faithfulness look like when life still feels hard?',
+        bookId: 'lamentations', bookName: 'Lamentations', chapter: 3, verseStart: 19, verseEnd: 26,
+        explanation: `A week of reading can't settle every question or finish anyone's grief. You may be leaving this plan with the same circumstances you brought into it. That doesn't mean nothing valuable has happened.
 
-John, now an old man in exile on a prison island, sees "a new heaven and a new earth." Notice the direction. Most people picture the end as us going up to heaven. John sees heaven coming down. "The Holy City, the new Jerusalem, coming down out of heaven from God." The goal has never been to escape the world. It is for God to come and live in it with us, fully, the way he did in the garden at the very beginning.
+Today's passage comes from a book of sorrow over devastation. The writer remembers his suffering, then deliberately brings God's mercy and faithfulness to mind. Both belong to the same prayer. He hasn't forgotten the pain in order to speak about hope.
 
-Then a loud voice explains what this means. "God's dwelling place is now among the people, and he will dwell with them." And then the line people have been holding onto for two thousand years: "He will wipe every tear from their eyes. There will be no more death or mourning or crying or pain, for the old order of things has passed away."
+This gives us a realistic way to continue. Faith can include remembering what is true about God when it is difficult to feel it. His mercy isn't a prediction that today's events will be easy. It is a reason to keep turning toward him in the day we have.
 
-Wiping a tear is a close, personal act. It is what a parent does. John does not say tears will simply stop. He says God will wipe them. He knows about every one of them.
+You have permission to pray honestly, to grieve, to run out of words, and to accept companionship. You can ask for change without pretending to know why the hard thing happened. You can place your hope in God's promised future while taking the present seriously.
 
-The one on the throne then says, "I am making everything new." Not making new things. Making everything new. The broken thing you are grieving is included.
+Choose a next step that fits your actual capacity. It might be contacting a trusted person, keeping one ordinary routine, or praying a short psalm again tomorrow. Small doesn't mean meaningless.
 
-Finally: "It is done." Spoken in the past tense, about the future, because from God's side it is already settled. The plan ends here on purpose. Whatever season you are in, this is where the road goes. Hard days are real, but they are not the last page.`,
+You don't need to finish this week with a triumphant account of your suffering. You can finish with a little more honesty and a willingness to keep receiving help. God's faithfulness is something to return to, especially when your own strength feels inconsistent.`,
+        pause: 'What manageable next step would help you keep receiving care after this plan?',
       },
     ],
   },
   {
     key: 'learning-to-pray',
-    title: 'Learning to Pray',
-    subtitle: 'Simple steps into an honest life of prayer.',
-    blurb: 'Start talking to God.',
-    icon: 'moon-outline',
+    title: 'Talk to God Honestly',
+    subtitle: 'Begin a life of prayer with ordinary words, real needs, and room to listen.',
+    blurb: 'You do not need religious words.',
+    icon: 'chatbubble-ellipses-outline',
     days: [
       {
-        theme: 'Teach us to pray',
-        hook: 'The prayer Jesus gave when someone finally asked how',
-        bookId: 'matthew', bookName: 'Matthew', chapter: 6, verseStart: 5, verseEnd: 15,
-        explanation: `The disciples watched Jesus pray for a long time before one of them finally asked, "Teach us to pray." What he gave them was short, simple, and meant to be used.
+        theme: 'No Special Voice Required',
+        hook: 'Who are you trying to impress when you pray?',
+        bookId: 'matthew', bookName: 'Matthew', chapter: 6, verseStart: 5, verseEnd: 8,
+        explanation: `Have you ever heard someone pray and thought you could never do it like that? Their sentences flow. They know the right words. Meanwhile, your own prayer sounds like the beginning of an awkward phone call.
 
-But first he told them what prayer is not. It is not a performance. The religious people of his day liked to pray on street corners where they could be seen. Jesus said, go into your room, shut the door, and talk to your Father in secret. Prayer is not for an audience. It is a conversation. He also said not to "keep on babbling," as if God has to be worn down with enough words. "Your Father knows what you need before you ask him." You are not informing him. You are talking with someone who already knows and wants to hear from you anyway.
+Jesus' teaching takes some pressure off. He warns against praying to impress an audience and against piling up words as though length would make God listen. Prayer is directed to the Father, who already knows what we need.
 
-Then comes the prayer itself, and the first word is the most important. "Our Father." Jews in Jesus' day almost never addressed God this personally. It was too familiar. Jesus made it the starting point. Before you ask for anything, you remember who you are talking to.
+That means prayer isn't a presentation. We don't have to create a religious version of ourselves before we speak. God's knowledge also means we aren't updating him on facts he missed. We are bringing our lives into a relationship with him: asking, thanking, admitting, and trusting.
 
-The rest is a pattern more than a script. His name, his kingdom, his will: God's concerns first. Then daily bread: ordinary needs, today's, not next year's. Then forgiveness, both directions. Then protection from what would pull you away. That is the whole thing. Praise, needs, forgiveness, help.
+Jesus encourages prayer in private because being seen can become the point. Public prayer has a place, but a private conversation removes the need to sound good for anyone else. You can stop halfway through a sentence. You can begin again. You can use the words you would normally use.
 
-If you do not know how to pray, you can literally use these words. Christians have for two thousand years. Or use the shape of it and fill in your own. Either way, you start with "Father," and you end up having talked to God about the things that actually matter.`,
+Try a short prayer today in a place where you can give it your attention. Tell God one thing that is happening and one thing you need. Then stop without adding filler to make it feel more impressive.
+
+Learning to pray will involve learning more about God, and there is plenty of room to grow. But the starting requirement isn't eloquence. You can speak honestly to the Father now.`,
+        pause: 'What would you say to God if you stopped trying to sound like someone who knows how to pray?',
+        readings: [{ bookId: 'hebrews', bookName: 'Hebrews', chapter: 4, verseStart: 14, verseEnd: 16, note: 'Why Jesus gives us confidence to approach God' }],
       },
       {
-        theme: 'Ask, seek, knock',
-        hook: 'Why Jesus says to keep knocking on a door that seems shut',
-        bookId: 'matthew', bookName: 'Matthew', chapter: 7, verseStart: 7, verseEnd: 11,
-        explanation: `"Ask and it will be given to you; seek and you will find; knock and the door will be opened." It sounds almost too simple, and a lot of people have been let down when they asked and did not get. So it is worth reading carefully.
+        theme: 'Begin with Who He Is',
+        hook: 'Why did Jesus teach us to call God Father?',
+        bookId: 'matthew', bookName: 'Matthew', chapter: 6, verseStart: 9, verseEnd: 13,
+        explanation: `The person we think we are speaking to changes the way we speak. We might approach a demanding manager carefully, a stranger formally, and someone who loves us with much greater honesty. Our picture of God affects prayer in the same way.
 
-In the original language these verbs are continuous. Keep asking. Keep seeking. Keep knocking. Jesus is not describing a vending machine. He is describing a relationship where you keep coming back. Persistence is part of the point, not a sign that something has gone wrong.
+Jesus teaches his followers to begin by addressing their Father in heaven. Father expresses relationship and care; in heaven reminds us that God is greater than us. We come with both trust and respect.
 
-Then he explains why you can keep asking with confidence. "Which of you, if your son asks for bread, will give him a stone?" Any decent parent gives good things to their kids. "If you, then, though you are evil, know how to give good gifts to your children, how much more will your Father in heaven give good gifts to those who ask him!"
+If your experience of a father has been painful or absent, this language may be difficult. You don't have to pretend otherwise. Jesus is teaching us about God's character, rather than claiming that every human father reflects it well. Let what Jesus shows of God help shape the meaning over time.
 
-That is the heart of the passage. Prayer works because of who God is. He is a Father, and a better one than any of us. That also explains the times you asked and got something different. A good father does not give a child everything they ask for. He gives what is good. Sometimes that is the thing you asked for. Sometimes it is something you would have asked for if you had known more.
+The prayer begins with God's name, kingdom, and will. To honor his name means wanting him to be known and treated as holy. To seek his kingdom and will means wanting his good rule to shape life here, including our own choices.
 
-So the invitation stands. Ask. Do not edit yourself or decide ahead of time what God is willing to do. Bring the real request. Then keep bringing it, not to change his mind but because that is what children do with a father who likes hearing from them. The door is not locked. It opens to people who knock.`,
+This gently expands prayer beyond asking God to support our existing plans. We learn to ask what matters to him. Before your requests today, take a moment to remember who you are addressing. You could thank him for welcoming you, then ask him to help you want what is good. Your concerns still belong in the conversation. Beginning with God helps you bring them to someone greater than the concerns themselves.`,
+        pause: 'How does your current picture of God affect the way you talk to him?',
       },
       {
-        theme: 'Pour out your heart',
-        hook: 'How to pray when your feelings are too messy for words',
-        bookId: 'psalms', bookName: 'Psalms', chapter: 62, verseStart: 1, verseEnd: 8,
-        explanation: `A lot of people think prayer has to be tidy. The right words, the right attitude, feelings sorted out before you begin. David did not pray like that. In Psalm 62 he gives one instruction that changes everything: "Pour out your hearts to him."
+        theme: 'Ask for What You Need',
+        hook: 'Are ordinary needs too small to bring to God?',
+        bookId: 'luke', bookName: 'Luke', chapter: 11, verseStart: 1, verseEnd: 4,
+        explanation: `Some people feel comfortable praying about major crises but hesitate over ordinary needs. Asking for help with work, a meal, or a difficult day can seem too small. Surely God has more important things to attend to.
 
-Pouring is not neat. When you pour something out, all of it comes, the good and the bad. David is telling you to bring God the whole mess, not the edited version.
+Yet Jesus includes daily bread in the prayer he teaches. Bread is ordinary, necessary, and something we need again. He makes room for dependence in the middle of everyday life. We are allowed to ask God for what sustains us.
 
-He could say that because he knew who he was pouring it out to. The psalm keeps returning to one phrase: "God alone." "Truly my soul finds rest in God alone." "Yes, my soul, find rest in God." He calls God his rock, his fortress, his refuge. A refuge is a safe place. You do not have to be composed to enter a safe place. You just have to get there.
+Notice the word our. The prayer is bigger than securing my comfort. When we ask for daily bread, we remember that other people need provision too. Prayer can make us more attentive to the person who doesn't have enough, and more willing to share what we have.
 
-David was under pressure when he wrote this. People were lying about him, trying to bring him down, they "take delight in lies," he says. He is not calm. But he is honest, and he is talking to the right person.
+Asking doesn't mean treating God as a way to get everything we want. Needs and wishes aren't always the same, and prayer gives us room to learn the difference. Nor does it replace the ordinary work of earning, planning, or helping. We can ask for provision and participate in providing for someone else.
 
-Something else worth noticing: about a third of the Psalms are laments. Complaints. People telling God that things are wrong and asking why. The Bible's own prayer book is full of raw, unpolished prayer. If the Bible includes it, you are allowed to pray it.
-
-So today, try praying without cleaning it up first. Say what you are actually feeling. Anger, fear, confusion, disappointment with God himself. Pour it out. He is a refuge. He can take it, and David says he is the one place you will actually find rest.`,
+Name an ordinary need today without apologizing for it. Ask for the food, energy, help, or opportunity you need. Then remember someone whose needs are easy for you to overlook. Your life isn't too mundane for prayer. Jesus deliberately taught us to bring the part of life that will need attention again tomorrow.`,
+        pause: 'What ordinary need have you been reluctant to bring to God?',
       },
       {
-        theme: 'Pray without ceasing',
-        hook: 'Praying all day without ever folding your hands',
-        bookId: '1+thessalonians', bookName: '1 Thessalonians', chapter: 5, verseStart: 16, verseEnd: 24,
-        explanation: `"Pray continually." That sounds impossible. You cannot spend all day with your eyes closed and hands folded. So what did Paul mean?
+        theme: 'Tell the Truth About Yourself',
+        hook: 'What does God want when you know you have done wrong?',
+        bookId: 'psalms', bookName: 'Psalms', chapter: 51, verseStart: 1, verseEnd: 12,
+        explanation: `After doing something wrong, we often swing between defending ourselves and attacking ourselves. We explain why it was understandable, or we decide that we are simply a terrible person. Neither response does much to repair the damage.
 
-This is one of the earliest letters in the New Testament, written to a young church in Thessalonica that Paul had to leave in a hurry. He gives them a set of short instructions to live by, and three of them go together: "Rejoice always, pray continually, give thanks in all circumstances."
+Confession is another way. It means agreeing with God about what is wrong and bringing it to him honestly. In this psalm, the writer asks for mercy, names his sin, and asks God to renew him. He wants more than relief from feeling guilty. He needs to be changed.
 
-The word for "continually" was used for a persistent cough. Not something that never stops, but something that keeps coming back. That is the picture. Prayer that runs through your day like an ongoing conversation you keep returning to. A quick thank you when something goes right. A quick help when it does not. A thought sent upward on the way to work. It does not need a special room or a special time, though those help. It is more like staying in touch with someone you are close to.
+That helps us pray more specifically. Instead of a vague apology for everything, we can name the lie, the cruel comment, or the responsibility we avoided. We don't need excuses to make God merciful. His mercy is the reason we can tell the truth.
 
-Look at the other two commands with it. "Rejoice always" and "give thanks in all circumstances." Notice it says in all circumstances, not for all circumstances. Paul is not telling you to be grateful for bad things. He is saying that in every situation there is something to thank God for, and finding it changes how you carry the situation.
+Confession also takes the people we have hurt seriously. Asking God for forgiveness doesn't replace apologizing, returning what we took, or accepting appropriate consequences. A changed heart should begin to show up in changed behavior.
 
-Then he adds, "for this is God's will for you." People often wonder what God wants them to do with their lives. Here is part of the answer, and it is available today, no matter what you are facing: stay in conversation with him, keep looking for what is good, and keep saying thank you.
+Choose one thing you need to admit today. Tell God plainly, ask for forgiveness, and ask for help to act differently. If repair is needed, consider the first responsible step.
 
-Start small. Pick a normal moment in your day and turn it into a sentence to God. Then do it again tomorrow.`,
+The aim isn't to punish yourself with a longer prayer. It is to come back into honesty with God and let that honesty shape your life. You can take your wrongdoing seriously without deciding that it is all you will ever be.`,
+        pause: 'What would honest confession include for you today, beyond simply feeling bad?',
       },
       {
-        theme: 'When you lack words',
-        hook: 'Who is praying for you when you run out of words',
-        bookId: 'romans', bookName: 'Romans', chapter: 8, verseStart: 26, verseEnd: 28,
-        explanation: `There are times when you want to pray and cannot. Grief, exhaustion, confusion, or a situation so tangled you do not even know what to ask for. Paul has a word for those moments, and it is one of the most comforting things in the Bible.
+        theme: 'You Can Ask and Surrender',
+        hook: 'Does trusting God mean you should stop asking for change?',
+        bookId: 'mark', bookName: 'Mark', chapter: 14, verseStart: 32, verseEnd: 42,
+        explanation: `Sometimes we think surrender means no longer wanting anything strongly. If we truly trust God, perhaps we should stop asking for a situation to change and simply accept it.
 
-"We do not know what we ought to pray for, but the Spirit himself intercedes for us through wordless groans." Read that again. The problem of not knowing what to say is not a problem you have to solve. God's own Spirit, living in you, takes what you cannot put into words and prays it for you. Your groan becomes a prayer because he carries it.
+In Gethsemane, Jesus prays with deep distress. He asks the Father to take away what lies ahead, and he entrusts himself to the Father's will. Both are present. He is honest about what he desires and willing to obey God.
 
-And it is a prayer that gets answered well, because "the Spirit intercedes for God's people in accordance with the will of God." You may not know what is best. He does. So your worst, most inarticulate prayer is being translated into exactly the right request.
+That gives us a different understanding of surrender. We don't have to disguise our request or pretend the outcome doesn't matter. We can ask boldly and still acknowledge that we don't see everything God sees. Trust leaves the final decision with him.
 
-Then Paul gives one of the most quoted lines in the Bible, and it belongs here on purpose. "We know that in all things God works for the good of those who love him." That does not mean everything that happens is good. Some of it is terrible. It means God is at work in all of it, weaving even the terrible parts toward something good for the people who are his. And "good," in the next verse, means becoming like Jesus. That is what he is building.
+This passage belongs to Jesus' unique path toward the cross. It isn't a reason to tell someone to remain in abuse or to treat another person's harmful demands as God's will. Following God includes taking truth, justice, and safety seriously.
 
-So if you sit down to pray today and nothing comes, that is fine. Sit there. Groan if you need to. You are not alone in the room, and someone who knows exactly what to say is already speaking on your behalf.`,
+Bring a request that matters deeply to you. Ask for the change you want, without weakening the words to sound more spiritual. Then ask God to help you trust and follow him through the answer, including if the answer is difficult to understand.
+
+You may need to pray that more than once. Jesus returned to prayer in the garden. Surrender can be something we keep practicing, with real feelings and real requests, rather than a calm sentence we manage to say once.`,
+        pause: 'What request do you want to bring honestly to God while leaving room for his wisdom?',
       },
       {
-        theme: 'A prayer of trust',
-        hook: 'The one thing David asked for while surrounded by enemies',
-        bookId: 'psalms', bookName: 'Psalms', chapter: 27, verseStart: 1, verseEnd: 8,
-        explanation: `David was in danger when he wrote Psalm 27. He talks about enemies, armies, war breaking out against him. And in the middle of it he says something surprising: "One thing I ask from the Lord, this only do I seek."
+        theme: 'Prayer Changes What We Notice',
+        hook: 'Who tends to be missing from your prayers?',
+        bookId: '1+timothy', bookName: '1 Timothy', chapter: 2, verseStart: 1, verseEnd: 6,
+        explanation: `Our prayers can gradually become as narrow as our to-do lists. We bring our deadlines, our worries, and the people closest to us. Those things matter, but they aren't the whole world God cares about.
 
-You would expect the one thing to be safety. Victory. Rescue. Instead it is this: "that I may dwell in the house of the Lord all the days of my life, to gaze on the beauty of the Lord and to seek him in his temple." Surrounded by threats, the one thing David wanted most was to be with God.
+Paul urges prayer for all people, including those in authority. He connects that wide concern with God's desire for people to be saved and know the truth. Christian prayer learns to look beyond the people whose wellbeing directly affects our own.
 
-That tells you something about how he prayed. His prayers were full of requests. He asks for help, protection, and guidance all through this psalm. But underneath the requests was a deeper desire, not for what God could give but for God himself. And he had learned that was where the confidence came from. "The Lord is my light and my salvation, whom shall I fear?" He is not fearless because the danger is gone. He is fearless because of who is with him.
+Praying for someone doesn't mean approving of every choice they make. You can ask God to give a leader wisdom, restrain harm, and protect people affected by their decisions. You can pray for a difficult neighbor without pretending the relationship is easy. Love can begin with wanting another person's real good.
 
-Verse 8 shows the back-and-forth of it. "My heart says of you, Seek his face! Your face, Lord, I will seek." God invites, David responds. Prayer here is not David launching words at a distant God. It is a conversation that God started.
+This also helps us remember that Jesus is the mediator between God and humanity: the one through whom we approach God. We aren't trying to make ourselves powerful enough to control another person's future. We are asking God to care for them in ways we can't.
 
-This is a good check for your own prayers. Requests are fine. Jesus told us to ask. But if all your prayers are requests, you can end up treating God like a service rather than a person. Try what David did. Somewhere in your prayer today, ask for God himself. Just to be near him. He says that is the one thing worth seeking, and it is the one request that is always granted.`,
+Think of someone who wouldn't usually make your prayer list. Ask for something concrete and good for them. Then pay attention to whether there is a small way you could act with care as well. Prayer won't make every relationship simple. It can make us less willing to treat other people as though they are only obstacles in our own story.`,
+        pause: 'Who could you pray for today whose needs rarely enter your attention?',
       },
       {
-        theme: 'Prayer with thanksgiving',
-        hook: 'A last word on prayer, written by a man in chains',
-        bookId: 'colossians', bookName: 'Colossians', chapter: 4, verseStart: 2, verseEnd: 6,
-        explanation: `Paul's last word on prayer in this plan comes from a man writing in chains. He is under arrest in Rome, and he ends his letter to the Colossians with a request: pray for us. Then he tells them what to pray, and it is not what you would expect.
+        theme: 'Keep the Conversation Going',
+        hook: 'How can prayer become part of an ordinary day?',
+        bookId: '1+thessalonians', bookName: '1 Thessalonians', chapter: 5, verseStart: 14, verseEnd: 24,
+        explanation: `A quiet room and an uninterrupted morning can help us pray. They can also become conditions we wait for indefinitely. Real life contains commutes, children, interruptions, tiredness, and days that begin before we feel ready.
 
-He does not ask them to pray for his release. He asks them to pray "that God may open a door for our message." He wants to keep telling people about Jesus, in prison or out. His circumstances had not changed what he cared about most.
+Paul tells the Thessalonians to pray continually and give thanks in all circumstances. Around those instructions, he writes about patience, helping the weak, and seeking good for others. Prayer belongs inside an active life of love.
 
-Before that, he gives the instruction the passage is known for: "Devote yourselves to prayer, being watchful and thankful." Three words to hold onto. Devoted means you keep at it, the way you keep at anything that matters. Watchful means you stay alert, paying attention to what is happening around you and what God might be doing in it. And thankful, again. Thankfulness shows up nearly every time Paul talks about prayer. It is the thing that keeps prayer from turning into a list of complaints.
+Praying continually doesn't mean speaking without stopping or feeling guilty whenever you think about something else. It points toward a life that keeps turning to God. A set time can support that habit, and brief prayers can carry it into the rest of the day.
 
-Then he does something interesting. He moves straight from prayer to how you talk to people. "Be wise in the way you act toward outsiders. Let your conversation be always full of grace, seasoned with salt." Prayer and everyday speech sit in the same paragraph. The way you talk to God shapes the way you talk to people.
+You might ask for patience before answering a message. Thank God when someone helps you. Admit a wrong response as soon as you notice it. Bring a person's name to him while you walk. These ordinary moments can become part of the conversation.
 
-That is a good place to end. Prayer is not a separate compartment of life. It is meant to leak into everything, your work, your conversations, your view of the people around you. Paul in chains is the proof. His circumstances were as narrow as they could get, and his prayers were still about open doors.`,
+Giving thanks in all circumstances also differs from calling every circumstance good. We can be grateful for God's care and for real kindness while still grieving what is wrong.
+
+Choose one regular moment to attach a short prayer to this week. Keep it simple enough to return to after you forget. The point is a growing relationship, not a flawless record. You now have permission to use ordinary words, bring real needs, and begin again. Keep talking to the God you are learning to know.`,
+        pause: 'What ordinary moment could become a reminder to turn toward God each day?',
       },
     ],
   },
   {
     key: 'gods-love',
-    title: "God's Love for You",
-    subtitle: 'See how deeply and personally you are loved.',
-    blurb: 'How God feels about you.',
+    title: 'Loved Before You Achieve',
+    subtitle: 'Explore grace, belonging, and the freedom to stop earning your place with God.',
+    blurb: 'For the part of you that feels not enough.',
     icon: 'heart-outline',
     days: [
       {
-        theme: 'For God so loved the world',
-        hook: 'The most famous sentence in the Bible, said quietly at night',
-        bookId: 'john', bookName: 'John', chapter: 3, verseStart: 16, verseEnd: 21,
-        explanation: `John 3:16 is on signs at football games and printed on coffee cups. It is so familiar that it is easy to forget it was first said quietly, at night, to one man.
+        theme: 'Put Down the Scorecard',
+        hook: 'Are you treating your relationship with God like a review?',
+        bookId: 'ephesians', bookName: 'Ephesians', chapter: 2, verseStart: 1, verseEnd: 10,
+        explanation: `Imagine ending every day with a review of whether you have done enough to be loved. Helpful today: a few points. Impatient again: lose several. Remembered to pray: perhaps back in credit. It would be exhausting to live in any relationship that way.
 
-His name was Nicodemus. He was a religious leader, a member of the ruling council, a man who had spent his life keeping the rules. He came to Jesus after dark, probably so no one would see. And Jesus told him he needed to start over. "You must be born again." The most religious man in the room needed to begin from scratch.
+Yet many of us approach God with an invisible scorecard. Paul gives the Ephesians a different starting point. Salvation, being rescued from sin and brought into life with God, is his gift. We receive it through faith. We can't boast that we earned it.
 
-Then Jesus explained why God was doing any of this. "For God so loved the world that he gave his one and only Son." The word "so" does not mean "so much." It means "in this way." This is how God loved the world: he gave. Love, in the Bible, is not mainly a feeling. It is something you do, usually at a cost.
+That is grace. God acts from his mercy and love toward people who need rescue, rather than waiting for them to become impressive candidates. You can take a deep breath before you have a successful day to report.
 
-And notice who it is for. "The world." Not the religious. Not the deserving. Everyone, including the man who came at night because he was ashamed to be seen.
+Paul then says we are created in Christ for good works. Those actions matter, but notice their place in the argument. We aren't doing them to purchase the rescue. They belong to the new life God gives us. Receiving love and responding to love is a very different way to live from anxiously trying to qualify for it.
 
-The next verse is the one people forget. "God did not send his Son into the world to condemn the world, but to save the world through him." Many people assume God is mainly disappointed with them. Jesus says the reason he came was not to condemn. That was never the mission. The mission was rescue.
+Today, notice when you begin calculating your value in God's eyes. If you have done wrong, admit it and make the needed change. If you have done good, give thanks. Neither moment requires restarting a competition for God's affection.
 
-If you have ever thought of God as someone you have to hide from, like Nicodemus sneaking through the dark, this is the passage for you. He came looking for you, and the reason was love.`,
+This week is about learning to live from grace. It can free us to grow because we are no longer spending all our energy proving that we deserve to begin.`,
+        pause: 'Where do you notice yourself trying to earn a place with God?',
+        readings: [{ bookId: 'titus', bookName: 'Titus', chapter: 3, verseStart: 3, verseEnd: 7, note: 'God’s mercy as the starting point of our rescue' }],
       },
       {
-        theme: 'Love beyond knowledge',
-        hook: 'A love with a width, a length, a height, and a depth',
-        bookId: 'ephesians', bookName: 'Ephesians', chapter: 3, verseStart: 14, verseEnd: 21,
-        explanation: `Paul usually prayed standing up, the way Jews did. In this passage he says, "I kneel before the Father." Something about what he was praying for brought him to his knees.
-
-He was praying for the church in Ephesus, and his request was not that they would know more facts about God. It was that they would have "power, together with all the Lord's holy people, to grasp how wide and long and high and deep is the love of Christ." He is describing love with dimensions, like a building you could walk around and never reach the end of.
-
-Then he says the strange thing. He prays they would "know this love that surpasses knowledge." How do you know something that is beyond knowing? Paul means there is a difference between knowing about love and knowing love. You can read a book about swimming, or you can get in the water. He is praying that they get in.
-
-Notice too that he says "together with all the Lord's holy people." This is not something you fully grasp alone. Other people see sides of God's love that you do not, and you see sides they miss. It takes all of us to get the size of it.
-
-He also prays that they would be "rooted and established in love." Rooted is a plant. Established is a building with a foundation. Both are pictures of something that holds when weather hits. Being loved by God is meant to be the ground under you, not a nice thought you visit now and then.
-
-Paul ends by saying God can do "immeasurably more than all we ask or imagine." That is the size of the love. Whatever you think it is, it is bigger.`,
-      },
-      {
-        theme: 'While we were still sinners',
-        hook: 'Exactly when God decided you were worth dying for',
-        bookId: 'romans', bookName: 'Romans', chapter: 5, verseStart: 6, verseEnd: 11,
-        explanation: `When did God decide you were worth dying for? Paul answers that question with a time stamp.
-
-"At just the right time, when we were still powerless, Christ died for the ungodly." Then, in case you missed it: "While we were still sinners, Christ died for us." Not after we improved. Not once we showed promise. While we were still in the middle of it.
-
-Paul knows this is hard to believe, so he compares it to how people normally work. "Very rarely will anyone die for a righteous person, though for a good person someone might possibly dare to die." We can imagine sacrificing for someone who deserves it. A hero, a good friend, a child. But God "demonstrates his own love for us in this": he did it for people who were, at the time, his enemies. That is the word Paul uses in verse 10. Enemies.
-
-This matters because a lot of people quietly believe God's love is conditional. He loves me when I am doing well. He backs off when I fail. This passage says the love was proven at the lowest possible point, before you had done a single thing right. If it started there, it is not going to be withdrawn because you had a bad week.
-
-Paul then draws the conclusion. If God did the hard part, reconciling you while you were an enemy, "how much more" will he take care of you now that you are his friend? The hardest thing has already been done.
-
-The passage ends with a word people do not usually associate with religion: "we also boast in God." Not in ourselves. In him. Because the love was never earned, it cannot be lost, and that is something worth being glad about out loud.`,
-      },
-      {
-        theme: 'The Father runs to meet you',
-        hook: 'The only story where God is pictured running',
+        theme: 'Come Out of Hiding',
+        hook: 'What do you expect God to do when you come back?',
         bookId: 'luke', bookName: 'Luke', chapter: 15, verseStart: 11, verseEnd: 24,
-        explanation: `This story is often called the Prodigal Son, but the son is not the main character. The father is.
+        explanation: `After you have let someone down, returning can feel harder than staying away. You rehearse an apology and imagine their disappointment. Perhaps they will let you back, but things will always feel colder now.
 
-A younger son asks for his inheritance early. In that culture, that was like saying, "I wish you were dead." Shockingly, the father gives it to him. The son leaves, wastes everything, and ends up feeding pigs, which for a Jewish boy was about as low as it gets. He decides to go home, and he rehearses a speech. He will ask to be a hired servant. He assumes sonship is gone for good.
+Jesus tells a story about a son who wastes what his father has given him and decides to return home. Before he delivers his entire prepared speech, his father runs to meet him, embraces him, and welcomes him as a son.
 
-Then comes the line the whole story turns on. "While he was still a long way off, his father saw him and was filled with compassion for him; he ran to his son." Elderly men in the ancient Middle East did not run. It was undignified. You would have to hitch up your robe and show your legs. This father does not care. He runs.
+The story shows the joy of receiving someone who was lost. It doesn't pretend the son's choices were harmless. He recognizes that he has sinned, and he comes home. But the father's response is more generous than the reduced place the son planned to request.
 
-The son starts his speech, and the father cuts him off. He never gets to the part about being a servant. Instead the father calls for a robe, a ring, and sandals. Each one meant something. The robe was honor. The ring was authority, the family seal. Sandals were what sons wore; servants went barefoot. Before the boy could finish apologizing, he had been fully restored.
+That is a helpful correction to the idea that repentance means persuading God to be kind. Repentance is turning back toward him, admitting the wrong direction and beginning to take a different one. We come because his mercy makes returning possible.
 
-Jesus told this story to religious leaders who were upset that he ate with sinners. His point was simple: this is what God is like. He is not waiting with folded arms for you to prove yourself. He is watching the road, and when he sees you, he runs.
+You may have been absent from prayer or carrying something you don't want to admit. You don't need to spend another week inventing the perfect apology. Begin with the truth and ask for forgiveness.
 
-If you have been rehearsing a speech about why you do not deserve to come back, you can stop. He is not going to let you finish it.`,
+Human relationships can also need repair, boundaries, and time; this story doesn't erase those responsibilities. It does show the character of the God Jesus invites us to approach. Returning to him is a reason for joy. You can take that first step before you feel worthy of the welcome.`,
+        pause: 'What are you expecting from God that makes returning to him feel difficult?',
       },
       {
-        theme: 'Called children of God',
-        hook: 'The name God calls you that the world does not',
-        bookId: '1+john', bookName: '1 John', chapter: 3, verseStart: 1, verseEnd: 3,
-        explanation: `John was the disciple who leaned against Jesus at the last supper. By the time he wrote this letter he was very old, and he still could not get over one thing. "See what great love the Father has lavished on us, that we should be called children of God!" And then, as if he can hear someone doubting it: "And that is what we are!"
+        theme: 'When Someone Else Gets Grace',
+        hook: 'Why can another person’s welcome feel unfair?',
+        bookId: 'luke', bookName: 'Luke', chapter: 15, verseStart: 25, verseEnd: 32,
+        explanation: `It is possible to love the idea of grace until someone else receives it. Especially someone who has done less work, made worse choices, or received attention while your faithfulness went unnoticed.
 
-The word "lavished" is deliberate. It is not measured out. It is poured on without concern for waste.
+The older brother in Jesus' story is angry about the celebration for his brother. He describes his years of service and compares what each of them has received. He has remained at home, but he speaks as though life with his father were an unpaid debt.
 
-But focus on the name. Children of God. Not servants, not followers, not members. Children. In the ancient world, being someone's child gave you an identity, an inheritance, and a place at the table that could not be revoked. John says that is now who you are. It is not a title you are working toward. It is what you are called, and what you are.
+The father comes out to him too. His response reminds the older son of their relationship and invites him to share the joy of his brother's return. Both sons need to receive the father's love, although their struggles look different.
 
-That has a cost, and John is honest about it. "The reason the world does not know us is that it did not know him." If your identity comes from God, the people around you will not always understand you. The world has other names for people. Successful, failed, attractive, ordinary. None of those are the name God uses.
+This can reveal something uncomfortable in us. We may be obeying God partly to establish that we deserve more than other people. When they receive kindness, it threatens the arrangement we thought we had earned.
 
-Then John looks ahead. "What we will be has not yet been made known. But we know that when Christ appears, we shall be like him." You are a child of God now, and you are still becoming what that means. The story is not finished.
+Grace doesn't make faithfulness pointless or wrongdoing unimportant. It does challenge the idea that God's love is a prize that becomes less valuable when he offers it to someone else. Another person's welcome doesn't reduce your belonging.
 
-Finally, he says that hope changes how you live. Not out of fear, but because when you know whose you are, you start to act like it. Today, try letting God's name for you be the loudest one.`,
+Notice one comparison that has been making you resentful. Tell God about it honestly. Then consider what it would mean to receive his love without using someone else's failures to prove your worth. You are allowed to enjoy being close to him, rather than keeping a record of why you deserve more.`,
+        pause: 'Whose experience of kindness has been making you compare rather than rejoice?',
       },
       {
-        theme: 'What love looks like',
-        hook: 'The love chapter — read this time as a letter about you',
-        bookId: '1+corinthians', bookName: '1 Corinthians', chapter: 13, verseStart: 1, verseEnd: 13,
-        explanation: `1 Corinthians 13 gets read at weddings, but it was not written for one. Paul wrote it to a church that was fighting. The Corinthians were arguing about who had the most impressive spiritual gifts, who followed the best teacher, and who deserved more honor. Into that mess Paul dropped a description of love.
+        theme: 'You Are Allowed to Belong',
+        hook: 'Do you feel like a guest who could overstay with God?',
+        bookId: 'romans', bookName: 'Romans', chapter: 8, verseStart: 14, verseEnd: 17,
+        explanation: `Being welcomed once and feeling that you belong are different experiences. A guest watches for signs that it is time to leave. A child can ask for help, open a conversation, and expect the relationship to continue beyond a good afternoon.
 
-"Love is patient, love is kind. It does not envy, it does not boast, it is not proud." Read the whole list and you will notice something. Every line is about how love treats other people, especially difficult ones. Patience is only needed when someone is slow. Not keeping a record of wrongs only matters when there are wrongs to record.
+Paul uses the language of adoption to describe believers' relationship with God. Through the Spirit, they address him as Father. They are his children and heirs with Christ. This is stronger language than being tolerated at a distance.
 
-A useful exercise is to read the passage with "Jesus" in place of "love." Jesus is patient. Jesus is kind. Jesus does not envy or boast. Jesus keeps no record of wrongs. Jesus always protects, always trusts, always hopes, always perseveres. Every line holds. This is not just a description of an ideal. It is a description of a person, and of how that person treats you.
+Christian belonging rests in what God has done through Jesus. It isn't an award for naturally confident or religious people. The Spirit leads us into a relationship in which we can approach God as our Father, rather than living as though fear must drive every interaction.
 
-Then try it with your own name. Most of us do not get far before it stops being true. That is the point Paul was making to the Corinthians. Their spiritual gifts were impressive, but without love, he says, they were "a resounding gong or a clanging cymbal." Noise.
+That doesn't mean we always feel secure, or that being God's children protects us from suffering. Paul mentions suffering with Christ in the same passage. Belonging continues through difficult experiences; it isn't proved by their absence.
 
-The good news is where this chapter sits in the Bible: right after a chapter about being one body. Love like this is not something you produce by trying harder. It grows in people who are being loved this way. You learn patience by being treated patiently. Read it once more, as a letter about how God treats you.`,
+You might need time for this truth to feel familiar. Start by noticing how you approach God when you need something. Do you speak as though your presence is an inconvenience? Do you feel you must make a good case before he will care?
+
+Today, try beginning your prayer with the relationship Jesus makes possible. Address God as Father and tell him what you need. You can be respectful without keeping yourself at a distance. Children have things to learn, but they are still children while they learn them.`,
+        pause: 'What might change in your prayers if you believed you belonged with God?',
       },
       {
-        theme: 'God is love',
-        hook: 'What a love with no fear left in it feels like',
-        bookId: '1+john', bookName: '1 John', chapter: 4, verseStart: 9, verseEnd: 19,
-        explanation: `"God is love." Three words, and they are easy to make sentimental. John does not. He anchors them to something specific. "This is how God showed his love among us: He sent his one and only Son into the world that we might live through him."
+        theme: 'Correction Is Not Rejection',
+        hook: 'Can God love you and still ask you to change?',
+        bookId: 'hebrews', bookName: 'Hebrews', chapter: 12, verseStart: 5, verseEnd: 11,
+        explanation: `If love means approving of everything, then correction will always feel like rejection. The moment someone points out a problem, we hear that we have lost our place with them.
 
-Then he goes further. "This is love: not that we loved God, but that he loved us and sent his Son as an atoning sacrifice for our sins." An atoning sacrifice is a gift that deals with what stands between two people. John is saying that love is not first our warm feeling toward God. It is God acting first, at a cost, to remove what separated us. Everything else follows from that.
+Hebrews describes God's discipline as part of his care for his children. Discipline here includes training that helps them share in his holiness, learning to live in a way that reflects his goodness. The goal is growth, even when the process is uncomfortable.
 
-Which is why John can write the sentence this plan has been building toward: "We love because he first loved us." The order matters. You do not love God in order to be loved by him. You are loved, and love is what grows in a person who knows it.
+We need to read this carefully. The passage doesn't authorize cruel parenting, spiritual control, or someone claiming that their harmful behavior is God's correction. Nor can we look at every painful event and confidently announce which mistake God is punishing. The point is that God's commitment to his children includes forming them.
 
-Then John says something practical. "There is no fear in love. But perfect love drives out fear, because fear has to do with punishment." Many people relate to God with a low, constant fear. Am I doing enough? Is he disappointed? Will I be found out? John says love, once you really believe it, pushes that fear out of the room. Not because you have gotten your act together, but because the punishment you were afraid of has already been dealt with.
+Grace therefore gives us a reason to be teachable. We can discover that we were wrong without deciding we are unwanted. Scripture may challenge an excuse. A trustworthy person may name a pattern we have avoided. We can consider the correction honestly and act on what is true.
 
-This is the last day, so here is where it lands. God's love is not something you have to earn, maintain, or protect. It came first, it came at a cost, and it is aimed at you. When that sinks in, fear starts to leave, and love starts to show up in how you treat everyone else.`,
+Think about one area in which you have become defensive. Is there something specific you need to learn or change? Ask God for the courage to face it without turning it into a verdict on your entire worth.
+
+You are loved as someone who can grow. God's kindness doesn't leave you trapped in every familiar habit. It gives you a secure reason to become more honest, more responsible, and more willing to learn.`,
+        pause: 'What correction could you consider more honestly if you did not hear it as rejection?',
+      },
+      {
+        theme: 'Love Becomes Something We Do',
+        hook: 'How does receiving God’s love change an ordinary relationship?',
+        bookId: '1+john', bookName: '1 John', chapter: 4, verseStart: 7, verseEnd: 12,
+        explanation: `Being told to love people can sound like another demand on a tired person. Be more patient. Give more. Care better. If that is all we hear, we may end up performing kindness while becoming resentful underneath.
+
+John begins somewhere else: love comes from God, and God has shown his love by sending his Son. Our love for others is a response to being loved first. We receive before we are asked to give.
+
+This doesn't mean waiting until we feel wonderfully loved before doing anything difficult. It means remembering the source and reason for Christian love. We are learning to treat others with the kind of generosity God has shown us. Their usefulness, success, or ability to repay us isn't the measure of their value.
+
+That can make love quite ordinary. We listen without preparing our defense. We give someone credit. We help with a task no one will notice. We speak truthfully and kindly when silence would be easier.
+
+Love also needs wisdom. It doesn't require giving someone unlimited access to hurt you or agreeing to every request. Wanting a person's good can include a clear boundary and an honest no.
+
+Choose one relationship to bring before God today. First, thank him for a specific way he has shown you kindness. Then consider one concrete way to express love in that relationship. You don't need a grand gesture. The love you have received can take a practical form in the next conversation.`,
+        pause: 'What is one concrete way you could respond to God’s love in how you treat someone today?',
+      },
+      {
+        theme: 'Loved on an Ordinary Tuesday',
+        hook: 'What remains true when you no longer feel inspired?',
+        bookId: 'romans', bookName: 'Romans', chapter: 8, verseStart: 31, verseEnd: 39,
+        explanation: `An encouraging week can leave you feeling closer to God. Then an ordinary day arrives and you feel very little. The reading seems familiar. Prayer is distracted. You wonder whether the closeness was real.
+
+Paul grounds confidence in God's love in something steadier than our feelings. He points to God giving his Son, to Christ's death and resurrection, and to Christ interceding for his people. His conclusion is that nothing in creation can separate them from God's love in Christ Jesus.
+
+The passage names real hardships. Trouble, deprivation, danger, and death aren't evidence that God's love has failed. Paul is writing about a love that holds through them, rather than promising they will never happen.
+
+Your emotional life will change too. Some days you will find it easy to receive this truth. Other days you may need to read it slowly and ask for help believing it. A quiet feeling doesn't overturn what Jesus has done.
+
+As this week ends, take one truth with you: you are invited to live from God's love, rather than spend each day trying to manufacture it. Let that shape both repentance when you do wrong and gratitude when you do good.
+
+You can keep a small reminder somewhere you will see it during an ordinary week. God has shown his love in Jesus. Return to that fact when your inner scorecard reappears. There is more growing to do, and love is the place from which you can begin again.`,
+        pause: 'Which truth about God’s love do you want to remember on days when you do not feel it?',
       },
     ],
   },
   {
     key: 'start-at-beginning',
-    title: 'Start at the Beginning',
-    subtitle: 'The big story of the Bible, from creation to the risen Christ.',
-    blurb: 'New here? Walk the whole arc.',
+    title: 'The Story You Belong In',
+    subtitle: 'Follow the Bible’s big story and discover what it says about God, you, and the world.',
+    blurb: 'Understand how the Bible fits together.',
     icon: 'book-outline',
     days: [
       {
-        theme: 'In the beginning, God',
-        hook: 'The four words the whole Bible opens with',
-        bookId: 'genesis', bookName: 'Genesis', chapter: 1, verseStart: 1, verseEnd: 13,
-        explanation: `The Bible opens with four words: "In the beginning, God." Before there is anything else, there is him.
-
-Notice what Genesis does not do. It does not argue that God exists. It does not explain where he came from. It just starts with him, already there, and gets to work. Other ancient peoples had creation stories too, and in most of them the world came out of a battle. Gods fought, one won, and the earth was made from the wreckage. Genesis tells a completely different kind of story. One God, unhurried, speaks, and things come to be. "Let there be light," and there was light.
-
-That tells you what the Bible thinks about the world. It is not an accident, and it is not the leftover of a war. It was spoken into existence on purpose by someone who knew what he was doing.
-
-Watch the pattern in these verses. First the earth is "formless and empty." Then God brings order to the chaos: light separated from dark, waters gathered, dry land appearing. And after each step, the same verdict: "God saw that it was good." Good. The physical world, the ordinary stuff you can touch, is declared good by the one who made it.
-
-That matters more than it might seem. Some religions treat the physical world as a prison to escape. The Bible starts by calling it good. Your body, food, water, sunlight, work: none of these are beneath God's attention. He made them and liked them.
-
-We are going to walk through the whole story in ten days. It starts here, with a God who was there before anything, who makes things on purpose, and who calls what he makes good. Hold onto that. Everything that goes wrong later goes wrong against this background.`,
-      },
-      {
-        theme: 'Made in his image',
-        hook: 'The one thing in all creation stamped with God\'s own image',
+        theme: 'Worth Is Where We Begin',
+        hook: 'What gives a person value before they have achieved anything?',
         bookId: 'genesis', bookName: 'Genesis', chapter: 1, verseStart: 26, verseEnd: 31,
-        explanation: `After making light, sky, land, sea, plants, and animals, God does one more thing, and the language changes. Every other time he said, "Let there be." Now he says, "Let us make mankind in our image."
+        explanation: `Most of us learn early how people get valued: be useful, attractive, successful, or easy to like. Even if we reject those standards in theory, we can still use them on ourselves before breakfast.
 
-That phrase, the image of God, is one of the most important ideas in the Bible, and it helps to know what it meant to the first readers. In the ancient world, a king could not be everywhere in his empire. So he set up images of himself, statues, in distant provinces. The statue said: this territory belongs to the king, and he is represented here.
+The Bible begins with a different account of human worth. God makes human beings in his image and calls his creation very good. Before there is a career, a reputation, or a religious achievement, there is a person made by God.
 
-Genesis says every human being is that. Not statues of stone, but living representatives of God, placed in his world to reflect him and look after it. Be fruitful, fill the earth, rule over it. Not rule as in exploit, but rule as in care for, the way God has just been doing.
+Being made in God's image means that human life has a dignity we didn't invent and can't award selectively. It also comes with a task: humanity is given responsibility within creation. We are meant to represent God's good care in how we live in his world.
 
-Two things follow from this. First, it applies to everyone. "Male and female he created them." Not just kings, not just one race or one gender. Every person you will meet today carries God's image, including the ones who are hard to like. That idea is the root of nearly everything the Bible says about human dignity.
+This is the starting point of the Bible's story. Wrongdoing will matter deeply, but it isn't the first thing the Bible says about us. We are created by God, with worth and purpose. That changes the questions we ask. Instead of only asking how to become more impressive, we can ask how to care faithfully for what God has entrusted to us.
 
-Second, it means you were made for something. You are not a random arrangement of atoms that happened to become aware of itself. You were designed to reflect God and to take part in his work in the world. That is a heavy thing to carry, and a good one.
-
-And when God looked at all of it, humans included, the verdict went up a notch: "It was very good." That is what you were, before anything went wrong. Tomorrow we find out what did.`,
+Today, notice someone you are tempted to judge by their usefulness, including yourself. Remember that being made in God's image comes before those comparisons. Then choose one small way to treat that person with dignity. The Bible's opening claim about humanity becomes meaningful when it changes how we see an actual human being.`,
+        pause: 'Where have you been measuring human worth by achievement or usefulness?',
+        readings: [{ bookId: 'james', bookName: 'James', chapter: 3, verseStart: 7, verseEnd: 10, note: 'Why being made in God’s likeness changes how we speak to people' }],
       },
       {
-        theme: 'What went wrong',
-        hook: 'The question God asks people who hide from him',
+        theme: 'Why We Hide',
+        hook: 'Why is admitting wrong often harder than doing it?',
         bookId: 'genesis', bookName: 'Genesis', chapter: 3, verseStart: 1, verseEnd: 13,
-        explanation: `Something is clearly wrong with the world. Genesis 3 is the Bible's explanation of what happened, and it is more subtle than most people remember.
+        explanation: `Think about the small moves we make after doing something wrong. We leave out a detail. We explain what the other person did first. We stay busy so there is no time to discuss it. Hiding rarely requires a physical hiding place.
 
-It starts with a question. The serpent does not tell Eve to disobey. He asks, "Did God really say you must not eat from any tree in the garden?" That is not what God said. God had given them every tree but one. The serpent twists a generous command into a stingy one, and gets Eve thinking of God as someone holding out on her.
+In Genesis, the first humans distrust God's instruction, take what he has forbidden, and then hide. When questioned, blame follows. The story shows sin damaging trust in God and honesty between people. It is a pattern we can recognize in ourselves.
 
-Then comes the real lie: "You will not certainly die. God knows that when you eat of it your eyes will be opened, and you will be like God." In other words, God is not good. He is keeping something from you. You would be better off deciding for yourself.
+Sin is more than accidentally breaking an unfamiliar rule. At its root is a decision to go our own way rather than trust God's goodness and authority. The results spread outward. We hurt others and then build defenses that make repair harder.
 
-That is the root of it. Before anyone eats anything, trust has been broken. Sin in the Bible is not first about breaking rules. It is about deciding you cannot trust God's goodness and taking things into your own hands.
+God's questions bring the people into the open. There are consequences, and the rest of the Bible will unfold God's response to the brokenness introduced here. For now, notice how quickly wrongdoing turns into hiding, and how little hiding actually repairs.
 
-Look at what happens next. They hide. The first thing shame does is make you run from the one person who could help. And look at what God does. He comes looking. "Where are you?" He knew the answer. The question was for them, an invitation to come out of hiding.
-
-The rest of the chapter is blame: the man blames the woman, the woman blames the serpent. It all sounds very familiar. But hold onto the question. The first thing God did when people broke the world was go find them. The rest of the Bible is that search, continued.`,
+You don't need to blame yourself for everything that is wrong in your life. But where you do have responsibility, honesty is a better beginning than a convincing excuse. Name one thing you have been avoiding. Ask God for the courage to tell the truth about your part. We need help because the problem is real, and telling the truth makes it possible to receive that help.`,
+        pause: 'What is one situation in which you could stop defending yourself and take honest responsibility?',
       },
       {
-        theme: 'A promise to Abraham',
-        hook: 'One old man\'s journey that changed every family on earth',
+        theme: 'Blessed for Someone Else',
+        hook: 'What if God’s gifts are meant to reach beyond you?',
         bookId: 'genesis', bookName: 'Genesis', chapter: 12, verseStart: 1, verseEnd: 9,
-        explanation: `After the garden, things get worse fast. Murder, violence, a flood, a tower built out of human pride. By Genesis 12 you might wonder if God is going to give up on the whole project. Instead he speaks to one old man.
+        explanation: `It is natural to ask what faith will do for our own lives. Will it give me peace, direction, or a stronger sense of purpose? Those are understandable questions. The Bible also teaches us to ask who else might benefit from what God gives us.
 
-Abram was seventy-five, living in a city in what is now Iraq, with no children. God told him to leave. "Go from your country, your people and your father's household to the land I will show you." Not even a destination. Just go, and I will show you.
+God calls Abram to leave what is familiar and promises to bless him. The promise reaches beyond one man's future: through him, all the families of the earth will be blessed. God begins a particular relationship with a purpose that includes others.
 
-Then God made promises. A land. A great nation. A great name. And this one, which turns out to be the hinge of the whole Bible: "All peoples on earth will be blessed through you."
+A blessing is a gift of God's goodness. In this passage, being blessed also brings a calling to become a blessing. Abram is part of a larger story than personal success. Later, the Bible will connect God's promises to Abraham with the good news of Jesus reaching the nations.
 
-Read that again. The problem in Genesis 3 was that the whole earth got broken. God's answer starts with one family, but the goal was never just one family. Through Abram, everyone would be blessed. The rest of the Bible is this promise being kept, slowly, through his descendants, all the way to one particular descendant born in Bethlehem two thousand years later.
+This helps us hold our own gifts differently. Time, ability, money, hospitality, and experience can become ways to serve. We don't need to be wealthy or influential before our lives can bring good to someone else.
 
-What did Abram do? "So Abram went, as the Lord had told him." He did not have proof. He had a promise and a voice, and he packed up his life on the strength of it. The New Testament later calls this faith and holds him up as the example: he "did not know where he was going," but he went.
-
-Faith, in the Bible, is not believing hard enough. It is trusting someone enough to act on what he said. Abram is where that starts, and where God's rescue plan for the world gets its first foothold.`,
+Look at something you already have rather than something you wish you had. Perhaps you know how to do a task someone finds difficult. Perhaps you have room at a table or time for a conversation. Ask how that gift could benefit a particular person today. Learning to trust God includes learning that his goodness doesn't need to stop with us.`,
+        pause: 'What have you been given that could become a practical good for someone else?',
       },
       {
-        theme: 'The Lord rescues his people',
-        hook: 'Trapped between an army and the sea — then this',
-        bookId: 'exodus', bookName: 'Exodus', chapter: 14, verseStart: 13, verseEnd: 22,
-        explanation: `Four hundred years after Abraham, his descendants were slaves in Egypt. God sent Moses, sent plagues, and finally the people walked out free. Then they looked back and saw Pharaoh's army coming after them, and looked forward and saw the sea. There was nowhere to go.
+        theme: 'Rescue Comes Before the Rules',
+        hook: 'Why do the commandments begin by remembering a rescue?',
+        bookId: 'exodus', bookName: 'Exodus', chapter: 20, verseStart: 1, verseEnd: 17,
+        explanation: `If you open the Bible expecting a list of requirements, the Ten Commandments can seem to confirm your suspicion. Follow these rules and perhaps God will decide you are worth helping.
 
-The people panicked, which is understandable. Moses said something that has been quoted in tight spots ever since: "Do not be afraid. Stand firm and you will see the deliverance the Lord will bring you today. The Lord will fight for you; you need only to be still."
+But notice how the passage begins. God identifies himself as the one who brought Israel out of slavery in Egypt. The rescue has already happened. These instructions are given to people he has delivered, teaching them how to live in relationship with him and one another.
 
-Then God did what no one expected. The sea opened, the people walked through on dry ground, and the army that followed them was gone.
+The order is important. Obedience is a response to God's action, rather than the price Israel paid to escape slavery. The commands also concern real relationships: worship, rest, family, truthfulness, property, and human life. God cares about what freedom becomes in everyday practice.
 
-This event became the center of Israel's memory. When later writers wanted to say who God is, they said: the one who brought us out of Egypt. It is the pattern of rescue the whole Bible keeps returning to. Trapped people, no way out, God makes a way.
+Christians read these commands as part of the larger Bible story, fulfilled in Christ and applied through his teaching. They still show us that God's care includes a moral shape for life. A relationship with him can't remain separate from how we treat people.
 
-Notice the order of things here, because it matters for everything that follows. God rescued Israel before he gave them any laws. The Ten Commandments come later, at Mount Sinai. They were not the price of admission. They were instructions for people who had already been saved. Rescue first, then a way to live. That order never changes in the Bible, all the way to Jesus.
+We often want either acceptance without change or rules that let us earn acceptance. Scripture gives us a more demanding and more generous picture: God rescues, and his rescued people learn to live differently.
 
-Notice also what the people contributed to their own rescue: nothing. They stood there. "You need only to be still." There are moments in life where the most faithful thing you can do is stop striving and let God be the one who fights.`,
+As you read, choose one command that touches an ordinary part of your week. Consider whose good it protects. That question can help you see obedience as a response to God's care, rather than an arbitrary test of how religious you can be.`,
+        pause: 'Which command becomes clearer when you consider whose wellbeing it protects?',
       },
       {
-        theme: 'A Savior promised',
-        hook: 'A birth announcement written seven centuries early',
-        bookId: 'isaiah', bookName: 'Isaiah', chapter: 9, verseStart: 2, verseEnd: 7,
-        explanation: `Seven hundred years before Jesus was born, a prophet named Isaiah lived in Jerusalem during a frightening time. The Assyrian empire was swallowing nations one by one, and the northern part of Israel, the region around Galilee, had just been crushed. It was dark, and everyone knew it.
+        theme: 'Faith Has Neighbors',
+        hook: 'Can worship be sincere if we ignore how we treat people?',
+        bookId: 'isaiah', bookName: 'Isaiah', chapter: 1, verseStart: 10, verseEnd: 20,
+        explanation: `It is possible to be busy with religious activity and still avoid the thing God is asking us to face. We attend, sing, read, and pray while making peace with unfairness in the rest of our lives.
 
-Into that darkness Isaiah writes: "The people walking in darkness have seen a great light; on those living in the land of deep darkness a light has dawned." And he says where it will happen: the land of Zebulun and Naphtali, by the sea, Galilee of the nations. That was the worst-hit region. He says the light shows up there first.
+Through Isaiah, God confronts people whose worship sits alongside serious wrongdoing. He tells them to turn from evil, seek justice, correct oppression, and care for vulnerable people. The issue isn't that worship itself is worthless. It is that worship can't serve as a cover for refusing God's ways.
 
-Then comes the announcement: "For to us a child is born, to us a son is given, and the government will be on his shoulders." A birth announcement, written centuries early. The child is given four names, and each one is bigger than any human king. Wonderful Counselor. Mighty God. Everlasting Father. Prince of Peace. A child called Mighty God. Isaiah's readers would have had no idea how to make sense of that.
+The prophets are God's messengers calling his people back to faithfulness. They help us see that sin includes more than private habits. It includes the ways people use power, withhold justice, and overlook those who need protection.
 
-Then the promise that his reign would have no end, and this line: "The zeal of the Lord Almighty will accomplish this." Not human effort. God's own determination.
+This matters when we imagine spiritual growth as simply feeling closer to God during a quiet moment. A growing relationship with him should make us more honest and attentive outside that moment. Prayer belongs beside fair treatment, not in place of it.
 
-When Jesus began his public ministry, Matthew's Gospel says where he started: Galilee, in the land of Zebulun and Naphtali. Matthew quotes this exact passage and says, this is that. The light showed up where Isaiah said it would.
+You aren't responsible for solving every injustice today. Begin with the relationships and responsibilities you actually have. Is someone being ignored? Are you benefiting from an arrangement you know is unfair? Is there a person whose needs you keep explaining away?
 
-We are at the point in the story where the promise to Abraham is getting specific. A child. A name. A place. Tomorrow, Isaiah describes what that child would have to do.`,
+Ask God to help you see clearly, then take one appropriate action. A corrected payment, an honest report, or speaking up for someone can be part of worship taking its proper place in a whole life.`,
+        pause: 'Where might your treatment of someone need to catch up with the faith you express?',
       },
       {
-        theme: 'He carried our sorrows',
-        hook: 'A portrait of the cross, painted centuries before it',
-        bookId: 'isaiah', bookName: 'Isaiah', chapter: 53, verseStart: 3, verseEnd: 6,
-        explanation: `Isaiah 53 is one of the strangest chapters in the Old Testament, because it reads like an eyewitness account of the crucifixion, and it was written seven hundred years before it happened.
+        theme: 'More Than Trying Harder',
+        hook: 'What do we need when knowing better has not changed us?',
+        bookId: 'ezekiel', bookName: 'Ezekiel', chapter: 36, verseStart: 22, verseEnd: 28,
+        explanation: `Most of us know the experience of making a sincere promise and breaking it. We meant to be patient. We meant to tell the truth. We knew what was right, and knowing didn't seem to be enough.
 
-The chapter describes a servant of God who is "despised and rejected by mankind, a man of suffering, and familiar with pain." He is not impressive to look at. People turn away from him. Then comes the explanation of why he suffers, and it is not what anyone would expect from a hero. "Surely he took up our pain and bore our suffering." "He was pierced for our transgressions, he was crushed for our iniquities." "The Lord has laid on him the iniquity of us all."
+The Bible's story reaches that problem repeatedly. God's people receive his instructions and still turn away. In today's passage, spoken to Israel, God promises cleansing, a new heart, and his Spirit within them. He will act to renew them from the inside.
 
-That is the idea of substitution. Someone taking a punishment that belonged to someone else. And Isaiah is clear about who the someone else is: "We all, like sheep, have gone astray, each of us has turned to our own way." All of us. Everyone since Genesis 3.
+In the Bible, the heart includes our desires, decisions, and loyalties. A new heart means more than learning a few better techniques. God's people need him to change what they love and the direction in which they live. Christians understand this promise as part of the story that leads to the new life Jesus gives through the Spirit.
 
-Then the line that turns the whole thing: "by his wounds we are healed." His wounds. Our healing. The cost lands on him and the benefit lands on us.
+This doesn't make our choices irrelevant. The promised change leads toward obedience. But it tells us why self-improvement alone can't carry the whole weight of Christian living. We need God's forgiveness and ongoing work in us.
 
-This was such a puzzling chapter that Jewish readers argued for centuries about who it could mean. In the book of Acts, an official from Ethiopia is reading this very passage in his chariot and asks, "Who is the prophet talking about?" Philip, one of the early Christians, starts right there and tells him about Jesus.
-
-We are three days from the end of this plan, and the story is about to arrive in Bethlehem. But before it does, Isaiah wanted you to know what the child was born to carry.`,
+Where have you been relying entirely on another forceful promise to yourself? Bring that pattern to God. Ask for help with the desire beneath the behavior, and take the practical step that is yours to take. You can remove an opportunity for wrongdoing, seek accountability, or make an apology. Those actions can become responses to God's help, rather than attempts to prove you no longer need any.`,
+        pause: 'What pattern in your life needs God’s help at the level of desire, not just willpower?',
       },
       {
-        theme: 'The Savior is born',
-        hook: 'The promise finally arrives — in a feeding trough',
-        bookId: 'luke', bookName: 'Luke', chapter: 2, verseStart: 1, verseEnd: 14,
-        explanation: `Luke is careful to tell you when this happened. Caesar Augustus was emperor. Quirinius governed Syria. There was a census. This is not "once upon a time." It is a specific year, in a specific empire, and the most powerful man in the world had ordered everyone to be counted.
+        theme: 'God Comes Near',
+        hook: 'Why did God enter human life instead of sending more advice?',
+        bookId: 'john', bookName: 'John', chapter: 1, verseStart: 1, verseEnd: 18,
+        explanation: `Advice can be helpful, but there are moments when what we need most is for someone to come. A message about caring is different from a person showing up and sharing our situation.
 
-That census is what got Joseph and Mary to Bethlehem, ninety miles from home, with Mary about to give birth. Bethlehem was the town of David, the town the prophet Micah had named centuries earlier as the birthplace of the coming ruler. Caesar's tax policy delivered them there on schedule. God used the emperor's paperwork.
+John opens his account of Jesus with the claim that the Word was with God and was God, and that the Word became flesh. Christians call this the incarnation: God the Son becoming truly human. Jesus is God's own coming among us.
 
-There was no room, so the baby was laid in a manger, an animal feeding trough. The child Isaiah called Mighty God arrived in a barn.
+This is a major turn in the Bible's story. The God who creates, calls, rescues, and promises renewal enters human life. John says that Jesus makes the Father known. We learn God's character by paying attention to him, including his grace and his truth.
 
-Then the angels appear, and listen to their words. "A Savior has been born to you; he is the Messiah, the Lord." Every one of those titles was one Caesar Augustus claimed for himself. Savior. Lord. Bringer of peace. The Roman empire had inscriptions calling the emperor's birthday "good news" for the world. And here is an angel using the same language about a baby in a feeding trough, and telling shepherds instead of senators.
+The incarnation also tells us that ordinary human life isn't beneath God's attention. Jesus' humanity is real. Christianity doesn't invite us to escape being human in order to get close to God. It invites us to know God through the Son who became human for us.
 
-The message is clear if you have been following the story. The real king has come. Not in Rome, in Bethlehem. Not to a palace, to a stable. Not announced to the powerful, but to workers on a night shift.
+As you read, resist turning Jesus into only an inspirational teacher. John is making a larger claim. Consider what it means for the questions you have brought to this plan. God has made himself known through a person we can listen to and learn from.
 
-This is where the promise to Abraham, the pattern of rescue from Egypt, and the words of Isaiah all come together in one place. The child has been born. Two days from now, we see what he came to do.`,
+Choose one thing about Jesus to pay closer attention to: how he welcomes, what he challenges, or what he says about his Father. The story becomes personal as we begin to know the one at its center.`,
+        pause: 'What does God coming near in Jesus change about how approachable you imagine him to be?',
       },
       {
-        theme: 'He laid down his life',
-        hook: 'Where every thread of the story finally meets',
-        bookId: 'luke', bookName: 'Luke', chapter: 23, verseStart: 32, verseEnd: 46,
-        explanation: `Every thread of the story we have been following meets at one place: a hill outside Jerusalem, on a Friday, with three crosses.
+        theme: 'A New Beginning Is Possible',
+        hook: 'Can your past be real without deciding your whole future?',
+        bookId: '2+corinthians', bookName: '2 Corinthians', chapter: 5, verseStart: 14, verseEnd: 21,
+        explanation: `We sometimes give people a permanent name based on an old chapter: the unreliable one, the angry one, the person who failed. We can do the same to ourselves until change begins to feel dishonest, as though the old version is the only real one.
 
-Read the passage slowly and watch Jesus. He is being executed by the Romans, mocked by the leaders, and taunted by the soldiers. And his first words are a prayer: "Father, forgive them, for they do not know what they are doing." The one being killed is asking forgiveness for the killers.
+Paul describes those who belong to Christ as a new creation. He connects this new life with Jesus' death and resurrection and with reconciliation to God. Reconciliation means a broken relationship being restored. God acts through Christ to bring people back to himself.
 
-Then the criminal next to him, with hours to live, asks to be remembered. Jesus promises him paradise, that very day. No conditions. It is the pattern from Exodus again: rescue first, nothing earned.
+A new beginning doesn't mean our history never happened. Forgiveness can coexist with consequences, repair, and a long process of learning different habits. What changes is that the past no longer has the authority to define every possibility ahead. Life in Christ gives us a new belonging and a new direction.
 
-Then darkness at midday, and Luke mentions one detail that is easy to skip. "The curtain of the temple was torn in two." That curtain hung in front of the Most Holy Place, the room where God's presence was said to dwell. Only one priest went in, once a year. The curtain said: keep out. When Jesus died, it tore from top to bottom. The way to God was open.
+Paul also says that reconciled people receive a work of reconciliation. Having received God's welcome, they carry the message of that welcome to others. The rescue becomes something to share, rather than a private improvement project.
 
-This is what Isaiah was describing. "He was pierced for our transgressions." The problem that started in the garden, broken trust and a broken world, was being dealt with here, by God himself taking the cost. Jesus was not a victim of events. His last words show it: "Father, into your hands I commit my spirit." He gave his life. It was not taken.
-
-Hold on to the torn curtain. It is the Bible's way of saying that the distance between you and God, the hiding that began in Genesis 3, is over. Tomorrow we find out that the story did not end here either.`,
+Consider one label you have treated as final. Is it an honest description of something that needs attention, or have you turned it into a claim that you can't change? Bring both your responsibility and your hope to God. You can begin living differently without pretending that nothing happened. The Christian story makes room for real forgiveness and a real next chapter.`,
+        pause: 'What old label has been making it difficult for you to believe a new direction is possible?',
       },
       {
-        theme: 'He is risen',
-        hook: 'They brought burial spices to a tomb that was empty',
-        bookId: 'luke', bookName: 'Luke', chapter: 24, verseStart: 1, verseEnd: 12,
-        explanation: `On Sunday morning, some women went to the tomb carrying burial spices. They were going to finish preparing a body. They were not expecting anything else. Then they found the stone rolled away and the tomb empty, and two men in dazzling clothes asked them a question: "Why do you look for the living among the dead?"
+        theme: 'Nobody Learns This Alone',
+        hook: 'Why does the Bible’s story lead into a community?',
+        bookId: 'acts', bookName: 'Acts', chapter: 2, verseStart: 42, verseEnd: 47,
+        explanation: `You can learn a lot from reading alone. You can't practice every part of following Jesus alone. Patience, generosity, forgiveness, and being helped all require other people to become more than ideas.
 
-That is the question the whole Bible has been leading to. The story began with a good world, broken by distrust. God went looking for the people who hid. He promised Abraham that the whole earth would be blessed through his family. He rescued his people through the sea. He announced a child through Isaiah, and the child came, in Bethlehem, and died on a cross, carrying what was ours. If the story ended there, it would be a beautiful tragedy.
+Acts describes the early Christians devoting themselves to the apostles' teaching, shared life, meals, and prayer. They respond to needs with generosity. The news of Jesus forms a community with habits, relationships, and practical responsibilities.
 
-It does not end there. "He is not here; he has risen!"
+This is where the Bible's story takes people who receive Christ. They are brought into a family of believers. Church, at its best, is a community learning to worship God, understand Scripture, and love one another because of Jesus.
 
-Luke is honest about how it was received. The disciples thought the women's report was "nonsense." Peter ran to check for himself and found only the grave clothes, and went away "wondering." Nobody in this chapter is gullible. They were as skeptical as you might be. What changed their minds was not an argument. It was meeting him, alive, over the following weeks.
+Real churches contain imperfect people and need accountability. This passage doesn't ask you to ignore harmful behavior or treat leaders as beyond question. It gives a picture by which communities can examine themselves: are people learning, praying, sharing, and caring for one another?
 
-Paul later wrote that if Jesus was not raised, Christianity is pointless. Everything depends on this. And this is why the first Christians could face prison and death without fear. Death had been beaten, and they had seen it.
+If you are new to faith, you don't have to arrive at church already knowing how everything works. Look for a community that takes Jesus and Scripture seriously, welcomes questions, and treats people with care. Start with a conversation or a visit.
 
-That is the story, from beginning to here. It started with "In the beginning, God." It turns on an empty tomb. And it is still going, because the one who walked out of that tomb is alive, and the invitation to be part of what he is doing is now open to you.`,
+An app can support your reading and prayer. It can't become the person who brings you a meal, notices when you disappear, or lets you learn generosity by meeting their need. Part of growing in faith is allowing actual people to know you.`,
+        pause: 'What is one step you could take toward learning about Jesus alongside other people?',
+      },
+      {
+        theme: 'The Ending Changes Today',
+        hook: 'Why does the Bible’s future make ordinary faithfulness matter?',
+        bookId: '1+corinthians', bookName: '1 Corinthians', chapter: 15, verseStart: 50, verseEnd: 58,
+        explanation: `It can be difficult to keep doing good when you can't see much result. An act of care is forgotten. A faithful effort seems small. We wonder whether anything lasting comes from ordinary obedience.
+
+Paul closes his teaching about resurrection by telling Christians that their work in the Lord isn't in vain. The connection matters. Because God will overcome death and raise his people, life lived in response to Jesus has a future beyond what we can measure now.
+
+The Bible's story began with God's good creation and followed humanity's broken trust, God's promises, and his rescue through Jesus. It ends in the confidence that death and sin won't have the final say. Christians live in the middle of that story, with the Spirit's help and a hope they didn't create themselves.
+
+That makes today's choices meaningful. We can work honestly, love patiently, repent when we are wrong, and care for what God has made. We don't need immediate applause to know that faithfulness matters to him.
+
+You now have a way to orient yourself as you read more of the Bible. Ask what a passage shows about God, what has gone wrong, and how it fits his work of rescue and renewal. Then ask how to respond.
+
+Choose one ordinary responsibility to carry with greater care today. The big story isn't only information to remember. It gives us a reason to live with hope in the actual places and relationships God has entrusted to us.`,
+        pause: 'What ordinary act of faithfulness becomes more worthwhile in light of the hope of resurrection?',
       },
     ],
   },
   {
     key: 'living-it-out',
-    title: 'Living It Out',
-    subtitle: 'What following Jesus looks like in ordinary daily life.',
-    blurb: 'Faith for the day after.',
+    title: 'Following Jesus on Monday',
+    subtitle: 'Let faith shape your words, choices, relationships, and ordinary responsibilities.',
+    blurb: 'Small choices. A life that changes.',
     icon: 'footsteps-outline',
     days: [
       {
-        theme: 'Life together',
-        hook: 'What the very first believers did the day after everything changed',
-        bookId: 'acts', bookName: 'Acts', chapter: 2, verseStart: 42, verseEnd: 47,
-        explanation: `Acts 2 describes the very first church, the week after the Holy Spirit came at Pentecost. About three thousand people had just become believers. What did they do? Luke tells us in one sentence: "They devoted themselves to the apostles' teaching and to fellowship, to the breaking of bread and to prayer."
+        theme: 'Do Something with What You Know',
+        hook: 'When does learning about faith begin to change your life?',
+        bookId: 'james', bookName: 'James', chapter: 1, verseStart: 19, verseEnd: 27,
+        explanation: `It feels good to understand something new. We underline a sentence, save a passage, and think that is exactly what I needed. But recognition and response are different things. You can agree with advice about listening and still interrupt the next person who speaks.
 
-Four things. Learning what the apostles taught about Jesus. Fellowship, which is just a churchy word for sharing life. Eating together. And praying. There is nothing complicated on the list. No buildings, no programs, no strategy. Just people who kept showing up for one another around Jesus.
+James compares hearing God's word without acting on it to looking in a mirror and immediately forgetting what you saw. The point of a mirror is that it helps you respond to what is actually there. Scripture also deserves a response beyond admiration.
 
-The word "devoted" matters. It means they kept at it, persistently. Following Jesus was not a decision they made once. It was a way of living they returned to every day, "in the temple courts" and "in their homes."
+James makes the application concrete: listen carefully, be slow to anger, control your speech, and care for vulnerable people. Following Jesus reaches into the next conversation and the needs around you. It isn't limited to the moments when you are reading about him.
 
-Notice how much of it happened around tables. "They broke bread in their homes and ate together with glad and sincere hearts." A lot of the Christian life is simpler than we make it. It looks like a meal with people who also love Jesus.
+This isn't a demand to fix your whole life today. A more useful question is: What do I already understand well enough to act on? Perhaps you know you owe someone an apology. Perhaps you keep postponing a practical kindness. Begin there.
 
-Notice also what it produced. They shared what they had so that no one was in need. They had "the favor of all the people." And "the Lord added to their number daily those who were being saved." Nobody was running a campaign. The way they lived together was the message.
-
-If you want to know what living out your faith looks like, start here. Learn. Show up. Eat with people. Pray. Do it again tomorrow. This plan will explore how the rest grows out of that, but this is the ground floor, and it has not changed.`,
+Choose one action before you close this reading. Make it specific enough that you will know whether you did it. Learning is still valuable; it gives us something true to respond to. But the purpose of this week is to help what you are learning become visible in ordinary life. One honest act of obedience is a good place to start.`,
+        pause: 'What do you already understand about following Jesus that you could act on today?',
+        readings: [{ bookId: 'luke', bookName: 'Luke', chapter: 6, verseStart: 46, verseEnd: 49, note: 'Jesus connects a firm foundation with acting on his words' }],
       },
       {
-        theme: 'Abide in the vine',
-        hook: 'Why trying harder is not how fruit grows',
-        bookId: 'john', bookName: 'John', chapter: 15, verseStart: 1, verseEnd: 11,
-        explanation: `Most of us try to live the Christian life by trying harder. Be more patient. Be more loving. Read more, pray more, fail less. Jesus gave his disciples a completely different picture the night before he died.
+        theme: 'The Person in Front of You',
+        hook: 'How often do we wait for a convenient person to love?',
+        bookId: 'luke', bookName: 'Luke', chapter: 10, verseStart: 25, verseEnd: 37,
+        explanation: `Most of us like the idea of being caring. It becomes more complicated when care interrupts the schedule, costs something, or involves a person we wouldn't naturally choose.
 
-"I am the vine; you are the branches. If you remain in me and I in you, you will bear much fruit; apart from me you can do nothing."
+Jesus tells a story in which a wounded man is passed by and then helped by a Samaritan. The man who helps gives time, attention, and money. At the end, Jesus asks which person acted as a neighbor. He turns the question toward the practice of mercy.
 
-Think about how a branch works. A branch does not strain to produce grapes. It does not try. It stays attached to the vine, and the life of the vine flows through it, and fruit happens. Cut the branch off and it can try all it wants; it will produce nothing and dry out.
+We often ask where our responsibility ends. Jesus asks us to notice what love can do for the person whose need is in front of us. A neighbor isn't simply someone who belongs to our preferred circle. Being a neighbor means responding with mercy across the boundaries we might otherwise use to excuse ourselves.
 
-Jesus uses the word "remain," or "abide," eleven times in these verses. It means stay. Stay connected. Keep close. That is the whole instruction. Not "produce fruit," but "stay attached, and fruit will come."
+That doesn't mean saying yes to every request or acting without regard for safety. We need wisdom about what help is appropriate. But wisdom should help us care well, rather than become a polished reason never to care at all.
 
-He also mentions pruning, which is worth knowing about. "Every branch that does bear fruit he prunes so that it will be even more fruitful." Pruning is cutting back a healthy branch so it grows better. If God is trimming things out of your life, it is not because you are failing. It is because you are alive and he wants more from you.
+Look at one need you have already noticed. It might belong to a colleague, a relative, or someone you usually walk past. Identify a practical response within your ability. You could offer a lift, share a meal, help find support, or give someone your undivided attention.
 
-And look at how it ends: "I have told you this so that my joy may be in you and that your joy may be complete." The point of all this is not exhaustion. It is joy.
-
-So today, instead of asking "how do I do better," try asking "how do I stay close?" Prayer, Scripture, other believers, honesty with God. Those are not tasks. They are how a branch stays on the vine.`,
+You don't have to wait for a dramatic opportunity to become a loving person. Ordinary interruptions often reveal whether love has become more than an intention.`,
+        pause: 'Whose need have you noticed but kept hoping someone else would respond to?',
       },
       {
-        theme: 'Fruit the Spirit grows',
-        hook: 'Nine things you cannot produce by willpower alone',
-        bookId: 'galatians', bookName: 'Galatians', chapter: 5, verseStart: 22, verseEnd: 26,
-        explanation: `Paul gives a list: "love, joy, peace, forbearance, kindness, goodness, faithfulness, gentleness and self-control." Then he calls it "the fruit of the Spirit." Not fruits, plural. Fruit, singular. It is one thing with nine sides, and it grows all together in a person the Spirit is working in.
+        theme: 'Before You Press Send',
+        hook: 'What are your words trying to accomplish in this conversation?',
+        bookId: 'ephesians', bookName: 'Ephesians', chapter: 4, verseStart: 25, verseEnd: 32,
+        explanation: `A message can be factually correct and still be written to wound. We know how to make a point, include the detail that will embarrass someone, and then defend ourselves by saying it was true.
 
-The word "fruit" is chosen carefully, and it follows yesterday's picture of the vine. Fruit is grown, not manufactured. You cannot assemble an apple. You can plant a tree, water it, keep it in the light, and wait. The same is true here. These nine qualities are not a checklist you grind through. They are what naturally shows up in someone who is staying connected to God.
+Paul tells Christians to put away falsehood and speak words that build others up according to their needs. Truth and care belong together. He also addresses anger, bitterness, kindness, and forgiveness because speech grows out of the way we are treating people in our hearts.
 
-That is good news, because most of us have tried to produce them by willpower and know how that goes. You can act patient for an afternoon. Producing patience from the inside is a different thing, and Paul says it is the Spirit's work, not yours.
+Building someone up doesn't mean avoiding difficult subjects or giving constant reassurance. An honest correction can help. A clear boundary can help. The question is whether our words serve a good purpose, or whether we are using truth as permission to punish.
 
-Just before this list, Paul gives another list: the "acts of the flesh." Hatred, jealousy, fits of rage, selfish ambition, envy, and so on. Notice he calls those "acts." Things you do. The fruit is something that grows in you. That contrast is the point. Left to ourselves, we act. Connected to the Spirit, we grow.
+Before sending a difficult message, ask what you want it to accomplish. Are you trying to clarify, repair, protect, or ask for change? Or do you mainly want the other person to feel small? The answer may suggest that you need to rewrite it, wait, or have a different kind of conversation.
 
-So what is your part? Paul says it at the end: "Since we live by the Spirit, let us keep in step with the Spirit." Walk with him. Pay attention. Say yes when he prompts you and no when he warns you. That is how you stay in the light and the water.
+If the hurtful words have already been spoken, take responsibility for them specifically. You can apologize for cruelty without pretending the underlying issue has disappeared.
 
-Look at the list once more and notice which one is showing up in you lately. That is not you. That is fruit.`,
+Following Jesus includes learning to use your voice differently. That change may not look dramatic. It may be one sentence removed from a message, one honest apology, or one moment when you choose to listen before assuming you already understand.`,
+        pause: 'What could you change in a difficult conversation so that your words serve a good purpose?',
       },
       {
-        theme: 'Not neglecting to meet',
-        hook: 'The quiet drift that unravels faith — and its simple remedy',
+        theme: 'Forgiveness and Trust Take Different Work',
+        hook: 'Does forgiving someone mean everything has to go back to normal?',
+        bookId: 'romans', bookName: 'Romans', chapter: 12, verseStart: 17, verseEnd: 21,
+        explanation: `When someone hurts us, the desire to make them feel the same pain can seem fair. We rehearse the perfect reply or imagine a chance to settle the score. Sometimes we call this justice when we really mean revenge.
+
+Paul tells Christians not to repay evil with evil and to leave vengeance with God. He also says to live at peace as far as it depends on them. That phrase acknowledges a real limit: peace involves people whose choices we can't control.
+
+Giving up personal revenge doesn't mean declaring that the harm was acceptable. It doesn't require hiding wrongdoing, refusing lawful accountability, or returning to an unsafe relationship. Justice and protection still matter. We can entrust judgment to God while taking appropriate steps to prevent further harm.
+
+Forgiveness also differs from restored trust. Trust develops where someone becomes trustworthy, often through honesty, changed behavior, and time. Reconciliation requires participation from both people. You can't manufacture it alone.
+
+Perhaps the next step is releasing a small plan to punish someone: the humiliating comment, the retaliatory message, or the wish to make everyone take your side. You can ask God for help with that while keeping a needed boundary.
+
+This may take repeated prayer and support. You don't have to claim you feel warm toward the person today. Begin by choosing not to add another wrong to the one already done, and seek a response that takes both goodness and truth seriously.`,
+        pause: 'What would giving up personal revenge look like while still keeping the boundaries or accountability you need?',
+      },
+      {
+        theme: 'Enough to Share',
+        hook: 'Why do we keep moving the point at which we will be generous?',
+        bookId: '2+corinthians', bookName: '2 Corinthians', chapter: 9, verseStart: 6, verseEnd: 11,
+        explanation: `We can always imagine a future in which generosity will feel easier. After the next pay rise. When life is less busy. Once there is more margin. Sometimes waiting is responsible. Sometimes enough keeps moving further away.
+
+Paul encourages the Corinthians to give thoughtfully and willingly, rather than under pressure. He describes God's provision as enabling good work and generosity. What we receive can become a way to meet needs beyond our own.
+
+This passage is sometimes treated as a promise that giving money will make us rich. That misses the direction of Paul's argument. The outcome he emphasizes is generosity and thanksgiving to God, not a guaranteed personal return. Giving is an act of love, not an investment scheme.
+
+It is also meant to be willing. Pressure, shame, and claims that God will reject you unless you give are contrary to the spirit of this passage. Responsible generosity considers real obligations and the good of the people involved.
+
+Take an honest look at what you could share. Money may be part of it. So might a skill, a possession, a meal, or an hour of attention. Choose something specific and proportionate to what you have.
+
+You don't need to become someone with unlimited resources. You can become someone who makes room for another person's good. Generosity grows as we practice trusting that everything we receive doesn't have to end in our own comfort or security.`,
+        pause: 'What could you share freely this week without neglecting a real responsibility?',
+      },
+      {
+        theme: 'Be Honest When Nobody Notices',
+        hook: 'What do your quiet choices reveal about who you are becoming?',
+        bookId: 'luke', bookName: 'Luke', chapter: 16, verseStart: 10, verseEnd: 13,
+        explanation: `Some choices feel too small to count. A detail left off a form. Credit taken for someone else's work. A promise we quietly drop because no one seems to remember. We save our idea of integrity for the major decisions.
+
+Jesus connects faithfulness in small things with faithfulness in larger ones. He also warns that we can't serve both God and money. Our everyday handling of what we have reveals the loyalties that are shaping us.
+
+Integrity means that the person we are when nobody checks is connected to the person we present in public. It grows through repeated choices, including inconvenient ones. If truth matters only when being caught is likely, we are still learning to love truth itself.
+
+This teaching isn't a promise that every honest action will bring a promotion or visible reward. Sometimes honesty costs us. The reason to be faithful is that we belong to God and other people's good matters, even when the result is less comfortable for us.
+
+Think about one small area where you have been making an exception for yourself. Correct a number. Give proper credit. Keep the commitment, or honestly explain why you can't. If you made a mistake, admitting it is a better step than protecting the appearance of perfection.
+
+The ordinary parts of life are places where character develops. You don't need to wait for a major test to practice following Jesus. The quiet decision in front of you matters already.`,
+        pause: 'What small act of honesty would make your private choices more consistent with your faith?',
+      },
+      {
+        theme: 'Keep Growing Together',
+        hook: 'How do you keep practicing when the week’s motivation fades?',
         bookId: 'hebrews', bookName: 'Hebrews', chapter: 10, verseStart: 19, verseEnd: 25,
-        explanation: `Hebrews was written to Christians who were tired. They had been following Jesus for a while, they were facing pressure for it, and some of them were quietly drifting back to the way things were. The writer does not scold them. He reminds them of what they have.
+        explanation: `You may have noticed a few things you want to change this week. The temptation now is to make a large private promise: from tomorrow, I will be more loving, generous, patient, and honest. It sounds sincere, but it can leave you trying to carry everything alone.
 
-"We have confidence to enter the Most Holy Place by the blood of Jesus." Remember the curtain that tore when Jesus died. Under the old system, only one priest went into God's presence, once a year, with great fear. Now, the writer says, you can walk in. Anytime. Confidently. Because of Jesus, "a great priest over the house of God."
+Hebrews begins this passage with the confidence believers have to approach God through Jesus. From that welcome come several responses: draw near, hold onto hope, and encourage one another toward love and good deeds. Christian growth has both a relationship with God and a shared life with others.
 
-Then come three instructions, and they build on each other. "Let us draw near to God." "Let us hold unswervingly to the hope we profess." And, "Let us consider how we may spur one another on toward love and good deeds."
+Notice that the community is meant to help people love and act well. Encouragement is more than telling everyone they are doing fine. It can mean noticing progress, asking an honest question, offering help, or reminding someone of hope when they want to give up.
 
-That third one is where the passage gets practical. "Not giving up meeting together, as some are in the habit of doing, but encouraging one another." Some of the readers had started skipping. Not dramatically walking away, just not showing up as much. The writer says that habit is more dangerous than it looks. Faith was never designed to be lived alone. You need people who will notice when you drift and pull you back, and they need you.
+Choose one practice from this week to continue. Keep it concrete: pause before a heated reply, give regularly within your means, or follow through on a particular responsibility. Then consider telling a trustworthy person what you are practicing. Invite encouragement, rather than asking them to monitor your worth.
 
-The word "spur" is strong. It means to provoke, to stir up. Christian community is not just comforting. It is meant to push you toward love you would not manage on your own.
+When you get it wrong, return to God, take responsibility, and begin again. The passage grounds our confidence in Jesus, who makes our approach possible.
 
-If you have been drifting, the fix is not complicated. Draw near to God, who has already opened the door. And get back in the room with people who will keep you there.`,
-      },
-      {
-        theme: 'Planted by streams of water',
-        hook: 'The tree whose leaves never wither — and what it drinks',
-        bookId: 'psalms', bookName: 'Psalms', chapter: 1, verseStart: 1, verseEnd: 6,
-        explanation: `The book of Psalms opens with a choice between two ways to live, and a tree.
-
-"Blessed is the one who does not walk in step with the wicked or stand in the way that sinners take or sit in the company of mockers." Notice the progression: walk, stand, sit. It starts with going along, becomes stopping there, and ends with settling in. Drift usually works like that. Nobody decides all at once.
-
-The alternative is described positively: "whose delight is in the law of the Lord, and who meditates on his law day and night." Two words to notice. "Delight" means this person is not reading Scripture out of duty. They like it, the way you like a letter from someone you love. And "meditates" in Hebrew means to mutter, to say something quietly to yourself over and over. Not clearing your mind. Filling it.
-
-Then the picture. "That person is like a tree planted by streams of water." The word "planted" means transplanted, deliberately put there. In dry Israel, streams were often irrigation channels, dug on purpose. This tree did not happen to grow near water. Someone put it there so its roots would always have something to drink.
-
-The result: "which yields its fruit in season and whose leaf does not wither." Notice it says in season. Not all the time. Trees have winters. But the leaf does not wither, because the roots are in the water even when nothing is showing above ground.
-
-That is the offer. Drift, or be planted. The difference is not effort. It is where your roots are, and what they are drinking every day. Scripture is the stream, and the person who keeps coming back to it, quietly, day and night, is the tree.`,
-      },
-      {
-        theme: 'Salt and light',
-        hook: 'What Jesus says you already are — no qualifications needed',
-        bookId: 'matthew', bookName: 'Matthew', chapter: 5, verseStart: 13, verseEnd: 16,
-        explanation: `Jesus told a crowd of ordinary people, "You are the salt of the earth" and "You are the light of the world." Notice the verb. Not "you should be." Not "try to become." You are. It is a statement about identity before it is a command.
-
-Think about who was in that crowd. Fishermen, farmers, people with sicknesses, people from the wrong side of town. Not the religious elite. Jesus looks at them and says, you are the ones who bring flavor and light to the whole world.
-
-Salt did two things in the ancient world. It preserved food from going bad, and it made food taste good. Both are pictures. Believers hold back decay in a society, and they make life better in it. But Jesus adds a warning: salt that has lost its saltiness is useless. Salt only works when it is different from the food it is in. If a Christian becomes indistinguishable from everyone around them, the point is lost.
-
-Light is simpler. Its whole job is to be seen. "A town built on a hill cannot be hidden." You do not put a lamp under a bowl. The instruction is not to make light but to stop hiding it.
-
-Then the reason: "that they may see your good deeds and glorify your Father in heaven." Not glorify you. The goal of a visible Christian life is not admiration. It is that people notice something and end up thinking about God.
-
-So living it out is not about becoming impressive. It is about being what you already are, out where it can be seen. Ordinary kindness, honesty, patience, generosity, in front of people, without hiding. That is the light. You are already carrying it.`,
-      },
-      {
-        theme: 'He who began a good work',
-        hook: 'Who finishes what God starts',
-        bookId: 'philippians', bookName: 'Philippians', chapter: 1, verseStart: 3, verseEnd: 6,
-        explanation: `Paul started the church in Philippi with a businesswoman named Lydia, a jailer who nearly killed himself, and a slave girl he had freed from a spirit. It was an unlikely group. Years later, writing from prison, he tells them, "I thank my God every time I remember you."
-
-Then he says the sentence this plan ends on: "He who began a good work in you will carry it on to completion until the day of Christ Jesus."
-
-Read that carefully. Who began the work? God did. Who will finish it? God will. The Philippians were in the middle of it, just like you are, and Paul's confidence was not in their persistence. It was in God's.
-
-This matters because seven days of thinking about living your faith out can leave you with a to-do list and a sense that it all rides on you. Paul says it does not. You are a work in progress, and the one working on you does not abandon projects. Everything this plan has covered, community, staying connected, fruit, showing up, roots, light, is God's work in you before it is your work for him.
-
-Paul also mentions their "partnership in the gospel from the first day until now." The Philippians had sent money, sent people, and prayed for him. Living it out included supporting the mission beyond themselves. Faith that stays home stays small.
-
-So here is where you land. Look back at the last week and notice what has started, even a little. Then hold Paul's sentence next to it. It was a good work. It was started by God. And he finishes what he starts. Your job is not to complete yourself. It is to keep walking, close to him, with his people, and let him do what he promised.`,
+Following him on Monday will usually look ordinary from the outside. Over time, those ordinary responses can change how you live with people. Keep learning, keep receiving help, and keep putting what you understand into practice.`,
+        pause: 'Which practice will you continue, and who could help you keep returning to it?',
       },
     ],
   },
@@ -944,8 +966,8 @@ const DEFAULT_BASIS: JourneyBasis = { reason: 'understand', experience: 'new', n
  * build on it; falls back to a beginner default if absent.
  *
  * The hand-authored teaching content rides along: `explanation` pre-fills the
- * day, while the reflection question is generated from the passage when the
- * reader opens the Reflect block.
+ * day and `pause` supplies its authored question. Extra interactive reflection
+ * support can still be generated when the reader opens the Reflect block.
  */
 export function buildJourneyFromStarter(
   key: string,

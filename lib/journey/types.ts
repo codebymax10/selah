@@ -33,7 +33,7 @@ export type JourneyDay = {
   verseEnd?: number;
   completed: boolean;
   completedAt?: number;
-  /** Cached "what this means" explanation, generated on first open. Pre-authored
+  /** Cached devotional teaching, generated on first open. Pre-authored
    *  for flagship (starter) plans, so those days are instant and offline. */
   explanation?: string;
   /** Optional saved reflection (also mirrored into the Library). `response` is the

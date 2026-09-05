@@ -9,8 +9,9 @@ import type { Journey, JourneyDay, JourneyState } from './types';
 // idempotent: returns the same object when nothing differs, so callers can
 // compare by identity to decide whether to persist.
 //
-// Only same-shape starters are refreshed: if the starter's day count or a
-// day's passage changed, the plan is a different journey and is left alone.
+// A changed reading path can replace an untouched plan. Once the reader has
+// interacted with it, preserve that edition so responses and progress never
+// become attached to different Scripture.
 
 const AUTHORED_KEYS = ['theme', 'hook', 'explanation', 'pause'] as const;
 
@@ -23,9 +24,30 @@ export function refreshStarterJourney(journey: Journey): Journey {
     return s.bookId === day.bookId && s.chapter === day.chapter &&
       s.verseStart === day.verseStart && (s.verseEnd ?? undefined) === (day.verseEnd ?? undefined);
   });
-  if (!samePassages) return journey;
+  if (!samePassages) {
+    const hasReaderActivity = journey.completedAt != null || journey.days.some(day =>
+      day.completed || day.completedAt != null || day.reflection != null ||
+      day.prayer != null || (day.readDone?.length ?? 0) > 0,
+    );
+    if (hasReaderActivity) return journey;
+    return {
+      ...journey,
+      // Sync combines days by journey ID and index. A different reading path
+      // must have its own identity, including when an older app is still open.
+      // Deterministic so devices upgrading the same untouched plan agree.
+      id: `${journey.id}:devotional-2026-09`,
+      title: starter.title,
+      subtitle: starter.subtitle,
+      days: starter.days.map((day, index) => ({
+        ...day,
+        ...(day.readings ? { readings: day.readings.map(reading => ({ ...reading })) } : {}),
+        index,
+        completed: false,
+      })),
+    };
+  }
 
-  let changed = false;
+  let changed = journey.title !== starter.title || journey.subtitle !== starter.subtitle;
   const days = journey.days.map((day, i) => {
     const s = starter.days[i];
     const next: JourneyDay = { ...day };

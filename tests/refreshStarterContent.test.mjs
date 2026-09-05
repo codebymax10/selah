@@ -9,6 +9,7 @@ import './helpers/aliasHooks.mjs';
 globalThis.__DEV__ = false;
 const { STARTER_JOURNEYS, buildJourneyFromStarter } = await import('../constants/StarterJourneys.ts');
 const { refreshStarterContent, refreshStarterJourney } = await import('../lib/journey/refreshStarterContent.ts');
+const { mergeJourneyStates } = await import('../lib/journeySyncHelpers.ts');
 
 const starter = STARTER_JOURNEYS.find(s => s.key === 'who-is-jesus');
 
@@ -62,4 +63,65 @@ test('custom journeys and reshaped starters are left alone', () => {
   const moved = stale();
   moved.days[2] = { ...moved.days[2], chapter: 9 };
   assert.equal(refreshStarterJourney(moved), moved);
+});
+
+test('an untouched previous reading path receives the complete new edition', () => {
+  const journey = buildJourneyFromStarter('who-is-jesus', 'NLT', null);
+  journey.title = 'Old title';
+  journey.days[0] = { ...journey.days[0], chapter: 3, explanation: 'Old devotional', readings: [] };
+  const fresh = refreshStarterJourney(journey);
+  assert.notEqual(fresh.id, journey.id, 'new passages must not share the old sync identity');
+  assert.equal(refreshStarterJourney(journey).id, fresh.id, 'devices agree on the new identity');
+  assert.equal(fresh.translation, journey.translation);
+  assert.equal(fresh.createdAt, journey.createdAt);
+  assert.deepEqual(fresh.basis, journey.basis);
+  assert.equal(fresh.title, starter.title);
+  assert.deepEqual(fresh.days, buildJourneyFromStarter('who-is-jesus', 'NLT', null).days);
+  assert.equal(refreshStarterJourney(fresh), fresh);
+  assert.equal(journey.days[0].chapter, 3, 'input remains unchanged');
+});
+
+test('sync never attaches old-edition responses to the new passages', () => {
+  const previous = buildJourneyFromStarter('who-is-jesus', 'NLT', null);
+  previous.days[0].chapter = 3;
+  const fresh = refreshStarterJourney(previous);
+  previous.days[0].reflection = { questions: ['old passage question'], answers: ['private response'] };
+  previous.days.forEach(day => { day.completed = true; day.completedAt = 50; });
+  previous.completedAt = 50;
+  const merged = mergeJourneyStates(
+    { version: 1, active: fresh, history: [], updatedAt: 100 },
+    { version: 1, active: null, history: [previous], updatedAt: 90 },
+  );
+  assert.equal(merged.active.id, fresh.id);
+  assert.equal(merged.active.days[0].reflection, undefined);
+  assert.equal(merged.active.days[0].completed, false);
+  assert.equal(merged.history[0].days[0].chapter, 3);
+  assert.deepEqual(merged.history[0].days[0].reflection.answers, ['private response']);
+});
+
+test('every kind of reader activity preserves a previous reading path', () => {
+  for (const activity of [
+    { completed: true },
+    { completedAt: 100 },
+    { reflection: { questions: ['original question'], answers: ['personal answer'] } },
+    { prayer: 'saved prayer' },
+    { readDone: ['john:3:1-5'] },
+  ]) {
+    const journey = buildJourneyFromStarter('who-is-jesus', 'NLT', null);
+    journey.days[0].chapter = 3;
+    Object.assign(journey.days[1], activity);
+    assert.equal(refreshStarterJourney(journey), journey);
+  }
+  const finished = buildJourneyFromStarter('who-is-jesus', 'NLT', null);
+  finished.days[0].chapter = 3;
+  finished.completedAt = 100;
+  assert.equal(refreshStarterJourney(finished), finished);
+});
+
+test('title-only editorial changes are refreshed and then stable', () => {
+  const journey = buildJourneyFromStarter('who-is-jesus', 'NLT', null);
+  journey.title = 'Old title';
+  const fresh = refreshStarterJourney(journey);
+  assert.equal(fresh.title, starter.title);
+  assert.equal(refreshStarterJourney(fresh), fresh);
 });
