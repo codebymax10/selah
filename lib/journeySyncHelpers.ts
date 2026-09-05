@@ -25,6 +25,9 @@ function mergeDayCopies(
     explanation: newer.explanation ?? older.explanation,
     reflection: newer.reflection ?? older.reflection,
     prayer: newer.prayer ?? older.prayer,
+    ...((older.readDone || newer.readDone) ? {
+      readDone: [...new Set([...(newer.readDone ?? []), ...(older.readDone ?? [])])],
+    } : {}),
   };
 }
 

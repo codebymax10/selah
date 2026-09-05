@@ -65,7 +65,7 @@ import {
   type BibleReaderLayout,
   type BibleReaderSettings,
 } from '@/lib/useBibleReaderSettings';
-import { buildReaderBlocks, type HeadingLevel, type ReaderBlock, type ReaderRun } from '@/lib/readerParagraphs';
+import { buildReaderBlocks, sliceReaderBlocks, type HeadingLevel, type ReaderBlock, type ReaderRun } from '@/lib/readerParagraphs';
 import { useLibrary } from '@/lib/useLibrary';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { searchVerses } from '@/lib/bibleSearch';
@@ -342,7 +342,7 @@ function findPhraseRange(words: string[], phrase: string): [number, number] | nu
 // The plan's gilt: the journey day's ink, so a mark reads as the plan's hand
 // and not as one of the reader's own highlight colors.
 function journeyGilt(colors: BibleColors): { ink: string; fill: string } {
-  const ink = colors === Colors.light ? '#A8662A' : '#E8BF82';
+  const ink = colors.journeyGilt;
   const a = colors === Colors.light ? 0.26 : 0.3;
   const [r, g, b] = parseHex(ink);
   const [br, bg, bb] = parseHex(colors.background);
@@ -1184,27 +1184,10 @@ export default function BibleScreen() {
     () => (focusRange ? verses.filter(v => v.verse >= focusRange.start && v.verse <= focusRange.end) : []),
     [verses, focusRange],
   );
-  const focusReaderBlocks = useMemo(() => {
-    if (!focusRange) return [];
-    // Cut the focus view out of the FULL chapter's structure (headings keep
-    // their real attachment there) rather than rebuilding from the focused
-    // verses alone — that rebuild leaves every earlier section title in place,
-    // stacked and marked as attached to each other. Keep text blocks with any
-    // run in range, and a heading/blank only when in-range text follows it
-    // before the next stand-alone heading.
-    const inRange = (block: ReaderBlock) =>
-      (block.kind === 'prose' || block.kind === 'poetry') &&
-      block.runs.some(run => run.verse >= focusRange.start && run.verse <= focusRange.end);
-    return readerBlocks.filter((block, i) => {
-      if (block.kind === 'prose' || block.kind === 'poetry') return inRange(block);
-      for (let j = i + 1; j < readerBlocks.length; j++) {
-        const next = readerBlocks[j];
-        if (next.kind === 'prose' || next.kind === 'poetry') return inRange(next);
-        if (next.kind === 'heading' && !next.attached) return false;
-      }
-      return false;
-    });
-  }, [readerBlocks, focusRange]);
+  const focusReaderBlocks = useMemo(
+    () => sliceReaderBlocks(readerBlocks, focusRange),
+    [readerBlocks, focusRange],
+  );
   // The plan's marks for the chapter on screen — only while a journey day's
   // passage is open, and only for that passage's own chapter.
   const journeyMarks = useMemo(() => {

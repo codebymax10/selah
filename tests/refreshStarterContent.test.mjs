@@ -124,3 +124,20 @@ test('title-only editorial changes are refreshed and then stable', () => {
   assert.equal(fresh.title, starter.title);
   assert.equal(refreshStarterJourney(fresh), fresh);
 });
+
+test('removing an optional starter hook clears saved teasers without losing reader content', () => {
+  const journey = stale();
+  const originalHook = starter.days[0].hook;
+  try {
+    delete starter.days[0].hook;
+    const fresh = refreshStarterJourney(journey);
+    assert.equal(Object.hasOwn(fresh.days[0], 'hook'), false);
+    assert.equal(fresh.days[0].theme, starter.days[0].theme);
+    assert.equal(fresh.days[0].completed, true);
+    assert.deepEqual(fresh.days[0].reflection.answers, ['mine']);
+    assert.equal(refreshStarterJourney(fresh), fresh);
+    assert.equal(journey.days[0].hook, originalHook, 'source plan stays unchanged');
+  } finally {
+    starter.days[0].hook = originalHook;
+  }
+});

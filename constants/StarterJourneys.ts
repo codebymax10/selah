@@ -21,7 +21,7 @@ export type StarterDay = Pick<
    *  ceremony, home rest card, morning notification). An honest invitation:
    *  name a real question or need the devotional addresses, without clickbait.
    *  No Bible references or quotation marks — surfaces render it bare. */
-  hook: string;
+  hook?: string;
   /** The plan's marks on the day's own passage: one lit phrase + one short
    *  line per mark, only where the devotional points (see JourneyMark). */
   marks?: JourneyMark[];
@@ -1210,7 +1210,7 @@ if (__DEV__) {
       if (!d.explanation || d.explanation.trim().length < 40) {
         throw new Error(`StarterJourneys: "${s.key}" ${d.bookName} ${d.chapter} is missing an explanation.`);
       }
-      if (!d.hook || d.hook.trim().length < 10 || d.hook.length > 90 || /["“”]|\d+:\d+/.test(d.hook)) {
+      if (d.hook != null && (d.hook.trim().length < 10 || d.hook.length > 90 || /["“”]|\d+:\d+/.test(d.hook))) {
         throw new Error(`StarterJourneys: "${s.key}" ${d.bookName} ${d.chapter} has a missing or malformed hook.`);
       }
       const checkMarks = (marks: JourneyMark[] | undefined, start: number, end: number | undefined, where: string) => {

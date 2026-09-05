@@ -53,7 +53,15 @@ export function refreshStarterJourney(journey: Journey): Journey {
     const next: JourneyDay = { ...day };
     for (const key of AUTHORED_KEYS) {
       const value = s[key];
-      if (value == null) continue;
+      if (value == null) {
+        // A hook is optional; removing it from the catalogue must also remove
+        // the saved teaser. Themes and bundled devotionals remain required.
+        if (key === 'hook' && key in next) {
+          delete next.hook;
+          changed = true;
+        }
+        continue;
+      }
       if (next[key] !== value) {
         next[key] = value;
         changed = true;

@@ -45,9 +45,11 @@ export function useJourney() {
 
   const apply = useCallback((raw: JourneyState) => {
     if (!isCurrent()) return;
-    // A starter plan always shows the starter's CURRENT chapters (a rewrite
-    // reaches readers mid-plan); identity is preserved when nothing differs.
-    const next = refreshStarterContent(raw);
+    // Another mounted hook may have saved while this disk read was pending.
+    // Adopt the newest snapshot, including for subscription-driven refreshes.
+    const current = snapshot && snapshot.updatedAt > stateRef.current.updatedAt
+      ? snapshot : stateRef.current;
+    const next = refreshStarterContent(raw.updatedAt >= current.updatedAt ? raw : current);
     snapshot = next;
     stateRef.current = next;
     setActive(next.active);
@@ -58,12 +60,12 @@ export function useJourney() {
   // synced copy can be reconciled by last-write-wins.
   const persist = useCallback((patch: Partial<JourneyState>, sync = true) => {
     if (!isCurrent()) return;
-    const next: JourneyState = {
+    const next: JourneyState = refreshStarterContent({
       ...stateRef.current,
       ...patch,
       version: 1,
       updatedAt: nextJourneyUpdatedAt(stateRef.current.updatedAt),
-    };
+    });
     apply(next);
     // notify=true so any other mounted useJourney (e.g. Home while the day
     // screen mutates) re-reads and stays in sync. Subscribers only read, so
@@ -90,13 +92,15 @@ export function useJourney() {
       // another mounted hook (the reader ticking a passage right before this
       // screen mounted) sits in the per-user storage queue for a moment. Never
       // let a stale read roll that back — same rule as the reconcile below.
-      if (local.updatedAt >= stateRef.current.updatedAt) apply(local);
+      const acceptsLocal = local.updatedAt >= Math.max(stateRef.current.updatedAt, snapshot?.updatedAt ?? 0);
+      apply(local);
       setLoading(false);
       // Stored text that a starter rewrite has superseded is written back once,
       // so the on-device notification scheduler (which reads storage directly)
       // and the synced copy carry the new chapters too.
-      const refreshed = refreshStarterContent(local);
-      if (refreshed !== local) persist({ active: refreshed.active, history: refreshed.history });
+      // Never migrate a rejected disk read: that would stamp stale progress
+      // with a new revision. apply() has already refreshed the accepted state.
+      if (acceptsLocal && refreshStarterContent(local) !== local) persist({});
       if (user && isSignedIn) {
         try {
           const reconciled = await reconcileJourney(user.id);

@@ -80,11 +80,12 @@ async function readLocalQueued(): Promise<JourneyState> {
   return readJourneyData();
 }
 
-// A sync-originated write must never roll the device back: if a newer user
-// edit landed since this pass read local state, fold it in instead.
+// Fold in the current local copy before a sync write. A merged candidate gets
+// a synthetic revision, so its timestamp can equal or exceed a user edit that
+// arrived after the original read. A timestamp-only check would lose that edit.
 async function guardAgainstNewerLocal(state: JourneyState): Promise<JourneyState> {
   const current = await readJourneyData();
-  return current.updatedAt > state.updatedAt ? mergeJourneyStates(current, state) : state;
+  return mergeJourneyStates(current, state);
 }
 
 async function writeLocalWithIntent(
@@ -93,17 +94,20 @@ async function writeLocalWithIntent(
   kind: JourneySyncIntent['kind'],
   fromSync = false,
 ) {
-  let intent: JourneySyncIntent = { kind, revision: state.updatedAt };
-  await enqueueStorage(userId, async () => {
+  const written = await enqueueStorage(userId, async () => {
     const next = fromSync ? await guardAgainstNewerLocal(state) : state;
-    intent = { kind, revision: next.updatedAt };
+    const intent: JourneySyncIntent = {
+      kind: fromSync ? (isEmptyJourneyState(next) ? 'clear' : 'upsert') : kind,
+      revision: next.updatedAt,
+    };
     await AsyncStorage.multiSet([
       [localStateKey(userId), JSON.stringify(next)],
       [syncIntentKey(userId), JSON.stringify(intent)],
     ]);
+    return { state: next, intent };
   });
   notifyLocalData('journey');
-  return intent;
+  return written;
 }
 
 async function writeSyncedLocal(userId: string, state: JourneyState) {
@@ -208,12 +212,16 @@ async function syncJourneyInner(userId: string): Promise<boolean> {
 
   let committedIntent = currentIntent;
   if (!journeyStatesEqual(candidate, local) || candidate.updatedAt !== currentIntent.revision) {
-    committedIntent = await writeLocalWithIntent(
+    const written = await writeLocalWithIntent(
       userId,
       candidate,
       isEmptyJourneyState(candidate) ? currentIntent.kind : 'upsert',
       true,
     );
+    // The queued guard may have incorporated another user edit. Upload the
+    // exact state belonging to the marker we will acknowledge on success.
+    candidate = written.state;
+    committedIntent = written.intent;
   }
 
   const stored = await commitRemoteJourney(candidate);

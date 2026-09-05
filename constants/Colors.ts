@@ -7,6 +7,7 @@ export const Colors = {
     textSecondary: '#8A8279',
     accent: '#C4834A',
     accentSubtle: '#F0E6D8',
+    journeyGilt: '#A8662A',
     // Bible reader's dotted note underline: thin dots need more ink than the
     // accent gives on cream.
     noteRule: '#A8652E',
@@ -33,6 +34,7 @@ export const Colors = {
     textSecondary: '#C6C1B9',
     accent: '#D4956A',
     accentSubtle: '#33312E',
+    journeyGilt: '#E8BF82',
     noteRule: 'rgba(212, 149, 106, 0.95)',
     tabBarBg: 'rgba(20, 18, 16, 0.80)',
     tabBarSurface: '#211D19',

@@ -117,3 +117,42 @@ test('verse-only: internal line breaks become poetry lines, prose is grouped heu
     'prose¶:#6$',
   ]);
 });
+
+import { sliceReaderBlocks } from '../lib/readerParagraphs.ts';
+const focusedNumbers = blocks => blocks.flatMap(b => b.runs?.map(r => r.verse) ?? []);
+test('focused verse-only paragraphs exclude text on both sides of the range', () => {
+  const full = buildReaderBlocks([1, 2, 3, 4, 5, 6].map(n => v(n, `Verse ${n}.`)));
+  assert.deepEqual(focusedNumbers(sliceReaderBlocks(full, { start: 2, end: 2 })), [2]);
+  assert.deepEqual(focusedNumbers(sliceReaderBlocks(full, { start: 2, end: 5 })), [2, 3, 4, 5]);
+  assert.deepEqual(focusedNumbers(full), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(sliceReaderBlocks(full, null), []);
+  assert.deepEqual(sliceReaderBlocks(full, { start: 9, end: 10 }), []);
+});
+test('focused real paragraphs retain only the relevant heading and parallel reference', () => {
+  const raw = [
+    { type: 'heading', style: 's1', text: 'Before' },
+    { type: 'para', style: 'p', runs: [v(1, 'Before.')] },
+    { type: 'heading', style: 's1', text: 'Relevant' },
+    { type: 'heading', style: 'r', text: 'Parallel reference' },
+    { type: 'para', style: 'p', runs: [2, 3, 4].map(n => v(n, `Verse ${n}.`)) },
+    { type: 'heading', style: 's1', text: 'After' },
+    { type: 'para', style: 'p', runs: [v(5, 'After.')] },
+  ];
+  const sliced = sliceReaderBlocks(buildReaderBlocks([1, 2, 3, 4, 5].map(n => v(n, 'x')), raw), { start: 3, end: 3 });
+  assert.deepEqual(sliced.filter(b => b.kind === 'heading').map(b => [b.text, b.attached]), [['Relevant', false], ['Parallel reference', true]]);
+  assert.deepEqual(focusedNumbers(sliced), [3]);
+});
+test('focused poetry keeps every run of its verse with number, note and indentation flags', () => {
+  const raw = [
+    { type: 'para', style: 'q1', runs: [v(1, 'Before'), v(2, 'First line')] },
+    { type: 'para', style: 'q2', runs: [v(2, 'Last line')] },
+    { type: 'para', style: 'q1', runs: [v(3, 'After')] },
+  ];
+  const sliced = sliceReaderBlocks(buildReaderBlocks([1, 2, 3].map(n => v(n, 'x')), raw), { start: 2, end: 2 });
+  assert.deepEqual(focusedNumbers(sliced), [2, 2]);
+  assert.equal(sliced[0].runs[0].showNumber, true);
+  assert.equal(sliced[0].runs[0].isLast, false);
+  assert.equal(sliced[1].runs[0].showNumber, false);
+  assert.equal(sliced[1].runs[0].isLast, true);
+  assert.equal(sliced[1].indent, 1);
+});

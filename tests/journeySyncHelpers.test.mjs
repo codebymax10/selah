@@ -170,3 +170,45 @@ test('complementary device completions archive the merged journey with a stable 
   assert.deepEqual(mergeJourneyStates(merged, remote, 60), merged);
   assert.deepEqual(mergeJourneyStates(merged, local, 70), merged);
 });
+
+test('passage read ticks are unioned across devices', () => {
+  const base = journey();
+  const local = {
+    version: 1,
+    active: { ...base, days: base.days.map((d, i) => (i === 0 ? { ...d, readDone: ['john:1:35-42'] } : d)) },
+    history: [],
+    updatedAt: 100,
+  };
+  const remote = {
+    version: 1,
+    active: { ...base, days: base.days.map((d, i) => (i === 0 ? { ...d, readDone: ['mark:1:40-42'] } : d)) },
+    history: [],
+    updatedAt: 200,
+  };
+  const merged = mergeJourneyStates(local, remote, 300);
+  assert.deepEqual([...merged.active.days[0].readDone].sort(), ['john:1:35-42', 'mark:1:40-42']);
+});
+
+for (const localIsNewer of [true, false]) {
+  test(`passage ticks are unioned and deduplicated (local newer: ${localIsNewer})`, () => {
+    const a = journey(), b = journey();
+    a.days[0].readDone = ['john:1:1-3', 'psalms:23:1-6'];
+    b.days[0].readDone = ['psalms:23:1-6', 'mark:1:1-3'];
+    const result = mergeJourneyStates(state(a, localIsNewer ? 30 : 20), state(b, localIsNewer ? 20 : 30));
+    assert.deepEqual([...result.active.days[0].readDone].sort(), ['john:1:1-3', 'mark:1:1-3', 'psalms:23:1-6']);
+    assert.deepEqual(a.days[0].readDone, ['john:1:1-3', 'psalms:23:1-6']);
+    assert.deepEqual(mergeJourneyStates(result, result), result);
+  });
+}
+test('offline passage ticks survive when another device archives the journey', () => {
+  const a = journey(), b = journey();
+  a.days[0].readDone = ['john:1:1-3']; b.days[0].readDone = ['psalms:23:1-6'];
+  b.days[0].completed = true; b.completedAt = 30;
+  const result = mergeJourneyStates(state(a, 20), state(null, 30, [b]));
+  assert.equal(result.active, null);
+  assert.deepEqual([...result.history[0].days[0].readDone].sort(), ['john:1:1-3', 'psalms:23:1-6']);
+});
+test('a legacy day without readDone preserves the upgraded device\'s ticks', () => {
+  const a = journey(), b = journey(); a.days[0].readDone = ['john:1:1-3'];
+  assert.deepEqual(mergeJourneyStates(state(a, 20), state(b, 30)).active.days[0].readDone, ['john:1:1-3']);
+});

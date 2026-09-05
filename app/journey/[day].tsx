@@ -1,6 +1,7 @@
 import { useNotificationPrime } from '@/lib/notifications/NotificationPrimeProvider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '@/lib/analytics';
+import { Colors } from '@/constants/Colors';
 import {
   Alert,
   Platform,
@@ -117,7 +118,7 @@ const palette: Record<'light' | 'dark', Pal> = {
     bone3: '#8A7156',
     bone4: '#B6A088',
     // gilt — bronze-gold that reads crisply on light
-    gilt: '#A8662A',
+    gilt: Colors.light.journeyGilt,
     giltDim: '#9A6230',
     giltSoft: 'rgba(168, 102, 42, 0.42)',
     giltLine: 'rgba(168, 102, 42, 0.26)',
@@ -145,7 +146,7 @@ const palette: Record<'light' | 'dark', Pal> = {
     bone2: '#E4DDD0',
     bone3: '#C2BAAA',
     bone4: '#A59C8E',
-    gilt: '#E8BF82',
+    gilt: Colors.dark.journeyGilt,
     giltDim: '#B68C4E',
     giltSoft: 'rgba(224, 178, 110, 0.42)',
     giltLine: 'rgba(224, 178, 110, 0.22)',
@@ -231,6 +232,12 @@ export default function JourneyDayScreen() {
 
   const [explaining, setExplaining] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
+  // The passage text is the AI's only input. Starter days carry their own
+  // devotional, but a custom day whose passage fails to download would
+  // otherwise sit blank forever: nothing loading, nothing to retry.
+  const [passageFailure, setPassageFailure] = useState<{ key: string; message: string } | null>(null);
+  const passageError = passageFailure?.key === passageKey ? passageFailure.message : null;
+  const [passageAttempt, setPassageAttempt] = useState(0);
   // A finished explanation parks here while the fill-ring sweeps closed; the
   // ring's onDone (or a day/translation switch) applies it to the plan. The seq
   // guards the in-flight request against those switches — this screen swaps days
@@ -348,6 +355,7 @@ export default function JourneyDayScreen() {
     if (errorResetKeyRef.current !== passageKey) {
       errorResetKeyRef.current = passageKey;
       setExplainError(null);
+      setPassageFailure(null);
     }
     if (getCachedPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation)) return;
     let cancelled = false;
@@ -356,13 +364,24 @@ export default function JourneyDayScreen() {
         const sliced = await fetchPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation);
         if (cancelled) return;
         setLoaded({ key: passageKey, verses: sliced });
+        setPassageFailure(null);
       } catch {
-        // The reader fetches for itself when a passage is opened; the page only
-        // needs this text for the AI context, which can wait.
+        // The reader fetches for itself when a passage is opened, but a day
+        // without a pre-authored devotional needs this text to write one —
+        // surface the failure where that devotional would appear, with a retry.
+        if (!cancelled) setPassageFailure({
+          key: passageKey,
+          message: 'Couldn’t load today’s passage. Check your connection and try again.',
+        });
       }
     })();
     return () => { cancelled = true; };
-  }, [day, journey, translation, passageKey]);
+  }, [day, journey, translation, passageKey, passageAttempt]);
+
+  const retryPassage = useCallback(() => {
+    setPassageFailure(null);
+    setPassageAttempt(n => n + 1);
+  }, []);
 
   // Warm every other day's chapter in the background so flipping through the plan
   // is instant. Idempotent — skips chapters already cached.
@@ -448,8 +467,7 @@ export default function JourneyDayScreen() {
     if (day && !day.explanation && passageText && !explaining && !explainError) {
       runExplain();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [passageText, day?.explanation]);
+  }, [passageText, day, explaining, explainError, runExplain]);
 
   const mainRef = useRef<ScrollView>(null);
   function goToDay(i: number) {
@@ -670,7 +688,7 @@ export default function JourneyDayScreen() {
           <View style={styles.chapter}>
             <ExplanationBlock
               p={p}
-              loading={explaining}
+              loading={explaining || (!day.explanation && !explainError && !passageError)}
               done={explainDone}
               onDone={() => {
                 const pending = pendingExplanationRef.current;
@@ -680,8 +698,10 @@ export default function JourneyDayScreen() {
                 setExplainDone(false);
               }}
               text={day.explanation}
-              error={explainError}
-              onRetry={runExplain}
+              // A failed passage download blocks the devotional the same way a
+              // failed generation does; its retry re-fetches instead.
+              error={explainError ?? passageError}
+              onRetry={explainError ? runExplain : retryPassage}
             />
           </View>
 

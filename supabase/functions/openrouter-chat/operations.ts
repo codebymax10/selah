@@ -532,7 +532,7 @@ function translation(value: unknown): string {
   return enumText(value, "translation", TRANSLATIONS).toUpperCase();
 }
 
-function passagePayload(payload: Dict): {
+function passagePayload(payload: Dict, includeReaderName = true): {
   reference: string;
   passageText: string;
   translation: string;
@@ -542,7 +542,7 @@ function passagePayload(payload: Dict): {
     reference: text(payload.reference, "reference", 100),
     passageText: text(payload.passageText, "passageText", 18_000),
     translation: translation(payload.translation),
-    readerName: optionalName(payload.readerName),
+    readerName: includeReaderName ? optionalName(payload.readerName) : "",
   };
 }
 
@@ -1398,7 +1398,9 @@ export function buildOperation(
       "previousTheme",
       "nextHook",
     ]);
-    const passage = passagePayload(p);
+    // Old clients may still send a name. Accept the key for compatibility,
+    // but devotionals neither use it in the prompt nor screen it as input.
+    const passage = passagePayload(p, operation !== "bible_devotional_explain");
     const kind = enumText(p.kind, "kind", new Set(["chapter", "verse"]));
     const baseContent = `Explain this ${kind} from the ${passage.translation} translation.\nReference: ${passage.reference}\n\n<passage>\n${passage.passageText}\n</passage>`;
     if (operation === "bible_devotional_explain") {
@@ -1438,7 +1440,7 @@ export function buildOperation(
             content: `Write today's devotional grounded in this passage.\nReference: ${passage.reference}\nTranslation: ${passage.translation}\n\n<passage>\n${passage.passageText}\n</passage>${journeyContext}`,
           },
         ],
-        [passage.reference, passage.passageText, passage.readerName],
+        [passage.reference, passage.passageText],
         undefined,
         makeInterpretationValidator([passage.passageText]),
       );
