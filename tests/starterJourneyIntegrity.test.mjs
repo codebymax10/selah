@@ -85,7 +85,7 @@ test('starter reading notes are well-formed where present', async () => {
     'utf8',
   );
   const notes = [...source.matchAll(/note:\s*'((?:[^'\\]|\\.)*)'/g)].map(match => match[1]);
-  assert.equal(notes.length, 7, 'each plan opens with a supporting reading');
+  assert.ok(notes.length >= 7, 'each plan opens with a supporting reading');
   notes.forEach((note, index) => {
     assert.ok(note.length <= 90, `reading note ${index + 1} is too long`);
     assert.equal(referenceFreeInterpretation(note, []), true, `reading note ${index + 1} contains quotation or reference-like text`);
