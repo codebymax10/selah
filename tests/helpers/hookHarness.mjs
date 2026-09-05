@@ -26,6 +26,12 @@ export function createHarness(extraMocks = {}) {
   };
   const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
   const react = {
+    createContext(value) {
+      const context = { value };
+      context.Provider = context;
+      return context;
+    },
+    useContext(context) { return context.value; },
     useState(initial) {
       const instance = active, i = instance.cursor++;
       if (!instance.slots[i]) instance.slots[i] = { value: typeof initial === 'function' ? initial() : initial };

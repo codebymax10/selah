@@ -1,3 +1,4 @@
+import { useNotificationPrime, useNotificationPrimeOnDismiss } from '@/lib/notifications/NotificationPrimeProvider';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
@@ -956,6 +957,7 @@ function ReaderStepper({
 }
 
 export default function BibleScreen() {
+  const triggerNotificationPrime = useNotificationPrime();
   const [readerSettings, setReaderSettings, resetReaderSettings] = useBibleReaderSettings();
   // The reader follows the app-wide appearance (Account → Appearance). The old
   // reader-local Theme toggle was retired into it — see migrateReaderThemeToAppearance.
@@ -1028,6 +1030,7 @@ export default function BibleScreen() {
   const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
   const [highlights, setHighlights] = useState<Record<number, string>>({});
   const [noteModalVisible, setNoteModalVisible] = useState(false);
+  const noteNotificationPrime = useNotificationPrimeOnDismiss(noteModalVisible);
   const [noteVerseNum, setNoteVerseNum] = useState<number>(0);
   // Inclusive end of the range the open note covers; equals noteVerseNum for a
   // single-verse note.
@@ -2349,6 +2352,7 @@ export default function BibleScreen() {
                   runs.forEach(run => saveRun(run, color));
                   remainders.forEach(({ run, color: keptColor }) => saveRun(run, keptColor));
                   track('highlight_created', { verse_count: sel.length });
+                  triggerNotificationPrime('highlight_saved');
                 }
                 closePopup();
               }}
@@ -2808,6 +2812,7 @@ export default function BibleScreen() {
         animationType="slide"
         presentationStyle="pageSheet"
         onRequestClose={closeNoteModal}
+        onDismiss={noteNotificationPrime.onDismiss}
       >
         <View style={[styles.modalContainer, modalTopInset, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
@@ -2840,6 +2845,7 @@ export default function BibleScreen() {
                   // Creation only — edits to an existing note aren't the signal.
                   if (!existingNoteForVerse) {
                     track('note_created', { verse_count: noteSelectedVerses.length });
+                    noteNotificationPrime.request('note_saved');
                   }
                 } else if (existingNoteForVerse) {
                   // Cleared an existing note → deleting it is the change being confirmed.

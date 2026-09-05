@@ -1,3 +1,4 @@
+import { useNotificationPrimeOnDismiss } from '@/lib/notifications/NotificationPrimeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
@@ -94,6 +95,13 @@ export default function ExplanationSheet({
   onChatUpdate,
 }: ExplanationSheetProps) {
   const insets = useSafeInsets();
+  const notificationPrime = useNotificationPrimeOnDismiss(visible);
+  function close() {
+    if (visible && reading.trim() && !loading && !error) {
+      notificationPrime.request('explanation_closed');
+    }
+    onClose();
+  }
 
   // Android edge-to-edge never resizes the window for the keyboard, so the
   // iOS-only KeyboardAvoidingView leaves the Ask-anything input hidden behind
@@ -200,7 +208,8 @@ export default function ExplanationSheet({
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
-      onRequestClose={onClose}
+      onRequestClose={close}
+      onDismiss={notificationPrime.onDismiss}
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -229,7 +238,7 @@ export default function ExplanationSheet({
           )}
           <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>Explanation</Text>
           <Pressable
-            onPress={onClose}
+            onPress={close}
             hitSlop={10}
             style={({ pressed }) => [styles.headerBtn, { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 }]}
           >

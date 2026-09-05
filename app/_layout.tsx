@@ -25,6 +25,7 @@ import {
   configureNotificationHandler,
   rescheduleNotifications,
 } from '@/lib/notifications/scheduler';
+import { NotificationPrimeProvider } from '@/lib/notifications/NotificationPrimeProvider';
 import { AccountUpsellModal } from '@/components/AccountUpsellModal';
 import AuthHandoffVeil from '@/components/AuthHandoffVeil';
 import LaunchCover from '@/components/LaunchCover';
@@ -426,8 +427,10 @@ function RootLayout() {
                       <ScreenTracker />
                       <GuestDataPrivacyGate />
                       <NotificationGate />
-                      <RootNavigator />
-                      <AccountUpsellModal />
+                      <NotificationPrimeProvider>
+                        <RootNavigator />
+                        <AccountUpsellModal />
+                      </NotificationPrimeProvider>
                     </GateProvider>
                   </LocalDataScopeGate>
                   <AuthHandoffHost />

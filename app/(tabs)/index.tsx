@@ -41,7 +41,6 @@ import { prefetchChapters } from '@/lib/bibleApi';
 import JourneyCard from '@/components/JourneyCard';
 import FeelingCard from '@/components/FeelingCard';
 import StreakModal from '@/components/StreakModal';
-import NotificationPrePrime from '@/components/NotificationPrePrime';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { generateDevotional } from '@/lib/quickDevotional';
 import { useTranslation } from '@/lib/useTranslation';
@@ -185,7 +184,6 @@ export default function HomeScreen() {
     [journey, journeyHistory],
   );
   const [translation] = useTranslation();
-  const [notificationHomeEngaged, setNotificationHomeEngaged] = useState(false);
   // The reflection, once generated, is cached. The × minimizes it (collapsed=true)
   // rather than deleting it, so tapping "Reflect on this" again brings the same
   // text back instead of spending another AI call.
@@ -435,8 +433,6 @@ export default function HomeScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        onScrollEndDrag={() => setNotificationHomeEngaged(true)}
-        onMomentumScrollEnd={() => setNotificationHomeEngaged(true)}
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 120 }]}
       >
         {/* ── 1 · Greeting (bare type) + streak satellite ── */}
@@ -581,9 +577,6 @@ export default function HomeScreen() {
         details={streakDetails}
       />
 
-      {/* Warm, once-only invitation to enable the daily verse — appears after the
-          reader has saved something or finished a journey day. */}
-      <NotificationPrePrime homeEngaged={notificationHomeEngaged} />
     </KeyboardAvoidingView>
   );
 }

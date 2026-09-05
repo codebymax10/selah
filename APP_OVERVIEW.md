@@ -304,7 +304,7 @@ For signed-in accounts, active dates can synchronize across devices.
 
 ## Notifications
 
-Notifications are off by default. Selah waits until the user has made a meaningful investment, such as saving a highlight or completing a journey day, before offering to enable reminders.
+Notifications are off by default. Selah offers to enable reminders once, after the first meaningful action: finishing a journey day, closing a verse or chapter explanation, leaving a viewed Ask answer (New question or switching tabs), or saving a highlight or creating a note. The invitation appears over the current screen after the action finishes; journey completion shows it over Home after the seal. Loading, synced history, and simply opening Home do not trigger it.
 
 Users can select a morning or evening rhythm. Reminders are scheduled locally on the device and may contain:
 

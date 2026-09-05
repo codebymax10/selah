@@ -1,3 +1,4 @@
+import { useNotificationPrime } from '@/lib/notifications/NotificationPrimeProvider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '@/lib/analytics';
 import {
@@ -181,6 +182,7 @@ export default function JourneyDayScreen() {
   const p = palette[scheme];
   const insets = useSafeInsets();
   const router = useRouter();
+  const triggerNotificationPrime = useNotificationPrime();
   const params = useLocalSearchParams<{ day: string }>();
   // The day thread switches days IN PLACE — the content updates on this same
   // page rather than pushing a new screen. The route param only decides which
@@ -593,7 +595,8 @@ export default function JourneyDayScreen() {
           },
           history,
         });
-        router.back();
+        triggerNotificationPrime('journey_day_completed');
+        router.dismissTo('/(tabs)');
       }, graduates ? 2600 : 1600),
     );
   }

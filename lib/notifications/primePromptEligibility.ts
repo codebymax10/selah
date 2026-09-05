@@ -1,38 +1,25 @@
-export type NotificationValueSnapshot = {
-  highlights: number;
-  completedJourneyDays: number;
-};
-
-export function hasNewNotificationValueMoment(
-  previous: NotificationValueSnapshot,
-  current: NotificationValueSnapshot,
-): boolean {
-  return (
-    current.highlights > previous.highlights ||
-    current.completedJourneyDays > previous.completedJourneyDays
-  );
-}
+export type NotificationValueMoment =
+  | 'journey_day_completed'
+  | 'explanation_closed'
+  | 'ask_answer_left'
+  | 'highlight_saved'
+  | 'note_saved';
 
 export function shouldOfferNotificationPrime({
   preference,
-  hasInvested,
-  homeFocused,
-  homeEngaged,
-  newValueMoment,
+  moment,
+  pathname,
+  appReady,
+  appActive,
   hasSeen,
 }: {
   preference: 'off' | 'daily';
-  hasInvested: boolean;
-  homeFocused: boolean;
-  homeEngaged: boolean;
-  newValueMoment: boolean;
+  moment: NotificationValueMoment | null;
+  pathname: string;
+  appReady: boolean;
+  appActive: boolean;
   hasSeen: boolean;
 }): boolean {
-  return (
-    preference === 'off' &&
-    hasInvested &&
-    homeFocused &&
-    (homeEngaged || newValueMoment) &&
-    !hasSeen
-  );
+  return preference === 'off' && moment !== null && appReady && appActive && !hasSeen &&
+    (moment !== 'journey_day_completed' || pathname === '/');
 }

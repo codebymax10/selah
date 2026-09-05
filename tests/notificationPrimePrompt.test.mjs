@@ -1,66 +1,166 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { shouldOfferNotificationPrime } from '../lib/notifications/primePromptEligibility.ts';
+import { createHarness, deferred, flush } from './helpers/hookHarness.mjs';
 
-import {
-  hasNewNotificationValueMoment,
-  shouldOfferNotificationPrime,
-} from '../lib/notifications/primePromptEligibility.ts';
+const moments = ['journey_day_completed', 'explanation_closed', 'ask_answer_left', 'highlight_saved', 'note_saved'];
+const eligible = { preference: 'off', moment: 'highlight_saved', pathname: '/bible', appReady: true, appActive: true, hasSeen: false };
 
-test('synced history does not count as a new value moment on mount', () => {
-  const synced = { highlights: 4, completedJourneyDays: 2 };
-  assert.equal(hasNewNotificationValueMoment(synced, synced), false);
+test('all requested actions qualify on their destination screen', () => {
+  for (const moment of moments) {
+    for (const pathname of ['/', '/bible', '/ask', '/study']) {
+      assert.equal(shouldOfferNotificationPrime({ ...eligible, moment, pathname }),
+        moment !== 'journey_day_completed' || pathname === '/');
+    }
+  }
 });
 
-test('saving a highlight or completing a day creates a new value moment', () => {
-  const before = { highlights: 4, completedJourneyDays: 2 };
-  assert.equal(
-    hasNewNotificationValueMoment(before, { highlights: 5, completedJourneyDays: 2 }),
-    true,
-  );
-  assert.equal(
-    hasNewNotificationValueMoment(before, { highlights: 4, completedJourneyDays: 3 }),
-    true,
-  );
+test('launch, sync, background, auth transitions and an already offered invitation never qualify', () => {
+  for (const override of [{ moment: null }, { appActive: false }, { appReady: false }, { hasSeen: true }, { preference: 'daily' }]) {
+    assert.equal(shouldOfferNotificationPrime({ ...eligible, ...override }), false);
+  }
 });
 
-test('an eligible returning reader is not interrupted during sign-in', () => {
-  assert.equal(shouldOfferNotificationPrime({
-    preference: 'off',
-    hasInvested: true,
-    homeFocused: true,
-    homeEngaged: false,
-    newValueMoment: false,
-    hasSeen: false,
-  }), false);
-});
-
-test('an eligible returning reader can be invited after engaging with Home', () => {
-  assert.equal(shouldOfferNotificationPrime({
-    preference: 'off',
-    hasInvested: true,
-    homeFocused: true,
-    homeEngaged: true,
-    newValueMoment: false,
-    hasSeen: false,
-  }), true);
-});
-
-test('a fresh value moment waits until Home is focused and never repeats', () => {
-  const eligible = {
-    preference: 'off',
-    hasInvested: true,
-    homeEngaged: false,
-    newValueMoment: true,
+function fixture(t, { pathname: initialPath = '/bible', preference: initialPreference = 'off', seen = false, platform = 'ios' } = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let pathname = initialPath;
+  let preference = initialPreference;
+  let readPreference = async () => preference;
+  let onAppState;
+  const tracked = [];
+  const jsx = (type, props) => ({ type, props });
+  const h = createHarness({
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': { Platform: { OS: platform }, AppState: {
+      currentState: 'active',
+      addEventListener: (_event, listener) => { onAppState = listener; return { remove() {} }; },
+    } },
+    'expo-router': { usePathname: () => pathname, useSegments: () => ['(tabs)'] },
+    '@/components/NotificationPrePrime': 'Prime',
+    '@/lib/analytics': { track: (event, props) => tracked.push({ event, props }) },
+    '@/lib/AuthContext': { useAuth: () => ({ session: {}, loading: false }) },
+    '@/lib/GateContext': { useGate: () => ({ onboarded: true, guest: false, loading: false }) },
+    '@/lib/localDataStore': { readNotificationPreferenceData: () => readPreference() },
+    '@/lib/useNotificationPreference': { useNotificationPreference: () => [preference] },
+  });
+  if (seen) h.disk.set('selah_notif_prime_seen_v1', 'true');
+  const module = h.load('lib/notifications/NotificationPrimeProvider.tsx');
+  const mount = () => h.mount(() => module.NotificationPrimeProvider({ children: 'Navigator' }));
+  const view = mount();
+  const trigger = moment => { view.render().props.value(moment); view.render(); };
+  const prime = () => view.render().props.children[1].props;
+  const settle = async () => { t.mock.timers.tick(700); await flush(); view.render(); };
+  t.after(() => view.unmount());
+  return { h, module, view, mount, trigger, prime, settle, tracked,
+    route: next => { pathname = next; view.render(); },
+    background: () => { onAppState('background'); view.render(); },
+    foreground: () => { onAppState('active'); view.render(); },
+    setPreference: next => { preference = next; view.render(); },
+    deferPreference: request => { readPreference = () => request.promise; },
   };
+}
 
-  assert.equal(shouldOfferNotificationPrime({
-    ...eligible,
-    homeFocused: false,
-    hasSeen: false,
-  }), false);
-  assert.equal(shouldOfferNotificationPrime({
-    ...eligible,
-    homeFocused: true,
-    hasSeen: true,
-  }), false);
+test('the global host opens on Bible, deduplicates simultaneous actions, and stays dismissed across remounts', async t => {
+  const f = fixture(t);
+  await f.settle();
+  assert.equal(f.prime().visible, false);
+  f.trigger('highlight_saved');
+  f.trigger('note_saved');
+  f.trigger('explanation_closed');
+  await f.settle();
+  assert.equal(f.prime().visible, true);
+  assert.deepEqual(f.tracked, []);
+  f.prime().onShow();
+  await flush();
+  assert.equal(f.h.disk.get('selah_notif_prime_seen_v1'), 'true');
+  assert.deepEqual(f.tracked, [{ event: 'notification_prime_shown', props: { moment: 'highlight_saved' } }]);
+  f.prime().onClose();
+  f.trigger('ask_answer_left');
+  await f.settle();
+  assert.equal(f.prime().visible, false);
+  f.view.unmount();
+  const second = f.mount();
+  second.result.props.value('note_saved'); second.render();
+  t.mock.timers.tick(700); await flush();
+  assert.equal(second.render().props.children[1].props.visible, false);
+  second.unmount();
+});
+
+test('journey invitation waits for Home after the ceremony, including tab changes on the way', async t => {
+  const f = fixture(t, { pathname: '/journey/1' });
+  f.trigger('journey_day_completed');
+  await f.settle();
+  assert.equal(f.prime().visible, false);
+  f.route('/ask'); await f.settle();
+  assert.equal(f.prime().visible, false);
+  f.route('/'); await f.settle();
+  assert.equal(f.prime().visible, true);
+});
+
+test('switching tabs carries the invitation to the destination and backgrounding delays it', async t => {
+  const f = fixture(t, { pathname: '/ask' });
+  f.trigger('ask_answer_left');
+  f.route('/study');
+  f.background(); await f.settle();
+  assert.equal(f.prime().visible, false);
+  f.foreground(); await f.settle();
+  assert.equal(f.prime().visible, true);
+});
+
+for (const options of [{ seen: true }, { preference: 'daily' }]) {
+  test(`existing preference suppresses invitation: ${JSON.stringify(options)}`, async t => {
+    const f = fixture(t, options);
+    f.trigger('explanation_closed'); await f.settle();
+    assert.equal(f.prime().visible, false);
+  });
+}
+
+test('permission preference is re-read before presenting, even if the hook is still hydrating', async t => {
+  const f = fixture(t);
+  const request = deferred(); f.deferPreference(request);
+  f.trigger('note_saved'); t.mock.timers.tick(700);
+  request.resolve('daily'); await flush();
+  assert.equal(f.prime().visible, false);
+});
+
+test('an in-flight eligibility check cannot reveal the invitation after unmount or scope change', async t => {
+  const f = fixture(t);
+  const request = deferred(); f.deferPreference(request);
+  f.trigger('note_saved'); t.mock.timers.tick(700);
+  f.view.unmount(); f.h.setScope('other-account');
+  request.resolve('off'); await flush();
+  assert.equal(f.view.result.props.children[1].props.visible, false);
+});
+
+for (const platform of ['ios', 'android']) {
+  test(`${platform} note/explanation trigger waits until its sheet has dismissed`, async t => {
+    const f = fixture(t, { platform });
+    // Supply the rendered provider's value to the hook's context.
+    f.view.result.type.value = f.view.result.props.value;
+    let visible = true;
+    const sheet = f.h.mount(() => f.module.useNotificationPrimeOnDismiss(visible));
+    sheet.result.request('note_saved');
+    await f.settle();
+    assert.equal(f.prime().visible, false);
+    visible = false; sheet.render();
+    if (platform === 'ios') {
+      await f.settle(); assert.equal(f.prime().visible, false);
+      sheet.result.onDismiss();
+    }
+    f.view.render(); await f.settle();
+    assert.equal(f.prime().visible, true);
+    f.prime().onClose();
+    sheet.result.onDismiss(); f.view.render(); await f.settle();
+    assert.equal(f.prime().visible, false);
+    sheet.unmount();
+  });
+}
+
+test('saving while reminders are enabled does not leave an invitation waiting for settings to turn off', async t => {
+  const f = fixture(t, { preference: 'daily' });
+  f.trigger('highlight_saved');
+  f.setPreference('off'); await f.settle();
+  assert.equal(f.prime().visible, false);
+  f.trigger('note_saved'); await f.settle();
+  assert.equal(f.prime().visible, true);
 });

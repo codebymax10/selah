@@ -1,4 +1,5 @@
 import { posthog } from '@/lib/posthog';
+import type { NotificationValueMoment } from '@/lib/notifications/primePromptEligibility';
 
 // The single choke point for product analytics. Every event the app sends
 // lives in EventProps below — screens call track(), never posthog.capture().
@@ -43,6 +44,7 @@ type EventProps = {
   appearance_changed: { appearance: 'light' | 'dark' | 'system' };
 
   // Notifications
+  notification_prime_shown: { moment: NotificationValueMoment };
   notification_optin: { granted: boolean; source: 'pre_prime' | 'account' };
   notification_opened: { kind: string };
 
