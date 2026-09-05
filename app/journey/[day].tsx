@@ -3,14 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '@/lib/analytics';
 import {
   Alert,
-  Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useColorScheme,
   View,
 } from 'react-native';
@@ -30,20 +27,17 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { useScreenKeyboardPad } from '@/lib/keyboardPad';
 import { fetchPassageVerses, getCachedPassageVerses, prefetchChapters } from '@/lib/bibleApi';
-import { explainBiblePassage, generateJourneyReflectionClose, generateJourneyReflectionQuestion } from '@/lib/bibleExplain';
-import { generateQuickPrayer } from '@/lib/quickPrayer';
+import { explainBiblePassage } from '@/lib/bibleExplain';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
 import { useJourney } from '@/lib/useJourney';
 import { useTranslation } from '@/lib/useTranslation';
-import { capReservePx } from '@/lib/dropCapReserve';
-import WrapText, { type WrapSegment } from '@/components/WrapText';
-import { dayReference, type Journey, type JourneyDay } from '@/lib/journey/types';
+import WrapText from '@/components/WrapText';
+import { dayReference, passageReadKey, type Journey, type JourneyDay, type JourneyReading } from '@/lib/journey/types';
 import { setVerseTarget } from '@/lib/verseTarget';
+import { consumeJourneyReadingResult, setJourneyReading } from '@/lib/journeyReading';
 import { useLastRead } from '@/lib/useLastRead';
 import { NativeTabBar } from '@/modules/liquid-glass';
-import type { Translation } from '@/constants/BibleBooks';
 import { GuestLimitError, type ScriptureSourcePayload } from '@/lib/openRouterProxy';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -192,7 +186,7 @@ export default function JourneyDayScreen() {
     setDayIndex(Number(params.day));
   }, [params.day]);
 
-  const { active, history, loading: journeyLoading, markDayComplete, setDayExplanation, setDayPrayer, saveDayReflection } = useJourney();
+  const { active, history, loading: journeyLoading, markDayComplete, setDayExplanation, markDayPassageRead } = useJourney();
   // The journey as it looked when the seal was struck. markDayComplete persists
   // IMMEDIATELY on tap (an app killed or crashing during the 1.6–2.6s ceremony
   // must never lose the completion), but on the graduating day that write nulls
@@ -234,7 +228,6 @@ export default function JourneyDayScreen() {
   }
 
   const verses = loaded?.key === passageKey ? loaded.verses : null;
-  const [passageError, setPassageError] = useState<string | null>(null);
 
   const [explaining, setExplaining] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
@@ -261,27 +254,20 @@ export default function JourneyDayScreen() {
     [verses],
   );
 
-  // The opening drop cap is lifted OUT of the paragraph (rendered absolutely)
-  // because an oversized inline glyph forces its line taller on iOS — clipping or
-  // a floated first line. Here we split verse 1 into its leading punctuation, the
-  // initial letter, and the remainder so the body can flow in uniform lines while
-  // the big initial overlays the top-left.
-  const firstCap = useMemo(() => {
-    const first = verses?.[0];
-    if (!first) return null;
-    const body = first.text.trim().replace(/\s*\n\s*/g, ' ');
-    const m = body.match(/[\p{L}\p{N}]/u);
-    const at = m ? body.indexOf(m[0]) : 0;
-    return { lead: body.slice(0, at), char: body.charAt(at), rest: body.slice(at + 1) };
-  }, [verses]);
-
   // Focused reading — hide the tab bar while inside a day. Re-hides on every
   // focus (not just mount) so returning from a pushed screen (e.g. /journey/new)
   // keeps the bar hidden; the tab screens restore it when you leave the flow.
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
-    }, []),
+      // Back from the reader with a finished passage: tick its row.
+      const result = consumeJourneyReadingResult();
+      if (result && result.dayIndex === dayIndex) {
+        track('journey_passage_read', { day_index: dayIndex, extra: !result.passageKey.startsWith(`${day?.bookId}:${day?.chapter}:${day?.verseStart}-`) });
+        markDayPassageRead(dayIndex, result.passageKey);
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [dayIndex, markDayPassageRead]),
   );
 
   // The page settles in: a gentle one-pass rise. Replays per day so moving along
@@ -361,7 +347,6 @@ export default function JourneyDayScreen() {
     // keys on day.explanation, which that write didn't touch).
     if (errorResetKeyRef.current !== passageKey) {
       errorResetKeyRef.current = passageKey;
-      setPassageError(null);
       setExplainError(null);
     }
     if (getCachedPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation)) return;
@@ -371,9 +356,9 @@ export default function JourneyDayScreen() {
         const sliced = await fetchPassageVerses(day.bookId, day.chapter, day.verseStart, day.verseEnd, translation);
         if (cancelled) return;
         setLoaded({ key: passageKey, verses: sliced });
-        setPassageError(null);
       } catch {
-        if (!cancelled) setPassageError('Couldn’t load this passage. Check your connection and try again.');
+        // The reader fetches for itself when a passage is opened; the page only
+        // needs this text for the AI context, which can wait.
       }
     })();
     return () => { cancelled = true; };
@@ -384,7 +369,10 @@ export default function JourneyDayScreen() {
   useEffect(() => {
     if (!journey) return;
     prefetchChapters(
-      journey.days.map(d => ({ bookId: d.bookId, chapter: d.chapter })),
+      journey.days.flatMap(d => [
+        { bookId: d.bookId, chapter: d.chapter },
+        ...(d.readings ?? []).map(r => ({ bookId: r.bookId, chapter: r.chapter })),
+      ]),
       translation,
     );
   }, [journey, translation]);
@@ -403,6 +391,15 @@ export default function JourneyDayScreen() {
         translation,
         source: scriptureSource,
         style: 'devotional',
+        journey: {
+          title: journey.title,
+          dayNumber: dayIndex + 1,
+          dayCount: journey.days.length,
+          theme: day.theme,
+          hook: day.hook,
+          previousTheme: journey.days[dayIndex - 1]?.theme,
+          nextHook: journey.days[dayIndex + 1]?.hook,
+        },
       });
       if (seq !== explainSeqRef.current) {
         // Reader moved on mid-request — persist quietly so this day is ready later.
@@ -455,45 +452,6 @@ export default function JourneyDayScreen() {
   }, [passageText, day?.explanation]);
 
   const mainRef = useRef<ScrollView>(null);
-  const reflectionSectionYRef = useRef(0);
-  const reflectionInputFocusedRef = useRef(false);
-  // Android keyboard pad (see lib/keyboardPad): KeyboardAvoidingView is iOS-only
-  // app-wide, so without this the reflect answer field only clears the keyboard
-  // when there happens to be enough content below it to scroll against. The pad
-  // gives scrollReflectionIntoView real room to anchor the section above the
-  // keyboard. No pin-to-end — the input sits mid-content.
-  const { padStyle } = useScreenKeyboardPad();
-
-  const scrollReflectionIntoView = useCallback(() => {
-    // Anchor the whole reflection block near the top of the reading area. If we
-    // scroll the input itself to the keyboard, a longer generated question can
-    // be pushed above the screen even though its answer field is visible.
-    requestAnimationFrame(() => {
-      mainRef.current?.scrollTo({
-        y: Math.max(0, reflectionSectionYRef.current - 14),
-        animated: true,
-      });
-    });
-  }, []);
-
-  useEffect(() => {
-    const subscription = Keyboard.addListener('keyboardDidShow', () => {
-      if (reflectionInputFocusedRef.current) scrollReflectionIntoView();
-    });
-    return () => subscription.remove();
-  }, [scrollReflectionIntoView]);
-
-  const focusReflectionInput = useCallback(() => {
-    reflectionInputFocusedRef.current = true;
-    // `keyboardDidShow` handles a newly opened keyboard after the avoiding view
-    // has resized. This path covers returning to the field while it is open.
-    if (Keyboard.isVisible()) scrollReflectionIntoView();
-  }, [scrollReflectionIntoView]);
-
-  const blurReflectionInput = useCallback(() => {
-    reflectionInputFocusedRef.current = false;
-  }, []);
-
   function goToDay(i: number) {
     closeDayMenu();
     if (i === dayIndex) return;
@@ -517,13 +475,25 @@ export default function JourneyDayScreen() {
     menu.value = withTiming(0, { duration: 200, easing: EASE });
   }
 
-  function openInReader() {
-    if (!day) return;
+  // Open a passage in the real Bible reader, in journey-reading mode: the
+  // reader shows the passage on its own (its focus range) with a floating
+  // Done / exit bar, and Done ticks this row and brings the reader back here.
+  function openInReader(passage: JourneyReading) {
     Haptics.selectionAsync();
-    setVerseTarget(day.verseStart, day.verseEnd);
-    setLastRead({ bookId: day.bookId, chapter: day.chapter });
+    setJourneyReading({ dayIndex, passage });
+    setVerseTarget(passage.verseStart, passage.verseEnd);
+    setLastRead({ bookId: passage.bookId, chapter: passage.chapter });
     router.replace('/(tabs)/bible');
   }
+
+  // The day's passages, in READ-row order: its own first, then the readings.
+  const dayPassages: JourneyReading[] = day
+    ? [
+        { bookId: day.bookId, bookName: day.bookName, chapter: day.chapter, verseStart: day.verseStart, verseEnd: day.verseEnd, note: 'Today’s passage' },
+        ...(day.readings ?? []),
+      ]
+    : [];
+  const readDone = day?.readDone ?? [];
 
   function startDifferentJourney() {
     Haptics.selectionAsync();
@@ -635,10 +605,7 @@ export default function JourneyDayScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={[styles.root, { backgroundColor: p.bgFlat }]}
-    >
+    <View style={[styles.root, { backgroundColor: p.bgFlat }]}>
       <StatusBar style={p.statusBar} />
       <Ground />
 
@@ -683,7 +650,7 @@ export default function JourneyDayScreen() {
         </View>
       </View>
 
-      <Animated.View style={[styles.scrollArea, padStyle]}>
+      <View style={styles.scrollArea}>
       <ScrollView
         ref={mainRef}
         style={styles.scrollArea}
@@ -695,59 +662,11 @@ export default function JourneyDayScreen() {
         <Animated.View style={enterStyle}>
           {/* ── The lit opening ── */}
           <WrapText text={day.theme} style={[styles.theme, { color: p.bone }]} />
-          <Text style={[styles.reference, { color: p.gilt }]}>{reference.toUpperCase()}</Text>
-          <Ornament p={p} />
 
-          {/* ── The Scripture: lit text, opened by a glowing initial. ── */}
-          <View style={styles.passageWrap}>
-            {passageError ? (
-              <WrapText text={passageError} style={[styles.passageError, { color: p.bone2 }]} />
-            ) : !verses ? (
-              <SelahSpinner size={20} color={p.gilt} style={{ marginVertical: 36, alignSelf: 'center' }} />
-            ) : (
-              <>
-                {/* The big initial, lifted out of the flow so it can't stretch the
-                    first line. Its line stays a normal 32px row; this overlays it. */}
-                {firstCap && (
-                  <Text style={styles.versalLayer} allowFontScaling={false}>
-                    <Text style={[styles.versalLead, { color: p.bone }]}>{firstCap.lead}</Text>
-                    <Text style={[styles.versal, { color: p.gilt }]}>{firstCap.char}</Text>
-                  </Text>
-                )}
-                <WrapText
-                  style={[styles.passage, { color: p.bone }]}
-                  // Line-1 room for the overlaid cap: a fixed-width spacer at the
-                  // head of the word row, sized from real glyph metrics so the
-                  // text sits exactly CAP_GAP from the initial's ink edge.
-                  leading={firstCap ? <View style={{ width: capReservePx(firstCap.lead, firstCap.char) }} /> : undefined}
-                  segments={verses.flatMap((v, i): WrapSegment[] => {
-                    const body = v.text.trim().replace(/\s*\n\s*/g, ' ');
-                    if (i === 0 && firstCap) return [{ text: `${firstCap.rest} ` }];
-                    return [
-                      // The number keeps the body's 32px line so its row can't
-                      // collapse shorter than the text rows around it.
-                      { text: `${v.verse} `, style: [styles.verseNum, { color: p.giltDim }] },
-                      { text: `${body} ` },
-                    ];
-                  })}
-                />
-              </>
-            )}
-          </View>
-
-          <Ornament p={p} />
-
-          <Pressable onPress={openInReader} hitSlop={10} style={styles.readerLink}>
-            <Text style={[styles.readerLinkText, { color: p.bone3 }]}>Read the full chapter</Text>
-            <Ionicons name="arrow-forward" size={12} color={p.bone3} />
-          </Pressable>
-
-          {/* ── The apparatus, read by the same lamp: meaning, reflection, prayer. ── */}
-          <View style={styles.section}>
-            <View style={[styles.sectionRule, { backgroundColor: p.giltLine }]} />
+          {/* ── The chapter comes first: the story, then the sources under it. ── */}
+          <View style={styles.chapter}>
             <ExplanationBlock
               p={p}
-              reference={reference}
               loading={explaining}
               done={explainDone}
               onDone={() => {
@@ -761,49 +680,50 @@ export default function JourneyDayScreen() {
               error={explainError}
               onRetry={runExplain}
             />
+            {/* The question to carry out the door — no answer field. */}
+            {day.explanation && day.pause ? (
+              <WrapText text={day.pause} style={[styles.pause, { color: p.gilt }]} containerStyle={styles.pauseRow} />
+            ) : null}
           </View>
 
-          <View
-            style={styles.section}
-            onLayout={(event) => {
-              reflectionSectionYRef.current = event.nativeEvent.layout.y;
-            }}
-          >
-            <View style={[styles.sectionRule, { backgroundColor: p.giltLine }]} />
-            <ReflectBlock
-              key={dayIndex}
-              p={p}
-              reference={reference}
-              passageText={passageText}
-              translation={translation}
-              source={scriptureSource}
-              theme={day.theme}
-              explanation={day.explanation}
-              previous={journey.days[dayIndex - 1]?.reflection}
-              existing={day.reflection}
-              onInputFocus={focusReflectionInput}
-              onInputBlur={blurReflectionInput}
-              onSave={(question, answer, response) => {
-                // Saved to the plan/day only — journey reflections are not mirrored
-                // into the Library.
-                saveDayReflection(dayIndex, [question], [answer], response);
-              }}
-            />
-          </View>
-
-          <View style={styles.section}>
-            <View style={[styles.sectionRule, { backgroundColor: p.giltLine }]} />
-            <PrayBlock
-              key={dayIndex}
-              p={p}
-              theme={day.theme}
-              passageText={passageText}
-              source={scriptureSource}
-              translation={translation}
-              existing={day.prayer}
-              onSaved={prayer => setDayPrayer(dayIndex, prayer)}
-            />
-          </View>
+          {/* ── READ: the passages behind it. Each opens in the Bible reader;
+              Done there ticks its row — by the reader's own hand, never by scrolling. ── */}
+          <DaySection p={p} label="READ IT YOURSELF">
+            <View style={styles.passageList}>
+              {dayPassages.map((passage, i) => {
+                const key = passageReadKey(passage);
+                const done = readDone.includes(key);
+                const last = i === dayPassages.length - 1;
+                return (
+                  <Pressable
+                    key={key}
+                    onPress={() => openInReader(passage)}
+                    style={({ pressed }) => [
+                      styles.passageRow,
+                      !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: p.giltLine },
+                      { opacity: pressed ? 0.6 : 1 },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.readRing,
+                        { borderColor: done ? p.gilt : p.giltSoft, backgroundColor: done ? p.gilt : 'transparent' },
+                      ]}
+                    >
+                      {done ? <Feather name="check" size={11} color={p.bgFlat} /> : null}
+                    </View>
+                    <View style={styles.passageMeta}>
+                      <Text style={[styles.passageRef, { color: p.bone }]}>{dayReference(passage)}</Text>
+                      {passage.note ? (
+                        <WrapText text={passage.note} style={[styles.passageNote, { color: p.bone3 }]} />
+                      ) : null}
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={p.bone4} />
+                  </Pressable>
+                );
+              })}
+            </View>
+          </DaySection>
 
           {/* ── Close the day: a gilt-hairline pill echoing the day index. ── */}
           <Pressable
@@ -821,7 +741,7 @@ export default function JourneyDayScreen() {
           </Pressable>
         </Animated.View>
       </ScrollView>
-      </Animated.View>
+      </View>
 
       {/* The day picker — a small card that drops from the day button. Each day
           is a serif numeral pinned to a fine rule: the day being read lit gilt
@@ -914,33 +834,36 @@ export default function JourneyDayScreen() {
           </View>
         </Animated.View>
       )}
-    </KeyboardAvoidingView>
-  );
-}
-
-// A printer's ornament: a gilt lozenge flanked by fine rules.
-function Ornament({ p }: { p: Pal }) {
-  return (
-    <View style={styles.ornament}>
-      <View style={[styles.ornRule, { backgroundColor: p.giltSoft }]} />
-      <View style={[styles.ornLozenge, { borderColor: p.gilt }]} />
-      <View style={[styles.ornRule, { backgroundColor: p.giltSoft }]} />
     </View>
   );
 }
 
-function SectionLabel({ p, label }: { p: Pal; label: string }) {
+// One beat of the day: a hairline rule, the eyebrow, the body.
+function DaySection({
+  p,
+  label,
+  onLayout,
+  children,
+}: {
+  p: Pal;
+  label: string;
+  onLayout?: (event: { nativeEvent: { layout: { y: number; height: number } } }) => void;
+  children: React.ReactNode;
+}) {
   return (
-    <View style={styles.eyebrowRow}>
-      <View style={[styles.tick, { backgroundColor: p.gilt }]} />
-      <Text style={[styles.eyebrow, { color: p.gilt }]}>{label}</Text>
+    <View style={styles.section} onLayout={onLayout}>
+      <View style={[styles.sectionRule, { backgroundColor: p.giltLine }]} />
+      <View style={styles.eyebrowRow}>
+        <View style={[styles.tick, { backgroundColor: p.gilt }]} />
+        <Text style={[styles.eyebrow, { color: p.gilt }]}>{label}</Text>
+      </View>
+      {children}
     </View>
   );
 }
 
 function ExplanationBlock({
   p,
-  reference,
   loading,
   done,
   onDone,
@@ -949,7 +872,6 @@ function ExplanationBlock({
   onRetry,
 }: {
   p: Pal;
-  reference: string;
   loading: boolean;
   done: boolean;
   onDone: () => void;
@@ -959,7 +881,6 @@ function ExplanationBlock({
 }) {
   return (
     <View>
-      <SectionLabel p={p} label="WHAT THIS MEANS" />
       {text ? (
         <WrapText text={text} style={[styles.explanation, { color: p.bone }]} />
       ) : loading ? (
@@ -976,303 +897,6 @@ function ExplanationBlock({
         </View>
       ) : null}
     </View>
-  );
-}
-
-// The journey day's Reflect: ONE meaningful question, the reader's own answer,
-// and a single warm line back from the companion that acknowledges them and hands
-// them a tiny next step — not a multi-question worksheet, not a paragraph reply.
-function ReflectBlock({
-  p,
-  reference,
-  passageText,
-  translation,
-  source,
-  theme,
-  explanation,
-  previous,
-  existing,
-  onInputFocus,
-  onInputBlur,
-  onSave,
-}: {
-  p: Pal;
-  reference: string;
-  passageText: string;
-  translation: Translation;
-  source?: ScriptureSourcePayload;
-  // The day's own angle. Without these the question generator can only guess what
-  // today was about from the raw passage, and every day collapses into the same
-  // "name a worry, hand it to God" shape.
-  theme: string;
-  explanation?: string;
-  // The previous day's saved reflection. Sent along with the question request so
-  // today's question can pick up the reader's own thread from yesterday.
-  previous?: { questions: string[]; answers: string[]; response?: string };
-  existing?: { questions: string[]; answers: string[]; response?: string };
-  onInputFocus: () => void;
-  onInputBlur: () => void;
-  onSave: (question: string, answer: string, response: string) => void;
-}) {
-  const [open, setOpen] = useState(!!existing);
-  const [question, setQuestion] = useState<string | null>(existing?.questions[0] ?? null);
-  // Tappable beginnings for the answer — a hesitant reader's legitimate first
-  // move. Live only while the input is empty; a tap seeds the input, editable.
-  const [starters, setStarters] = useState<string[]>([]);
-  const [answer, setAnswer] = useState(existing?.answers[0] ?? '');
-  const [response, setResponse] = useState<string | null>(existing?.response ?? null);
-  // A reflection is "done" once the companion has written back. Older saved
-  // reflections may predate that line — treat them as done too so they don't
-  // re-open into an empty input.
-  const [submitted, setSubmitted] = useState(!!existing?.response || (!!existing && !!existing.answers[0]?.trim()));
-  const [loadingQuestion, setLoadingQuestion] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-
-  async function loadQuestion() {
-    setLoadingQuestion(true);
-    setError(null);
-    try {
-      const prevAnswer = previous?.answers[0]?.trim();
-      const q = await generateJourneyReflectionQuestion({
-        reference,
-        passageText,
-        translation,
-        source,
-        theme,
-        explanation,
-        ...(prevAnswer ? { previousAnswer: prevAnswer, previousQuestion: previous?.questions[0] } : {}),
-      });
-      setQuestion(q.question);
-      setStarters(q.starters);
-      setLoadingQuestion(false);
-    } catch (e) {
-      if (e instanceof GuestLimitError) {
-        // The upsell modal already told them — fold back to the closed row
-        // instead of leaving a bare "REFLECT" label with an empty error body.
-        setOpen(false);
-      } else {
-        setError(e instanceof Error && e.message ? e.message : 'Couldn’t shape a question. Please try again.');
-      }
-      setLoadingQuestion(false);
-    }
-  }
-
-  function begin() {
-    Haptics.selectionAsync();
-    setOpen(true);
-    if (question) return;
-    loadQuestion();
-  }
-
-  async function submit() {
-    if (!question || submitting) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
-      const close = await generateJourneyReflectionClose({
-        reference,
-        passageText,
-        translation,
-        source,
-        question,
-        answer: answer.trim(),
-      });
-      setResponse(close);
-      setSubmitted(true);
-      onSave(question, answer.trim(), close);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (e) {
-      // GuestLimitError carries an empty message (the upsell modal already
-      // showed) — keep the inline area quiet; the input and button remain.
-      // Anything else gets a calm inline retry.
-      if (!(e instanceof GuestLimitError)) {
-        setSubmitError(e instanceof Error && e.message ? e.message : 'Couldn’t respond right now. Please try again.');
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  if (!open) {
-    return <OptionRow p={p} icon="heart-outline" label="Reflect on this" onPress={begin} />;
-  }
-
-  return (
-    <View>
-      <SectionLabel p={p} label="REFLECT" />
-      {loadingQuestion ? (
-        <View style={styles.loadingRow}>
-          <Text style={[styles.loadingText, { color: p.bone3 }]}>Shaping a question…</Text>
-        </View>
-      ) : error ? (
-        <View>
-          <WrapText text={error} style={[styles.blockError, { color: p.bone2 }]} />
-          <Pressable onPress={loadQuestion} hitSlop={8} style={styles.retry}>
-            <Text style={[styles.retryText, { color: p.gilt }]}>Try again</Text>
-          </Pressable>
-        </View>
-      ) : question ? (
-        <View style={styles.reflectItem}>
-          <WrapText text={question} style={[styles.reflectQuestion, { color: p.bone }]} />
-
-          {submitted ? (
-            <WrapText text={answer.trim() || 'You sat quietly with this one.'} style={[styles.reflectAnswer, { color: p.gilt }]} />
-          ) : (
-            <>
-              {/* Tappable beginnings — an honest low-cost first move ("Work,
-                  mostly") instead of a blank box demanding an essay. A tap
-                  seeds the input; typing anything hides them. */}
-              {starters.length > 0 && !answer.trim() ? (
-                <View style={styles.starterRow}>
-                  {starters.map(s => (
-                    <Pressable
-                      key={s}
-                      onPress={() => {
-                        Haptics.selectionAsync();
-                        setAnswer(`${s} `);
-                      }}
-                      style={({ pressed }) => [
-                        styles.starterChip,
-                        { backgroundColor: p.field, borderColor: p.fieldBorder, opacity: pressed ? 0.6 : 1 },
-                      ]}
-                    >
-                      <Text style={[styles.starterText, { color: p.bone2 }]}>{s}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              ) : null}
-              <TextInput
-                value={answer}
-                onChangeText={setAnswer}
-                onFocus={onInputFocus}
-                onBlur={onInputBlur}
-                placeholder="Write your response…"
-                placeholderTextColor={p.placeholder}
-                selectionColor={p.gilt}
-                multiline
-                editable={!submitting}
-                style={[styles.reflectInput, { color: p.gilt, backgroundColor: p.field, borderColor: p.fieldBorder }]}
-                textAlignVertical="top"
-              />
-            </>
-          )}
-
-          {/* The companion's one line back — same type and ink as the question. */}
-          {response && (
-            <WrapText text={response} style={[styles.reflectResponse, { color: p.bone }]} containerStyle={styles.reflectResponseRow} />
-          )}
-
-          {submitted ? null : submitting ? (
-            <View style={[styles.loadingRow, styles.reflectItem]}>
-              <Text style={[styles.loadingText, { color: p.bone3 }]}>Reflecting with you…</Text>
-            </View>
-          ) : (
-            <>
-              {submitError ? (
-                <WrapText text={submitError} style={[styles.blockError, { color: p.bone2 }]} />
-              ) : null}
-              <Pressable
-                onPress={submit}
-                style={({ pressed }) => [styles.softBtn, { backgroundColor: p.accentSoft, borderColor: p.accentBorder, opacity: pressed ? 0.7 : 1 }]}
-              >
-                <Text style={[styles.softBtnText, { color: p.gilt }]}>Share reflection</Text>
-              </Pressable>
-            </>
-          )}
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function PrayBlock({
-  p,
-  theme,
-  passageText,
-  source,
-  translation,
-  existing,
-  onSaved,
-}: {
-  p: Pal;
-  theme: string;
-  passageText: string;
-  source?: ScriptureSourcePayload;
-  translation: Translation;
-  existing?: string;
-  onSaved: (prayer: string) => void;
-}) {
-  // Seed from the saved prayer so a returning reader (or a re-read of a finished
-  // plan) sees the same prayer they had, already open, with no new request.
-  const [open, setOpen] = useState(!!existing);
-  const [prayer, setPrayer] = useState<string | null>(existing ?? null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function pray() {
-    Haptics.selectionAsync();
-    setOpen(true);
-    if (prayer || loading) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await generateQuickPrayer(
-        `Help me take this to heart: ${theme}.`,
-        passageText,
-        source,
-        translation,
-      );
-      onSaved(result);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setPrayer(result);
-    } catch (e) {
-      if (e instanceof GuestLimitError) {
-        // Upsell modal already showed — fold back to the closed row rather than
-        // leaving "A PRAYER" with an empty error body.
-        setOpen(false);
-      } else {
-        setError(e instanceof Error && e.message ? e.message : 'Couldn’t write a prayer right now. Please try again.');
-      }
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  if (!open) {
-    return <OptionRow p={p} icon="moon-outline" label="Pray about this" onPress={pray} />;
-  }
-
-  return (
-    <View>
-      <SectionLabel p={p} label="A PRAYER" />
-      {loading ? (
-        <View style={styles.loadingRow}>
-          <Text style={[styles.loadingText, { color: p.bone3 }]}>Writing a prayer…</Text>
-        </View>
-      ) : error ? (
-        <View>
-          <WrapText text={error} style={[styles.blockError, { color: p.bone2 }]} />
-          <Pressable onPress={pray} hitSlop={8} style={styles.retry}>
-            <Text style={[styles.retryText, { color: p.gilt }]}>Try again</Text>
-          </Pressable>
-        </View>
-      ) : prayer ? (
-        <WrapText text={prayer} style={[styles.prayer, { color: p.bone }]} />
-      ) : null}
-    </View>
-  );
-}
-
-function OptionRow({ p, icon, label, onPress }: { p: Pal; icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.optionRow, { opacity: pressed ? 0.6 : 1 }]}>
-      <Ionicons name={icon} size={17} color={p.gilt} />
-      <Text style={[styles.optionText, { color: p.bone }]}>{label}</Text>
-      <Ionicons name="chevron-forward" size={16} color={p.bone4} />
-    </Pressable>
   );
 }
 
@@ -1377,44 +1001,18 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
 
-  // Scripture
-  passageWrap: { marginTop: 28, position: 'relative' },
-  passage: {
-    // Matches the Bible reader's default (fontSize 20, lineSpacing 12 → 32).
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 20,
-    lineHeight: 32,
-  },
-  // The drop cap is absolutely positioned so its 46px glyph can't stretch line 1
-  // (lineHeight is a floor on iOS — an inline big glyph always forces its row
-  // taller). It overlays the top-left; the body reserves room with leading
-  // em-spaces. `top` nudges it onto the first line's baseline.
-  versalLayer: {
-    position: 'absolute',
-    left: 0,
-    top: -10,
-  },
-  versalLead: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 20,
-    lineHeight: 46,
-  },
-  versal: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 46,
-    lineHeight: 46,
-  },
-  verseNum: { fontFamily: 'Newsreader_500Medium', fontSize: 12.5, letterSpacing: 0.3 },
-  passageError: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 16, lineHeight: 24 },
+  // The chapter, straight under the title
+  chapter: { marginTop: 6 },
+  pause: { fontFamily: 'Newsreader_500Medium_Italic', fontSize: 18, lineHeight: 27 },
+  pauseRow: { marginTop: 20 },
 
-  // Printer's ornament
-  ornament: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginTop: 26 },
-  ornRule: { width: 28, height: StyleSheet.hairlineWidth },
-  ornLozenge: { width: 6, height: 6, borderWidth: 1, transform: [{ rotate: '45deg' }] },
-
-  // Read the full chapter
-  readerLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 20 },
-  readerLinkText: { fontFamily: 'Newsreader_500Medium', fontSize: 13, letterSpacing: 0.3 },
+  // READ rows
+  passageList: { marginTop: 4 },
+  passageRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 15 },
+  readRing: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  passageMeta: { flex: 1 },
+  passageRef: { fontFamily: 'Newsreader_500Medium', fontSize: 18.5, includeFontPadding: false },
+  passageNote: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 14.5, lineHeight: 20, marginTop: 3 },
 
   // Apparatus sections
   section: { marginTop: 30 },
@@ -1428,53 +1026,6 @@ const styles = StyleSheet.create({
   blockError: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, lineHeight: 22, marginTop: 14 },
   retry: { marginTop: 10 },
   retryText: { fontFamily: 'Newsreader_500Medium', fontSize: 15 },
-
-  optionRow: { flexDirection: 'row', alignItems: 'center', gap: 13 },
-  optionText: { flex: 1, fontFamily: 'Newsreader_400Regular', fontSize: 20, letterSpacing: 0.1 },
-
-  reflectItem: { marginTop: 18 },
-  reflectQuestion: { fontFamily: 'Newsreader_500Medium', fontSize: 17.5, lineHeight: 26 },
-  reflectInput: {
-    minHeight: 88,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginTop: 12,
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 17.5,
-    lineHeight: 26,
-  },
-  // Full-width so it reads as the answer field's own "send", aligned to the input
-  // above it — not an orphaned little pill floating left of the centered day CTA.
-  softBtn: {
-    alignSelf: 'stretch',
-    marginTop: 16,
-    height: 50,
-    borderRadius: 15,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  softBtnText: { fontFamily: 'Newsreader_500Medium', fontSize: 15.5, letterSpacing: 0.3 },
-  prayer: { fontFamily: 'Newsreader_400Regular', fontSize: 17.5, lineHeight: 29, marginTop: 16 },
-
-  // The reader's saved answer, shown read-only once they've shared it.
-  reflectAnswer: { fontFamily: 'Newsreader_400Regular', fontSize: 17.5, lineHeight: 26, marginTop: 12 },
-  // Tappable answer beginnings between the question and the input.
-  starterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
-  starterChip: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 17,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-  },
-  starterText: { fontFamily: 'Newsreader_400Regular', fontSize: 14.5, includeFontPadding: false },
-  // The companion's one line back — same type as the question above it.
-  // Margin lives on the row (reflectResponseRow), not the per-word <Text> — else it
-  // would multiply across every wrapped line.
-  reflectResponse: { fontFamily: 'Newsreader_500Medium', fontSize: 17.5, lineHeight: 26 },
-  reflectResponseRow: { marginTop: 16 },
 
   // Complete — a slim gilt-hairline pill, the same design as the day index button
   complete: {

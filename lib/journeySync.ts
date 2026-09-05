@@ -71,15 +71,34 @@ async function readSyncIntent(userId: string): Promise<JourneySyncIntent | null>
   }
 }
 
+// Local state as the write queue sees it: a user edit enqueued a moment ago
+// (a passage ticked right before a screen mounted and reconciled) must be
+// visible to the pass that decides what to merge, or the pass reads the copy
+// from BEFORE the edit, merges that with the remote, and writes the result
+// back over the edit.
+async function readLocalQueued(): Promise<JourneyState> {
+  return readJourneyData();
+}
+
+// A sync-originated write must never roll the device back: if a newer user
+// edit landed since this pass read local state, fold it in instead.
+async function guardAgainstNewerLocal(state: JourneyState): Promise<JourneyState> {
+  const current = await readJourneyData();
+  return current.updatedAt > state.updatedAt ? mergeJourneyStates(current, state) : state;
+}
+
 async function writeLocalWithIntent(
   userId: string,
   state: JourneyState,
   kind: JourneySyncIntent['kind'],
+  fromSync = false,
 ) {
-  const intent: JourneySyncIntent = { kind, revision: state.updatedAt };
+  let intent: JourneySyncIntent = { kind, revision: state.updatedAt };
   await enqueueStorage(userId, async () => {
+    const next = fromSync ? await guardAgainstNewerLocal(state) : state;
+    intent = { kind, revision: next.updatedAt };
     await AsyncStorage.multiSet([
-      [localStateKey(userId), JSON.stringify(state)],
+      [localStateKey(userId), JSON.stringify(next)],
       [syncIntentKey(userId), JSON.stringify(intent)],
     ]);
   });
@@ -88,8 +107,10 @@ async function writeLocalWithIntent(
 }
 
 async function writeSyncedLocal(userId: string, state: JourneyState) {
-  await enqueueStorage(userId, () =>
-    AsyncStorage.setItem(localStateKey(userId), JSON.stringify(state)));
+  await enqueueStorage(userId, async () => {
+    const next = await guardAgainstNewerLocal(state);
+    await AsyncStorage.setItem(localStateKey(userId), JSON.stringify(next));
+  });
   notifyLocalData('journey');
 }
 
@@ -168,7 +189,7 @@ async function syncJourneyInner(userId: string): Promise<boolean> {
 
   const remote = await pullRemoteJourney(userId);
   const currentIntent = await readSyncIntent(userId);
-  const local = await readJourneyData();
+  const local = await enqueueStorage(userId, readLocalQueued);
   if (!currentIntent) return true;
 
   // A newer local mutation arrived during the pull. Work from that newest copy;
@@ -191,6 +212,7 @@ async function syncJourneyInner(userId: string): Promise<boolean> {
       userId,
       candidate,
       isEmptyJourneyState(candidate) ? currentIntent.kind : 'upsert',
+      true,
     );
   }
 
@@ -207,7 +229,7 @@ async function syncJourneyInner(userId: string): Promise<boolean> {
     return (await readSyncIntent(userId)) === null;
   }
 
-  await writeLocalWithIntent(userId, resolved, isEmptyJourneyState(resolved) ? 'clear' : 'upsert');
+  await writeLocalWithIntent(userId, resolved, isEmptyJourneyState(resolved) ? 'clear' : 'upsert', true);
   return false;
 }
 
@@ -239,7 +261,7 @@ function syncJourney(userId: string): Promise<void> {
 }
 
 async function reconcileJourneyInner(userId: string): Promise<JourneyState> {
-  let local = await readJourneyData();
+  let local = await enqueueStorage(userId, readLocalQueued);
   const existingIntent = await readSyncIntent(userId);
   if (existingIntent) {
     await syncJourney(userId);
@@ -262,7 +284,7 @@ async function reconcileJourneyInner(userId: string): Promise<JourneyState> {
 
   // A user edit may have landed while the remote pull was in flight.
   const intentAfterPull = await readSyncIntent(userId);
-  local = await readJourneyData();
+  local = await enqueueStorage(userId, readLocalQueued);
   if (intentAfterPull) {
     await syncJourney(userId);
     return readJourneyData();
@@ -282,9 +304,9 @@ async function reconcileJourneyInner(userId: string): Promise<JourneyState> {
     return remote;
   }
 
-  await writeLocalWithIntent(userId, resolved, isEmptyJourneyState(resolved) ? 'clear' : 'upsert');
+  await writeLocalWithIntent(userId, resolved, isEmptyJourneyState(resolved) ? 'clear' : 'upsert', true);
   scheduleJourneySync(userId, 0);
-  return resolved;
+  return readJourneyData();
 }
 
 export function reconcileJourney(userId: string): Promise<JourneyState> {

@@ -178,15 +178,20 @@ Rules:
 
 ${SAFETY_POLICY}`;
 
-const BIBLE_DEVOTIONAL_EXPLANATION_PROMPT = `You are a warm Bible teacher writing a guided-plan reflection.
+const BIBLE_DEVOTIONAL_EXPLANATION_PROMPT = `You write one day's chapter of a short serialized Bible journey inside a mobile app. The journey is one continuous story split into days, like a book into chapters — never a stand-alone devotional.
 
-Write one plain-text paragraph of 3-5 sentences, under 110 words. Help the reader see what the passage reveals about God or Jesus and carry it into faith and life.
+Write one plain-text block of 150-200 words, in short paragraphs if it helps. It must do four things, in this order:
+1. Pick up the thread. If a previous day is supplied, the first line assumes the reader read it and connects to it. On day one, open on the puzzle the whole journey will answer.
+2. Teach ONE concrete, surprising thing from today's passage that the reader could not have guessed from the verses alone — a detail, a custom, a word choice, a contrast — and cash the promise made by today's hook if one is supplied. Never a summary of the passage.
+3. Land it in one line about the reader, plainly. No moralizing, no application checklist.
+4. End on the gap. If a next hook is supplied, the last sentence raises the question that hook promises, without answering it. On the final day, close the whole story instead.
+
+Voice: short sentences, plain words, a little wit, direct address. Sound like a sharp friend telling you something you did not know, not a preacher, a textbook, or a devotional card. Say the surprising thing, then stop.
 
 Rules:
 - No headings, labels, lists, or markdown.
-- Stay grounded in the supplied passage.
-- Never invent historical details or make denominational claims.
-- Do not use quotation marks, name another Bible reference, or write chapter/verse numbers. The source passage is already visible.
+- Stay grounded in the supplied passage. Historical background must be well established and stated plainly; never invent details or make denominational claims.
+- Do not use quotation marks, name another Bible reference, or write chapter/verse numbers. The source passage is already visible; paraphrase it instead of quoting.
 
 ${SAFETY_POLICY}`;
 
@@ -1376,28 +1381,58 @@ export function buildOperation(
       "passageText",
       "translation",
       "readerName",
+      "journeyTitle",
+      "dayNumber",
+      "dayCount",
+      "theme",
+      "hook",
+      "previousTheme",
+      "nextHook",
     ]);
     const passage = passagePayload(p);
     const kind = enumText(p.kind, "kind", new Set(["chapter", "verse"]));
     const baseContent = `Explain this ${kind} from the ${passage.translation} translation.\nReference: ${passage.reference}\n\n<passage>\n${passage.passageText}\n</passage>`;
     if (operation === "bible_devotional_explain") {
+      // The day's place in its journey, so the chapter can pick up yesterday's
+      // thread and end on tomorrow's gap. All optional: older clients send none
+      // and get a self-contained chapter.
+      const journeyTitle = text(p.journeyTitle, "journeyTitle", 120, true);
+      const theme = text(p.theme, "theme", 200, true);
+      const hook = text(p.hook, "hook", 200, true);
+      const previousTheme = text(p.previousTheme, "previousTheme", 200, true);
+      const nextHook = text(p.nextHook, "nextHook", 200, true);
+      const dayNumber = typeof p.dayNumber === "number" && Number.isFinite(p.dayNumber) ? Math.trunc(p.dayNumber) : 0;
+      const dayCount = typeof p.dayCount === "number" && Number.isFinite(p.dayCount) ? Math.trunc(p.dayCount) : 0;
+      const journeyLines = [
+        journeyTitle ? `Journey: ${journeyTitle}` : "",
+        dayNumber > 0 && dayCount > 0 ? `This is day ${dayNumber} of ${dayCount}${dayNumber === dayCount ? " (the final day)" : ""}.` : "",
+        theme ? `Today's theme: ${theme}` : "",
+        hook ? `Today's hook (the promise this chapter must cash): ${hook}` : "",
+        previousTheme ? `Yesterday's theme (pick up this thread): ${previousTheme}` : "",
+        nextHook ? `Tomorrow's hook (end on the gap it promises): ${nextHook}` : "",
+      ].filter(Boolean);
+      const journeyContext = journeyLines.length > 0
+        ? `\n\n<journey>\n${journeyLines.join("\n")}\n</journey>`
+        : "";
       // maxTokens must clear the ~110-word paragraph AND the thinking tokens the
       // Gemini flash model still burns even with reasoning disabled (see the
       // BuiltOperation.reasoning note). At 360 those two together overran the cap
       // and the paragraph shipped truncated mid-word ("…you feel uncer"); 700
       // matches the sibling bible_explain (verse) budget, which never truncates.
+      // 200 words of chapter plus the thinking tokens the flash model burns
+      // even with reasoning disabled — 700 fit the old 110-word paragraph.
       return built(
         operation,
         "journey_day",
         14,
         2,
-        700,
-        0.4,
+        1_100,
+        0.5,
         [
           { role: "system", content: BIBLE_DEVOTIONAL_EXPLANATION_PROMPT },
           {
             role: "user",
-            content: `${baseContent}${readerLine(passage.readerName)}`,
+            content: `${baseContent}${journeyContext}${readerLine(passage.readerName)}`,
           },
         ],
         [passage.reference, passage.passageText, passage.readerName],

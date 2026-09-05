@@ -24,6 +24,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import SelahSpinner from '@/components/SelahSpinner';
+import JourneyReadingButton from '@/components/ui/JourneyReadingButton';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import ReAnimated, {
   useSharedValue,
@@ -34,7 +35,7 @@ import ReAnimated, {
   runOnJS,
 } from 'react-native-reanimated';
 import { useModalKeyboardLift, usePinScrollToEnd } from '@/lib/keyboardPad';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeInsets } from '@/lib/useSafeInsets';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
@@ -79,6 +80,8 @@ import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
 import type { ScriptureSourcePayload } from '@/lib/openRouterProxy';
 import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
+import { consumeJourneyReading, setJourneyReadingResult, type JourneyReadingSession } from '@/lib/journeyReading';
+import { passageReadKey } from '@/lib/journey/types';
 import { setAndroidTabBarVisible } from '@/lib/androidTabBarVisibility';
 import {
   buildNoteVerseText,
@@ -964,6 +967,29 @@ export default function BibleScreen() {
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const insets = useSafeInsets();
+  const router = useRouter();
+  // Journey reading mode: a day handed us one of its passages. The reader
+  // shows it as a focus range with a floating Done / exit bar; both return to
+  // the day, Done also ticks the day's READ row. Ends on blur.
+  const [journeyReading, setJourneyReadingSession] = useState<JourneyReadingSession | null>(null);
+  // Ref twin for effects that run in the same commit as the focus effect (the
+  // chapter-change effect below reads it before the state has re-rendered).
+  const journeyReadingRef = useRef<JourneyReadingSession | null>(null);
+  // Current chapter, readable from the focus callback without re-subscribing.
+  const chapterRef = useRef({ bookId: '', chapter: 0 });
+  const returnToJourneyDay = useCallback((session: JourneyReadingSession, done: boolean) => {
+    if (done) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // The day records the tick itself on focus (its journey hook is the live
+      // one); this screen only carries the result back.
+      setJourneyReadingResult({ dayIndex: session.dayIndex, passageKey: passageReadKey(session.passage) });
+    } else {
+      Haptics.selectionAsync();
+    }
+    journeyReadingRef.current = null;
+    setJourneyReadingSession(null);
+    router.push(`/journey/${session.dayIndex}`);
+  }, [router]);
   // Android ignores presentationStyle="pageSheet" — modals render full-screen
   // edge-to-edge, so their content must clear the status bar/camera itself.
   const modalTopInset = Platform.OS === 'android' ? { paddingTop: insets.top } : null;
@@ -972,6 +998,7 @@ export default function BibleScreen() {
   // First name woven into AI explanations/chat so they speak to the reader.
   const readerName = profile?.name?.trim().split(' ')[0] || null;
   const [{ bookId, chapter }, setLastRead] = useLastRead();
+  chapterRef.current = { bookId, chapter };
   const {
     items: readingHistory,
     record: recordReadingHistory,
@@ -1045,7 +1072,27 @@ export default function BibleScreen() {
     () => (focusRange ? verses.filter(v => v.verse >= focusRange.start && v.verse <= focusRange.end) : []),
     [verses, focusRange],
   );
-  const focusReaderBlocks = useMemo(() => buildReaderBlocks(focusVerses, blocks), [focusVerses, blocks]);
+  const focusReaderBlocks = useMemo(() => {
+    if (!focusRange) return [];
+    // Cut the focus view out of the FULL chapter's structure (headings keep
+    // their real attachment there) rather than rebuilding from the focused
+    // verses alone — that rebuild leaves every earlier section title in place,
+    // stacked and marked as attached to each other. Keep text blocks with any
+    // run in range, and a heading/blank only when in-range text follows it
+    // before the next stand-alone heading.
+    const inRange = (block: ReaderBlock) =>
+      (block.kind === 'prose' || block.kind === 'poetry') &&
+      block.runs.some(run => run.verse >= focusRange.start && run.verse <= focusRange.end);
+    return readerBlocks.filter((block, i) => {
+      if (block.kind === 'prose' || block.kind === 'poetry') return inRange(block);
+      for (let j = i + 1; j < readerBlocks.length; j++) {
+        const next = readerBlocks[j];
+        if (next.kind === 'prose' || next.kind === 'poetry') return inRange(next);
+        if (next.kind === 'heading' && !next.attached) return false;
+      }
+      return false;
+    });
+  }, [readerBlocks, focusRange]);
   const [popupOpen, setPopupOpen] = useState(false);
   const selectedVersesRef = useRef<Set<number>>(new Set());
   const popupOpenRef = useRef(false);
@@ -1069,9 +1116,12 @@ export default function BibleScreen() {
   const lastScrollY = useRef(0);
   const tabBarShown = useRef(true);
   const setTabBarVisible = useCallback((visible: boolean, animated: boolean) => {
-    tabBarShown.current = visible;
-    if (Platform.OS === 'ios') NativeTabBar.setVisible(visible, animated);
-    else setAndroidTabBarVisible(visible);
+    // A journey reading is a focused page: the bar stays below the screen no
+    // matter which of the reader's paths asks to show it, until the session ends.
+    const shown = visible && !journeyReadingRef.current;
+    tabBarShown.current = shown;
+    if (Platform.OS === 'ios') NativeTabBar.setVisible(shown, animated);
+    else setAndroidTabBarVisible(shown);
   }, []);
   // True only while this screen is the focused tab. The ScrollView keeps firing
   // momentum onScroll events after you flick-scroll and switch tabs (the screen
@@ -1114,6 +1164,22 @@ export default function BibleScreen() {
   // Restore tab bar and header buttons whenever this screen comes into focus
   useFocusEffect(useCallback(() => {
     isFocusedRef.current = true;
+    // A journey day may have handed us a passage — take it BEFORE the tab-bar
+    // call so the bar stays hidden for the session.
+    const session = consumeJourneyReading();
+    if (session) {
+      journeyReadingRef.current = session;
+      setJourneyReadingSession(session);
+      // On the tab's FIRST mount the chapter-change effect can run before this
+      // callback (React Navigation delivers focus after mount effects) and
+      // consume the verse target for whatever chapter was last read. Apply the
+      // session's own range now if we're already on its chapter; otherwise the
+      // chapter-change effect picks it up from the ref when the chapter lands.
+      const { passage } = session;
+      if (chapterRef.current.bookId === passage.bookId && chapterRef.current.chapter === passage.chapter) {
+        setFocusRange({ start: passage.verseStart, end: passage.verseEnd ?? passage.verseStart });
+      }
+    }
     // The verse popup survives tab switches; if it is still open, the bar must
     // stay below the screen or it paints over the popup's action row.
     setTabBarVisible(!popupOpenRef.current, false);
@@ -1129,6 +1195,10 @@ export default function BibleScreen() {
       // Mark unfocused FIRST so any in-flight momentum scroll events bail out of
       // the tab-bar logic below instead of re-hiding the bar on the next tab.
       isFocusedRef.current = false;
+      // Leaving the tab ends a journey reading; the day's row stays unticked.
+      // Cleared FIRST so the bar can come back for whatever tab is next.
+      journeyReadingRef.current = null;
+      setJourneyReadingSession(null);
       setTabBarVisible(true, false);
     };
   }, [headerCollapsed, refreshLibrary, setTabBarVisible]));
@@ -1288,7 +1358,14 @@ export default function BibleScreen() {
     selectedVersesRef.current = new Set();
     popupOpenRef.current = false;
     setSelectedVerses([]);
-    setFocusRange(target ? { start: target.verse, end: target.verseEnd ?? target.verse } : null);
+    // A journey reading opens on its passage alone. The focus effect above
+    // already consumed the verse target in this same commit, so without this
+    // the chapter change would clear the range it just set.
+    const journeyPassage = journeyReadingRef.current?.passage;
+    const journeyRange = journeyPassage && journeyPassage.bookId === bookId && journeyPassage.chapter === chapter
+      ? { start: journeyPassage.verseStart, end: journeyPassage.verseEnd ?? journeyPassage.verseStart }
+      : null;
+    setFocusRange(target ? { start: target.verse, end: target.verseEnd ?? target.verse } : journeyRange);
     setPopupOpen(false);
     popupAnim.value = 0;
     scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -2126,7 +2203,7 @@ export default function BibleScreen() {
         // letting a tall one expand and scroll instead of overflowing off-screen.
         <ScrollView
           style={styles.passageFocusScroll}
-          contentContainerStyle={[styles.passageFocus, { paddingTop: headerH, paddingBottom: insets.bottom + 60 }]}
+          contentContainerStyle={[styles.passageFocus, { paddingTop: headerH, paddingBottom: insets.bottom + (journeyReading ? 132 : 60) }]}
           showsVerticalScrollIndicator={false}
         >
           {readerLayout === 'paragraph'
@@ -2187,7 +2264,7 @@ export default function BibleScreen() {
           // theme, type settings). The memoized VerseRow then skips any verse
           // whose props didn't actually change.
           extraData={[selectedVerses, highlights, noteMarks, readerTypography, colors]}
-          contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + 100 }]}
+          contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + (journeyReading ? 172 : 100) }]}
           showsVerticalScrollIndicator={false}
           onScroll={handleScroll}
           scrollEventThrottle={16}
@@ -2397,6 +2474,16 @@ export default function BibleScreen() {
       </ReAnimated.View>
 
       {/* ── Search modal ── */}
+      {/* Journey reading: a floating exit + Done, the tab bar kept below the
+          screen. Done ticks the day's READ row and returns to the day; exit
+          returns without ticking. */}
+      {journeyReading ? (
+        <View pointerEvents="box-none" style={[styles.journeyBar, { bottom: insets.bottom + 4 }]}>
+          <JourneyReadingButton onPress={() => returnToJourneyDay(journeyReading, false)} />
+          <JourneyReadingButton label="Done reading" onPress={() => returnToJourneyDay(journeyReading, true)} />
+        </View>
+      ) : null}
+
       <Modal
         visible={searchVisible}
         animationType="slide"
@@ -3235,6 +3322,17 @@ export default function BibleScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+
+  // Journey reading bar
+  journeyBar: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    zIndex: 20,
   },
 
   // ── Header ──

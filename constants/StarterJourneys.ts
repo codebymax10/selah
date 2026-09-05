@@ -1,5 +1,5 @@
 import { BIBLE_BOOKS, type Translation } from '@/constants/BibleBooks';
-import type { Journey, JourneyBasis, JourneyDay } from '@/lib/journey/types';
+import type { Journey, JourneyBasis, JourneyDay, JourneyReading } from '@/lib/journey/types';
 import type { OnboardingProfile } from '@/lib/useOnboardingProfile';
 
 // A single pre-authored day. Mirrors the readable fields of JourneyDay plus the
@@ -19,6 +19,12 @@ export type StarterDay = Pick<
    *  it should make tomorrow feel worth opening without giving the day away.
    *  No Bible references or quotation marks — surfaces render it bare. */
   hook: string;
+  /** The day's one "sit with it" line (see JourneyDay.pause). Optional: starters
+   *  without one ask the companion for a question at read time. */
+  pause?: string;
+  /** Extra passages behind the chapter, opened from the day's READ rows. Each
+   *  note is one bare line (no quotes/refs) saying why it belongs. */
+  readings?: JourneyReading[];
 };
 
 // A curated, fixed plan. Its reading path and teaching are identical for
@@ -40,51 +46,68 @@ export const STARTER_JOURNEYS: StarterJourney[] = [
   {
     key: 'who-is-jesus',
     title: 'Who Is Jesus?',
-    subtitle: 'Meet Jesus through the eyes of those who knew him.',
+    subtitle: 'Seven days with the people who watched him, in the order they saw it.',
     blurb: 'The center of the whole story.',
     icon: 'star-outline',
+    // Written as ONE serial, not seven devotionals: every chapter picks up the
+    // thread from yesterday, teaches one concrete thing, and ends on the gap the
+    // next chapter fills. The hook is that gap, restated for the evening before.
     days: [
       {
-        theme: 'The Word became flesh',
+        theme: 'The sentence that should not exist',
         hook: 'Before Bethlehem, before creation — where Jesus actually begins',
         bookId: 'john', bookName: 'John', chapter: 1, verseStart: 1, verseEnd: 14,
-        explanation: `Before there was a world to enter, there was the Word — with God, and himself God. John's breathtaking claim is that this eternal One took on flesh and lived among us, full of grace and truth, so he could be seen, touched, and known. The God who first spoke light into the darkness chose to step into ours in person. As you begin, let that nearness settle over you: the One who made everything has come close enough to be found by you.`,
+        explanation: `Every other story about Jesus starts with a birth. John starts before there was a world. In the beginning, he writes, was the Word. The Word was with God. And the Word was God. Read that last line again. The man writing it is a Jew. His people had one rule above every other: there is one God, and nothing else gets that name. Say otherwise and you get stoned. And here is John, an old man by the time he writes this, calmly putting his friend in that sentence. That is the puzzle of this whole journey. Not whether Jesus was a good teacher. Everyone agrees on that. The puzzle is how a fisherman who ate with him, saw him tired, saw him cry, ended up writing that the Word was God, and meaning it. Something happened to these people. Over the next days we walk through what they saw, in order, and you decide what to do with it. First question: if God was going to show up in person, who would he tell? You would guess kings. You would be wrong.`,
+        pause: 'Before any of this, what do you actually believe about Jesus right now? Say it plainly, even if it is not much.',
+        readings: [{ bookId: 'genesis', bookName: 'Genesis', chapter: 1, verseStart: 1, verseEnd: 5, note: 'The opening line John is echoing on purpose' }],
       },
       {
-        theme: 'Good news of great joy',
+        theme: 'Who he told first',
         hook: 'Why God announced his Son to night-shift workers first',
         bookId: 'luke', bookName: 'Luke', chapter: 2, verseStart: 8, verseEnd: 20,
-        explanation: `When God announced his Son's birth, he sent word first not to kings but to shepherds working the night shift — and the sign was a baby lying in a feeding trough. From the very start the good news reaches all people, including the ordinary and the overlooked. You don't have to climb or qualify to share in this joy; it came down to where you already are. However ordinary your life feels, this announcement is still meant for you.`,
+        explanation: `Shepherds. Out in a field, at night, on the job. They stank of sheep, they missed synagogue because animals do not keep the Sabbath, and their word was worth so little they could not testify in court. Luke, a doctor who checked his sources, writes that the sky filled with angels over these men. Not over the palace a few miles away. Not over the temple. Over the crew nobody would believe. Then it gets stranger. The shepherds find the baby, and then they go and tell everyone. The first people to ever announce that the Messiah had come were men whose testimony was legally worthless. Luke wants you to feel how backwards that is. God did not just let the wrong people in. He started with them. Keep that in your pocket, because it becomes a pattern. Thirty years later, Jesus grows up and walks up to some men at work. What he says to them takes about four seconds, and they drop everything.`,
+        pause: 'Who in your life would you never expect God to speak to first? Sit with why.',
+        readings: [{ bookId: 'micah', bookName: 'Micah', chapter: 5, verseStart: 2, verseEnd: 4, note: 'Bethlehem, named centuries before the shepherds heard it' }],
       },
       {
-        theme: 'Come, follow me',
+        theme: 'Four seconds',
         hook: 'What made four fishermen walk off the job mid-shift',
         bookId: 'mark', bookName: 'Mark', chapter: 1, verseStart: 14, verseEnd: 20,
-        explanation: `Jesus opens his ministry by calling ordinary fishermen to follow him. They leave their nets at once — not because they have everything figured out, but because his voice is worth answering. Following him was never about reaching some level of readiness; it is a step taken in trust. He still calls before we feel prepared, and his invitation carries the quiet promise that he will lead the way. You can begin to follow him today, just as you are.`,
+        explanation: `Come, follow me. That is the whole pitch. Simon and Andrew are throwing nets. James and John are mending theirs, with their father in the boat. Jesus walks past, says it, and Mark writes that they left at once. No sermon. No miracle yet. No time to think it over. Their father is still sitting in the boat. Why would anyone do that? Rabbis in that world did not recruit. You applied, and they took the best. Jesus flips it. He picks fishermen, not scholars, and he does the asking. To a working man that is absurd and irresistible at the same time: the teacher chose me. It is the first thing we learn about him as an adult, and it matches the shepherds exactly. He goes to people at work and picks them. Notice what he did not do. He did not ask them to believe anything yet. He asked them to walk. The believing came later, from watching. And the first thing they watch him do is climb a hill and say the strangest thing anyone had ever said about who gets to be happy.`,
+        pause: 'He asked them to walk before he asked them to believe. What would walking look like for you this week?',
+        readings: [{ bookId: 'luke', bookName: 'Luke', chapter: 5, verseStart: 1, verseEnd: 11, note: 'The same call, with the catch of fish Luke remembers' }],
       },
       {
-        theme: 'The life he calls blessed',
+        theme: 'The wrong list',
         hook: 'The people Jesus calls fortunate — no one saw the list coming',
         bookId: 'matthew', bookName: 'Matthew', chapter: 5, verseStart: 1, verseEnd: 12,
-        explanation: `Jesus turns our idea of a good life upside down. He names the poor in spirit, the grieving, the gentle, and the merciful as people held in God's favor. These opening words of the Sermon on the Mount show that God's kingdom belongs to people who know their need, not to those who have it all together. So you don't have to perform your way into his blessing. He meets you in your weakness and need, and calls you blessed right there.`,
+        explanation: `Picture the crowd on that hill. Sick people, poor people, people who walked for days because they heard he could heal. And the first thing he says to them is a list of who is blessed. Everyone had a version of that list. The Romans: the strong. The religious: the clean. Then Jesus reads his. The poor in spirit. The ones who mourn. The meek. The hungry. The ones who get insulted for his sake. Nobody on the hill expected to hear their own name on it. That is the point. He is not describing what you have to become to get in. He is telling people who already feel disqualified that the kingdom is already theirs. Look at the pattern now: shepherds, fishermen, and now the grieving and the poor. Three days running, he starts with the people nobody starts with. So far that is his teaching. Tomorrow you see what his friends saw when the weather turned, and it is the first time they get scared of him instead of for him.`,
+        pause: 'Which line on his list is closest to where you are right now?',
+        readings: [{ bookId: 'isaiah', bookName: 'Isaiah', chapter: 61, verseStart: 1, verseEnd: 3, note: 'The promise the poor and the mourning had been waiting on' }],
       },
       {
-        theme: 'Even the wind obeys him',
+        theme: 'Scared of him',
         hook: 'The question the disciples whispered when the wind went silent',
         bookId: 'mark', bookName: 'Mark', chapter: 4, verseStart: 35, verseEnd: 41,
-        explanation: `A storm rises until the boat is nearly swamped, and Jesus is asleep. He wakes, speaks a word, and the wind and waves fall completely still, leaving the disciples to wonder who he truly is. The same Jesus who commands the sea is in the boat with you. His peace is not the promise that storms will never come, but the steadier truth that he is present in them — and that nothing you face is beyond his authority.`,
+        explanation: `Four of these men are professional fishermen. They have seen storms. This one is bad enough that they think they are dying, and Jesus is asleep on a cushion in the back. They wake him up, furious: do you not care? He stands up and talks to the weather. Not a prayer to heaven. A command, the way you would tell a dog to sit. And the sea goes flat. Here is the detail Mark wants you to notice. During the storm they were afraid. After the calm they were terrified. The word he uses is stronger than fear. They look at the man they have been travelling with and whisper: who is this? Jews knew exactly who commands the sea. Only God does that. It is in their oldest songs. So the question in the boat is the question John answered on day one, before you were ready for it. Nobody in that boat had the answer yet. They just had a man who slept through a storm and then ended it. Next you watch the same man do the one thing that should have proved them wrong.`,
+        pause: 'They went from afraid to terrified when the danger stopped. What about Jesus unsettles you more than it comforts you?',
+        readings: [{ bookId: 'psalms', bookName: 'Psalms', chapter: 107, verseStart: 23, verseEnd: 31, note: 'The old song about who stills a storm' }],
       },
       {
-        theme: 'He laid down his life',
+        theme: 'The man next to him',
         hook: 'What Jesus promised the man dying next to him',
         bookId: 'luke', bookName: 'Luke', chapter: 23, verseStart: 32, verseEnd: 46,
-        explanation: `On the cross, in his own agony, Jesus asks the Father to forgive the people killing him and promises paradise to a dying criminal beside him. Even here, his mercy never runs out. This is not defeat but love freely poured out to the very end. There is no failure too far, and no person too guilty, for mercy like this. The criminal had nothing to offer but a turning heart — and with Jesus, that was enough.`,
+        explanation: `This is where the story should end. The man who calmed the sea is nailed to a beam between two criminals, and the crowd is doing the math out loud: he saved others, let him save himself. If he is who the boat suggested, this cannot be happening. Watch what he does with the strength he has left. He prays for the men hammering the nails. Then one of the criminals, a man with hours to live and nothing to offer, asks to be remembered. And Jesus makes him a promise: today, with me, in paradise. No baptism. No good years to make up for the bad ones. No time. Just a dying man asking, and a dying man saying yes. Look back at the whole week. Shepherds, fishermen, the poor on the hill, and now a convicted criminal, the last person on earth anyone would pick. Every single time, Jesus goes first to the one with nothing. The cross is not the exception to that pattern. It is the pattern taken all the way down. And then he dies. Actually dies. Which makes what happens on Sunday morning either the biggest lie ever told or the reason all of this was written down.`,
+        pause: 'The criminal had nothing to offer and asked anyway. What stops you from asking?',
+        readings: [{ bookId: 'isaiah', bookName: 'Isaiah', chapter: 53, verseStart: 3, verseEnd: 6, note: 'Written long before, and it reads like a report of that day' }],
       },
       {
-        theme: 'He is risen',
+        theme: 'He said her name',
         hook: 'She mistook him for the gardener — then he said her name',
         bookId: 'john', bookName: 'John', chapter: 20, verseStart: 1, verseEnd: 18,
-        explanation: `Mary comes to a grave and finds it empty, then meets the risen Jesus, who calls her by name. Death did not have the last word. John records the small, real details because this is the turning point of the whole story — Jesus is alive. The same Lord who spoke Mary's name knows yours, and his resurrection means your story is not fixed or finished. With him, even what feels buried can begin again.`,
+        explanation: `The first witness is a woman. In that world a woman could not testify in court either, which puts Mary Magdalene in the same bracket as the shepherds. If you were inventing this story to convince people, you would not start with her. John does. She comes to the tomb while it is still dark, finds it open, and assumes the worst: someone took the body. She is crying so hard she does not recognise the man standing behind her. She thinks he is the gardener. Then he says one word. Her name. And she knows. That is how this whole journey ends: not with an argument, but with someone being known by name by a man who was dead on Friday. Now go back to the sentence that should not exist. The Word was God. The fisherman who wrote it was in the room a week later when Jesus walked through a locked door. He did not write that sentence because it made sense. He wrote it because of what he saw. So the question the boat asked is yours now. Who is this? You have watched what they watched. The pattern held all the way to the end: he goes first to the ones with nothing, and he knows them by name. That includes you.`,
+        pause: 'He said her name and she knew. If he said yours right now, what would you want to say back?',
+        readings: [{ bookId: 'john', bookName: 'John', chapter: 20, verseStart: 19, verseEnd: 29, note: 'A week later, the locked room' }],
       },
     ],
   },
@@ -443,6 +466,8 @@ export function buildJourneyFromStarter(
     verseStart: d.verseStart,
     verseEnd: d.verseEnd,
     explanation: d.explanation,
+    ...(d.pause ? { pause: d.pause } : {}),
+    ...(d.readings ? { readings: d.readings.map(r => ({ ...r })) } : {}),
     index,
     completed: false,
   }));
@@ -532,6 +557,18 @@ if (__DEV__) {
       }
       if (!d.hook || d.hook.trim().length < 10 || d.hook.length > 90 || /["“”]|\d+:\d+/.test(d.hook)) {
         throw new Error(`StarterJourneys: "${s.key}" ${d.bookName} ${d.chapter} has a missing or malformed hook.`);
+      }
+      if (d.pause != null && (d.pause.trim().length < 10 || d.pause.length > 160 || /["“”]|\d+:\d+/.test(d.pause))) {
+        throw new Error(`StarterJourneys: "${s.key}" ${d.bookName} ${d.chapter} has a malformed pause line.`);
+      }
+      for (const r of d.readings ?? []) {
+        const rb = BIBLE_BOOKS.find(b => b.id === r.bookId);
+        if (!rb || rb.name !== r.bookName || r.chapter < 1 || r.chapter > rb.chapters || r.verseStart < 1 || (r.verseEnd != null && r.verseEnd < r.verseStart)) {
+          throw new Error(`StarterJourneys: "${s.key}" ${d.bookName} ${d.chapter} has a malformed reading (${r.bookId} ${r.chapter}).`);
+        }
+        if (r.note != null && (r.note.trim().length < 6 || r.note.length > 90 || /["“”]|\d+:\d+/.test(r.note))) {
+          throw new Error(`StarterJourneys: "${s.key}" ${d.bookName} ${d.chapter} has a malformed reading note.`);
+        }
       }
     }
   }

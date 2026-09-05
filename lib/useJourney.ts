@@ -16,6 +16,7 @@ import { nextJourneyUpdatedAt } from '@/lib/journeySyncHelpers';
 import { generateJourney } from '@/lib/journey/generateJourney';
 import { reviseJourney } from '@/lib/journey/reviseJourney';
 import { buildJourneyFromStarter } from '@/constants/StarterJourneys';
+import { refreshStarterContent } from '@/lib/journey/refreshStarterContent';
 import {
   EMPTY_JOURNEY_STATE,
   isJourneyComplete,
@@ -42,8 +43,11 @@ export function useJourney() {
   const [history, setHistory] = useState<Journey[]>(initial.history);
   const [loading, setLoading] = useState(snapshot === null);
 
-  const apply = useCallback((next: JourneyState) => {
+  const apply = useCallback((raw: JourneyState) => {
     if (!isCurrent()) return;
+    // A starter plan always shows the starter's CURRENT chapters (a rewrite
+    // reaches readers mid-plan); identity is preserved when nothing differs.
+    const next = refreshStarterContent(raw);
     snapshot = next;
     stateRef.current = next;
     setActive(next.active);
@@ -82,8 +86,17 @@ export function useJourney() {
     (async () => {
       const local = await readJourneyData();
       if (cancelled || !isCurrent()) return;
-      apply(local);
+      // The module snapshot may already be AHEAD of storage: a write from
+      // another mounted hook (the reader ticking a passage right before this
+      // screen mounted) sits in the per-user storage queue for a moment. Never
+      // let a stale read roll that back — same rule as the reconcile below.
+      if (local.updatedAt >= stateRef.current.updatedAt) apply(local);
       setLoading(false);
+      // Stored text that a starter rewrite has superseded is written back once,
+      // so the on-device notification scheduler (which reads storage directly)
+      // and the synced copy carry the new chapters too.
+      const refreshed = refreshStarterContent(local);
+      if (refreshed !== local) persist({ active: refreshed.active, history: refreshed.history });
       if (user && isSignedIn) {
         try {
           const reconciled = await reconcileJourney(user.id);
@@ -99,7 +112,7 @@ export function useJourney() {
       }
     })();
     return () => { cancelled = true; };
-  }, [apply, isCurrent, user, isSignedIn]);
+  }, [apply, persist, isCurrent, user, isSignedIn]);
 
   useEffect(() => subscribeLocalData('journey', refresh), [refresh]);
 
@@ -194,6 +207,14 @@ export function useJourney() {
     patchActiveDay(index, { explanation });
   }, [patchActiveDay]);
 
+  // The reader finished a passage in the day's sheet — remember it so the row
+  // stays ticked. Idempotent.
+  const markDayPassageRead = useCallback((index: number, key: string) => {
+    const day = stateRef.current.active?.days.find(d => d.index === index);
+    if (!day || day.readDone?.includes(key)) return;
+    patchActiveDay(index, { readDone: [...(day.readDone ?? []), key] });
+  }, [patchActiveDay]);
+
   const setDayPrayer = useCallback((index: number, prayer: string) => {
     patchActiveDay(index, { prayer });
   }, [patchActiveDay]);
@@ -234,6 +255,7 @@ export function useJourney() {
     markDayComplete,
     setDayExplanation,
     setDayPrayer,
+    markDayPassageRead,
     saveDayReflection,
     refresh,
     clearAll,

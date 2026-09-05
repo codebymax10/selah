@@ -52,6 +52,7 @@ type EventProps = {
   journey_started: { starter_key: string; day_count: number };
   custom_journey_tapped: { signed_in: boolean };
   journey_day_completed: { day_index: number; day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };
+  journey_passage_read: { day_index: number; extra: boolean };
   journey_completed: { day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };
   /** Reader pushed past the "sealed for today" rest state into the next day. */
   journey_read_ahead: { day_index: number; day_count: number };
