@@ -986,9 +986,11 @@ export default function BibleScreen() {
     } else {
       Haptics.selectionAsync();
     }
-    journeyReadingRef.current = null;
-    setJourneyReadingSession(null);
-    router.push(`/journey/${session.dayIndex}`);
+    // The reader was pushed over the day (/journey/read), so this is a pop
+    // back to the still-mounted day, which reads the result on focus. The
+    // session is left live for the blur cleanup: it must still see a journey
+    // reading so it does NOT re-show the tab bar over the day.
+    router.back();
   }, [router]);
   // Android ignores presentationStyle="pageSheet" — modals render full-screen
   // edge-to-edge, so their content must clear the status bar/camera itself.
@@ -1195,11 +1197,15 @@ export default function BibleScreen() {
       // Mark unfocused FIRST so any in-flight momentum scroll events bail out of
       // the tab-bar logic below instead of re-hiding the bar on the next tab.
       isFocusedRef.current = false;
-      // Leaving the tab ends a journey reading; the day's row stays unticked.
-      // Cleared FIRST so the bar can come back for whatever tab is next.
+      // Leaving ends a journey reading; the day's row stays unticked unless
+      // Done carried a result. A journey reading only ever pops back to the
+      // day, which keeps the bar hidden — re-showing it here would flash the
+      // bar over the day for a frame. Any other blur is a tab switch, and the
+      // ref is cleared FIRST so the bar can come back for whatever tab is next.
+      const wasJourneyReading = !!journeyReadingRef.current;
       journeyReadingRef.current = null;
       setJourneyReadingSession(null);
-      setTabBarVisible(true, false);
+      if (!wasJourneyReading) setTabBarVisible(true, false);
     };
   }, [headerCollapsed, refreshLibrary, setTabBarVisible]));
 

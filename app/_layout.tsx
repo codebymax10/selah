@@ -206,6 +206,10 @@ function RootNavigator() {
           native stack slide underneath reads as an unrelated navigation. */}
       <Stack.Screen name="(auth)" options={{ animation: 'none' }} />
       <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
+      {/* A journey passage opens in the reader over the day and pops back on
+          Done / exit. No slide either way — a quick fade reads as a page turn;
+          a hard cut felt choppy. */}
+      <Stack.Screen name="journey/read" options={{ animation: 'fade', animationDuration: 160 }} />
       <Stack.Screen
         name="auth/callback"
         // The persistent React veil supplies the only fade. Animating this
@@ -331,6 +335,7 @@ const SCREEN_NAMES: Record<string, string> = {
   '/sign-in': 'Sign In',
   '/journey/new': 'Journey Chooser',
   '/journey/custom': 'Journey Custom',
+  '/journey/read': 'Journey Reading',
 };
 
 function screenNameFor(pathname: string): string {

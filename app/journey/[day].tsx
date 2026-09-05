@@ -477,13 +477,16 @@ export default function JourneyDayScreen() {
 
   // Open a passage in the real Bible reader, in journey-reading mode: the
   // reader shows the passage on its own (its focus range) with a floating
-  // Done / exit bar, and Done ticks this row and brings the reader back here.
+  // Done / exit bar, and Done ticks this row and pops back here. It is PUSHED
+  // over this screen (/journey/read shares the Bible tab's component) so the
+  // day stays mounted and the return is a plain pop — never a replace to the
+  // `(tabs)` route, which rebuilt the tab navigator and re-mounted the day.
   function openInReader(passage: JourneyReading) {
     Haptics.selectionAsync();
     setJourneyReading({ dayIndex, passage });
     setVerseTarget(passage.verseStart, passage.verseEnd);
     setLastRead({ bookId: passage.bookId, chapter: passage.chapter });
-    router.replace('/(tabs)/bible');
+    router.push('/journey/read');
   }
 
   // The day's passages, in READ-row order: its own first, then the readings.
