@@ -36,17 +36,10 @@ test('the recovery surface always uncovers the native launch screen', async () =
   assert.match(source, /SplashScreen\.hideAsync\(\)/);
 });
 
-test('leaving a session never requires the network', async () => {
+test('all auth exit paths use the offline-capable session helper', async () => {
   for (const path of ['lib/AuthContext.tsx', 'lib/GateContext.tsx']) {
     const source = await read(path);
-    const calls = source.match(/supabase\.auth\.signOut\([^)]*\)/g) ?? [];
-    assert.ok(calls.length > 0, `${path} must sign out somewhere`);
-    for (const call of calls) {
-      assert.match(
-        call,
-        /scope: 'local'/,
-        `${path}: ${call} must use local scope so offline sign-out still works`,
-      );
-    }
+    assert.match(source, /await signOutLocally\(\)/);
+    assert.doesNotMatch(source, /supabase\.auth\.signOut\(/);
   }
 });

@@ -4,7 +4,7 @@
 // supplies prompts, model ids, temperatures, or token limits. All cost and
 // behavior controls are owned here.
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
   buildVerifiedOperation,
   OperationValidationError,
@@ -365,7 +365,7 @@ type ClaimOutcome =
   | { kind: 'unclaimed' };
 
 async function claimRequest(
-  admin: ReturnType<typeof createClient>,
+  admin: SupabaseClient,
   requestId: string,
   userId: string,
   waitMs: number,
@@ -401,7 +401,7 @@ async function claimRequest(
 }
 
 async function claimOnce(
-  admin: ReturnType<typeof createClient>,
+  admin: SupabaseClient,
   requestId: string,
   userId: string,
 ): Promise<ClaimOutcome> {
@@ -430,7 +430,7 @@ function firstRow(data: unknown): { status?: string; content?: unknown } | null 
 }
 
 async function refundFailedUpstream(
-  admin: ReturnType<typeof createClient>,
+  admin: SupabaseClient,
   userId: string,
   feature: AiFeature,
   isAnonymous: boolean,
@@ -455,7 +455,7 @@ async function refundFailedUpstream(
 }
 
 async function releaseGuestQuota(
-  admin: ReturnType<typeof createClient>,
+  admin: SupabaseClient,
   userId: string,
   feature: AiFeature,
 ): Promise<void> {

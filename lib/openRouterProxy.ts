@@ -2,7 +2,7 @@ import * as Crypto from 'expo-crypto';
 
 import { supabase } from '@/lib/supabase';
 import { showAccountUpsell } from '@/lib/accountUpsell';
-import { bumpGuestUsage, guestFeatureExhausted, markGuestExhausted } from '@/lib/guestQuotaCache';
+import { bumpGuestUsage, guestFeatureExhausted, markGuestExhausted, captureGuestUsageOwner, isCurrentGuestUsageOwner } from '@/lib/guestQuotaCache';
 import { track } from '@/lib/analytics';
 
 // The AI features a guest (anonymous session) may sample before being asked to
@@ -231,14 +231,9 @@ function isAuthError(error: unknown): boolean {
 // Bound every proxy round-trip: React Native's fetch has no default deadline,
 // so a connection that silently dies mid-request would otherwise leave the
 // calling screen's spinner up forever.
-const INVOKE_TIMEOUT_MS = 60_000;
-// Journey generation is the one feature whose server worst case exceeds 60s:
-// the edge function may spend 3 validation attempts × 30s upstream timeout
-// (~90s) before it responds, and the guest's journey credit is charged before
-// the first attempt. Aborting earlier than the server throws away a
-// slow-but-successful plan the reader already paid a credit for, so the
-// client deadline must outlast the server's, with headroom for auth + quota.
-const JOURNEY_INVOKE_TIMEOUT_MS = 100_000;
+// All validated/transformed operations can use 3 × 30s upstream attempts.
+// Leave another 30s for Scripture resolution, auth, quota and transport.
+const INVOKE_TIMEOUT_MS = 120_000;
 
 async function invokeOpenRouter(args: {
   body: Record<string, unknown>;
@@ -277,8 +272,6 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
   errorLabel: string,
 ): Promise<string> {
   const feature = OPERATION_FEATURE[operation];
-  // Fast path: out of quota → no round-trip, instant pop-up.
-  ensureGuestHasQuota(feature);
 
   const { data: sessionData } = await supabase.auth.getSession();
   let session = sessionData.session;
@@ -296,6 +289,8 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
     throw new Error(`${errorLabel}: Sign in to continue.`);
   }
   const isGuest = session?.user?.is_anonymous === true;
+  const guestOwner = isGuest ? captureGuestUsageOwner(session?.user.id) : null;
+  if (guestOwner) ensureGuestHasQuota(feature);
 
   // One id for this question, reused by every attempt below. A retry can only
   // be safe if the server can recognize it: without this, a request whose
@@ -311,7 +306,7 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
       Authorization: `Bearer ${token}`,
       'X-Selah-Request-Id': requestId,
     },
-    timeoutMs: feature === 'journey' ? JOURNEY_INVOKE_TIMEOUT_MS : INVOKE_TIMEOUT_MS,
+    timeoutMs: INVOKE_TIMEOUT_MS,
   });
   // Retry once on a transient network failure: by the time a backgrounded
   // request's promise rejects, the app is usually foregrounded again, so the
@@ -346,8 +341,8 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
     if (info.code === 'GUEST_LIMIT') {
       const limited = info.feature ?? feature ?? null;
       // Remember so the next attempt of this feature is blocked instantly.
-      markGuestExhausted(limited);
-      showAccountUpsell(limited);
+      markGuestExhausted(limited, guestOwner);
+      if (isCurrentGuestUsageOwner(guestOwner)) showAccountUpsell(limited);
       track('ai_request_failed', { operation, reason: 'guest_limit' });
       throw new GuestLimitError(limited);
     }
@@ -363,7 +358,7 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
   }
 
   // Count this successful guest call so the next over-limit attempt is instant.
-  if (feature && isGuest) bumpGuestUsage(feature);
+  if (feature && isGuest) bumpGuestUsage(feature, guestOwner);
 
   return cleanOpenRouterText(content);
 }

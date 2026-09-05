@@ -1,3 +1,4 @@
+import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
 import { useCallback, useEffect, useState } from 'react';
 import {
   readNotificationRhythmData,
@@ -18,6 +19,7 @@ export function useNotificationRhythm(): [
   NotificationRhythm,
   (rhythm: NotificationRhythm) => void,
 ] {
+  const isCurrent = useLocalDataOwner();
   const [rhythm, setRhythmState] = useState<NotificationRhythm>(DEFAULT);
 
   useEffect(() => {
@@ -25,20 +27,21 @@ export function useNotificationRhythm(): [
     return () => {
       listeners.delete(setRhythmState);
     };
-  }, []);
+  }, [isCurrent]);
 
   const setRhythm = useCallback((next: NotificationRhythm) => {
     // NotificationGate subscribes to this write event and immediately rebuilds
     // the queued alarms at the newly selected time of day.
+    if (!isCurrent()) return;
     writeNotificationRhythmData(next, true).catch(() => {});
     listeners.forEach(listener => listener(next));
-  }, []);
+  }, [isCurrent]);
 
   useEffect(() => {
     let mounted = true;
     const refresh = async () => {
       const next = await readNotificationRhythmData();
-      if (!mounted) return;
+      if (!mounted || !isCurrent()) return;
       listeners.forEach(listener => listener(next));
     };
     refresh();
@@ -47,7 +50,7 @@ export function useNotificationRhythm(): [
       mounted = false;
       unsubscribe();
     };
-  }, []);
+  }, [isCurrent]);
 
   return [rhythm, setRhythm];
 }

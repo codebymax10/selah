@@ -78,7 +78,7 @@ test('creates a short-lived, valid ES256 Apple client secret', async () => {
   const valid = await crypto.subtle.verify(
     { name: 'ECDSA', hash: 'SHA-256' },
     publicKey,
-    decodeBase64Url(signaturePart),
+    new Uint8Array(decodeBase64Url(signaturePart)),
     new TextEncoder().encode(`${headerPart}.${payloadPart}`),
   );
   assert.equal(valid, true);

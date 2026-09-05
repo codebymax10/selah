@@ -23,6 +23,7 @@ type ExplainOptions = {
 export type BibleChatMessage = {
   role: 'user' | 'assistant';
   content: string;
+  passages?: import('@/lib/bibleAsk').AskPassage[];
 };
 
 // One beat of the guided reflection. A question turn carries the next question

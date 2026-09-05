@@ -40,7 +40,22 @@ let lightLocked = true;
 // Only the launch cover needs the real system scheme this early.
 let systemSchemeAtBoot: LaunchScheme = 'light';
 
+// Nothing touches the window until the stored preference has been read.
+// Forcing the light lock onto the window at boot (`setColorScheme('light')`
+// → `overrideUserInterfaceStyle`) recoloured the native OS splash — whose
+// background is a dynamic colour living in that same window — to cream on a
+// dark phone for the length of the storage read, then dark again once the
+// lock lifted: a one-frame white flash before the app's own first frame. So
+// the window keeps following the phone (= the OS splash's own theme) until
+// we know where this launch lands; everything under the OS splash and the
+// launch cover is invisible in the meantime.
+let resolved = false;
+// The route gate's verdict beats the stored flag: once it has decided, the
+// (possibly slower) boot read must not flip the lock back.
+let gateDecided = false;
+
 function apply(pref: AppearancePreference) {
+  if (!resolved) return;
   if (lightLocked) {
     Appearance.setColorScheme('light');
     return;
@@ -49,6 +64,7 @@ function apply(pref: AppearancePreference) {
 }
 
 export function setAppearanceLightLock(locked: boolean): void {
+  gateDecided = true;
   if (lightLocked === locked) return;
   lightLocked = locked;
   apply(snapshot);
@@ -65,6 +81,7 @@ export function setAppearanceLightLock(locked: boolean): void {
 export type WindowStyle = 'light' | 'dark' | 'unspecified';
 
 export function getWindowStyle(): WindowStyle {
+  if (!resolved) return 'unspecified';
   if (lightLocked) return 'light';
   return snapshot === 'system' ? 'unspecified' : snapshot;
 }
@@ -89,18 +106,19 @@ function normalize(raw: unknown): AppearancePreference | null {
 let readyPromise: Promise<void> = Promise.resolve();
 
 /**
- * Called once at app-module load. The first frame is light (locked); the stored
- * preference is read now and, for a reader known to be past onboarding, takes
- * effect immediately so the launch cover already wears their theme. Otherwise
- * it waits for the route gate to lift the lock on entering the tabs.
+ * Called once at app-module load. The stored preference is read now and, for
+ * a reader known to be past onboarding, takes effect as soon as it lands so
+ * the launch cover already wears their theme; otherwise the light lock is
+ * applied then and the route gate lifts it on entering the tabs. Until the
+ * read lands the window is left alone (see `resolved`).
  */
 export function initAppearance(): void {
   systemSchemeAtBoot = Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
-  apply(snapshot); // light-locked first frame
   readyPromise = AsyncStorage.multiGet([STORAGE_KEY, UNLOCKED_KEY])
     .then(([[, raw], [, unlocked]]) => {
       const pref = normalize(raw);
       if (pref) snapshot = pref;
+      if (gateDecided) return;
       // Lift the lock now only when this launch will land in the tabs: the last
       // one ended there ('1'). '0' means the reader signed out — the next stop
       // is sign-in, which is always light whatever they chose. Absent means an
@@ -111,12 +129,16 @@ export function initAppearance(): void {
       // locked until the route gate decides.
       const landsInTabs =
         unlocked === '1' || (unlocked === null && pref !== null && pref !== 'system');
-      if (!pref && !landsInTabs) return;
       if (landsInTabs) lightLocked = false;
+    })
+    .catch(() => {})
+    .then(() => {
+      // Read or not, the window now takes the app's decision (light lock, or
+      // the preference) — the first and only boot-time write to it.
+      resolved = true;
       apply(snapshot);
       listeners.forEach(l => l());
-    })
-    .catch(() => {});
+    });
 }
 
 /**

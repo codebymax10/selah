@@ -1,3 +1,4 @@
+import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   readJourneyData,
@@ -34,6 +35,7 @@ export async function primeJourneySnapshot(): Promise<void> {
 
 export function useJourney() {
   const { user, isSignedIn } = useAuth();
+  const isCurrent = useLocalDataOwner();
   const initial = snapshot ?? EMPTY_JOURNEY_STATE;
   const stateRef = useRef<JourneyState>(initial);
   const [active, setActive] = useState<Journey | null>(initial.active);
@@ -41,15 +43,17 @@ export function useJourney() {
   const [loading, setLoading] = useState(snapshot === null);
 
   const apply = useCallback((next: JourneyState) => {
+    if (!isCurrent()) return;
     snapshot = next;
     stateRef.current = next;
     setActive(next.active);
     setHistory(next.history);
-  }, []);
+  }, [isCurrent]);
 
   // Write locally + schedule a debounced remote push. Stamps updatedAt so the
   // synced copy can be reconciled by last-write-wins.
   const persist = useCallback((patch: Partial<JourneyState>, sync = true) => {
+    if (!isCurrent()) return;
     const next: JourneyState = {
       ...stateRef.current,
       ...patch,
@@ -65,7 +69,7 @@ export function useJourney() {
       : writeJourneyData(next, true);
     write.catch(error => console.warn('[journey] local persistence failed', error));
     return next;
-  }, [apply, user, isSignedIn]);
+  }, [apply, isCurrent, user, isSignedIn]);
 
   const refresh = useCallback(async () => {
     apply(await readJourneyData());
@@ -77,7 +81,7 @@ export function useJourney() {
     let cancelled = false;
     (async () => {
       const local = await readJourneyData();
-      if (cancelled) return;
+      if (cancelled || !isCurrent()) return;
       apply(local);
       setLoading(false);
       if (user && isSignedIn) {
@@ -95,7 +99,7 @@ export function useJourney() {
       }
     })();
     return () => { cancelled = true; };
-  }, [apply, user, isSignedIn]);
+  }, [apply, isCurrent, user, isSignedIn]);
 
   useEffect(() => subscribeLocalData('journey', refresh), [refresh]);
 
@@ -202,6 +206,7 @@ export function useJourney() {
   );
 
   const clearAll = useCallback(() => {
+    if (!isCurrent()) return;
     const cleared: JourneyState = {
       version: 1,
       active: null,
@@ -213,7 +218,7 @@ export function useJourney() {
       ? clearJourneyForSync(user.id, cleared)
       : writeJourneyData(cleared, true);
     write.catch(error => console.warn('[journey] clear persistence failed', error));
-  }, [apply, user, isSignedIn]);
+  }, [apply, isCurrent, user, isSignedIn]);
 
   return {
     active,

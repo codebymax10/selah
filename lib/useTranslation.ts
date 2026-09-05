@@ -1,3 +1,4 @@
+import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
 import { useState, useCallback, useEffect } from 'react';
 import { useFocusEffect } from 'expo-router';
 import type { Translation } from '@/constants/BibleBooks';
@@ -25,6 +26,7 @@ export async function primeTranslationSnapshot(): Promise<Translation> {
 
 export function useTranslation(): [Translation, (t: Translation) => void] {
   const { user, isSignedIn } = useAuth();
+  const isCurrent = useLocalDataOwner();
   const [translation, setTranslationState] = useState<Translation>(() => snapshot ?? DEFAULT);
 
   useEffect(() => {
@@ -32,21 +34,22 @@ export function useTranslation(): [Translation, (t: Translation) => void] {
     return () => {
       listeners.delete(setTranslationState);
     };
-  }, []);
+  }, [isCurrent]);
 
   const setTranslation = useCallback((t: Translation) => {
+    if (!isCurrent()) return;
     snapshot = t;
     writeTranslationData(t, false).catch(() => {});
     listeners.forEach(listener => listener(t));
     if (user && isSignedIn) syncLocalPreferences(user.id);
-  }, [user, isSignedIn]);
+  }, [isCurrent, user, isSignedIn]);
 
   useEffect(() => {
     let mounted = true;
     const refresh = async () => {
       const next = await readTranslationData();
+      if (!mounted || !isCurrent()) return;
       snapshot = next;
-      if (!mounted) return;
       listeners.forEach(listener => listener(next));
     };
     refresh();
@@ -55,7 +58,7 @@ export function useTranslation(): [Translation, (t: Translation) => void] {
       mounted = false;
       unsubscribe();
     };
-  }, []);
+  }, [isCurrent]);
 
   // Persistent tab screens (e.g. Home) mount once and are frozen while another
   // tab is active, so an in-memory change made elsewhere may not reach them. Re-
@@ -64,10 +67,11 @@ export function useTranslation(): [Translation, (t: Translation) => void] {
   useFocusEffect(
     useCallback(() => {
       readTranslationData().then(next => {
+        if (!isCurrent()) return;
         snapshot = next;
         listeners.forEach(listener => listener(next));
       }).catch(() => {});
-    }, []),
+    }, [isCurrent]),
   );
 
   return [translation, setTranslation];

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform, Settings } from 'react-native';
+import { flushLocalDataWrites } from '@/lib/localDataWrites';
 import {
   localDataScopeName,
   localDataUserId,
@@ -40,6 +41,7 @@ const LEGACY_LAST_CHAPTER_KEY = 'bible_last_chapter';
 const LEGACY_NOTIFICATION_ENABLED_KEY = 'selah_notifications_enabled';
 
 let activeScope = PENDING_LOCAL_DATA_SCOPE;
+let scopeGeneration = 0;
 let activationQueue: Promise<void> = Promise.resolve();
 
 function parseStored(value: string): unknown {
@@ -65,6 +67,14 @@ function readLegacySetting(key: string): unknown {
 
 export function getActiveLocalDataScope(): string {
   return activeScope;
+}
+
+// A callback belongs to one activation, even if the reader later returns to
+// the same account. Never let an old async continuation address a new scope.
+export function captureLocalDataOwner(): () => boolean {
+  const scope = activeScope;
+  const generation = scopeGeneration;
+  return () => scope === activeScope && generation === scopeGeneration;
 }
 
 export function getActiveLocalDataUserId(): string | null {
@@ -171,6 +181,7 @@ async function movePendingDataToUser(targetScope: string) {
 export function activateLocalDataScope(userId: string | null): Promise<void> {
   const targetScope = localDataScopeName(userId);
   const activation = activationQueue.then(async () => {
+    await flushLocalDataWrites();
     const previousScope = activeScope;
     await migrateLegacyStorage(targetScope);
     if (
@@ -180,6 +191,7 @@ export function activateLocalDataScope(userId: string | null): Promise<void> {
     }
     await AsyncStorage.setItem(scopedStorageKey(SCOPE_INITIALIZED_KEY, targetScope), 'true');
     activeScope = targetScope;
+    scopeGeneration += 1;
   });
   // The caller sees the rejection, but the queue itself must absorb it: a
   // rejected link would fail every later activation instantly — including the
@@ -190,6 +202,7 @@ export function activateLocalDataScope(userId: string | null): Promise<void> {
 
 export async function clearLocalDataScope(userId?: string | null) {
   const scope = userId === undefined ? activeScope : localDataScopeName(userId);
+  await flushLocalDataWrites();
   await AsyncStorage.multiRemove(
     [
       ...ACCOUNT_SCOPED_STORAGE_KEYS.map(key => scopedStorageKey(key, scope)),

@@ -13,8 +13,8 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
 import type { Session, User } from '@supabase/supabase-js';
-import { supabase } from '@/lib/supabase';
-import { clearGuestUsageCache, prefetchGuestUsage } from '@/lib/guestQuotaCache';
+import { supabase, signOutLocally } from '@/lib/supabase';
+import { clearGuestUsageCache, prefetchGuestUsage, setGuestUsageIdentity } from '@/lib/guestQuotaCache';
 import {
   captureAccountUpgradeSnapshot,
   finalizeExistingAccountLocalMerge,
@@ -71,8 +71,10 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 // moment they upgrade or sign out (so a real account is never falsely blocked).
 function syncGuestQuotaCache(session: Session | null) {
   const user = session?.user;
-  if (user?.is_anonymous) prefetchGuestUsage(user.id);
-  else clearGuestUsageCache();
+  if (user?.is_anonymous) {
+    setGuestUsageIdentity(user.id);
+    prefetchGuestUsage(user.id);
+  } else clearGuestUsageCache();
 }
 
 function deriveDisplayName(user: User | null): string | null {
@@ -650,13 +652,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, [signInWithProvider]);
 
-  // Local scope, like deleteAccount: the default global scope revokes every
-  // session server-side, so an offline tap threw before any local cleanup ran
-  // and the reader simply stayed signed in with nothing to show for it. Signing
-  // out is a device act; the refresh token expires on its own.
+  // Exit local credentials even when server revocation is unreachable.
   const signOut = useCallback(async () => {
-    const { error } = await supabase.auth.signOut({ scope: 'local' });
-    if (error) throw error;
+    await signOutLocally();
     await clearLocalUserDataForAuthExit();
   }, []);
 
@@ -734,7 +732,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // The auth user no longer exists. Wipe its exact namespace before the auth
     // event can switch storage to the signed-out namespace.
     await clearLocalUserDataForDeletion(currentUser.id);
-    await supabase.auth.signOut({ scope: 'local' });
+    await signOutLocally();
     return true;
   }, []);
 

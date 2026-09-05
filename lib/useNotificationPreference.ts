@@ -1,3 +1,4 @@
+import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
 import { useCallback, useEffect, useState } from 'react';
 import {
   readNotificationPreferenceData,
@@ -17,6 +18,7 @@ export function useNotificationPreference(): [
   (preference: NotificationPreference) => void,
 ] {
   const { user, isSignedIn } = useAuth();
+  const isCurrent = useLocalDataOwner();
   const [preference, setPreferenceState] = useState<NotificationPreference>(DEFAULT);
 
   useEffect(() => {
@@ -24,26 +26,27 @@ export function useNotificationPreference(): [
     return () => {
       listeners.delete(setPreferenceState);
     };
-  }, []);
+  }, [isCurrent]);
 
   const setPreference = useCallback((next: NotificationPreference) => {
     // Keep hook consumers responsive immediately, then notify the shared local
     // data bus after the write commits. NotificationGate listens to that event
     // and rebuilds (or clears) the native alarm queue without waiting for the
     // next foreground transition.
+    if (!isCurrent()) return;
     writeNotificationPreferenceData(next, true)
       .then(() => {
         if (user && isSignedIn) syncLocalPreferences(user.id);
       })
       .catch(() => {});
     listeners.forEach(listener => listener(next));
-  }, [user, isSignedIn]);
+  }, [isCurrent, user, isSignedIn]);
 
   useEffect(() => {
     let mounted = true;
     const refresh = async () => {
       const next = await readNotificationPreferenceData();
-      if (!mounted) return;
+      if (!mounted || !isCurrent()) return;
       listeners.forEach(listener => listener(next));
     };
     refresh();
@@ -52,7 +55,7 @@ export function useNotificationPreference(): [
       mounted = false;
       unsubscribe();
     };
-  }, []);
+  }, [isCurrent]);
 
   return [preference, setPreference];
 }

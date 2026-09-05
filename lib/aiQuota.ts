@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/AuthContext';
 import type { AiFeature } from '@/lib/openRouterProxy';
-import { GUEST_AI_LIMITS, primeGuestUsage } from '@/lib/guestQuotaCache';
+import { GUEST_AI_LIMITS, primeGuestUsage, captureGuestUsageOwner, isCurrentGuestUsageOwner } from '@/lib/guestQuotaCache';
 
 // What to show, in order, with human labels. Trim this list if you'd rather not
 // surface every bucket to guests. (Limits themselves live in guestQuotaCache.ts,
@@ -38,6 +38,7 @@ export function useGuestAiUsage() {
       setLoading(false);
       return;
     }
+    const owner = captureGuestUsageOwner(userId);
     try {
       const { data, error } = await supabase
         .from('ai_usage')
@@ -48,13 +49,14 @@ export function useGuestAiUsage() {
       for (const row of (data ?? []) as { feature: string; count: number }[]) {
         next[row.feature] = row.count;
       }
+      if (!isCurrentGuestUsageOwner(owner)) return;
       setCounts(next);
-      primeGuestUsage(next); // keep the instant-block cache fresh
+      primeGuestUsage(next, owner); // keep the instant-block cache fresh
     } catch {
       // Table not deployed yet / offline → treat as nothing used (shows full).
-      setCounts({});
+      if (isCurrentGuestUsageOwner(owner)) setCounts({});
     } finally {
-      setLoading(false);
+      if (isCurrentGuestUsageOwner(owner)) setLoading(false);
     }
   }, [userId, isGuest]);
 

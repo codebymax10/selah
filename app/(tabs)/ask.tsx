@@ -1,3 +1,4 @@
+import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '@/lib/analytics';
 import {
@@ -133,6 +134,7 @@ function getAnswerEntries(item: AskHistoryItem): AnswerEntry[] {
 }
 
 export default function AskScreen() {
+  const isCurrent = useLocalDataOwner();
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const insets = useSafeInsets();
@@ -167,6 +169,11 @@ export default function AskScreen() {
   // continuation can't yank the reader back into the old thread or re-save a
   // thread they just deleted.
   const followUpSeqRef = useRef(0);
+  useEffect(() => () => {
+    askSeqRef.current += 1;
+    followUpSeqRef.current += 1;
+    pendingResultRef.current = null;
+  }, []);
 
   const [pendingAnswerViews] = useState(() => new PendingAnswerViewTracker());
 
@@ -313,7 +320,7 @@ export default function AskScreen() {
   function followUpsToChat(followUps: AskFollowUp[]): BibleChatMessage[] {
     return followUps.flatMap(f => [
       { role: 'user' as const, content: f.question },
-      { role: 'assistant' as const, content: f.answer },
+      { role: 'assistant' as const, content: f.answer, passages: f.passages },
     ]);
   }
 
@@ -361,6 +368,7 @@ export default function AskScreen() {
     try {
       setLoadingLabel('Reviewing the references...');
       const result = await askBibleQuestion(question, translation, readerName);
+      if (!isCurrent()) return;
       track('question_answered', {
         passage_count: result.passages.length,
         translation: result.translation,
@@ -412,6 +420,7 @@ export default function AskScreen() {
         translation: current.translation,
         readerName,
       });
+      if (!isCurrent()) return;
       if (seq !== followUpSeqRef.current) {
         // Reader left this thread mid-flight. Keep the answer if the thread
         // still exists (addFollowUp no-ops on a deleted id), but never re-save
@@ -428,6 +437,7 @@ export default function AskScreen() {
           answer: current.answer,
           passages: current.passages,
           translation: current.translation,
+          followUps: current.followUps,
         }).id;
       }
       const followUp = addFollowUp(threadId, question, answer, newPassages);
@@ -474,9 +484,8 @@ export default function AskScreen() {
     followUpSeqRef.current += 1;
     setFollowUpLoading(false);
     const existing = items.find(i => i.question === insight.question && i.answer === insight.answer);
-    // No live thread to reopen — rebuild the follow-ups from the saved chat so
-    // the whole conversation comes back, not just the first answer. Passages
-    // aren't stored per-exchange; those cards return only via the live thread.
+    // Restore the saved transcript, including per-turn passages in newer saves.
+    // Prefer it over a shorter history copy left by an older app version.
     const savedFollowUps: AskFollowUp[] = [];
     const chat = insight.chat ?? [];
     for (let i = 0; i + 1 < chat.length; i += 2) {
@@ -485,11 +494,11 @@ export default function AskScreen() {
         id: `${insight.id}-chat-${i}`,
         question: chat[i].content,
         answer: chat[i + 1].content,
-        passages: [],
+        passages: chat[i + 1].passages ?? [],
         createdAt: insight.savedAt,
       });
     }
-    const item: AskHistoryItem = existing ?? {
+    const item: AskHistoryItem = existing && existing.followUps.length >= savedFollowUps.length ? existing : {
       id: insight.id,
       question: insight.question,
       answer: insight.answer,

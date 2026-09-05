@@ -1,3 +1,4 @@
+import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
 import { useCallback, useEffect, useState } from 'react';
 import {
   normalizeReaderSettings,
@@ -47,33 +48,38 @@ export function useBibleReaderSettings(): [
   () => void,
 ] {
   const { user, isSignedIn } = useAuth();
+  const isCurrent = useLocalDataOwner();
   const [settings, setSettingsState] = useState<BibleReaderSettings>(
     () => snapshot ?? DEFAULT_BIBLE_READER_SETTINGS,
   );
 
   const updateSettings = useCallback((updates: Partial<BibleReaderSettings>) => {
+    if (!isCurrent()) return;
     setSettingsState(current => {
+      if (!isCurrent()) return current;
       const next = normalizeReaderSettings({ ...current, ...updates });
       snapshot = next;
       writeReaderSettingsData(next, false).catch(() => {});
       if (user && isSignedIn) syncLocalPreferences(user.id);
       return next;
     });
-  }, [user, isSignedIn]);
+  }, [isCurrent, user, isSignedIn]);
 
   const resetSettings = useCallback(() => {
+    if (!isCurrent()) return;
     snapshot = DEFAULT_BIBLE_READER_SETTINGS;
     writeReaderSettingsData(DEFAULT_BIBLE_READER_SETTINGS, false).catch(() => {});
     setSettingsState(DEFAULT_BIBLE_READER_SETTINGS);
     if (user && isSignedIn) syncLocalPreferences(user.id);
-  }, [user, isSignedIn]);
+  }, [isCurrent, user, isSignedIn]);
 
   useEffect(() => {
     let mounted = true;
     const refresh = async () => {
       const next = await readReaderSettingsData();
+      if (!mounted || !isCurrent()) return;
       snapshot = next;
-      if (mounted) setSettingsState(next);
+      setSettingsState(next);
     };
     refresh();
     const unsubscribe = subscribeLocalData('readerSettings', refresh);
@@ -81,7 +87,7 @@ export function useBibleReaderSettings(): [
       mounted = false;
       unsubscribe();
     };
-  }, []);
+  }, [isCurrent]);
 
   return [settings, updateSettings, resetSettings];
 }

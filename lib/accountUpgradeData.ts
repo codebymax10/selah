@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { flushLocalDataWrites } from '@/lib/localDataWrites';
 import {
   readAskHistoryData,
   readJourneyData,
@@ -42,6 +43,7 @@ export type AccountUpgradeSnapshot = {
  * guest's cloud rows.
  */
 export async function captureAccountUpgradeSnapshot(): Promise<AccountUpgradeSnapshot> {
+  await flushLocalDataWrites();
   const [
     profile,
     translation,

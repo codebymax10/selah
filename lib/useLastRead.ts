@@ -1,3 +1,4 @@
+import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
 import { useState, useCallback, useEffect } from 'react';
 import {
   readLastReadData,
@@ -26,22 +27,24 @@ export async function primeLastReadSnapshot(): Promise<LastRead> {
 
 export function useLastRead(): [LastRead, (lr: LastRead) => void] {
   const { user, isSignedIn } = useAuth();
+  const isCurrent = useLocalDataOwner();
   const [lastRead, setLastReadState] = useState<LastRead>(() => snapshot ?? DEFAULT);
 
   const setLastRead = useCallback((lr: LastRead) => {
+    if (!isCurrent()) return;
     snapshot = lr;
     writeLastReadData(lr, false).catch(() => {});
     listeners.forEach(listener => listener(lr));
     if (user && isSignedIn) syncLocalProgress(user.id);
-  }, [user, isSignedIn]);
+  }, [isCurrent, user, isSignedIn]);
 
   useEffect(() => {
     listeners.add(setLastReadState);
     let mounted = true;
     const refresh = async () => {
       const next = await readLastReadData();
+      if (!mounted || !isCurrent()) return;
       snapshot = next;
-      if (!mounted) return;
       listeners.forEach(listener => listener(next));
     };
     refresh();
@@ -51,7 +54,7 @@ export function useLastRead(): [LastRead, (lr: LastRead) => void] {
       listeners.delete(setLastReadState);
       unsubscribe();
     };
-  }, []);
+  }, [isCurrent]);
 
   return [lastRead, setLastRead];
 }
