@@ -492,7 +492,7 @@ export default function JourneyDayScreen() {
   // The day's passages, in READ-row order: its own first, then the readings.
   const dayPassages: JourneyReading[] = day
     ? [
-        { bookId: day.bookId, bookName: day.bookName, chapter: day.chapter, verseStart: day.verseStart, verseEnd: day.verseEnd, note: 'Today’s passage' },
+        { bookId: day.bookId, bookName: day.bookName, chapter: day.chapter, verseStart: day.verseStart, verseEnd: day.verseEnd, note: 'Today’s passage', ...(day.marks ? { marks: day.marks } : {}) },
         ...(day.readings ?? []),
       ]
     : [];
@@ -683,15 +683,11 @@ export default function JourneyDayScreen() {
               error={explainError}
               onRetry={runExplain}
             />
-            {/* The question to carry out the door — no answer field. */}
-            {day.explanation && day.pause ? (
-              <WrapText text={day.pause} style={[styles.pause, { color: p.gilt }]} containerStyle={styles.pauseRow} />
-            ) : null}
           </View>
 
           {/* ── READ: the passages behind it. Each opens in the Bible reader;
               Done there ticks its row — by the reader's own hand, never by scrolling. ── */}
-          <DaySection p={p} label="READ IT YOURSELF">
+          <DaySection p={p} label="THE PASSAGES">
             <View style={styles.passageList}>
               {dayPassages.map((passage, i) => {
                 const key = passageReadKey(passage);
@@ -1006,8 +1002,6 @@ const styles = StyleSheet.create({
 
   // The chapter, straight under the title
   chapter: { marginTop: 6 },
-  pause: { fontFamily: 'Newsreader_500Medium_Italic', fontSize: 18, lineHeight: 27 },
-  pauseRow: { marginTop: 20 },
 
   // READ rows
   passageList: { marginTop: 4 },

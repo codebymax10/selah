@@ -81,7 +81,7 @@ import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
 import type { ScriptureSourcePayload } from '@/lib/openRouterProxy';
 import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
 import { consumeJourneyReading, setJourneyReadingResult, type JourneyReadingSession } from '@/lib/journeyReading';
-import { passageReadKey } from '@/lib/journey/types';
+import { passageReadKey, type JourneyMark } from '@/lib/journey/types';
 import { setAndroidTabBarVisible } from '@/lib/androidTabBarVisibility';
 import {
   buildNoteVerseText,
@@ -216,6 +216,7 @@ const DecoratedWordCell = React.memo(function DecoratedWordCell({
   bandHeight,
   bandFill,
   bandRight,
+  bandLeft,
   underline,
   underlineTop,
   accent,
@@ -232,6 +233,7 @@ const DecoratedWordCell = React.memo(function DecoratedWordCell({
   bandHeight: number;
   bandFill: string | null;
   bandRight?: number;
+  bandLeft?: number;
   underline: 'solid' | 'dotted' | null;
   underlineTop: number;
   accent: string;
@@ -256,6 +258,7 @@ const DecoratedWordCell = React.memo(function DecoratedWordCell({
           styles.wordDecor,
           { top: bandTop, height: bandHeight, backgroundColor: bandFill || 'transparent' },
           bandRight !== undefined ? { right: bandRight } : null,
+          bandLeft !== undefined ? { left: bandLeft } : null,
         ]}
       />
       {underline === 'solid' ? (
@@ -305,6 +308,66 @@ function NoteRule({ x, width, top, left, color, size }: { x: number; width: numb
   );
 }
 
+// A journey mark lights one phrase of a verse. The phrase is matched against
+// the verse's words with punctuation and case stripped, so it survives a
+// translation's commas and quote marks; wording that differs outright simply
+// finds no match, and the mark's note still renders beneath the verse.
+// A cell like "doctor—sick" holds two words joined by a dash, so cells are
+// split into sub-tokens for matching and the match maps back to cell indices.
+// `phrase` may list alternatives separated by "|" (one per translation's
+// wording, e.g. "praying|pray continually"); the first that matches wins.
+function findPhraseRange(words: string[], phrase: string): [number, number] | null {
+  const norm = (w: string) => w.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const tokens: { t: string; cell: number }[] = [];
+  words.forEach((w, cell) => {
+    for (const part of w.split(/[—–-]/)) {
+      const t = norm(part);
+      if (t) tokens.push({ t, cell });
+    }
+  });
+  for (const alt of phrase.split('|')) {
+    const target = alt.split(/\s+/).map(norm).filter(Boolean);
+    if (target.length === 0) continue;
+    for (let i = 0; i + target.length <= tokens.length; i++) {
+      let ok = true;
+      for (let j = 0; j < target.length; j++) {
+        if (tokens[i + j].t !== target[j]) { ok = false; break; }
+      }
+      if (ok) return [tokens[i].cell, tokens[i + target.length - 1].cell];
+    }
+  }
+  return null;
+}
+
+// The plan's gilt: the journey day's ink, so a mark reads as the plan's hand
+// and not as one of the reader's own highlight colors.
+function journeyGilt(colors: BibleColors): { ink: string; fill: string } {
+  const ink = colors === Colors.light ? '#A8662A' : '#E8BF82';
+  const a = colors === Colors.light ? 0.26 : 0.3;
+  const [r, g, b] = parseHex(ink);
+  const [br, bg, bb] = parseHex(colors.background);
+  const mix = (c: number, bgc: number) => Math.round(c * a + bgc * (1 - a));
+  return { ink, fill: `rgb(${mix(r, br)}, ${mix(g, bg)}, ${mix(b, bb)})` };
+}
+
+// The plan's line beneath a marked verse: the reader's own serif, upright and
+// a step smaller, in gilt, set in from the reading inset like the verse itself
+// with a short gilt dash so it reads as the plan speaking, not as Scripture.
+// (Small italic was tried first and was hard to read.)
+function MarkNote({ note, ink, typography, indent = 0 }: { note: string; ink: string; typography: ReaderTypography; indent?: number }) {
+  const fontSize = Math.round(typography.fontSize * 0.86);
+  const lineHeight = Math.round(fontSize * 1.5);
+  return (
+    <View style={[styles.markNote, { marginLeft: 22 + indent }]}>
+      <View style={[styles.markDash, { backgroundColor: ink, marginTop: Math.round(lineHeight / 2) - 1 }]} />
+      <WrapText
+        text={note}
+        style={{ fontFamily: typography.fontFamily, color: ink, fontSize, lineHeight, flex: 1 }}
+      />
+    </View>
+  );
+}
+
 // The number + word cells of ONE verse, shared by both layouts. In the
 // 'verses' layout the enclosing VerseRow is the Pressable and the number is
 // its own cell at the row's start. In the 'paragraph' layout (`inline`) many
@@ -325,6 +388,8 @@ function VerseCells({
   onPressVerse,
   inline,
   noted = false,
+  markRanges = null,
+  markFill = null,
 }: {
   verseNumber: number;
   // Inline only: a verse's later runs (poetry lines, a paragraph resumed after
@@ -343,6 +408,10 @@ function VerseCells({
   // the solid selection underline) so the noted span is legible even when the
   // verse shares a line with its neighbours in the paragraph layout.
   noted?: boolean;
+  // Journey marks' phrases, as word-index ranges into cleanText: those words
+  // get the plan's gilt band (it wins over a reader highlight on the same words).
+  markRanges?: [number, number][] | null;
+  markFill?: string | null;
 }) {
   const verseNumberSize = Math.max(10, Math.round(typography.fontSize * 0.55));
   // Render the verse one word per <Text> in a flex-wrap row instead of a single
@@ -377,7 +446,17 @@ function VerseCells({
   // we render the number + each word as a BARE <Text> and skip the wrappers —
   // halving this verse's native view count. Fewer views is the main lever on the
   // reader's scroll cost.
-  const decorated = bandFill !== null || isSelected || noted;
+  const ranges = markRanges && markRanges.length > 0 ? markRanges : null;
+  const decorated = bandFill !== null || isSelected || noted || ranges !== null;
+  const inMark = (i: number) => ranges !== null && ranges.some(r => i >= r[0] && i <= r[1]);
+  const cellFill = (i: number) => (inMark(i) && markFill ? markFill : bandFill);
+  // The mark's last word (when it isn't the verse's last word) still carries
+  // its trailing space inside the cell, and the band overhangs 5pt beyond it —
+  // enough to reach the next word's first letter. Pull that band back to end
+  // just past the word's own glyphs. Symmetrically, the first word's band
+  // only needs a 2pt lead-in, not the full overlap allowance.
+  const markEnds = (i: number) => ranges !== null && ranges.some(r => i === r[1]) && !isLastWord(i) && !bandFill;
+  const markStarts = (i: number) => ranges !== null && ranges.some(r => i === r[0]) && !bandFill;
   // Underlines sit clear BELOW the descenders (g, p, y bottom out near
   // 1.2em from the font box's top), not through them.
   const underlineTop = leadingHalf + fontSize * 1.22;
@@ -452,10 +531,11 @@ function VerseCells({
             onPress={onPress}
             bandTop={bandTop}
             bandHeight={bandHeight}
-            bandFill={bandFill}
+            bandFill={cellFill(i)}
             // The last inline word's band stops short of the gap before the
-            // next verse's number.
-            bandRight={inline && isLastWord(i) ? -2 : undefined}
+            // next verse's number; a mark's last word stops at its glyphs.
+            bandRight={markEnds(i) ? spaceWidth - 2 : inline && isLastWord(i) ? -2 : undefined}
+            bandLeft={markStarts(i) ? -2 : undefined}
             underline={isSelected ? 'solid' : noted ? 'dotted' : null}
             underlineTop={underlineTop}
             accent={colors.accent}
@@ -510,6 +590,7 @@ const VerseRow = React.memo(function VerseRow({
   typography,
   onPress,
   onOpenNote,
+  marks = null,
 }: {
   verse: BibleVerse;
   cleanText: string;
@@ -523,7 +604,14 @@ const VerseRow = React.memo(function VerseRow({
   typography: ReaderTypography;
   onPress: (verse: number) => void;
   onOpenNote: (verse: number) => void;
+  // The journey's marks on this verse, when the passage was opened from a day.
+  marks?: JourneyMark[] | null;
 }) {
+  const gilt = marks && marks.length > 0 ? journeyGilt(colors) : null;
+  const words = cleanText.split(' ');
+  const markRanges = marks
+    ? marks.map(m => (m.phrase ? findPhraseRange(words, m.phrase) : null)).filter((r): r is [number, number] => r !== null)
+    : null;
   return (
     <Pressable onPress={() => onPress(verse.verse)}>
       {/* Full-bleed row. The reading inset lives on `verseContent`, not the list
@@ -541,8 +629,11 @@ const VerseRow = React.memo(function VerseRow({
             typography={typography}
             inline={false}
             noted={noted}
+            markRanges={markRanges}
+            markFill={gilt?.fill ?? null}
           />
         </View>
+        {marks && gilt ? marks.map((m, i) => <MarkNote key={i} note={m.note} ink={gilt.ink} typography={typography} />) : null}
         {/* Note marker — the Library's note pencil, in the right margin (mirrors
             the left reading inset, just clear of the text so it never covers a
             glyph). The Pressable is a 44pt tap target centered on it, vertically
@@ -584,6 +675,7 @@ const ParagraphRow = React.memo(function ParagraphRow({
   typography,
   onPress,
   onOpenNote,
+  marks,
 }: {
   kind: 'prose' | 'poetry';
   runs: ReaderRun[];
@@ -598,8 +690,19 @@ const ParagraphRow = React.memo(function ParagraphRow({
   typography: ReaderTypography;
   onPress: (verse: number) => void;
   onOpenNote: (verse: number) => void;
+  // Journey marks by verse; a mark's note lands under the block that holds
+  // the verse's last run, so it sits beneath the text it points at.
+  marks?: ReadonlyMap<number, JourneyMark[]>;
 }) {
   const italicStyle = italic ? getReaderItalicStyle(typography.fontFamily) : undefined;
+  const gilt = marks && marks.size > 0 ? journeyGilt(colors) : null;
+  const markRangesFor = (run: ReaderRun) => {
+    const ms = marks?.get(run.verse);
+    if (!ms) return null;
+    const words = cleanVerseText(run.text).split(' ');
+    return ms.map(m => (m.phrase ? findPhraseRange(words, m.phrase) : null)).filter((r): r is [number, number] => r !== null);
+  };
+  const noteRuns = gilt ? runs.filter(run => run.isLast && marks!.has(run.verse)) : [];
   // Poetry is set in from the prose margin as a whole (~1em, as YouVersion /
   // bible.com do), each deeper level a further step, and every line hangs: a
   // wrapped continuation is indented past the line's own start, so a long
@@ -607,15 +710,14 @@ const ParagraphRow = React.memo(function ParagraphRow({
   const em = typography.fontSize;
   const hang = Math.round(em * 0.9);
   const poetryInset = kind === 'poetry' ? Math.round(em * 1.0) + hang : 0;
+  const marginBottom = gapAfter === 'paragraph' ? 16 : gapAfter === 'small' ? 4 : 0;
   return (
+    <View style={{ marginBottom }}>
     <View
       style={[
         styles.verseContent,
         styles.verseWrap,
-        {
-          marginLeft: 22 + indent * Math.round(em * 1.1) + poetryInset,
-          marginBottom: gapAfter === 'paragraph' ? 16 : gapAfter === 'small' ? 4 : 0,
-        },
+        { marginLeft: 22 + indent * Math.round(em * 1.1) + poetryInset },
       ]}
     >
       {kind === 'poetry' ? (
@@ -638,6 +740,8 @@ const ParagraphRow = React.memo(function ParagraphRow({
             onPressVerse={onPress}
             inline
             noted={noteSpans.has(run.verse)}
+            markRanges={markRangesFor(run)}
+            markFill={gilt?.fill ?? null}
           />
           {run.isLast && noteEnds.has(run.verse) ? (
             <Pressable
@@ -651,6 +755,12 @@ const ParagraphRow = React.memo(function ParagraphRow({
           ) : null}
         </React.Fragment>
       ))}
+    </View>
+    {noteRuns.flatMap(run =>
+      marks!.get(run.verse)!.map((m, i) => (
+        <MarkNote key={`m${run.verse}-${i}`} note={m.note} ink={gilt!.ink} typography={typography} indent={indent * Math.round(em * 1.1)} />
+      )),
+    )}
     </View>
   );
 });
@@ -1095,6 +1205,16 @@ export default function BibleScreen() {
       return false;
     });
   }, [readerBlocks, focusRange]);
+  // The plan's marks for the chapter on screen — only while a journey day's
+  // passage is open, and only for that passage's own chapter.
+  const journeyMarks = useMemo(() => {
+    const map = new Map<number, JourneyMark[]>();
+    const p = journeyReading?.passage;
+    if (p && p.bookId === bookId && p.chapter === chapter) {
+      for (const m of p.marks ?? []) map.set(m.verse, [...(map.get(m.verse) ?? []), m]);
+    }
+    return map;
+  }, [journeyReading, bookId, chapter]);
   const [popupOpen, setPopupOpen] = useState(false);
   const selectedVersesRef = useRef<Set<number>>(new Set());
   const popupOpenRef = useRef(false);
@@ -2052,6 +2172,7 @@ export default function BibleScreen() {
         typography={readerTypography}
         onPress={onVersePress}
         onOpenNote={onVerseOpenNote}
+        marks={journeyMarks}
       />
     );
   };
@@ -2227,6 +2348,7 @@ export default function BibleScreen() {
                   typography={readerTypography}
                   onPress={onVersePress}
                   onOpenNote={onVerseOpenNote}
+                  marks={journeyMarks.get(v.verse) ?? null}
                 />
               ))}
           <Pressable
@@ -2262,6 +2384,7 @@ export default function BibleScreen() {
                 typography={readerTypography}
                 onPress={onVersePress}
                 onOpenNote={onVerseOpenNote}
+                marks={journeyMarks.get(item.verse) ?? null}
               />
             )
           }
@@ -2269,7 +2392,7 @@ export default function BibleScreen() {
           // feed it every value the rows depend on (selection, highlights, notes,
           // theme, type settings). The memoized VerseRow then skips any verse
           // whose props didn't actually change.
-          extraData={[selectedVerses, highlights, noteMarks, readerTypography, colors]}
+          extraData={[selectedVerses, highlights, noteMarks, readerTypography, colors, journeyMarks]}
           contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + (journeyReading ? 172 : 100) }]}
           showsVerticalScrollIndicator={false}
           onScroll={handleScroll}
@@ -3613,6 +3736,19 @@ const styles = StyleSheet.create({
   verseContent: {
     position: 'relative',
     marginHorizontal: 22,
+  },
+  markNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginRight: 22,
+    marginTop: 2,
+    marginBottom: 12,
+  },
+  markDash: {
+    width: 12,
+    height: 1.5,
+    borderRadius: 1,
   },
   noteHit: {
     position: 'absolute',

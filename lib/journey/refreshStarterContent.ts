@@ -13,7 +13,7 @@ import type { Journey, JourneyDay, JourneyState } from './types';
 // interacted with it, preserve that edition so responses and progress never
 // become attached to different Scripture.
 
-const AUTHORED_KEYS = ['theme', 'hook', 'explanation', 'pause'] as const;
+const AUTHORED_KEYS = ['theme', 'hook', 'explanation'] as const;
 
 export function refreshStarterJourney(journey: Journey): Journey {
   if (!journey.starterKey) return journey;
@@ -59,10 +59,22 @@ export function refreshStarterJourney(journey: Journey): Journey {
         changed = true;
       }
     }
-    // Readings are a list; compare by content, not identity.
+    // Readings and marks are lists; compare by content, not identity.
     const readings = s.readings;
-    if (readings && JSON.stringify(next.readings ?? null) !== JSON.stringify(readings)) {
-      next.readings = readings.map(r => ({ ...r }));
+    if (JSON.stringify(next.readings ?? null) !== JSON.stringify(readings ?? null)) {
+      if (readings) next.readings = readings.map(r => ({ ...r }));
+      else delete next.readings;
+      changed = true;
+    }
+    // The closing question was removed from every starter; clear a leftover.
+    if (next.pause != null) {
+      delete next.pause;
+      changed = true;
+    }
+    const marks = s.marks;
+    if (JSON.stringify(next.marks ?? null) !== JSON.stringify(marks ?? null)) {
+      if (marks) next.marks = marks.map(m => ({ ...m }));
+      else delete next.marks;
       changed = true;
     }
     return changed ? next : day;

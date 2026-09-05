@@ -19,7 +19,6 @@ function stale() {
     ...d,
     theme: `old theme ${i}`,
     explanation: `old explanation ${i}`,
-    pause: undefined,
     readings: undefined,
     completed: i < 2,
     completedAt: i < 2 ? 1000 + i : undefined,
@@ -35,7 +34,7 @@ test('a stale starter journey picks up the rewritten chapters, keeping reader da
   fresh.days.forEach((day, i) => {
     assert.equal(day.theme, starter.days[i].theme);
     assert.equal(day.explanation, starter.days[i].explanation);
-    assert.equal(day.pause, starter.days[i].pause);
+    assert.equal(day.pause, undefined);
     assert.deepEqual(day.readings, starter.days[i].readings);
   });
   assert.equal(fresh.days[0].completed, true);

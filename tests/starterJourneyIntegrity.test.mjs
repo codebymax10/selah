@@ -55,29 +55,6 @@ test('every starter day has a well-formed hook', async () => {
   });
 });
 
-// A starter day's "sit with it" line renders bare beneath the chapter, so like
-// the hook it must stay short and free of quotes and references.
-test('starter pause lines are well-formed where present', async () => {
-  const source = await readFile(
-    new URL('../constants/StarterJourneys.ts', import.meta.url),
-    'utf8',
-  );
-  const pauses = [
-    ...source.matchAll(/pause:\s*'((?:[^'\\]|\\.)*)'/g),
-  ].map(match => match[1].replace(/\\'/g, "'"));
-
-  assert.equal(pauses.length, 52, 'every devotional carries its own reflection question');
-  pauses.forEach((pause, index) => {
-    assert.ok(pause.trim().length >= 10, `starter pause ${index + 1} is too short`);
-    assert.ok(pause.length <= 160, `starter pause ${index + 1} is too long`);
-    assert.equal(
-      referenceFreeInterpretation(pause, []),
-      true,
-      `starter pause ${index + 1} contains quotation or reference-like text`,
-    );
-  });
-});
-
 // Reading notes render bare beside their reference on the day's READ rows.
 test('starter reading notes are well-formed where present', async () => {
   const source = await readFile(

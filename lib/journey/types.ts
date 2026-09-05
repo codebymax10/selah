@@ -1,6 +1,19 @@
 import type { Translation } from '@/constants/BibleBooks';
 import type { CurrentNeed, ExperienceLevel, JoinReason } from '@/lib/useOnboardingProfile';
 
+// The plan's hand in the text: when a day's passage is opened from its READ
+// rows, each mark lights ONE phrase of a verse (a soft gilt band, distinct from
+// the reader's own highlight colors) and sets one short italic line beneath
+// the verse. Hand-written on starters, only for the phrases the devotional
+// actually points at; never a note per verse. `phrase` is matched against the
+// verse text word-by-word in whatever translation is open — if the wording
+// differs there, the band is skipped and the note still shows.
+export type JourneyMark = {
+  verse: number;
+  phrase?: string;
+  note: string;
+};
+
 // An extra passage behind a day's chapter — the reader opens it from the day's
 // READ rows. The day's own passage (bookId… on JourneyDay) is always the first
 // row; these follow it. `note` is one bare line saying why it belongs.
@@ -11,6 +24,7 @@ export type JourneyReading = {
   verseStart: number;
   verseEnd?: number;
   note?: string;
+  marks?: JourneyMark[];
 };
 
 // A single day of a journey. The plan skeleton (theme + canonical reference) is
@@ -48,11 +62,12 @@ export type JourneyDay = {
    *  with the plan on custom journeys; absent on older plans — every surface
    *  falls back gracefully. */
   hook?: string;
-  /** The day's single "sit with it" line — one question the reader can answer
-   *  in a sentence, shown once the chapter has been read. Hand-written on
-   *  starters; absent on custom plans (and older starters), where the day asks
-   *  the companion for one instead. */
+  /** Legacy: the "sit with it" question that once closed a day. Removed Sep 6
+   *  2026 (every day now ends on its own last line); older plans may still
+   *  carry one and the starter refresh clears it. Never rendered. */
   pause?: string;
+  /** The plan's marks on the day's own passage (see JourneyMark). */
+  marks?: JourneyMark[];
   /** Extra passages behind the chapter (hand-picked on starters). */
   readings?: JourneyReading[];
   /** passageReadKey() of every passage the reader has finished in the sheet. */
