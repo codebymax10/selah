@@ -1,4 +1,4 @@
-import { STARTER_JOURNEYS } from '@/constants/StarterJourneys';
+import { STARTER_CONTENT_VERSION, STARTER_JOURNEYS } from '@/constants/StarterJourneys';
 import type { Journey, JourneyDay, JourneyState } from './types';
 
 // Starter journeys copy their authored text into the plan at creation, so a
@@ -16,9 +16,10 @@ import type { Journey, JourneyDay, JourneyState } from './types';
 const AUTHORED_KEYS = ['theme', 'hook', 'explanation'] as const;
 
 export function refreshStarterJourney(journey: Journey): Journey {
-  if (!journey.starterKey) return journey;
+  if (!journey.starterKey || (journey.starterRefreshVersion ?? 0) >= STARTER_CONTENT_VERSION) return journey;
+  const checked = { ...journey, starterRefreshVersion: STARTER_CONTENT_VERSION };
   const starter = STARTER_JOURNEYS.find(s => s.key === journey.starterKey);
-  if (!starter || starter.days.length !== journey.days.length) return journey;
+  if (!starter || starter.days.length !== journey.days.length) return checked;
   const samePassages = journey.days.every((day, i) => {
     const s = starter.days[i];
     return s.bookId === day.bookId && s.chapter === day.chapter &&
@@ -29,9 +30,9 @@ export function refreshStarterJourney(journey: Journey): Journey {
       day.completed || day.completedAt != null || day.reflection != null ||
       day.prayer != null || (day.readDone?.length ?? 0) > 0,
     );
-    if (hasReaderActivity) return journey;
+    if (hasReaderActivity) return checked;
     return {
-      ...journey,
+      ...checked,
       // Sync combines days by journey ID and index. A different reading path
       // must have its own identity, including when an older app is still open.
       // Deterministic so devices upgrading the same untouched plan agree.
@@ -87,9 +88,9 @@ export function refreshStarterJourney(journey: Journey): Journey {
     }
     return changed ? next : day;
   });
-  if (!changed) return journey;
+  if (!changed) return checked;
   return {
-    ...journey,
+    ...checked,
     title: starter.title,
     subtitle: starter.subtitle,
     days,

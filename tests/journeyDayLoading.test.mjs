@@ -14,7 +14,11 @@ function fixture({ authored = false } = {}) {
   })) };
   const cache = new Map(), downloads = [], explanations = [];
   const key = (book, chapter, start, end, tr) => [book, chapter, start, end, tr].join('|');
-  const save = (index, text) => { active = { ...active, days: active.days.map(d => d.index === index ? { ...d, explanation: text } : d) }; };
+  const save = (target, text) => {
+    if (active?.id !== target.journeyId) return false;
+    active = { ...active, days: active.days.map(d => d.index === target.dayIndex ? { ...d, explanation: text } : d) };
+    return true;
+  };
   const noop = () => {};
   const jsx = (type, props) => ({ type, props });
   const router = { push: noop, back: noop, dismissTo: noop };
@@ -55,7 +59,7 @@ function fixture({ authored = false } = {}) {
   const view = h.mount(screen);
   const block = () => nodes(view.render()).find(node => node.type?.name === 'ExplanationBlock');
   const settle = async () => { for (let i = 0; i < 4; i++) { await flush(); view.render(); } };
-  return { view, downloads, explanations, block, settle,
+  return { view, downloads, explanations, block, settle, replace: next => { active = next; }, current: () => active,
     day: n => { routeDay = String(n); }, translation: tr => { translation = tr; },
   };
 }
@@ -135,5 +139,30 @@ test('bundled devotionals remain visible when Scripture is offline', async () =>
   const rendered = nodes(block.type(block.props));
   assert.ok(rendered.some(node => node.props?.text === 'Bundled devotional'));
   assert.equal(rendered.some(node => node.type === 'Pressable'), false);
+  f.view.unmount();
+});
+
+test('a pending devotional cannot overwrite a replacement journey', async () => {
+  const f = fixture();
+  f.downloads[0].resolve(verses('Original Scripture')); await f.settle();
+  f.replace({ id: 'replacement', title: 'Replacement', days: [{ index: 0, theme: 'New day',
+    bookId: 'mark', bookName: 'Mark', chapter: 4, verseStart: 1, verseEnd: 3,
+    explanation: 'Replacement devotional', completed: false }] });
+  await f.settle();
+  f.explanations[0].resolve('Old journey devotional'); await f.settle();
+  assert.equal(f.current().days[0].explanation, 'Replacement devotional');
+  f.view.unmount();
+});
+
+test('an unrevealed devotional retains its original journey identity on a plan switch', async () => {
+  const f = fixture();
+  f.downloads[0].resolve(verses('Original Scripture')); await f.settle();
+  f.explanations[0].resolve('Old journey devotional'); await f.settle();
+  assert.equal(f.block().props.done, true);
+  // Same passage in another plan must still invalidate the pending reveal.
+  f.replace({ ...f.current(), id: 'replacement', days: f.current().days.map(d => ({ ...d, explanation: 'New devotional' })) });
+  await f.settle();
+  f.block().props.onDone(); await f.settle();
+  assert.equal(f.current().days[0].explanation, 'New devotional');
   f.view.unmount();
 });

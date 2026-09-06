@@ -20,6 +20,8 @@ import { refreshStarterContent } from '@/lib/journey/refreshStarterContent';
 import {
   EMPTY_JOURNEY_STATE,
   isJourneyComplete,
+  passageReadKey,
+  type JourneyDayTarget,
   type Journey,
   type JourneyState,
 } from '@/lib/journey/types';
@@ -43,6 +45,9 @@ export function useJourney() {
   const [history, setHistory] = useState<Journey[]>(initial.history);
   const [loading, setLoading] = useState(snapshot === null);
 
+  const latestState = useCallback(() => snapshot && snapshot.updatedAt >= stateRef.current.updatedAt
+    ? snapshot : stateRef.current, []);
+
   const apply = useCallback((raw: JourneyState) => {
     if (!isCurrent()) return;
     // Another mounted hook may have saved while this disk read was pending.
@@ -60,11 +65,12 @@ export function useJourney() {
   // synced copy can be reconciled by last-write-wins.
   const persist = useCallback((patch: Partial<JourneyState>, sync = true) => {
     if (!isCurrent()) return;
+    const current = latestState();
     const next: JourneyState = refreshStarterContent({
-      ...stateRef.current,
+      ...current,
       ...patch,
       version: 1,
-      updatedAt: nextJourneyUpdatedAt(stateRef.current.updatedAt),
+      updatedAt: nextJourneyUpdatedAt(current.updatedAt),
     });
     apply(next);
     // notify=true so any other mounted useJourney (e.g. Home while the day
@@ -75,7 +81,7 @@ export function useJourney() {
       : writeJourneyData(next, true);
     write.catch(error => console.warn('[journey] local persistence failed', error));
     return next;
-  }, [apply, isCurrent, user, isSignedIn]);
+  }, [apply, isCurrent, latestState, user, isSignedIn]);
 
   const refresh = useCallback(async () => {
     apply(await readJourneyData());
@@ -181,13 +187,17 @@ export function useJourney() {
   }, [persist]);
 
   const patchActiveDay = useCallback(
-    (index: number, patch: Partial<Journey['days'][number]>) => {
-      const current = stateRef.current.active;
-      if (!current) return;
+    (index: number, patch: Partial<Journey['days'][number]>, target?: JourneyDayTarget) => {
+      if (!isCurrent()) return false;
+      const current = latestState().active;
+      const day = current?.days.find(d => d.index === index);
+      if (!current || !day) return false;
+      if (target && (current.id !== target.journeyId || passageReadKey(day) !== target.passageKey)) return false;
       const days = current.days.map(d => (d.index === index ? { ...d, ...patch } : d));
       persist({ active: { ...current, days } });
+      return true;
     },
-    [persist],
+    [isCurrent, latestState, persist],
   );
 
   // Mark a day done. When the last day completes, the journey graduates into
@@ -207,17 +217,18 @@ export function useJourney() {
     }
   }, [persist]);
 
-  const setDayExplanation = useCallback((index: number, explanation: string) => {
-    patchActiveDay(index, { explanation });
+  const setDayExplanation = useCallback((target: JourneyDayTarget, explanation: string) => {
+    return patchActiveDay(target.dayIndex, { explanation }, target);
   }, [patchActiveDay]);
 
-  // The reader finished a passage in the day's sheet — remember it so the row
-  // stays ticked. Idempotent.
-  const markDayPassageRead = useCallback((index: number, key: string) => {
-    const day = stateRef.current.active?.days.find(d => d.index === index);
-    if (!day || day.readDone?.includes(key)) return;
-    patchActiveDay(index, { readDone: [...(day.readDone ?? []), key] });
-  }, [patchActiveDay]);
+  const markDayPassageRead = useCallback((target: JourneyDayTarget) => {
+    if (!isCurrent()) return false;
+    const current = latestState().active;
+    const day = current?.days.find(d => d.index === target.dayIndex);
+    if (!current || current.id !== target.journeyId || !day || day.readDone?.includes(target.passageKey)) return false;
+    if (![day, ...(day.readings ?? [])].some(p => passageReadKey(p) === target.passageKey)) return false;
+    return patchActiveDay(target.dayIndex, { readDone: [...(day.readDone ?? []), target.passageKey] });
+  }, [isCurrent, latestState, patchActiveDay]);
 
   const setDayPrayer = useCallback((index: number, prayer: string) => {
     patchActiveDay(index, { prayer });

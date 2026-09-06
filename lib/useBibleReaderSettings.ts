@@ -1,6 +1,8 @@
 import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { createScopedCollectionStore } from '@/lib/scopedCollectionStore';
 import {
+  DEFAULT_READER_SETTINGS,
   normalizeReaderSettings,
   readReaderSettingsData,
   subscribeLocalData,
@@ -23,24 +25,17 @@ export type BibleReaderSettings = {
   layout: BibleReaderLayout;
 };
 
-export const DEFAULT_BIBLE_READER_SETTINGS: BibleReaderSettings = {
-  theme: 'light',
-  font: 'newsreader',
-  fontSize: 20,
-  lineSpacing: 12,
-  layout: 'verses',
-};
+export const DEFAULT_BIBLE_READER_SETTINGS = DEFAULT_READER_SETTINGS;
 
-// Synchronous snapshot of the persisted settings, primed by the local-data
-// scope gate. Without it a reader with customized typography or the
-// dark theme first sees the chapter paint with the defaults, then restyle a
-// tick later when AsyncStorage resolves — a visible flash on the Bible tab's
-// first open.
-let snapshot: BibleReaderSettings | null = null;
+// All mounted readers use the same synchronous snapshot. The scoped store also
+// orders writes and rejects hydration reads overtaken by a settings change.
+const store = createScopedCollectionStore(
+  DEFAULT_BIBLE_READER_SETTINGS,
+  readReaderSettingsData,
+  writeReaderSettingsData,
+);
 
-export async function primeReaderSettingsSnapshot(): Promise<void> {
-  snapshot = await readReaderSettingsData();
-}
+export const primeReaderSettingsSnapshot = store.refresh;
 
 export function useBibleReaderSettings(): [
   BibleReaderSettings,
@@ -49,44 +44,23 @@ export function useBibleReaderSettings(): [
 ] {
   const { user, isSignedIn } = useAuth();
   const isCurrent = useLocalDataOwner();
-  const [settings, setSettingsState] = useState<BibleReaderSettings>(
-    () => snapshot ?? DEFAULT_BIBLE_READER_SETTINGS,
-  );
+  const settings = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
   const updateSettings = useCallback((updates: Partial<BibleReaderSettings>) => {
     if (!isCurrent()) return;
-    setSettingsState(current => {
-      if (!isCurrent()) return current;
-      const next = normalizeReaderSettings({ ...current, ...updates });
-      snapshot = next;
-      writeReaderSettingsData(next, false).catch(() => {});
-      if (user && isSignedIn) syncLocalPreferences(user.id);
-      return next;
-    });
+    store.mutate(current => normalizeReaderSettings({ ...current, ...updates }));
+    if (user && isSignedIn) syncLocalPreferences(user.id);
   }, [isCurrent, user, isSignedIn]);
 
   const resetSettings = useCallback(() => {
     if (!isCurrent()) return;
-    snapshot = DEFAULT_BIBLE_READER_SETTINGS;
-    writeReaderSettingsData(DEFAULT_BIBLE_READER_SETTINGS, false).catch(() => {});
-    setSettingsState(DEFAULT_BIBLE_READER_SETTINGS);
+    store.mutate(() => DEFAULT_BIBLE_READER_SETTINGS);
     if (user && isSignedIn) syncLocalPreferences(user.id);
   }, [isCurrent, user, isSignedIn]);
 
   useEffect(() => {
-    let mounted = true;
-    const refresh = async () => {
-      const next = await readReaderSettingsData();
-      if (!mounted || !isCurrent()) return;
-      snapshot = next;
-      setSettingsState(next);
-    };
-    refresh();
-    const unsubscribe = subscribeLocalData('readerSettings', refresh);
-    return () => {
-      mounted = false;
-      unsubscribe();
-    };
+    void store.refresh();
+    return subscribeLocalData('readerSettings', store.refresh);
   }, [isCurrent]);
 
   return [settings, updateSettings, resetSettings];

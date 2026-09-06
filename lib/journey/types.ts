@@ -91,12 +91,20 @@ export type Journey = {
    *  journeys. Lets the completion moment skip already-finished starters when
    *  suggesting what to read next. */
   starterKey?: string;
+  /** Catalogue version last checked, including old editions preserved for reader activity. */
+  starterRefreshVersion?: number;
   createdAt: number;
   completedAt?: number;
   days: JourneyDay[];
   /** Translation the passages are read in (matches the reader's at creation). */
   translation: Translation;
   basis: JourneyBasis;
+};
+
+export type JourneyDayTarget = {
+  journeyId: string;
+  dayIndex: number;
+  passageKey: string;
 };
 
 export type JourneyState = {
@@ -121,6 +129,7 @@ export const EMPTY_JOURNEY_STATE: JourneyState = {
 export function dayReference(day: Pick<JourneyDay, 'bookName' | 'chapter' | 'verseStart' | 'verseEnd'>): string {
   const wholeChapter = day.verseStart <= 1 && day.verseEnd == null;
   if (wholeChapter) return `${day.bookName} ${day.chapter}`;
+  if (day.verseEnd == null) return `${day.bookName} ${day.chapter}:${day.verseStart} onward`;
   if (day.verseEnd && day.verseEnd > day.verseStart) {
     return `${day.bookName} ${day.chapter}:${day.verseStart}-${day.verseEnd}`;
   }

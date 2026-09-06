@@ -11,10 +11,16 @@ const { STARTER_JOURNEYS, buildJourneyFromStarter } = await import('../constants
 const { refreshStarterContent, refreshStarterJourney } = await import('../lib/journey/refreshStarterContent.ts');
 const { mergeJourneyStates } = await import('../lib/journeySyncHelpers.ts');
 
+function legacyJourney() {
+  const journey = buildJourneyFromStarter('who-is-jesus', 'NLT', null);
+  delete journey.starterRefreshVersion;
+  return journey;
+}
+
 const starter = STARTER_JOURNEYS.find(s => s.key === 'who-is-jesus');
 
 function stale() {
-  const journey = buildJourneyFromStarter('who-is-jesus', 'NLT', null);
+  const journey = legacyJourney();
   journey.days = journey.days.map((d, i) => ({
     ...d,
     theme: `old theme ${i}`,
@@ -57,15 +63,15 @@ test('custom journeys and reshaped starters are left alone', () => {
 
   const reshaped = stale();
   reshaped.days = reshaped.days.slice(0, 5);
-  assert.equal(refreshStarterJourney(reshaped), reshaped);
+  assert.deepEqual(refreshStarterJourney(reshaped), { ...reshaped, starterRefreshVersion: 1 });
 
   const moved = stale();
   moved.days[2] = { ...moved.days[2], chapter: 9 };
-  assert.equal(refreshStarterJourney(moved), moved);
+  assert.deepEqual(refreshStarterJourney(moved), { ...moved, starterRefreshVersion: 1 });
 });
 
 test('an untouched previous reading path receives the complete new edition', () => {
-  const journey = buildJourneyFromStarter('who-is-jesus', 'NLT', null);
+  const journey = legacyJourney();
   journey.title = 'Old title';
   journey.days[0] = { ...journey.days[0], chapter: 3, explanation: 'Old devotional', readings: [] };
   const fresh = refreshStarterJourney(journey);
@@ -81,7 +87,7 @@ test('an untouched previous reading path receives the complete new edition', () 
 });
 
 test('sync never attaches old-edition responses to the new passages', () => {
-  const previous = buildJourneyFromStarter('who-is-jesus', 'NLT', null);
+  const previous = legacyJourney();
   previous.days[0].chapter = 3;
   const fresh = refreshStarterJourney(previous);
   previous.days[0].reflection = { questions: ['old passage question'], answers: ['private response'] };
@@ -106,19 +112,19 @@ test('every kind of reader activity preserves a previous reading path', () => {
     { prayer: 'saved prayer' },
     { readDone: ['john:3:1-5'] },
   ]) {
-    const journey = buildJourneyFromStarter('who-is-jesus', 'NLT', null);
+    const journey = legacyJourney();
     journey.days[0].chapter = 3;
     Object.assign(journey.days[1], activity);
-    assert.equal(refreshStarterJourney(journey), journey);
+    assert.deepEqual(refreshStarterJourney(journey), { ...journey, starterRefreshVersion: 1 });
   }
-  const finished = buildJourneyFromStarter('who-is-jesus', 'NLT', null);
+  const finished = legacyJourney();
   finished.days[0].chapter = 3;
   finished.completedAt = 100;
-  assert.equal(refreshStarterJourney(finished), finished);
+  assert.deepEqual(refreshStarterJourney(finished), { ...finished, starterRefreshVersion: 1 });
 });
 
 test('title-only editorial changes are refreshed and then stable', () => {
-  const journey = buildJourneyFromStarter('who-is-jesus', 'NLT', null);
+  const journey = legacyJourney();
   journey.title = 'Old title';
   const fresh = refreshStarterJourney(journey);
   assert.equal(fresh.title, starter.title);
@@ -140,4 +146,40 @@ test('removing an optional starter hook clears saved teasers without losing read
   } finally {
     starter.days[0].hook = originalHook;
   }
+});
+
+test('the refresh stamp survives storage and skips all day comparisons on repeated applies', () => {
+  const checked = refreshStarterJourney(legacyJourney());
+  const restored = JSON.parse(JSON.stringify(checked));
+  Object.defineProperty(restored, 'days', { get() { throw new Error('already checked days must not be visited'); } });
+  const state = { version: 1, active: restored, history: [restored], updatedAt: 5 };
+  assert.equal(refreshStarterContent(state), state);
+  assert.equal(refreshStarterContent(state), state);
+});
+
+test('a preserved old reading path is stamped once without altering its days', () => {
+  const old = legacyJourney();
+  old.days[0].chapter = 3;
+  old.days[0].readDone = ['john:3:1-5'];
+  const checked = refreshStarterJourney(old);
+  assert.equal(checked.days, old.days);
+  assert.equal(checked.id, old.id);
+  assert.equal(refreshStarterJourney(checked), checked);
+});
+
+test('merging an unstamped old device invalidates the refresh stamp', () => {
+  const fresh = buildJourneyFromStarter('who-is-jesus', 'nlt', null);
+  const oldDevice = structuredClone(fresh);
+  delete oldDevice.starterRefreshVersion;
+  oldDevice.title = 'Old title';
+  oldDevice.days[0].reflection = { questions: ['q'], answers: ['mine'] };
+  const merged = mergeJourneyStates(
+    { version: 1, active: fresh, history: [], updatedAt: 10 },
+    { version: 1, active: oldDevice, history: [], updatedAt: 20 },
+  );
+  assert.equal(merged.active.starterRefreshVersion, undefined);
+  const checked = refreshStarterContent(merged);
+  assert.equal(checked.active.title, starter.title);
+  assert.deepEqual(checked.active.days[0].reflection.answers, ['mine']);
+  assert.equal(refreshStarterContent(checked), checked);
 });

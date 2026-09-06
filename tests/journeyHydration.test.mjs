@@ -28,7 +28,7 @@ function fixture() {
 const state = (active, updatedAt, history = []) => ({ version: 1, active, history, updatedAt });
 for (const kind of ['completion', 'history', 'clear']) {
   test(`stale starter hydration cannot overwrite a newer ${kind}`, async () => {
-    const f = fixture(), old = f.starter(); old.days[0].chapter = 3;
+    const f = fixture(), old = f.starter(); old.days[0].chapter = 3; delete old.starterRefreshVersion;
     const current = f.starter(); current.days[0].completed = true; current.days[0].completedAt = 20;
     const latest = kind === 'clear' ? state(null, 20)
       : kind === 'history' ? state(null, 20, [{ ...current, completedAt: 20 }]) : state(current, 20);
@@ -41,7 +41,7 @@ for (const kind of ['completion', 'history', 'clear']) {
   });
 }
 test('an accepted starter migration is durable and preserves revision ordering', async () => {
-  const f = fixture(), old = f.starter(); old.days[0].chapter = 3;
+  const f = fixture(), old = f.starter(); old.days[0].chapter = 3; delete old.starterRefreshVersion;
   const future = Date.now() + 100000;
   await f.seed(state(old, future));
   const view = f.h.mount(f.module.useJourney); await flush();
@@ -53,7 +53,7 @@ test('an accepted starter migration is durable and preserves revision ordering',
   view.unmount();
 });
 test('a delayed hydration sees another mounted hook\'s newer progress', async () => {
-  const f = fixture(), old = f.starter(); old.days[0].chapter = 3;
+  const f = fixture(), old = f.starter(); old.days[0].chapter = 3; delete old.starterRefreshVersion;
   await f.seed(state(old, 10));
   const pending = deferred(); f.defer(pending);
   const home = f.h.mount(f.module.useJourney), day = f.h.mount(f.module.useJourney);
@@ -74,5 +74,40 @@ test('subscription refresh cannot roll back a completion recorded during its rea
   view.result.markDayComplete(0);
   pending.resolve(original); await Promise.all(refreshes);
   assert.equal(view.render().active.days[0].completed, true);
+  view.unmount();
+});
+
+test('late writes reject a replacement plan even before its subscription refresh arrives', async () => {
+  const f = fixture(), old = f.starter();
+  await f.seed(state(old, 10));
+  const day = f.h.mount(f.module.useJourney), chooser = f.h.mount(f.module.useJourney);
+  await flush();
+  const target = { journeyId: old.id, dayIndex: 0, passageKey: 'john:1:35-42' };
+  const replacement = f.starter(); replacement.id = 'replacement';
+  chooser.result.commit(replacement);
+  const writesBefore = f.writes.length;
+  assert.equal(day.result.setDayExplanation(target, 'Obsolete devotional'), false);
+  assert.equal(day.result.markDayPassageRead(target), false);
+  assert.equal(f.writes.length, writesBefore);
+  assert.deepEqual(f.writes.at(-1).active, replacement);
+  day.unmount(); chooser.unmount();
+});
+
+test('targeted journey writes validate the passage and accept valid main and extra readings', async () => {
+  const f = fixture(), journey = f.starter();
+  journey.days[0].readings = [{ bookId: 'mark', bookName: 'Mark', chapter: 1, verseStart: 1, verseEnd: 3 }];
+  await f.seed(state(journey, 10));
+  const view = f.h.mount(f.module.useJourney); await flush();
+  const { passageReadKey } = f.h.load('lib/journey/types.ts');
+  const target = { journeyId: journey.id, dayIndex: 0, passageKey: passageReadKey(journey.days[0]) };
+  assert.equal(view.result.setDayExplanation({ ...target, passageKey: 'wrong' }, 'Bad'), false);
+  assert.equal(view.result.markDayPassageRead({ ...target, passageKey: 'wrong' }), false);
+  assert.equal(view.result.setDayExplanation(target, 'Correct devotional'), true);
+  assert.equal(view.result.markDayPassageRead(target), true);
+  assert.equal(view.result.markDayPassageRead(target), false);
+  const extra = journey.days[0].readings[0];
+  assert.equal(view.result.markDayPassageRead({ ...target, passageKey: passageReadKey(extra) }), true);
+  assert.deepEqual(view.render().active.days[0].readDone, [target.passageKey, passageReadKey(extra)]);
+  assert.equal(view.result.active.days[0].explanation, 'Correct devotional');
   view.unmount();
 });

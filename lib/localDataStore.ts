@@ -52,7 +52,7 @@ export const JOURNEY_STORAGE_KEY = 'selah_journey_v1';
 
 const DEFAULT_TRANSLATION: Translation = 'nlt';
 const DEFAULT_LAST_READ: LastRead = { bookId: 'genesis', chapter: 1 };
-const DEFAULT_READER_SETTINGS: BibleReaderSettings = {
+export const DEFAULT_READER_SETTINGS: BibleReaderSettings = {
   theme: 'light',
   font: 'newsreader',
   fontSize: 20,

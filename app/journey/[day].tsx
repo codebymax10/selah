@@ -34,10 +34,8 @@ import { maybeAskForReview } from '@/lib/reviewPrompt';
 import { useJourney } from '@/lib/useJourney';
 import { useTranslation } from '@/lib/useTranslation';
 import WrapText from '@/components/WrapText';
-import { dayReference, passageReadKey, type Journey, type JourneyDay, type JourneyReading } from '@/lib/journey/types';
-import { setVerseTarget } from '@/lib/verseTarget';
+import { dayReference, passageReadKey, type Journey, type JourneyDay, type JourneyDayTarget, type JourneyReading } from '@/lib/journey/types';
 import { consumeJourneyReadingResult, setJourneyReading } from '@/lib/journeyReading';
-import { useLastRead } from '@/lib/useLastRead';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { GuestLimitError, type ScriptureSourcePayload } from '@/lib/openRouterProxy';
 
@@ -194,7 +192,6 @@ export default function JourneyDayScreen() {
   // `active` — rendering from this frozen copy is what keeps the screen from
   // swapping to its "day isn't available" branch mid-seal.
   const [sealedJourney, setSealedJourney] = useState<Journey | null>(null);
-  const [, setLastRead] = useLastRead();
   // Translation is app-wide: the passage, explanation, and reflection all read
   // in the reader's current translation, not a snapshot from journey creation.
   const [translation] = useTranslation();
@@ -243,7 +240,7 @@ export default function JourneyDayScreen() {
   // guards the in-flight request against those switches — this screen swaps days
   // in place rather than remounting.
   const [explainDone, setExplainDone] = useState(false);
-  const pendingExplanationRef = useRef<{ dayIndex: number; text: string } | null>(null);
+  const pendingExplanationRef = useRef<{ target: JourneyDayTarget; text: string } | null>(null);
   const explainSeqRef = useRef(0);
 
   const reference = day ? dayReference(day) : '';
@@ -252,7 +249,7 @@ export default function JourneyDayScreen() {
         bookId: day.bookId,
         chapter: day.chapter,
         verseStart: day.verseStart,
-        verseEnd: day.verseEnd ?? day.verseStart,
+        verseEnd: day.verseEnd,
       }
     : undefined,
   [day]);
@@ -269,12 +266,10 @@ export default function JourneyDayScreen() {
       if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
       // Back from the reader with a finished passage: tick its row.
       const result = consumeJourneyReadingResult();
-      if (result && result.dayIndex === dayIndex) {
-        track('journey_passage_read', { day_index: dayIndex, extra: !result.passageKey.startsWith(`${day?.bookId}:${day?.chapter}:${day?.verseStart}-`) });
-        markDayPassageRead(dayIndex, result.passageKey);
+      if (result && result.journeyId === journey?.id && result.dayIndex === dayIndex && markDayPassageRead(result)) {
+        track('journey_passage_read', { day_index: dayIndex, extra: !!day && result.passageKey !== passageReadKey(day) });
       }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dayIndex, markDayPassageRead]),
+    }, [day, journey?.id, dayIndex, markDayPassageRead]),
   );
 
   // The page settles in: a gentle one-pass rise. Replays per day so moving along
@@ -398,6 +393,7 @@ export default function JourneyDayScreen() {
 
   const runExplain = useCallback(async () => {
     if (!day || !journey || !passageText || explaining) return;
+    const target: JourneyDayTarget = { journeyId: journey.id, dayIndex, passageKey: passageReadKey(day) };
     const seq = (explainSeqRef.current += 1);
     setExplainError(null);
     setExplaining(true);
@@ -422,11 +418,11 @@ export default function JourneyDayScreen() {
       });
       if (seq !== explainSeqRef.current) {
         // Reader moved on mid-request — persist quietly so this day is ready later.
-        setDayExplanation(dayIndex, text);
+        setDayExplanation(target, text);
         return;
       }
       // Held back until the ring sweeps shut; its onDone reveals the text.
-      pendingExplanationRef.current = { dayIndex, text };
+      pendingExplanationRef.current = { target, text };
       setExplainDone(true);
     } catch (e) {
       if (seq !== explainSeqRef.current) return;
@@ -448,19 +444,20 @@ export default function JourneyDayScreen() {
   // Day or translation switched while an explanation was mid-handshake: apply a
   // finished-but-unrevealed text and reset the ring state so `explaining` can't
   // strand `true` after its spinner unmounted.
-  const prevExplainKeyRef = useRef(passageKey);
+  const explainKey = `${journey?.id ?? ''}|${passageKey}`;
+  const prevExplainKeyRef = useRef(explainKey);
   useEffect(() => {
-    if (prevExplainKeyRef.current === passageKey) return;
-    prevExplainKeyRef.current = passageKey;
+    if (prevExplainKeyRef.current === explainKey) return;
+    prevExplainKeyRef.current = explainKey;
     explainSeqRef.current += 1;
     const pending = pendingExplanationRef.current;
     if (pending) {
       pendingExplanationRef.current = null;
-      setDayExplanation(pending.dayIndex, pending.text);
+      setDayExplanation(pending.target, pending.text);
     }
     setExplaining(false);
     setExplainDone(false);
-  }, [passageKey, setDayExplanation]);
+  }, [explainKey, setDayExplanation]);
 
   // Generate the explanation automatically the first time the passage is ready.
   useEffect(() => {
@@ -500,10 +497,9 @@ export default function JourneyDayScreen() {
   // day stays mounted and the return is a plain pop — never a replace to the
   // `(tabs)` route, which rebuilt the tab navigator and re-mounted the day.
   function openInReader(passage: JourneyReading) {
+    if (!journey) return;
     Haptics.selectionAsync();
-    setJourneyReading({ dayIndex, passage });
-    setVerseTarget(passage.verseStart, passage.verseEnd);
-    setLastRead({ bookId: passage.bookId, chapter: passage.chapter });
+    setJourneyReading({ journeyId: journey.id, dayIndex, passage });
     router.push('/journey/read');
   }
 
@@ -693,7 +689,7 @@ export default function JourneyDayScreen() {
               onDone={() => {
                 const pending = pendingExplanationRef.current;
                 pendingExplanationRef.current = null;
-                if (pending) setDayExplanation(pending.dayIndex, pending.text);
+                if (pending) setDayExplanation(pending.target, pending.text);
                 setExplaining(false);
                 setExplainDone(false);
               }}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHarness, deferred, flush } from './helpers/hookHarness.mjs';
 
-function fixture(t, { pauseLocalRead = false, pauseUpload = false } = {}) {
+function fixture(t, { pauseLocalRead = false, pauseUpload = false, pauseReadAt = 2 } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
   const base = { id: 'journey-1', title: 'Test', subtitle: 'Test', createdAt: 1,
     days: [{ index: 0, bookId: 'john', chapter: 1, verseStart: 1, verseEnd: 3, completed: false }] };
@@ -28,7 +28,7 @@ function fixture(t, { pauseLocalRead = false, pauseUpload = false } = {}) {
       JOURNEY_STORAGE_KEY: 'journey', normalizeJourneyState: s => s, notifyLocalData() {},
       readJourneyData: async () => {
         const result = structuredClone(local);
-        if (++reads === 2 && pauseLocalRead) { readStarted.resolve(); await releaseRead.promise; }
+        if (++reads === pauseReadAt && pauseLocalRead) { readStarted.resolve(); await releaseRead.promise; }
         return result;
       },
     },
@@ -84,3 +84,27 @@ test('an edit arriving during the upload remains pending and is uploaded on the 
   assert.deepEqual(f.remote().active.days[0].readDone, ['john:1:1-3']);
   assert.equal(f.intent(), null);
 });
+
+for (const pauseReadAt of [2, 3]) {
+  for (const action of ['clear', 'replace']) {
+    test(`a ${action} survives time advancing during sync read ${pauseReadAt}`, async t => {
+      const f = fixture(t, { pauseLocalRead: true, pauseReadAt });
+      const syncing = f.sync.reconcileJourney('account-a');
+      await f.readStarted.promise;
+      const next = f.local(); next.updatedAt = 1000;
+      next.active = action === 'clear' ? null : { ...next.active, id: 'new-journey', title: 'Replacement' };
+      const saving = action === 'clear'
+        ? f.sync.clearJourneyForSync('account-a', next)
+        : f.sync.persistJourneyChange('account-a', next);
+      f.releaseRead.resolve();
+      t.mock.timers.tick(50);
+      await saving; await syncing;
+      assert.equal(f.local().active?.id ?? null, next.active?.id ?? null);
+      // An edit queued behind the merged write remains pending for a follow-up.
+      t.mock.timers.tick(0); await flush();
+      assert.equal(f.remote().active?.id ?? null, next.active?.id ?? null);
+      assert.deepEqual(f.remote(), f.local());
+      assert.equal(f.intent(), null);
+    });
+  }
+}

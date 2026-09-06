@@ -134,7 +134,7 @@ Each journey day can contain:
 - An optional Scripture-grounded prayer
 - A completion action and progress update
 
-Users can move between days, read ahead, and open the full chapter in the Bible reader. Completed journeys are kept in journey history and may be started again as a fresh reading.
+Users can move between days, read ahead, and open the full chapter in the Bible reader. Opening a journey passage preserves the Bible tab’s reading position. Leaving that passage’s chapter ends its Done reading action; the exit control still returns to the day. Completed journeys are kept in journey history and may be started again as a fresh reading.
 
 Only one journey is active at a time. Starting a different journey before finishing the current one requires confirmation.
 
