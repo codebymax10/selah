@@ -121,6 +121,7 @@ export default function WrapText({
   ellipsis,
   leading,
   allowFontScaling,
+  maxFontSizeMultiplier,
 }: {
   text?: string;
   segments?: WrapSegment[];
@@ -134,6 +135,7 @@ export default function WrapText({
   // clearing an overlaid drop cap.
   leading?: React.ReactNode;
   allowFontScaling?: boolean;
+  maxFontSizeMultiplier?: number;
 }) {
   const { word: wordStyle, outer, justify } = splitStyle(style);
   const lines = toLines(segments ?? [{ text: text ?? '' }]);
@@ -246,6 +248,7 @@ export default function WrapText({
                 onLayout={onLayout}
                 suppressHighlighting={p.onPress ? true : undefined}
                 allowFontScaling={allowFontScaling}
+                maxFontSizeMultiplier={maxFontSizeMultiplier}
               >
                 {p.text + space}
               </Text>
@@ -260,6 +263,7 @@ export default function WrapText({
               style={wordStyle}
               onLayout={onLayout}
               allowFontScaling={allowFontScaling}
+              maxFontSizeMultiplier={maxFontSizeMultiplier}
             >
               {pieces.map((p, pieceIndex) => (
                 <Text
@@ -276,7 +280,7 @@ export default function WrapText({
           );
         })}
         {ellipsisHere && (
-          <Text style={wordStyle} allowFontScaling={allowFontScaling}>…</Text>
+          <Text style={wordStyle} allowFontScaling={allowFontScaling} maxFontSizeMultiplier={maxFontSizeMultiplier}>…</Text>
         )}
       </View>
     );

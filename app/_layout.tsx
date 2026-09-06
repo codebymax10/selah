@@ -25,6 +25,7 @@ import {
   configureNotificationHandler,
   rescheduleNotifications,
 } from '@/lib/notifications/scheduler';
+import { NotificationPrimeProvider } from '@/lib/notifications/NotificationPrimeProvider';
 import { AccountUpsellModal } from '@/components/AccountUpsellModal';
 import AuthHandoffVeil from '@/components/AuthHandoffVeil';
 import LaunchCover from '@/components/LaunchCover';
@@ -112,16 +113,16 @@ configureNotificationHandler();
 // Centralizing every redirect here avoids navigation races between screens.
 function useProtectedRoute() {
   const { session, loading: authLoading } = useAuth();
-  const { onboarded, guest, loading: gateLoading } = useGate();
+  const { onboarded, guest, loading: gateLoading, firstReadingPending } = useGate();
   const segments = useSegments();
   const router = useRouter();
 
   useEffect(() => {
     if (authLoading || gateLoading || onboarded === null) return;
 
-    const target = routeRedirectTarget(segments[0], onboarded, !!session || guest);
+    const target = routeRedirectTarget(segments[0], onboarded, !!session || guest, firstReadingPending);
     if (target) router.replace(target);
-  }, [session, guest, onboarded, authLoading, gateLoading, segments, router]);
+  }, [session, guest, onboarded, authLoading, gateLoading, firstReadingPending, segments, router]);
 
   // Everything before the tabs (launch screen, onboarding, sign-in) is always
   // light; the saved dark/system preference only applies once the reader is
@@ -137,7 +138,7 @@ function useProtectedRoute() {
 // go the moment the cover painted).
 function useReleaseLaunchCoverWhenReady() {
   const { session, loading: authLoading } = useAuth();
-  const { onboarded, guest, loading: gateLoading } = useGate();
+  const { onboarded, guest, loading: gateLoading, firstReadingPending } = useGate();
   const segments = useSegments();
   const segment = segments[0];
   const hidden = useRef(false);
@@ -147,7 +148,7 @@ function useReleaseLaunchCoverWhenReady() {
 
     // A null target means the current route is the route the gate chose, rather
     // than the temporary root screen Expo Router starts on.
-    const target = routeRedirectTarget(segment, onboarded, !!session || guest);
+    const target = routeRedirectTarget(segment, onboarded, !!session || guest, firstReadingPending);
     if (target !== null) return;
 
     let cancelled = false;
@@ -172,7 +173,7 @@ function useReleaseLaunchCoverWhenReady() {
       if (firstFrame !== undefined) cancelAnimationFrame(firstFrame);
       if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
     };
-  }, [session, guest, onboarded, authLoading, gateLoading, segment]);
+  }, [session, guest, onboarded, authLoading, gateLoading, firstReadingPending, segment]);
 }
 
 function RootNavigator() {
@@ -201,10 +202,15 @@ function RootNavigator() {
       {/* Startup should feel like the launch surface dissolves into Welcome,
           not like the user navigated forward before touching anything. */}
       <Stack.Screen name="onboarding" options={{ animation: 'none' }} />
+      <Stack.Screen name="first-reading" options={{ animation: 'none' }} />
       {/* Auth handoffs animate through the persistent parchment veil. A second
           native stack slide underneath reads as an unrelated navigation. */}
       <Stack.Screen name="(auth)" options={{ animation: 'none' }} />
       <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
+      {/* A journey passage opens in the reader over the day and pops back on
+          Done / exit. No slide either way — a quick fade reads as a page turn;
+          a hard cut felt choppy. */}
+      <Stack.Screen name="journey/read" options={{ animation: 'fade', animationDuration: 160 }} />
       <Stack.Screen
         name="auth/callback"
         // The persistent React veil supplies the only fade. Animating this
@@ -239,7 +245,7 @@ function GuestDataPrivacyGate() {
 function NotificationGate() {
   const router = useRouter();
   const { session, loading: authLoading } = useAuth();
-  const { onboarded, guest, loading: gateLoading } = useGate();
+  const { onboarded, guest, loading: gateLoading, firstReadingPending } = useGate();
   const lastResponse = Notifications.useLastNotificationResponse();
   const handledResponseId = useRef<string | null>(null);
 
@@ -270,7 +276,7 @@ function NotificationGate() {
     // auth/gate hydrate — the navigator isn't mounted yet, and even once it is,
     // useProtectedRoute's initial replace would stomp an early push. Hold the
     // response (the hook retains it) until the gate has settled, then navigate.
-    if (authLoading || gateLoading || onboarded === null) return;
+    if (authLoading || gateLoading || onboarded === null || firstReadingPending) return;
     // `useLastNotificationResponse` retains the last tap and replays it on remount
     // AND on the next cold launch — which would deep-link into a journey when the
     // reader actually just opened the app normally. Handle each response once (by
@@ -294,7 +300,7 @@ function NotificationGate() {
       router.push(route as never);
     }
     Notifications.clearLastNotificationResponseAsync().catch(() => {});
-  }, [lastResponse, router, authLoading, gateLoading, onboarded, session, guest]);
+  }, [lastResponse, router, authLoading, gateLoading, onboarded, session, guest, firstReadingPending]);
 
   return null;
 }
@@ -330,6 +336,7 @@ const SCREEN_NAMES: Record<string, string> = {
   '/sign-in': 'Sign In',
   '/journey/new': 'Journey Chooser',
   '/journey/custom': 'Journey Custom',
+  '/journey/read': 'Journey Reading',
 };
 
 function screenNameFor(pathname: string): string {
@@ -341,7 +348,7 @@ function screenNameFor(pathname: string): string {
 
 function ScreenTracker() {
   const { session, loading: authLoading } = useAuth();
-  const { onboarded, guest, loading: gateLoading } = useGate();
+  const { onboarded, guest, loading: gateLoading, firstReadingPending } = useGate();
   const segments = useSegments();
   const pathname = usePathname();
   const params = useGlobalSearchParams();
@@ -355,7 +362,7 @@ function ScreenTracker() {
     !gateLoading &&
     onboarded !== null &&
     pathname !== '/auth/callback' &&
-    routeRedirectTarget(segments[0], onboarded, !!session || guest) === null;
+    routeRedirectTarget(segments[0], onboarded, !!session || guest, firstReadingPending) === null;
 
   useEffect(() => {
     if (!settled) return;
@@ -426,8 +433,10 @@ function RootLayout() {
                       <ScreenTracker />
                       <GuestDataPrivacyGate />
                       <NotificationGate />
-                      <RootNavigator />
-                      <AccountUpsellModal />
+                      <NotificationPrimeProvider>
+                        <RootNavigator />
+                        <AccountUpsellModal />
+                      </NotificationPrimeProvider>
                     </GateProvider>
                   </LocalDataScopeGate>
                   <AuthHandoffHost />

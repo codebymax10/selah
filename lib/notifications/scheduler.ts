@@ -29,6 +29,7 @@ import {
   type ReturnVerse,
 } from '@/lib/notifications/dailyContent';
 import { dayOfYear, isVerseDay } from '@/lib/notifications/cadence';
+import { readFirstReading } from '@/lib/firstReading';
 
 const DAILY_WINDOW_DAYS = 14;
 const ANDROID_CHANNEL_ID = 'daily-verse';
@@ -207,6 +208,7 @@ async function runReschedule(): Promise<void> {
     // window in which no notifications are scheduled at all.
     const starters = await resolveStarterVerses(translation);
     const now = new Date();
+    const firstReading = await readFirstReading();
 
     await Notifications.cancelAllScheduledNotificationsAsync();
 
@@ -228,6 +230,7 @@ async function runReschedule(): Promise<void> {
     // warm "come back and continue" framing instead of a stuck repeat.
     for (const { fireDate, dayOffset } of slots) {
       if (fireDate.getTime() <= now.getTime()) continue; // can't schedule the past
+      if (fireDate.getTime() < (firstReading?.reminderStartAt ?? 0)) continue;
       const content = buildNotificationContent({
         journey: journeyState.active,
         highlights: library.highlights,

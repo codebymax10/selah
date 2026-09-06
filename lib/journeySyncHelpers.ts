@@ -25,6 +25,9 @@ function mergeDayCopies(
     explanation: newer.explanation ?? older.explanation,
     reflection: newer.reflection ?? older.reflection,
     prayer: newer.prayer ?? older.prayer,
+    ...((older.readDone || newer.readDone) ? {
+      readDone: [...new Set([...(newer.readDone ?? []), ...(older.readDone ?? [])])],
+    } : {}),
   };
 }
 
@@ -47,6 +50,12 @@ function mergeJourneyCopies(
   return {
     ...older,
     ...newer,
+    // Mixed catalogue versions can reintroduce older authored fields. Recheck
+    // once after merging rather than inheriting a stamp from only one copy.
+    ...((older.starterRefreshVersion !== undefined || newer.starterRefreshVersion !== undefined) ? {
+      starterRefreshVersion: older.starterRefreshVersion === newer.starterRefreshVersion
+        ? newer.starterRefreshVersion : undefined,
+    } : {}),
     days,
     ...(completedAt === undefined ? {} : { completedAt }),
   };

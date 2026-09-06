@@ -15,9 +15,18 @@ type ExplainOptions = {
   translation: Translation;
   source?: ScriptureSourcePayload;
   style?: ExplainStyle;
-  // The reader's first name, woven in so the reading speaks to them — never
-  // forced (the prompt is told it may use it at most once).
+  // Kept for existing explanation callers. Devotionals omit this unused field.
   readerName?: string | null;
+  // 'devotional' only: the day's place in the plan, supporting a distinct lesson.
+  journey?: {
+    title: string;
+    dayNumber: number;
+    dayCount: number;
+    theme: string;
+    hook?: string;
+    previousTheme?: string;
+    nextHook?: string;
+  };
 };
 
 export type BibleChatMessage = {
@@ -75,6 +84,7 @@ export async function explainBiblePassage({
   source,
   style = 'sections',
   readerName,
+  journey,
 }: ExplainOptions): Promise<string> {
   const isDevotional = style === 'devotional';
   return callOpenRouterProxy(
@@ -85,7 +95,18 @@ export async function explainBiblePassage({
       passageText: truncatePassage(passageText),
       translation,
       source,
-      readerName,
+      ...(!isDevotional ? { readerName } : {}),
+      ...(isDevotional && journey
+        ? {
+            journeyTitle: journey.title,
+            dayNumber: journey.dayNumber,
+            dayCount: journey.dayCount,
+            theme: journey.theme,
+            hook: journey.hook,
+            previousTheme: journey.previousTheme,
+            nextHook: journey.nextHook,
+          }
+        : {}),
     },
     'Explanation request failed',
   );

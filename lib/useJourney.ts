@@ -16,9 +16,12 @@ import { nextJourneyUpdatedAt } from '@/lib/journeySyncHelpers';
 import { generateJourney } from '@/lib/journey/generateJourney';
 import { reviseJourney } from '@/lib/journey/reviseJourney';
 import { buildJourneyFromStarter } from '@/constants/StarterJourneys';
+import { refreshStarterContent } from '@/lib/journey/refreshStarterContent';
 import {
   EMPTY_JOURNEY_STATE,
   isJourneyComplete,
+  passageReadKey,
+  type JourneyDayTarget,
   type Journey,
   type JourneyState,
 } from '@/lib/journey/types';
@@ -42,8 +45,16 @@ export function useJourney() {
   const [history, setHistory] = useState<Journey[]>(initial.history);
   const [loading, setLoading] = useState(snapshot === null);
 
-  const apply = useCallback((next: JourneyState) => {
+  const latestState = useCallback(() => snapshot && snapshot.updatedAt >= stateRef.current.updatedAt
+    ? snapshot : stateRef.current, []);
+
+  const apply = useCallback((raw: JourneyState) => {
     if (!isCurrent()) return;
+    // Another mounted hook may have saved while this disk read was pending.
+    // Adopt the newest snapshot, including for subscription-driven refreshes.
+    const current = snapshot && snapshot.updatedAt > stateRef.current.updatedAt
+      ? snapshot : stateRef.current;
+    const next = refreshStarterContent(raw.updatedAt >= current.updatedAt ? raw : current);
     snapshot = next;
     stateRef.current = next;
     setActive(next.active);
@@ -54,12 +65,13 @@ export function useJourney() {
   // synced copy can be reconciled by last-write-wins.
   const persist = useCallback((patch: Partial<JourneyState>, sync = true) => {
     if (!isCurrent()) return;
-    const next: JourneyState = {
-      ...stateRef.current,
+    const current = latestState();
+    const next: JourneyState = refreshStarterContent({
+      ...current,
       ...patch,
       version: 1,
-      updatedAt: nextJourneyUpdatedAt(stateRef.current.updatedAt),
-    };
+      updatedAt: nextJourneyUpdatedAt(current.updatedAt),
+    });
     apply(next);
     // notify=true so any other mounted useJourney (e.g. Home while the day
     // screen mutates) re-reads and stays in sync. Subscribers only read, so
@@ -69,7 +81,7 @@ export function useJourney() {
       : writeJourneyData(next, true);
     write.catch(error => console.warn('[journey] local persistence failed', error));
     return next;
-  }, [apply, isCurrent, user, isSignedIn]);
+  }, [apply, isCurrent, latestState, user, isSignedIn]);
 
   const refresh = useCallback(async () => {
     apply(await readJourneyData());
@@ -82,8 +94,19 @@ export function useJourney() {
     (async () => {
       const local = await readJourneyData();
       if (cancelled || !isCurrent()) return;
+      // The module snapshot may already be AHEAD of storage: a write from
+      // another mounted hook (the reader ticking a passage right before this
+      // screen mounted) sits in the per-user storage queue for a moment. Never
+      // let a stale read roll that back — same rule as the reconcile below.
+      const acceptsLocal = local.updatedAt >= Math.max(stateRef.current.updatedAt, snapshot?.updatedAt ?? 0);
       apply(local);
       setLoading(false);
+      // Stored text that a starter rewrite has superseded is written back once,
+      // so the on-device notification scheduler (which reads storage directly)
+      // and the synced copy carry the new chapters too.
+      // Never migrate a rejected disk read: that would stamp stale progress
+      // with a new revision. apply() has already refreshed the accepted state.
+      if (acceptsLocal && refreshStarterContent(local) !== local) persist({});
       if (user && isSignedIn) {
         try {
           const reconciled = await reconcileJourney(user.id);
@@ -99,7 +122,7 @@ export function useJourney() {
       }
     })();
     return () => { cancelled = true; };
-  }, [apply, isCurrent, user, isSignedIn]);
+  }, [apply, persist, isCurrent, user, isSignedIn]);
 
   useEffect(() => subscribeLocalData('journey', refresh), [refresh]);
 
@@ -164,13 +187,17 @@ export function useJourney() {
   }, [persist]);
 
   const patchActiveDay = useCallback(
-    (index: number, patch: Partial<Journey['days'][number]>) => {
-      const current = stateRef.current.active;
-      if (!current) return;
+    (index: number, patch: Partial<Journey['days'][number]>, target?: JourneyDayTarget) => {
+      if (!isCurrent()) return false;
+      const current = latestState().active;
+      const day = current?.days.find(d => d.index === index);
+      if (!current || !day) return false;
+      if (target && (current.id !== target.journeyId || passageReadKey(day) !== target.passageKey)) return false;
       const days = current.days.map(d => (d.index === index ? { ...d, ...patch } : d));
       persist({ active: { ...current, days } });
+      return true;
     },
-    [persist],
+    [isCurrent, latestState, persist],
   );
 
   // Mark a day done. When the last day completes, the journey graduates into
@@ -190,9 +217,18 @@ export function useJourney() {
     }
   }, [persist]);
 
-  const setDayExplanation = useCallback((index: number, explanation: string) => {
-    patchActiveDay(index, { explanation });
+  const setDayExplanation = useCallback((target: JourneyDayTarget, explanation: string) => {
+    return patchActiveDay(target.dayIndex, { explanation }, target);
   }, [patchActiveDay]);
+
+  const markDayPassageRead = useCallback((target: JourneyDayTarget) => {
+    if (!isCurrent()) return false;
+    const current = latestState().active;
+    const day = current?.days.find(d => d.index === target.dayIndex);
+    if (!current || current.id !== target.journeyId || !day || day.readDone?.includes(target.passageKey)) return false;
+    if (![day, ...(day.readings ?? [])].some(p => passageReadKey(p) === target.passageKey)) return false;
+    return patchActiveDay(target.dayIndex, { readDone: [...(day.readDone ?? []), target.passageKey] });
+  }, [isCurrent, latestState, patchActiveDay]);
 
   const setDayPrayer = useCallback((index: number, prayer: string) => {
     patchActiveDay(index, { prayer });
@@ -234,6 +270,7 @@ export function useJourney() {
     markDayComplete,
     setDayExplanation,
     setDayPrayer,
+    markDayPassageRead,
     saveDayReflection,
     refresh,
     clearAll,

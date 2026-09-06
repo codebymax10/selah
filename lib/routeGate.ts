@@ -2,6 +2,7 @@ export type GateRedirectTarget =
   | '/onboarding'
   | '/(auth)/sign-in'
   | '/(tabs)'
+  | '/first-reading'
   | null;
 
 // The gate's routing decision for the current location — null when the user is
@@ -11,6 +12,7 @@ export function routeRedirectTarget(
   seg0: string | undefined,
   onboarded: boolean,
   authed: boolean,
+  firstReadingPending = false,
 ): GateRedirectTarget {
   const inOnboarding = seg0 === 'onboarding';
   const inAuth = seg0 === '(auth)';
@@ -20,5 +22,6 @@ export function routeRedirectTarget(
   if (inAuthCallback) return null;
   if (!onboarded) return inOnboarding || inLegal ? null : '/onboarding';
   if (!authed) return inAuth || inLegal ? null : '/(auth)/sign-in';
+  if (firstReadingPending && !inLegal && seg0 !== 'first-reading') return '/first-reading';
   return inOnboarding || inAuth || seg0 === undefined ? '/(tabs)' : null;
 }

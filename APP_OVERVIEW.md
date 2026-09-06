@@ -61,7 +61,11 @@ These answers shape the experience. They influence:
 - Recommended reading journeys
 - Custom journey ideas
 
-After onboarding, the user can sign in with Apple or Google or continue as a guest.
+The personalization reveal recommends one existing, prewritten reading plan from the user's explicit reason, needs, and Bible experience. It shows why the plan fits, today's title and preview, and two choices: **Start today's reading** or **Explore Selah instead**. It does not generate an AI plan or infer a personal struggle from free text.
+
+Apple/Google sign-in and **Continue as guest** follow that choice. Starting opens the real first day directly; exploring opens Home with the recommendation available to start later. The choice survives interrupted authentication. Returning accounts retain their existing active journey and completed history rather than having them replaced by the recommendation. A returning-user sign-in shortcut is also available on Welcome.
+
+The first day is optional and can be left at any time. Journey-day and focused-passage scroll positions are remembered locally, alongside the existing passage-read ticks and day completion. On first-day completion, the screen stays open with tomorrow's topic, **Continue to Home**, and an optional **Remind me tomorrow** button. Only that button requests notification permission; automatic reminder invitations are suppressed during the first-reading flow. Enabling reminders here starts the schedule no earlier than the following day.
 
 ## Home
 
@@ -111,26 +115,30 @@ Journeys are structured reading plans that guide users through Scripture one day
 
 Current curated journeys include:
 
-- **Who Is Jesus?** — 7 days
-- **Finding Peace in Anxiety** — 7 days
-- **Hope When Life Is Hard** — 7 days
-- **Learning to Pray** — 7 days
-- **God's Love for You** — 7 days
-- **Start at the Beginning** — 10 days
-- **Living It Out** — 7 days
+- **Getting to Know Jesus** — 7 days
+- **When Worry Takes Over** — 7 days
+- **Faith on Hard Days** — 7 days
+- **Talk to God Honestly** — 7 days
+- **Loved Before You Achieve** — 7 days
+- **The Story You Belong In** — 10 days
+- **Following Jesus on Monday** — 7 days
+
+Every curated day opens with an original, beginner-friendly devotional that teaches one practical Christian lesson, grounded in a focused Bible passage. Each includes a fresh daily title, an honest preview hook, and a hand-authored reflection question. The devotional comes before the Scripture reading rows and is bundled with the app for immediate, offline access. Custom journeys use the same editorial approach when their devotionals are generated.
+
+When a curated plan’s passages change, an untouched saved plan picks up the new edition. Plans with reading progress, reflections, or prayers keep their original edition so personal responses stay attached to the passages that prompted them. Starting the plan again uses the new edition.
 
 Each journey day can contain:
 
 - A theme and Bible reference
 - Focused Scripture text
-- A short explanation of what the passage means
+- A practical devotional that teaches a Christian truth and a concrete way to respond
 - A personal reflection question
 - A private written response
 - A short response to the user's reflection
 - An optional Scripture-grounded prayer
 - A completion action and progress update
 
-Users can move between days, read ahead, and open the full chapter in the Bible reader. Completed journeys are kept in journey history and may be started again as a fresh reading.
+Users can move between days, read ahead, and open the full chapter in the Bible reader. Opening a journey passage preserves the Bible tab’s reading position. Leaving that passage’s chapter ends its Done reading action; the exit control still returns to the day. Completed journeys are kept in journey history and may be started again as a fresh reading.
 
 Only one journey is active at a time. Starting a different journey before finishing the current one requires confirmation.
 
@@ -304,7 +312,7 @@ For signed-in accounts, active dates can synchronize across devices.
 
 ## Notifications
 
-Notifications are off by default. Selah waits until the user has made a meaningful investment, such as saving a highlight or completing a journey day, before offering to enable reminders.
+Notifications are off by default. The onboarding first reading uses the optional completion-screen reminder button described above; seeing that button counts as the one-time invitation, including when the reader leaves it alone. Outside this flow, Selah offers to enable reminders once, after the first meaningful action: finishing a journey day, closing a verse or chapter explanation, leaving a viewed Ask answer (New question or switching tabs), or saving a highlight or creating a note. The invitation appears over the current screen after the action finishes; journey completion shows it over Home after the seal. Loading, synced history, and simply opening Home do not trigger it.
 
 Users can select a morning or evening rhythm. Reminders are scheduled locally on the device and may contain:
 

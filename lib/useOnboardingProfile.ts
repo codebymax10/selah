@@ -10,6 +10,14 @@ import {
   setOnboardingCompletionPending,
   setOnboardingCompleted,
 } from '@/lib/localDataScope';
+import {
+  ONBOARDING_DRAFT_KEY,
+  VALID_EXPERIENCE,
+  VALID_NEEDS,
+  VALID_REASONS,
+  normalizeOnboardingDraft,
+  type OnboardingDraft,
+} from '@/lib/onboardingDraft';
 
 export type JoinReason = 'understand' | 'closer' | 'habit' | 'guidance' | 'deeper' | 'other';
 export type ExperienceLevel = 'new' | 'some' | 'regularly';
@@ -17,7 +25,7 @@ export type CurrentNeed =
   | 'explanations'
   | 'verses'
   | 'reading_path'
-  | 'reflection'
+  | 'reflection' // retired Sep 2026 — kept so older profiles still parse
   | 'prayer'
   | 'answers'
   | 'other';
@@ -66,18 +74,6 @@ export const NEED_LABELS: Record<CurrentNeed, string> = {
   answers: 'Faith answers',
   other: 'Something else',
 };
-
-const VALID_REASONS: JoinReason[] = ['understand', 'closer', 'habit', 'guidance', 'deeper', 'other'];
-const VALID_EXPERIENCE: ExperienceLevel[] = ['new', 'some', 'regularly'];
-const VALID_NEEDS: CurrentNeed[] = [
-  'explanations',
-  'verses',
-  'reading_path',
-  'reflection',
-  'prayer',
-  'answers',
-  'other',
-];
 
 // Display helpers that fall back to the user's own words for an "other" answer.
 export function reasonLabel(p: OnboardingProfile): string {
@@ -184,9 +180,33 @@ export async function completeStagedOnboarding() {
 export async function clearOnboardingProfile() {
   await Promise.all([
     AsyncStorage.removeItem(scopedStorageKey(ONBOARDING_PROFILE_KEY)),
+    AsyncStorage.removeItem(ONBOARDING_DRAFT_KEY),
     setOnboardingCompleted(false),
   ]);
   notifyLocalData('onboardingProfile');
+}
+
+// In-progress answers (see lib/onboardingDraft). Unscoped: they exist before
+// any session, and the finished profile is what gets transferred on auth.
+export async function readOnboardingDraft(): Promise<OnboardingDraft | null> {
+  try {
+    const raw = await AsyncStorage.getItem(ONBOARDING_DRAFT_KEY);
+    return raw ? normalizeOnboardingDraft(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeOnboardingDraft(draft: OnboardingDraft) {
+  try {
+    await AsyncStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(draft));
+  } catch {}
+}
+
+export async function clearOnboardingDraft() {
+  try {
+    await AsyncStorage.removeItem(ONBOARDING_DRAFT_KEY);
+  } catch {}
 }
 
 // Patch an already-completed profile in place (e.g. editing the name from the

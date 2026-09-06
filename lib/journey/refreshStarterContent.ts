@@ -1,0 +1,110 @@
+import { STARTER_CONTENT_VERSION, STARTER_JOURNEYS } from '@/constants/StarterJourneys';
+import type { Journey, JourneyDay, JourneyState } from './types';
+
+// Starter journeys copy their authored text into the plan at creation, so a
+// reader mid-plan when the starter is rewritten would keep the old chapters
+// forever. This re-syncs the AUTHORED fields (theme, hook, chapter, pause) of a
+// starter-built journey to the current starter, day by day, and leaves every
+// reader-owned field (completion, reflection, prayer) untouched. Pure and
+// idempotent: returns the same object when nothing differs, so callers can
+// compare by identity to decide whether to persist.
+//
+// A changed reading path can replace an untouched plan. Once the reader has
+// interacted with it, preserve that edition so responses and progress never
+// become attached to different Scripture.
+
+const AUTHORED_KEYS = ['theme', 'hook', 'explanation'] as const;
+
+export function refreshStarterJourney(journey: Journey): Journey {
+  if (!journey.starterKey || (journey.starterRefreshVersion ?? 0) >= STARTER_CONTENT_VERSION) return journey;
+  const checked = { ...journey, starterRefreshVersion: STARTER_CONTENT_VERSION };
+  const starter = STARTER_JOURNEYS.find(s => s.key === journey.starterKey);
+  if (!starter || starter.days.length !== journey.days.length) return checked;
+  const samePassages = journey.days.every((day, i) => {
+    const s = starter.days[i];
+    return s.bookId === day.bookId && s.chapter === day.chapter &&
+      s.verseStart === day.verseStart && (s.verseEnd ?? undefined) === (day.verseEnd ?? undefined);
+  });
+  if (!samePassages) {
+    const hasReaderActivity = journey.completedAt != null || journey.days.some(day =>
+      day.completed || day.completedAt != null || day.reflection != null ||
+      day.prayer != null || (day.readDone?.length ?? 0) > 0,
+    );
+    if (hasReaderActivity) return checked;
+    return {
+      ...checked,
+      // Sync combines days by journey ID and index. A different reading path
+      // must have its own identity, including when an older app is still open.
+      // Deterministic so devices upgrading the same untouched plan agree.
+      id: `${journey.id}:devotional-2026-09`,
+      title: starter.title,
+      subtitle: starter.subtitle,
+      days: starter.days.map((day, index) => ({
+        ...day,
+        ...(day.readings ? { readings: day.readings.map(reading => ({ ...reading })) } : {}),
+        index,
+        completed: false,
+      })),
+    };
+  }
+
+  let changed = journey.title !== starter.title || journey.subtitle !== starter.subtitle;
+  const days = journey.days.map((day, i) => {
+    const s = starter.days[i];
+    const next: JourneyDay = { ...day };
+    for (const key of AUTHORED_KEYS) {
+      const value = s[key];
+      if (value == null) {
+        // A hook is optional; removing it from the catalogue must also remove
+        // the saved teaser. Themes and bundled devotionals remain required.
+        if (key === 'hook' && key in next) {
+          delete next.hook;
+          changed = true;
+        }
+        continue;
+      }
+      if (next[key] !== value) {
+        next[key] = value;
+        changed = true;
+      }
+    }
+    // Readings and marks are lists; compare by content, not identity.
+    const readings = s.readings;
+    if (JSON.stringify(next.readings ?? null) !== JSON.stringify(readings ?? null)) {
+      if (readings) next.readings = readings.map(r => ({ ...r }));
+      else delete next.readings;
+      changed = true;
+    }
+    // The closing question was removed from every starter; clear a leftover.
+    if (next.pause != null) {
+      delete next.pause;
+      changed = true;
+    }
+    const marks = s.marks;
+    if (JSON.stringify(next.marks ?? null) !== JSON.stringify(marks ?? null)) {
+      if (marks) next.marks = marks.map(m => ({ ...m }));
+      else delete next.marks;
+      changed = true;
+    }
+    return changed ? next : day;
+  });
+  if (!changed) return checked;
+  return {
+    ...checked,
+    title: starter.title,
+    subtitle: starter.subtitle,
+    days,
+  };
+}
+
+export function refreshStarterContent(state: JourneyState): JourneyState {
+  const active = state.active ? refreshStarterJourney(state.active) : null;
+  let historyChanged = false;
+  const history = state.history.map(journey => {
+    const next = refreshStarterJourney(journey);
+    if (next !== journey) historyChanged = true;
+    return next;
+  });
+  if (active === state.active && !historyChanged) return state;
+  return { ...state, active, history: historyChanged ? history : state.history };
+}

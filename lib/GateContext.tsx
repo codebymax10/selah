@@ -5,12 +5,14 @@ import { supabase, signOutLocally } from '@/lib/supabase';
 import { subscribeLocalData } from '@/lib/localDataStore';
 import { readOnboardingCompleted } from '@/lib/localDataScope';
 import { hasPermanentAccount } from '@/lib/localDataScopeCore';
+import { useFirstReading } from '@/lib/firstReading';
 
 interface GateContextValue {
   // null while the initial onboarding-profile read is in flight.
   onboarded: boolean | null;
   guest: boolean;
   loading: boolean;
+  firstReadingPending: boolean;
   /** Mark personalization as finished (profile is already saved by the screen). */
   completeOnboarding: () => void;
   /** Continue into the app without an account (a Supabase anonymous session). */
@@ -28,6 +30,8 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
   // server-side AI quotas. Personal app data stays local until account upgrade.
   const { isGuest, user } = useAuth();
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
+  const { firstReading, loading: readingLoading } = useFirstReading();
+  const firstReadingPending = firstReading?.phase === 'pending';
 
   // Hydrate from storage and stay in sync when profile sync/onboarding changes it.
   useEffect(() => {
@@ -92,7 +96,8 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
     () => ({
       onboarded,
       guest: isGuest,
-      loading: onboarded === null,
+      loading: onboarded === null || readingLoading,
+      firstReadingPending,
       completeOnboarding,
       continueAsGuest,
       exitGuest,
@@ -101,6 +106,8 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
     [
       onboarded,
       isGuest,
+      readingLoading,
+      firstReadingPending,
       completeOnboarding,
       continueAsGuest,
       exitGuest,

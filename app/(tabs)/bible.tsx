@@ -1,3 +1,4 @@
+import { useNotificationPrime, useNotificationPrimeOnDismiss } from '@/lib/notifications/NotificationPrimeProvider';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
@@ -23,6 +24,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import SelahSpinner from '@/components/SelahSpinner';
+import JourneyReadingButton from '@/components/ui/JourneyReadingButton';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import ReAnimated, {
   useSharedValue,
@@ -33,7 +35,7 @@ import ReAnimated, {
   runOnJS,
 } from 'react-native-reanimated';
 import { useModalKeyboardLift, usePinScrollToEnd } from '@/lib/keyboardPad';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeInsets } from '@/lib/useSafeInsets';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
@@ -54,7 +56,7 @@ import {
 import type { BibleBook, Translation } from '@/constants/BibleBooks';
 import { fetchChapter, getCachedChapter, hasCachedChapter } from '@/lib/bibleApi';
 import type { BibleVerse, ChapterBlock } from '@/lib/bibleApi';
-import { useLastRead } from '@/lib/useLastRead';
+import { useBibleReaderLocation } from '@/lib/useBibleReaderLocation';
 import { useReadingHistory } from '@/lib/useReadingHistory';
 import { useTranslation } from '@/lib/useTranslation';
 import {
@@ -63,7 +65,7 @@ import {
   type BibleReaderLayout,
   type BibleReaderSettings,
 } from '@/lib/useBibleReaderSettings';
-import { buildReaderBlocks, type HeadingLevel, type ReaderBlock, type ReaderRun } from '@/lib/readerParagraphs';
+import { buildReaderBlocks, sliceReaderBlocks, type HeadingLevel, type ReaderBlock, type ReaderRun } from '@/lib/readerParagraphs';
 import { useLibrary } from '@/lib/useLibrary';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { searchVerses } from '@/lib/bibleSearch';
@@ -77,7 +79,10 @@ import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
 import type { ScriptureSourcePayload } from '@/lib/openRouterProxy';
-import { consumeVerseTarget, setVerseTarget } from '@/lib/verseTarget';
+import { consumeVerseTarget, type VerseTarget } from '@/lib/verseTarget';
+import { useJourneyPosition } from '@/lib/useJourneyPosition';
+import { consumeJourneyReading, isJourneyReadingChapter, journeyReadingRange, setJourneyReadingResult, type JourneyReadingSession } from '@/lib/journeyReading';
+import { passageReadKey, type JourneyMark } from '@/lib/journey/types';
 import { setAndroidTabBarVisible } from '@/lib/androidTabBarVisibility';
 import {
   buildNoteVerseText,
@@ -212,6 +217,7 @@ const DecoratedWordCell = React.memo(function DecoratedWordCell({
   bandHeight,
   bandFill,
   bandRight,
+  bandLeft,
   underline,
   underlineTop,
   accent,
@@ -228,6 +234,7 @@ const DecoratedWordCell = React.memo(function DecoratedWordCell({
   bandHeight: number;
   bandFill: string | null;
   bandRight?: number;
+  bandLeft?: number;
   underline: 'solid' | 'dotted' | null;
   underlineTop: number;
   accent: string;
@@ -252,6 +259,7 @@ const DecoratedWordCell = React.memo(function DecoratedWordCell({
           styles.wordDecor,
           { top: bandTop, height: bandHeight, backgroundColor: bandFill || 'transparent' },
           bandRight !== undefined ? { right: bandRight } : null,
+          bandLeft !== undefined ? { left: bandLeft } : null,
         ]}
       />
       {underline === 'solid' ? (
@@ -301,6 +309,66 @@ function NoteRule({ x, width, top, left, color, size }: { x: number; width: numb
   );
 }
 
+// A journey mark lights one phrase of a verse. The phrase is matched against
+// the verse's words with punctuation and case stripped, so it survives a
+// translation's commas and quote marks; wording that differs outright simply
+// finds no match, and the mark's note still renders beneath the verse.
+// A cell like "doctor—sick" holds two words joined by a dash, so cells are
+// split into sub-tokens for matching and the match maps back to cell indices.
+// `phrase` may list alternatives separated by "|" (one per translation's
+// wording, e.g. "praying|pray continually"); the first that matches wins.
+function findPhraseRange(words: string[], phrase: string): [number, number] | null {
+  const norm = (w: string) => w.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const tokens: { t: string; cell: number }[] = [];
+  words.forEach((w, cell) => {
+    for (const part of w.split(/[—–-]/)) {
+      const t = norm(part);
+      if (t) tokens.push({ t, cell });
+    }
+  });
+  for (const alt of phrase.split('|')) {
+    const target = alt.split(/\s+/).map(norm).filter(Boolean);
+    if (target.length === 0) continue;
+    for (let i = 0; i + target.length <= tokens.length; i++) {
+      let ok = true;
+      for (let j = 0; j < target.length; j++) {
+        if (tokens[i + j].t !== target[j]) { ok = false; break; }
+      }
+      if (ok) return [tokens[i].cell, tokens[i + target.length - 1].cell];
+    }
+  }
+  return null;
+}
+
+// The plan's gilt: the journey day's ink, so a mark reads as the plan's hand
+// and not as one of the reader's own highlight colors.
+function journeyGilt(colors: BibleColors): { ink: string; fill: string } {
+  const ink = colors.journeyGilt;
+  const a = colors === Colors.light ? 0.26 : 0.3;
+  const [r, g, b] = parseHex(ink);
+  const [br, bg, bb] = parseHex(colors.background);
+  const mix = (c: number, bgc: number) => Math.round(c * a + bgc * (1 - a));
+  return { ink, fill: `rgb(${mix(r, br)}, ${mix(g, bg)}, ${mix(b, bb)})` };
+}
+
+// The plan's line beneath a marked verse: the reader's own serif, upright and
+// a step smaller, in gilt, set in from the reading inset like the verse itself
+// with a short gilt dash so it reads as the plan speaking, not as Scripture.
+// (Small italic was tried first and was hard to read.)
+function MarkNote({ note, ink, typography, indent = 0 }: { note: string; ink: string; typography: ReaderTypography; indent?: number }) {
+  const fontSize = Math.round(typography.fontSize * 0.86);
+  const lineHeight = Math.round(fontSize * 1.5);
+  return (
+    <View style={[styles.markNote, { marginLeft: 22 + indent }]}>
+      <View style={[styles.markDash, { backgroundColor: ink, marginTop: Math.round(lineHeight / 2) - 1 }]} />
+      <WrapText
+        text={note}
+        style={{ fontFamily: typography.fontFamily, color: ink, fontSize, lineHeight, flex: 1 }}
+      />
+    </View>
+  );
+}
+
 // The number + word cells of ONE verse, shared by both layouts. In the
 // 'verses' layout the enclosing VerseRow is the Pressable and the number is
 // its own cell at the row's start. In the 'paragraph' layout (`inline`) many
@@ -321,6 +389,8 @@ function VerseCells({
   onPressVerse,
   inline,
   noted = false,
+  markRanges = null,
+  markFill = null,
 }: {
   verseNumber: number;
   // Inline only: a verse's later runs (poetry lines, a paragraph resumed after
@@ -339,6 +409,10 @@ function VerseCells({
   // the solid selection underline) so the noted span is legible even when the
   // verse shares a line with its neighbours in the paragraph layout.
   noted?: boolean;
+  // Journey marks' phrases, as word-index ranges into cleanText: those words
+  // get the plan's gilt band (it wins over a reader highlight on the same words).
+  markRanges?: [number, number][] | null;
+  markFill?: string | null;
 }) {
   const verseNumberSize = Math.max(10, Math.round(typography.fontSize * 0.55));
   // Render the verse one word per <Text> in a flex-wrap row instead of a single
@@ -373,7 +447,17 @@ function VerseCells({
   // we render the number + each word as a BARE <Text> and skip the wrappers —
   // halving this verse's native view count. Fewer views is the main lever on the
   // reader's scroll cost.
-  const decorated = bandFill !== null || isSelected || noted;
+  const ranges = markRanges && markRanges.length > 0 ? markRanges : null;
+  const decorated = bandFill !== null || isSelected || noted || ranges !== null;
+  const inMark = (i: number) => ranges !== null && ranges.some(r => i >= r[0] && i <= r[1]);
+  const cellFill = (i: number) => (inMark(i) && markFill ? markFill : bandFill);
+  // The mark's last word (when it isn't the verse's last word) still carries
+  // its trailing space inside the cell, and the band overhangs 5pt beyond it —
+  // enough to reach the next word's first letter. Pull that band back to end
+  // just past the word's own glyphs. Symmetrically, the first word's band
+  // only needs a 2pt lead-in, not the full overlap allowance.
+  const markEnds = (i: number) => ranges !== null && ranges.some(r => i === r[1]) && !isLastWord(i) && !bandFill;
+  const markStarts = (i: number) => ranges !== null && ranges.some(r => i === r[0]) && !bandFill;
   // Underlines sit clear BELOW the descenders (g, p, y bottom out near
   // 1.2em from the font box's top), not through them.
   const underlineTop = leadingHalf + fontSize * 1.22;
@@ -448,10 +532,11 @@ function VerseCells({
             onPress={onPress}
             bandTop={bandTop}
             bandHeight={bandHeight}
-            bandFill={bandFill}
+            bandFill={cellFill(i)}
             // The last inline word's band stops short of the gap before the
-            // next verse's number.
-            bandRight={inline && isLastWord(i) ? -2 : undefined}
+            // next verse's number; a mark's last word stops at its glyphs.
+            bandRight={markEnds(i) ? spaceWidth - 2 : inline && isLastWord(i) ? -2 : undefined}
+            bandLeft={markStarts(i) ? -2 : undefined}
             underline={isSelected ? 'solid' : noted ? 'dotted' : null}
             underlineTop={underlineTop}
             accent={colors.accent}
@@ -506,6 +591,7 @@ const VerseRow = React.memo(function VerseRow({
   typography,
   onPress,
   onOpenNote,
+  marks = null,
 }: {
   verse: BibleVerse;
   cleanText: string;
@@ -519,7 +605,14 @@ const VerseRow = React.memo(function VerseRow({
   typography: ReaderTypography;
   onPress: (verse: number) => void;
   onOpenNote: (verse: number) => void;
+  // The journey's marks on this verse, when the passage was opened from a day.
+  marks?: JourneyMark[] | null;
 }) {
+  const gilt = marks && marks.length > 0 ? journeyGilt(colors) : null;
+  const words = cleanText.split(' ');
+  const markRanges = marks
+    ? marks.map(m => (m.phrase ? findPhraseRange(words, m.phrase) : null)).filter((r): r is [number, number] => r !== null)
+    : null;
   return (
     <Pressable onPress={() => onPress(verse.verse)}>
       {/* Full-bleed row. The reading inset lives on `verseContent`, not the list
@@ -537,8 +630,11 @@ const VerseRow = React.memo(function VerseRow({
             typography={typography}
             inline={false}
             noted={noted}
+            markRanges={markRanges}
+            markFill={gilt?.fill ?? null}
           />
         </View>
+        {marks && gilt ? marks.map((m, i) => <MarkNote key={i} note={m.note} ink={gilt.ink} typography={typography} />) : null}
         {/* Note marker — the Library's note pencil, in the right margin (mirrors
             the left reading inset, just clear of the text so it never covers a
             glyph). The Pressable is a 44pt tap target centered on it, vertically
@@ -580,6 +676,7 @@ const ParagraphRow = React.memo(function ParagraphRow({
   typography,
   onPress,
   onOpenNote,
+  marks,
 }: {
   kind: 'prose' | 'poetry';
   runs: ReaderRun[];
@@ -594,8 +691,19 @@ const ParagraphRow = React.memo(function ParagraphRow({
   typography: ReaderTypography;
   onPress: (verse: number) => void;
   onOpenNote: (verse: number) => void;
+  // Journey marks by verse; a mark's note lands under the block that holds
+  // the verse's last run, so it sits beneath the text it points at.
+  marks?: ReadonlyMap<number, JourneyMark[]>;
 }) {
   const italicStyle = italic ? getReaderItalicStyle(typography.fontFamily) : undefined;
+  const gilt = marks && marks.size > 0 ? journeyGilt(colors) : null;
+  const markRangesFor = (run: ReaderRun) => {
+    const ms = marks?.get(run.verse);
+    if (!ms) return null;
+    const words = cleanVerseText(run.text).split(' ');
+    return ms.map(m => (m.phrase ? findPhraseRange(words, m.phrase) : null)).filter((r): r is [number, number] => r !== null);
+  };
+  const noteRuns = gilt ? runs.filter(run => run.isLast && marks!.has(run.verse)) : [];
   // Poetry is set in from the prose margin as a whole (~1em, as YouVersion /
   // bible.com do), each deeper level a further step, and every line hangs: a
   // wrapped continuation is indented past the line's own start, so a long
@@ -603,15 +711,14 @@ const ParagraphRow = React.memo(function ParagraphRow({
   const em = typography.fontSize;
   const hang = Math.round(em * 0.9);
   const poetryInset = kind === 'poetry' ? Math.round(em * 1.0) + hang : 0;
+  const marginBottom = gapAfter === 'paragraph' ? 16 : gapAfter === 'small' ? 4 : 0;
   return (
+    <View style={{ marginBottom }}>
     <View
       style={[
         styles.verseContent,
         styles.verseWrap,
-        {
-          marginLeft: 22 + indent * Math.round(em * 1.1) + poetryInset,
-          marginBottom: gapAfter === 'paragraph' ? 16 : gapAfter === 'small' ? 4 : 0,
-        },
+        { marginLeft: 22 + indent * Math.round(em * 1.1) + poetryInset },
       ]}
     >
       {kind === 'poetry' ? (
@@ -634,6 +741,8 @@ const ParagraphRow = React.memo(function ParagraphRow({
             onPressVerse={onPress}
             inline
             noted={noteSpans.has(run.verse)}
+            markRanges={markRangesFor(run)}
+            markFill={gilt?.fill ?? null}
           />
           {run.isLast && noteEnds.has(run.verse) ? (
             <Pressable
@@ -647,6 +756,12 @@ const ParagraphRow = React.memo(function ParagraphRow({
           ) : null}
         </React.Fragment>
       ))}
+    </View>
+    {noteRuns.flatMap(run =>
+      marks!.get(run.verse)!.map((m, i) => (
+        <MarkNote key={`m${run.verse}-${i}`} note={m.note} ink={gilt!.ink} typography={typography} indent={indent * Math.round(em * 1.1)} />
+      )),
+    )}
     </View>
   );
 });
@@ -955,13 +1070,41 @@ function ReaderStepper({
   );
 }
 
-export default function BibleScreen() {
+export default function BibleScreen({ initialJourneyReading }: { initialJourneyReading?: JourneyReadingSession } = {}) {
+  const triggerNotificationPrime = useNotificationPrime();
   const [readerSettings, setReaderSettings, resetReaderSettings] = useBibleReaderSettings();
   // The reader follows the app-wide appearance (Account → Appearance). The old
   // reader-local Theme toggle was retired into it — see migrateReaderThemeToAppearance.
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const insets = useSafeInsets();
+  const router = useRouter();
+  // Journey reading mode: a day handed us one of its passages. The reader
+  // shows it as a focus range with a floating Done / exit bar; both return to
+  // the day, Done also ticks the day's READ row. Ends on blur.
+  const [journeyReading, setJourneyReadingSession] = useState<JourneyReadingSession | null>(null);
+  // Ref twin for effects that run in the same commit as the focus effect (the
+  // chapter-change effect below reads it before the state has re-rendered).
+  const journeyReadingRef = useRef<JourneyReadingSession | null>(null);
+  // Current chapter, readable from the focus callback without re-subscribing.
+  const chapterRef = useRef({ bookId: '', chapter: 0 });
+  const searchTargetRef = useRef<VerseTarget | null>(null);
+  const returnToJourneyDay = useCallback((session: JourneyReadingSession, done: boolean) => {
+    if (done && (journeyReadingRef.current !== session || !isJourneyReadingChapter(session, chapterRef.current))) return;
+    if (done) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // The day records the tick itself on focus (its journey hook is the live
+      // one); this screen only carries the result back.
+      setJourneyReadingResult({ journeyId: session.journeyId, dayIndex: session.dayIndex, passageKey: passageReadKey(session.passage) });
+    } else {
+      Haptics.selectionAsync();
+    }
+    // The reader was pushed over the day (/journey/read), so this is a pop
+    // back to the still-mounted day, which reads the result on focus. The
+    // session is left live for the blur cleanup: it must still see a journey
+    // reading so it does NOT re-show the tab bar over the day.
+    router.back();
+  }, [router]);
   // Android ignores presentationStyle="pageSheet" — modals render full-screen
   // edge-to-edge, so their content must clear the status bar/camera itself.
   const modalTopInset = Platform.OS === 'android' ? { paddingTop: insets.top } : null;
@@ -969,7 +1112,8 @@ export default function BibleScreen() {
   const { profile } = useOnboardingProfile();
   // First name woven into AI explanations/chat so they speak to the reader.
   const readerName = profile?.name?.trim().split(' ')[0] || null;
-  const [{ bookId, chapter }, setLastRead] = useLastRead();
+  const [{ bookId, chapter }, setReaderLocation] = useBibleReaderLocation(initialJourneyReading?.passage);
+  chapterRef.current = { bookId, chapter };
   const {
     items: readingHistory,
     record: recordReadingHistory,
@@ -1028,6 +1172,7 @@ export default function BibleScreen() {
   const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
   const [highlights, setHighlights] = useState<Record<number, string>>({});
   const [noteModalVisible, setNoteModalVisible] = useState(false);
+  const noteNotificationPrime = useNotificationPrimeOnDismiss(noteModalVisible);
   const [noteVerseNum, setNoteVerseNum] = useState<number>(0);
   // Inclusive end of the range the open note covers; equals noteVerseNum for a
   // single-verse note.
@@ -1042,7 +1187,20 @@ export default function BibleScreen() {
     () => (focusRange ? verses.filter(v => v.verse >= focusRange.start && v.verse <= focusRange.end) : []),
     [verses, focusRange],
   );
-  const focusReaderBlocks = useMemo(() => buildReaderBlocks(focusVerses, blocks), [focusVerses, blocks]);
+  const focusReaderBlocks = useMemo(
+    () => sliceReaderBlocks(readerBlocks, focusRange),
+    [readerBlocks, focusRange],
+  );
+  // The plan's marks for the chapter on screen — only while a journey day's
+  // passage is open, and only for that passage's own chapter.
+  const journeyMarks = useMemo(() => {
+    const map = new Map<number, JourneyMark[]>();
+    const p = journeyReading?.passage;
+    if (p && p.bookId === bookId && p.chapter === chapter) {
+      for (const m of p.marks ?? []) map.set(m.verse, [...(map.get(m.verse) ?? []), m]);
+    }
+    return map;
+  }, [journeyReading, bookId, chapter]);
   const [popupOpen, setPopupOpen] = useState(false);
   const selectedVersesRef = useRef<Set<number>>(new Set());
   const popupOpenRef = useRef(false);
@@ -1063,13 +1221,22 @@ export default function BibleScreen() {
   const headerCollapsedRef = useRef(false);
 
   const scrollRef = useRef<FlatList<BibleVerse | ReaderBlock>>(null);
+  const focusedReadingRef = useRef<ScrollView>(null);
+  const passagePosition = useJourneyPosition(journeyReading && focusRange
+    ? `${journeyReading.journeyId}:passage:${journeyReading.dayIndex}:${bookId}:${chapter}:${focusRange.start}-${focusRange.end}:${translation}`
+    : null, focusedReadingRef);
   const lastScrollY = useRef(0);
   const tabBarShown = useRef(true);
   const setTabBarVisible = useCallback((visible: boolean, animated: boolean) => {
-    tabBarShown.current = visible;
-    if (Platform.OS === 'ios') NativeTabBar.setVisible(visible, animated);
-    else setAndroidTabBarVisible(visible);
-  }, []);
+    // A journey reading is a focused page: the bar stays below the screen no
+    // matter which of the reader's paths asks to show it, until the page closes.
+    // Android's bar belongs to the covered tab navigator, so a pushed reader
+    // must leave that navigator's visibility alone.
+    const shown = visible && !initialJourneyReading && !journeyReadingRef.current;
+    tabBarShown.current = shown;
+    if (Platform.OS === 'ios') NativeTabBar.setVisible(shown, animated);
+    else if (!initialJourneyReading) setAndroidTabBarVisible(shown);
+  }, [initialJourneyReading]);
   // True only while this screen is the focused tab. The ScrollView keeps firing
   // momentum onScroll events after you flick-scroll and switch tabs (the screen
   // stays mounted), and those late events must NOT touch the shared native tab
@@ -1111,13 +1278,26 @@ export default function BibleScreen() {
   // Restore tab bar and header buttons whenever this screen comes into focus
   useFocusEffect(useCallback(() => {
     isFocusedRef.current = true;
+    // A journey day may have handed us a passage — take it BEFORE the tab-bar
+    // call so the bar stays hidden for the session.
+    const session = initialJourneyReading ? consumeJourneyReading() : null;
+    if (session) {
+      journeyReadingRef.current = session;
+      setJourneyReadingSession(session);
+      // Focus can arrive after mount effects. Apply the session's own range
+      // here as well so either effect order opens the focused passage.
+      const { passage } = session;
+      if (chapterRef.current.bookId === passage.bookId && chapterRef.current.chapter === passage.chapter) {
+        setFocusRange(journeyReadingRange(passage));
+      }
+    }
     // The verse popup survives tab switches; if it is still open, the bar must
     // stay below the screen or it paints over the popup's action row.
     setTabBarVisible(!popupOpenRef.current, false);
     headerCollapsedRef.current = false;
     headerCollapsed.value = withTiming(0, { duration: 200 });
 
-    const target = consumeVerseTarget();
+    const target = isFocusedRef.current && !initialJourneyReading ? consumeVerseTarget() : null;
     if (target !== null) setFocusRange({ start: target.verse, end: target.verseEnd ?? target.verse });
 
     refreshLibrary();
@@ -1126,9 +1306,17 @@ export default function BibleScreen() {
       // Mark unfocused FIRST so any in-flight momentum scroll events bail out of
       // the tab-bar logic below instead of re-hiding the bar on the next tab.
       isFocusedRef.current = false;
-      setTabBarVisible(true, false);
+      // Leaving ends a journey reading; the day's row stays unticked unless
+      // Done carried a result. A journey reading only ever pops back to the
+      // day, which keeps the bar hidden — re-showing it here would flash the
+      // bar over the day for a frame. Any other blur is a tab switch, and the
+      // ref is cleared FIRST so the bar can come back for whatever tab is next.
+      const wasJourneyReading = !!journeyReadingRef.current;
+      journeyReadingRef.current = null;
+      setJourneyReadingSession(null);
+      if (!wasJourneyReading && !initialJourneyReading) setTabBarVisible(true, false);
     };
-  }, [headerCollapsed, refreshLibrary, setTabBarVisible]));
+  }, [headerCollapsed, initialJourneyReading, refreshLibrary, setTabBarVisible]));
 
   const [bookPickerVisible, setBookPickerVisible] = useState(false);
   const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
@@ -1277,15 +1465,27 @@ export default function BibleScreen() {
   }, []);
 
   useEffect(() => {
-    // Restore tab bar if the popup was hiding it when the chapter changed
-    if (!tabBarShown.current) setTabBarVisible(true, false);
+    // Leaving the passage chapter ends Done eligibility, even if we return later.
+    if (journeyReadingRef.current && !isJourneyReadingChapter(journeyReadingRef.current, { bookId, chapter })) {
+      journeyReadingRef.current = null;
+      setJourneyReadingSession(null);
+    }
+    // A hidden reader must never change the shared native tab bar.
+    if (isFocusedRef.current && !tabBarShown.current) setTabBarVisible(true, false);
     tabBarWasShown.current = false;
 
-    const target = consumeVerseTarget();
+    const target = searchTargetRef.current ?? (isFocusedRef.current && !initialJourneyReading ? consumeVerseTarget() : null);
+    searchTargetRef.current = null;
     selectedVersesRef.current = new Set();
     popupOpenRef.current = false;
     setSelectedVerses([]);
-    setFocusRange(target ? { start: target.verse, end: target.verseEnd ?? target.verse } : null);
+    // Preserve the session range when focus and chapter effects share a commit.
+    // Journey passages do not use the global verse-target handoff.
+    const journeyPassage = journeyReadingRef.current?.passage;
+    const journeyRange = journeyPassage && journeyPassage.bookId === bookId && journeyPassage.chapter === chapter
+      ? journeyReadingRange(journeyPassage)
+      : null;
+    setFocusRange(target ? { start: target.verse, end: target.verseEnd ?? target.verse } : journeyRange);
     setPopupOpen(false);
     popupAnim.value = 0;
     scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -1307,7 +1507,7 @@ export default function BibleScreen() {
       if (prev) fetchChapter(prev.bookId, prev.chapter, translation).catch(() => {});
       if (next) fetchChapter(next.bookId, next.chapter, translation).catch(() => {});
     });
-  }, [bookId, chapter, translation, load, popupAnim, setTabBarVisible]);
+  }, [bookId, chapter, translation, initialJourneyReading, load, popupAnim, setTabBarVisible]);
 
   // Re-sync highlight map whenever the library changes (e.g. deleted from the Library screen)
   useEffect(() => {
@@ -1403,8 +1603,13 @@ export default function BibleScreen() {
 
   function navigateToSearchResult(result: SearchResult) {
     Haptics.selectionAsync();
-    setVerseTarget(result.verse);
-    setLastRead({ bookId: result.bookId, chapter: result.chapter });
+    // Search belongs to this reader instance, including on the same chapter.
+    if (result.bookId === bookId && result.chapter === chapter) {
+      setFocusRange({ start: result.verse, end: result.verse });
+    } else {
+      searchTargetRef.current = { verse: result.verse };
+    }
+    setReaderLocation({ bookId: result.bookId, chapter: result.chapter });
     closeSearch();
   }
 
@@ -1867,12 +2072,12 @@ export default function BibleScreen() {
     const target = adjacentChapter(bookId, chapter, delta);
     if (!target) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setLastRead(target);
+    setReaderLocation(target);
   }
 
   function pickChapter(book: BibleBook, ch: number) {
     Haptics.selectionAsync();
-    setLastRead({ bookId: book.id, chapter: ch });
+    setReaderLocation({ bookId: book.id, chapter: ch });
     setBookPickerVisible(false);
     setPickerBook(null);
     setPickerHistory(false);
@@ -1966,6 +2171,7 @@ export default function BibleScreen() {
         typography={readerTypography}
         onPress={onVersePress}
         onOpenNote={onVerseOpenNote}
+        marks={journeyMarks}
       />
     );
   };
@@ -2122,8 +2328,12 @@ export default function BibleScreen() {
         // keeps a short excerpt vertically centered (flexGrow:1 + center) while
         // letting a tall one expand and scroll instead of overflowing off-screen.
         <ScrollView
+          ref={focusedReadingRef}
+          onScroll={passagePosition.onScroll}
+          onContentSizeChange={passagePosition.onContentSizeChange}
+          scrollEventThrottle={100}
           style={styles.passageFocusScroll}
-          contentContainerStyle={[styles.passageFocus, { paddingTop: headerH, paddingBottom: insets.bottom + 60 }]}
+          contentContainerStyle={[styles.passageFocus, { paddingTop: headerH, paddingBottom: insets.bottom + (initialJourneyReading ? 132 : 60) }]}
           showsVerticalScrollIndicator={false}
         >
           {readerLayout === 'paragraph'
@@ -2141,6 +2351,7 @@ export default function BibleScreen() {
                   typography={readerTypography}
                   onPress={onVersePress}
                   onOpenNote={onVerseOpenNote}
+                  marks={journeyMarks.get(v.verse) ?? null}
                 />
               ))}
           <Pressable
@@ -2176,6 +2387,7 @@ export default function BibleScreen() {
                 typography={readerTypography}
                 onPress={onVersePress}
                 onOpenNote={onVerseOpenNote}
+                marks={journeyMarks.get(item.verse) ?? null}
               />
             )
           }
@@ -2183,8 +2395,8 @@ export default function BibleScreen() {
           // feed it every value the rows depend on (selection, highlights, notes,
           // theme, type settings). The memoized VerseRow then skips any verse
           // whose props didn't actually change.
-          extraData={[selectedVerses, highlights, noteMarks, readerTypography, colors]}
-          contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + 100 }]}
+          extraData={[selectedVerses, highlights, noteMarks, readerTypography, colors, journeyMarks]}
+          contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + (initialJourneyReading ? 172 : 100) }]}
           showsVerticalScrollIndicator={false}
           onScroll={handleScroll}
           scrollEventThrottle={16}
@@ -2349,6 +2561,7 @@ export default function BibleScreen() {
                   runs.forEach(run => saveRun(run, color));
                   remainders.forEach(({ run, color: keptColor }) => saveRun(run, keptColor));
                   track('highlight_created', { verse_count: sel.length });
+                  triggerNotificationPrime('highlight_saved');
                 }
                 closePopup();
               }}
@@ -2393,6 +2606,18 @@ export default function BibleScreen() {
       </ReAnimated.View>
 
       {/* ── Search modal ── */}
+      {/* Journey reading: a floating exit + Done, the tab bar kept below the
+          screen. Done ticks the day's READ row and returns to the day; exit
+          returns without ticking. */}
+      {initialJourneyReading ? (
+        <View pointerEvents="box-none" style={[styles.journeyBar, { bottom: insets.bottom + 4 }]}>
+          <JourneyReadingButton onPress={() => returnToJourneyDay(initialJourneyReading, false)} />
+          {journeyReading && isJourneyReadingChapter(journeyReading, { bookId, chapter }) ? (
+            <JourneyReadingButton label="Done reading" onPress={() => returnToJourneyDay(journeyReading, true)} />
+          ) : null}
+        </View>
+      ) : null}
+
       <Modal
         visible={searchVisible}
         animationType="slide"
@@ -2808,6 +3033,7 @@ export default function BibleScreen() {
         animationType="slide"
         presentationStyle="pageSheet"
         onRequestClose={closeNoteModal}
+        onDismiss={noteNotificationPrime.onDismiss}
       >
         <View style={[styles.modalContainer, modalTopInset, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
@@ -2840,6 +3066,7 @@ export default function BibleScreen() {
                   // Creation only — edits to an existing note aren't the signal.
                   if (!existingNoteForVerse) {
                     track('note_created', { verse_count: noteSelectedVerses.length });
+                    noteNotificationPrime.request('note_saved');
                   }
                 } else if (existingNoteForVerse) {
                   // Cleared an existing note → deleting it is the change being confirmed.
@@ -3231,6 +3458,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
+  // Journey reading bar
+  journeyBar: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    zIndex: 20,
+  },
+
   // ── Header ──
   header: {
     position: 'absolute',
@@ -3503,6 +3741,19 @@ const styles = StyleSheet.create({
   verseContent: {
     position: 'relative',
     marginHorizontal: 22,
+  },
+  markNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginRight: 22,
+    marginTop: 2,
+    marginBottom: 12,
+  },
+  markDash: {
+    width: 12,
+    height: 1.5,
+    borderRadius: 1,
   },
   noteHit: {
     position: 'absolute',

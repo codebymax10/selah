@@ -1,3 +1,4 @@
+import { useNotificationPrime } from '@/lib/notifications/NotificationPrimeProvider';
 import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '@/lib/analytics';
@@ -135,6 +136,16 @@ function getAnswerEntries(item: AskHistoryItem): AnswerEntry[] {
 
 export default function AskScreen() {
   const isCurrent = useLocalDataOwner();
+  const triggerNotificationPrime = useNotificationPrime();
+  const viewedAnswerForPrime = useRef(false);
+  const leaveAnswer = useCallback(() => {
+    if (!viewedAnswerForPrime.current || !isCurrent()) return;
+    viewedAnswerForPrime.current = false;
+    triggerNotificationPrime('ask_answer_left');
+  }, [isCurrent, triggerNotificationPrime]);
+  // A stable focus cleanup reads the viewed flag; answer updates themselves
+  // must never look like leaving the screen.
+  useFocusEffect(useCallback(() => () => leaveAnswer(), [leaveAnswer]));
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const insets = useSafeInsets();
@@ -248,6 +259,7 @@ export default function AskScreen() {
     e: { nativeEvent: { layout: { y: number } } },
   ) => {
     handleActiveCardLayout(e);
+    if (answerIsVisible) viewedAnswerForPrime.current = true;
     const view = pendingAnswerViews.markLaidOut(answerId, answerIsVisible);
     if (view) captureAnswerView(view);
   }, [answerIsVisible, captureAnswerView, handleActiveCardLayout, pendingAnswerViews]);
@@ -257,6 +269,7 @@ export default function AskScreen() {
     // Let other focus effects (such as a Library insight handoff) settle first,
     // so an answer being replaced during navigation is never counted as seen.
     const frame = requestAnimationFrame(() => {
+      viewedAnswerForPrime.current = true;
       const view = pendingAnswerViews.consumeLaidOut(expandedAnswerId);
       if (view) captureAnswerView(view);
     });
@@ -464,6 +477,7 @@ export default function AskScreen() {
   }
 
   function startNewQuestion() {
+    leaveAnswer();
     cancelPendingAsk();
     followUpSeqRef.current += 1;
     setCurrent(null);

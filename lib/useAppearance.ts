@@ -7,7 +7,8 @@ import { resolveLaunchScheme, type LaunchScheme } from '@/lib/launchScheme';
 // App-wide appearance preference. Device-local on purpose (NOT scope-keyed in
 // localDataStore, NOT synced): how bright a screen should be is a property of
 // the device in the reader's hand, not of the account — a phone used at night
-// and an iPad on a desk want different answers.
+// and an iPad on a desk want different answers. Defaults to LIGHT regardless
+// of the phone's setting; 'system' is only ever an explicit pick (Sep 2026).
 export type AppearancePreference = 'light' | 'dark' | 'system';
 
 const STORAGE_KEY = 'selah.appearance.v1';
@@ -19,8 +20,14 @@ const STORAGE_KEY = 'selah.appearance.v1';
 // than removed on re-lock: a stored Dark choice survives sign-out, and without
 // the '0' the next launch would paint a dark "S" and snap to the cream sign-in.
 const UNLOCKED_KEY = 'selah.appearance.unlocked.v1';
+// '1' once the reader has picked an appearance themselves (Account tab). The
+// app defaults to LIGHT whatever the phone is set to — dark is opt-in — but the
+// Aug 2026 reader-theme migration stamped 'system' on every device as its
+// "done" marker, so a stored 'system' without this flag is that default, not
+// a choice, and is re-read as light.
+const CHOSEN_KEY = 'selah.appearance.chosen.v1';
 
-let snapshot: AppearancePreference = 'system';
+let snapshot: AppearancePreference = 'light';
 const listeners = new Set<() => void>();
 
 // Everything before the tabs — the launch screen, onboarding, sign-in — always
@@ -114,9 +121,14 @@ let readyPromise: Promise<void> = Promise.resolve();
  */
 export function initAppearance(): void {
   systemSchemeAtBoot = Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
-  readyPromise = AsyncStorage.multiGet([STORAGE_KEY, UNLOCKED_KEY])
-    .then(([[, raw], [, unlocked]]) => {
-      const pref = normalize(raw);
+  readyPromise = AsyncStorage.multiGet([STORAGE_KEY, UNLOCKED_KEY, CHOSEN_KEY])
+    .then(([[, raw], [, unlocked], [, chosen]]) => {
+      let pref = normalize(raw);
+      if (pref === 'system' && chosen !== '1') {
+        // The migration's marker, not a choice: the default is light.
+        pref = 'light';
+        AsyncStorage.setItem(STORAGE_KEY, 'light').catch(() => {});
+      }
       if (pref) snapshot = pref;
       if (gateDecided) return;
       // Lift the lock now only when this launch will land in the tabs: the last
@@ -170,7 +182,7 @@ export async function migrateReaderThemeToAppearance(): Promise<void> {
       await setAppearancePreferenceValue('dark');
     } else {
       // Mark the migration as done so a later reader-theme write can't flip it.
-      await AsyncStorage.setItem(STORAGE_KEY, 'system');
+      await AsyncStorage.setItem(STORAGE_KEY, 'light');
     }
   } catch {}
 }
@@ -200,6 +212,8 @@ export function useAppearancePreference(): [
   const setPref = useCallback((next: AppearancePreference) => {
     setPrefState(next);
     void setAppearancePreferenceValue(next);
+    // A deliberate pick — 'system' from here on means "follow the phone".
+    AsyncStorage.setItem(CHOSEN_KEY, '1').catch(() => {});
   }, []);
 
   return [pref, setPref];

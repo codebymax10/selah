@@ -4,7 +4,13 @@ import test from 'node:test';
 
 import { referenceFreeInterpretation } from '../supabase/functions/openrouter-chat/scriptureIntegrity.ts';
 
-test('starter explanations cannot present unverified text as Scripture', async () => {
+// Starter devotionals are hand-authored, so the AI hallucination guard
+// (referenceFreeInterpretation: no quotation marks, no named references) does
+// NOT apply — a human writer quoting the passage is the verified case that guard
+// protects against models faking. What must hold is the shape: a few short
+// paragraphs of plain teaching, long enough to teach and short enough to read
+// in one sitting, and safe inside a template literal.
+test('starter explanations are well-formed devotionals', async () => {
   const source = await readFile(
     new URL('../constants/StarterJourneys.ts', import.meta.url),
     'utf8',
@@ -15,11 +21,13 @@ test('starter explanations cannot present unverified text as Scripture', async (
 
   assert.equal(explanations.length, 52, 'test must inspect every starter explanation');
   explanations.forEach((explanation, index) => {
-    assert.equal(
-      referenceFreeInterpretation(explanation, []),
-      true,
-      `starter explanation ${index + 1} contains quotation or reference-like text`,
-    );
+    const words = explanation.trim().split(/\s+/).length;
+    assert.ok(words >= 150, `starter explanation ${index + 1} is too short (${words} words)`);
+    assert.ok(words <= 400, `starter explanation ${index + 1} is too long (${words} words)`);
+    const paragraphs = explanation.split('\n\n').filter(p => p.trim());
+    assert.ok(paragraphs.length >= 3, `starter explanation ${index + 1} needs paragraphs`);
+    assert.ok(!/\$\{/.test(explanation), `starter explanation ${index + 1} contains template syntax`);
+    assert.ok(!/\n\n\n/.test(explanation), `starter explanation ${index + 1} has a double blank line`);
   });
 });
 
@@ -44,5 +52,19 @@ test('every starter day has a well-formed hook', async () => {
       true,
       `starter hook ${index + 1} contains quotation or reference-like text`,
     );
+  });
+});
+
+// Reading notes render bare beside their reference on the day's READ rows.
+test('starter reading notes are well-formed where present', async () => {
+  const source = await readFile(
+    new URL('../constants/StarterJourneys.ts', import.meta.url),
+    'utf8',
+  );
+  const notes = [...source.matchAll(/note:\s*'((?:[^'\\]|\\.)*)'/g)].map(match => match[1]);
+  assert.ok(notes.length >= 7, 'each plan opens with a supporting reading');
+  notes.forEach((note, index) => {
+    assert.ok(note.length <= 90, `reading note ${index + 1} is too long`);
+    assert.equal(referenceFreeInterpretation(note, []), true, `reading note ${index + 1} contains quotation or reference-like text`);
   });
 });

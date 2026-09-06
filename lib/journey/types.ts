@@ -1,6 +1,32 @@
 import type { Translation } from '@/constants/BibleBooks';
 import type { CurrentNeed, ExperienceLevel, JoinReason } from '@/lib/useOnboardingProfile';
 
+// The plan's hand in the text: when a day's passage is opened from its READ
+// rows, each mark lights ONE phrase of a verse (a soft gilt band, distinct from
+// the reader's own highlight colors) and sets one short italic line beneath
+// the verse. Hand-written on starters, only for the phrases the devotional
+// actually points at; never a note per verse. `phrase` is matched against the
+// verse text word-by-word in whatever translation is open — if the wording
+// differs there, the band is skipped and the note still shows.
+export type JourneyMark = {
+  verse: number;
+  phrase?: string;
+  note: string;
+};
+
+// An extra passage behind a day's chapter — the reader opens it from the day's
+// READ rows. The day's own passage (bookId… on JourneyDay) is always the first
+// row; these follow it. `note` is one bare line saying why it belongs.
+export type JourneyReading = {
+  bookId: string;
+  bookName: string;
+  chapter: number;
+  verseStart: number;
+  verseEnd?: number;
+  note?: string;
+  marks?: JourneyMark[];
+};
+
 // A single day of a journey. The plan skeleton (theme + canonical reference) is
 // produced once at generation time and validated against BibleBooks. The
 // `explanation` and `reflection` are filled in lazily the first time the day is
@@ -21,7 +47,7 @@ export type JourneyDay = {
   verseEnd?: number;
   completed: boolean;
   completedAt?: number;
-  /** Cached "what this means" explanation, generated on first open. Pre-authored
+  /** Cached devotional teaching, generated on first open. Pre-authored
    *  for flagship (starter) plans, so those days are instant and offline. */
   explanation?: string;
   /** Optional saved reflection (also mirrored into the Library). `response` is the
@@ -36,6 +62,16 @@ export type JourneyDay = {
    *  with the plan on custom journeys; absent on older plans — every surface
    *  falls back gracefully. */
   hook?: string;
+  /** Legacy: the "sit with it" question that once closed a day. Removed Sep 6
+   *  2026 (every day now ends on its own last line); older plans may still
+   *  carry one and the starter refresh clears it. Never rendered. */
+  pause?: string;
+  /** The plan's marks on the day's own passage (see JourneyMark). */
+  marks?: JourneyMark[];
+  /** Extra passages behind the chapter (hand-picked on starters). */
+  readings?: JourneyReading[];
+  /** passageReadKey() of every passage the reader has finished in the sheet. */
+  readDone?: string[];
 };
 
 // The generation inputs captured at creation, so "graduate to the next journey"
@@ -55,12 +91,20 @@ export type Journey = {
    *  journeys. Lets the completion moment skip already-finished starters when
    *  suggesting what to read next. */
   starterKey?: string;
+  /** Catalogue version last checked, including old editions preserved for reader activity. */
+  starterRefreshVersion?: number;
   createdAt: number;
   completedAt?: number;
   days: JourneyDay[];
   /** Translation the passages are read in (matches the reader's at creation). */
   translation: Translation;
   basis: JourneyBasis;
+};
+
+export type JourneyDayTarget = {
+  journeyId: string;
+  dayIndex: number;
+  passageKey: string;
 };
 
 export type JourneyState = {
@@ -85,10 +129,16 @@ export const EMPTY_JOURNEY_STATE: JourneyState = {
 export function dayReference(day: Pick<JourneyDay, 'bookName' | 'chapter' | 'verseStart' | 'verseEnd'>): string {
   const wholeChapter = day.verseStart <= 1 && day.verseEnd == null;
   if (wholeChapter) return `${day.bookName} ${day.chapter}`;
+  if (day.verseEnd == null) return `${day.bookName} ${day.chapter}:${day.verseStart} onward`;
   if (day.verseEnd && day.verseEnd > day.verseStart) {
     return `${day.bookName} ${day.chapter}:${day.verseStart}-${day.verseEnd}`;
   }
   return `${day.bookName} ${day.chapter}:${day.verseStart}`;
+}
+
+/** Stable key for a passage's read tick. */
+export function passageReadKey(p: Pick<JourneyReading, 'bookId' | 'chapter' | 'verseStart' | 'verseEnd'>): string {
+  return `${p.bookId}:${p.chapter}:${p.verseStart}-${p.verseEnd ?? ''}`;
 }
 
 /** Index of the first incomplete day, or the last day once everything is done. */

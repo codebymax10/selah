@@ -35,13 +35,13 @@ import { useCurrentDayKey, useStreakDetails } from '@/lib/useStreak';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { scheduleUserDataSync } from '@/lib/userDataSync';
-import { useJourney } from '@/lib/useJourney';
-import { suggestNextJourney, type NextJourneySuggestion } from '@/constants/StarterJourneys';
+import { primeJourneySnapshot, useJourney } from '@/lib/useJourney';
+import { openFirstReading, useFirstReading } from '@/lib/firstReading';
+import { STARTER_JOURNEYS, suggestNextJourney, type NextJourneySuggestion } from '@/constants/StarterJourneys';
 import { prefetchChapters } from '@/lib/bibleApi';
 import JourneyCard from '@/components/JourneyCard';
 import FeelingCard from '@/components/FeelingCard';
 import StreakModal from '@/components/StreakModal';
-import NotificationPrePrime from '@/components/NotificationPrePrime';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { generateDevotional } from '@/lib/quickDevotional';
 import { useTranslation } from '@/lib/useTranslation';
@@ -176,16 +176,22 @@ export default function HomeScreen() {
     completeAuthHandoff,
   } = useAuth();
 
+  const { firstReading } = useFirstReading();
+
   // The hand-off after a finished journey: with no active plan and at least one
   // completed, the journey card suggests the next step — curated ordering,
   // filtered against everything already finished (newest history entry is the
   // one just completed).
   const nextSuggestion = useMemo(
-    () => (!journey && journeyHistory.length > 0 ? suggestNextJourney(journeyHistory[0], journeyHistory) : null),
-    [journey, journeyHistory],
+    () => {
+      if (journey) return null;
+      if (journeyHistory.length > 0) return suggestNextJourney(journeyHistory[0], journeyHistory);
+      const starter = firstReading?.phase === 'ready' ? STARTER_JOURNEYS.find(s => s.key === firstReading.starterKey) : null;
+      return starter ? { kind: 'starter' as const, starter } : null;
+    },
+    [journey, journeyHistory, firstReading],
   );
   const [translation] = useTranslation();
-  const [notificationHomeEngaged, setNotificationHomeEngaged] = useState(false);
   // The reflection, once generated, is cached. The × minimizes it (collapsed=true)
   // rather than deleting it, so tapping "Reflect on this" again brings the same
   // text back instead of spending another AI call.
@@ -366,6 +372,12 @@ export default function HomeScreen() {
   async function beginSuggested(suggestion: NextJourneySuggestion) {
     if (suggestion.kind === 'starter') {
       try {
+        if (firstReading?.phase === 'ready' && firstReading.starterKey === suggestion.starter.key) {
+          const route = await openFirstReading(user?.id ?? null, isSignedIn, true);
+          await primeJourneySnapshot();
+          router.push(route as never);
+          return;
+        }
         await startStarter(suggestion.starter.key);
         router.push('/journey/0');
       } catch {
@@ -435,8 +447,6 @@ export default function HomeScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        onScrollEndDrag={() => setNotificationHomeEngaged(true)}
-        onMomentumScrollEnd={() => setNotificationHomeEngaged(true)}
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 120 }]}
       >
         {/* ── 1 · Greeting (bare type) + streak satellite ── */}
@@ -581,9 +591,6 @@ export default function HomeScreen() {
         details={streakDetails}
       />
 
-      {/* Warm, once-only invitation to enable the daily verse — appears after the
-          reader has saved something or finished a journey day. */}
-      <NotificationPrePrime homeEngaged={notificationHomeEngaged} />
     </KeyboardAvoidingView>
   );
 }

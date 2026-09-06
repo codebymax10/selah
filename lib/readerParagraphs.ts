@@ -47,6 +47,27 @@ export type ReaderBlock =
 
 export type HeadingLevel = 'section' | 'major' | 'ref' | 'minor' | 'title';
 
+/** Slice an already-structured chapter without detaching its section headings. */
+export function sliceReaderBlocks(
+  blocks: readonly ReaderBlock[],
+  range: { start: number; end: number } | null,
+): ReaderBlock[] {
+  if (!range) return [];
+  const inRange = (run: ReaderRun) => run.verse >= range.start && run.verse <= range.end;
+  return blocks.filter((block, i) => {
+    if (block.kind === 'prose' || block.kind === 'poetry') return block.runs.some(inRange);
+    // Keep furniture only when in-range text follows before another section.
+    for (let j = i + 1; j < blocks.length; j++) {
+      const next = blocks[j];
+      if (next.kind === 'prose' || next.kind === 'poetry') return next.runs.some(inRange);
+      if (next.kind === 'heading' && !next.attached) return false;
+    }
+    return false;
+  }).map(block => (block.kind === 'prose' || block.kind === 'poetry')
+    ? { ...block, runs: block.runs.filter(inRange) }
+    : block);
+}
+
 const MIN_VERSES = 3;
 const MAX_VERSES = 8;
 
