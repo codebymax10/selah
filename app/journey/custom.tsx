@@ -29,6 +29,7 @@ import Animated, {
 import { usePinScrollToEnd, useScreenKeyboardLift, useScreenKeyboardPad } from '@/lib/keyboardPad';
 import WrapText from '@/components/WrapText';
 import { useJourney } from '@/lib/useJourney';
+import { track } from '@/lib/analytics';
 import { dayReference, type Journey } from '@/lib/journey/types';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
@@ -156,6 +157,7 @@ export default function CustomJourneyScreen() {
     setMode({ kind: 'generating' });
     try {
       const journey = await buildCustom({ focus: text, previousTitle });
+      track('custom_journey_generated', { day_count: journey.days.length });
       setMode({ kind: 'reveal', journey });
     } catch (e) {
       setMode({ kind: 'error', message: e instanceof Error ? e.message : 'Could not shape your journey. Please try again.' });
@@ -188,6 +190,7 @@ export default function CustomJourneyScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     withReplaceGuard(() => {
       commit(journey);
+      track('custom_journey_started', { day_count: journey.days.length });
       // Collapse the journey flow (this composer, the chooser behind it, and any
       // open day behind "Start a different journey") back to the root before
       // opening Day 1, so the back chevron returns Home — not a stale plan page.

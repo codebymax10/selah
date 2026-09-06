@@ -33,13 +33,17 @@ import WrapText from '@/components/WrapText';
 import { PRIVACY_POLICY_URL, TERMS_OF_USE_URL } from '@/constants/legalUrls';
 import { usePinScrollToEnd, useScreenKeyboardLift } from '@/lib/keyboardPad';
 import {
+  clearOnboardingDraft,
   completeStagedOnboarding,
+  readOnboardingDraft,
   readOnboardingProfile,
   stageOnboardingProfile,
+  writeOnboardingDraft,
   type CurrentNeed,
   type ExperienceLevel,
   type JoinReason,
 } from '@/lib/useOnboardingProfile';
+import { draftResumeStep } from '@/lib/onboardingDraft';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { recommendFirstReading } from '@/lib/firstReadingRecommendation';
@@ -48,6 +52,9 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 import { setPersonProperties, track } from '@/lib/analytics';
 
 const BACKGROUND_TEXTURE = require('../assets/images/home-parchment-bg.png');
+// Buttons follow the reader's text size up to this cap; the box grows with
+// the label (minHeight, not height) so nothing clips.
+const BUTTON_FONT_SCALE_MAX = 2;
 const IS_ANDROID = Platform.OS === 'android';
 const STEP_EASING = Easing.out(Easing.cubic);
 const STEP_ENTERING = FadeIn.duration(200)
@@ -201,21 +208,52 @@ export default function OnboardingScreen() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [shapedPathKey, setShapedPathKey] = useState<string | null>(null);
 
+  // Resume after a force-close. A staged profile (they reached the sign-in
+  // step) wins; otherwise the answers-in-progress draft puts them back on the
+  // step they were on. Draft writes wait until this has settled so an empty
+  // first render can't overwrite what's on disk.
+  const draftHydrated = useRef(false);
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([readFirstReading(), readOnboardingProfile()]).then(([reading, profile]) => {
-      if (cancelled || reading?.phase !== 'pending' || !profile) return;
-      setName(profile.name);
-      setReason(profile.reason);
-      setNeeds(profile.needs);
-      setExperience(profile.experience);
-      setCustomReason(profile.customReason ?? '');
-      setCustomNeed(profile.customNeed ?? '');
-      setReadingChoice(reading.choice);
-      setStep(6);
-    }).catch(() => {});
+    void Promise.all([readFirstReading(), readOnboardingProfile(), readOnboardingDraft()])
+      .then(([reading, profile, draft]) => {
+        if (cancelled) return;
+        if (reading?.phase === 'pending' && profile) {
+          setName(profile.name);
+          setReason(profile.reason);
+          setNeeds(profile.needs);
+          setExperience(profile.experience);
+          setCustomReason(profile.customReason ?? '');
+          setCustomNeed(profile.customNeed ?? '');
+          setReadingChoice(reading.choice);
+          setStep(6);
+          return;
+        }
+        const resumeStep = draftResumeStep(draft);
+        if (draft && resumeStep !== null) {
+          setName(draft.name);
+          setReason(draft.reason);
+          setNeeds(draft.needs);
+          setExperience(draft.experience);
+          setCustomReason(draft.customReason);
+          setCustomNeed(draft.customNeed);
+          setReadingChoice(draft.readingChoice);
+          setStep(resumeStep);
+          track('onboarding_resumed', { step_index: resumeStep });
+        }
+      })
+      .catch(() => {})
+      .finally(() => { draftHydrated.current = true; });
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (!draftHydrated.current || returningSignIn || step > 5) return;
+    void writeOnboardingDraft({
+      version: 1, step, name, reason, needs, experience, customReason, customNeed, readingChoice,
+      updatedAt: Date.now(),
+    });
+  }, [step, name, reason, needs, experience, customReason, customNeed, readingChoice, returningSignIn]);
 
   const reveal = useSharedValue(0);
   const progressValue = useSharedValue(1 / TOTAL_STEPS);
@@ -454,6 +492,7 @@ export default function OnboardingScreen() {
         return;
       }
       await completeStagedOnboarding();
+      await clearOnboardingDraft();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       if (!returningSignIn) {
         track('onboarding_completed', { auth_method: provider, join_reason: reason ?? 'unknown', experience: experience ?? 'unknown', flow_version: 'first_reading_v1' });
@@ -487,6 +526,7 @@ export default function OnboardingScreen() {
         return;
       }
       await completeStagedOnboarding();
+      await clearOnboardingDraft();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       if (!returningSignIn) {
         track('onboarding_completed', { auth_method: 'guest', join_reason: reason ?? 'unknown', experience: experience ?? 'unknown', flow_version: 'first_reading_v1' });
@@ -814,7 +854,7 @@ export default function OnboardingScreen() {
                   {pendingAuth === 'guest' ? (
                     <SelahSpinner size={20} color={p.ink4} />
                   ) : (
-                    <Text style={[styles.guestText, { color: p.ink4 }]}>Continue as guest</Text>
+                    <WrapText text="Continue as guest" style={[styles.guestText, { color: p.ink4 }]} maxFontSizeMultiplier={BUTTON_FONT_SCALE_MAX} />
                   )}
                 </Pressable>
               </View>
@@ -836,11 +876,11 @@ export default function OnboardingScreen() {
                   { backgroundColor: p.ctaFill, borderColor: p.accentBorder, opacity: pressed ? 0.6 : 1 },
                 ]}
               >
-                <Text style={[styles.ctaButtonText, { color: p.accent }]}>{ctaLabel}</Text>
+                <WrapText text={ctaLabel} style={[styles.ctaButtonText, { color: p.accent }]} maxFontSizeMultiplier={BUTTON_FONT_SCALE_MAX} />
                 <Ionicons name="arrow-forward" size={16} color={p.accent} />
               </Pressable>
               <Pressable accessibilityRole="button" onPress={() => { setReturningSignIn(true); setReadingChoice('explore'); setStep(6); }} style={({ pressed }) => [styles.welcomeSignIn, { opacity: pressed ? 0.55 : 1 }]}>
-                <Text style={[styles.welcomeSignInText, { color: p.ink4 }]}>Already have an account? Sign in</Text>
+                <WrapText text="Already have an account? Sign in" style={[styles.welcomeSignInText, { color: p.ink4 }]} maxFontSizeMultiplier={BUTTON_FONT_SCALE_MAX} />
               </Pressable>
             </Animated.View>
           ) : step === 5 ? (
@@ -859,11 +899,11 @@ export default function OnboardingScreen() {
                   },
                 ]}
               >
-                <Text style={[styles.ctaFilledText, { color: p.onCtaSolid }]}>{ctaLabel}</Text>
-                <Text style={[styles.ctaFilledArrow, { color: p.onCtaSolid }]}>→</Text>
+                <WrapText text={ctaLabel} style={[styles.ctaFilledText, { color: p.onCtaSolid }]} maxFontSizeMultiplier={BUTTON_FONT_SCALE_MAX} />
+                <Text style={[styles.ctaFilledArrow, { color: p.onCtaSolid }]} maxFontSizeMultiplier={BUTTON_FONT_SCALE_MAX}>→</Text>
               </Pressable>
               <Pressable accessibilityRole="button" disabled={saving} onPress={() => chooseReading('explore')} style={({ pressed }) => [styles.welcomeSignIn, { opacity: pressed ? 0.55 : 1 }]}>
-                <Text style={[styles.welcomeSignInText, { color: p.ink4 }]}>Explore Selah instead</Text>
+                <WrapText text="Explore Selah instead" style={[styles.welcomeSignInText, { color: p.ink4 }]} maxFontSizeMultiplier={BUTTON_FONT_SCALE_MAX} />
               </Pressable>
             </Animated.View>
           ) : (
@@ -880,7 +920,7 @@ export default function OnboardingScreen() {
                 },
               ]}
             >
-              <Text style={[styles.ctaButtonText, { color: p.accent }]}>{ctaLabel}</Text>
+              <WrapText text={ctaLabel} style={[styles.ctaButtonText, { color: p.accent }]} maxFontSizeMultiplier={BUTTON_FONT_SCALE_MAX} />
               <Ionicons name="arrow-forward" size={16} color={p.accent} />
             </Pressable>
           )}
@@ -1029,7 +1069,7 @@ function OnboardingAuthButton({
       ) : (
         <>
           <Ionicons name={icon} size={18} color={featured ? p.accent : p.ink2} />
-          <Text style={[styles.authButtonText, { color: featured ? p.accent : p.ink2 }]}>{label}</Text>
+          <WrapText text={label} style={[styles.authButtonText, { color: featured ? p.accent : p.ink2 }]} maxFontSizeMultiplier={BUTTON_FONT_SCALE_MAX} />
         </>
       )}
     </Pressable>
@@ -1356,7 +1396,9 @@ const styles = StyleSheet.create({
     marginTop: 34,
   },
   authButton: {
-    height: 54,
+    minHeight: 54,
+    paddingVertical: 12,
+    paddingHorizontal: 18,
     borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
@@ -1370,9 +1412,11 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     letterSpacing: 0.1,
     includeFontPadding: false,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   guestLink: {
-    alignSelf: 'center',
+    alignSelf: 'stretch',
     minHeight: 30,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -1384,7 +1428,7 @@ const styles = StyleSheet.create({
   // explore): clear air under the button, a step quieter so it reads as an
   // aside rather than a second CTA.
   welcomeSignIn: {
-    alignSelf: 'center',
+    alignSelf: 'stretch',
     minHeight: 30,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -1396,12 +1440,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 18,
     letterSpacing: 0.1,
+    textAlign: 'center',
   },
   guestText: {
     fontFamily: 'Newsreader_400Regular_Italic',
     fontSize: 15,
     lineHeight: 20,
     letterSpacing: 0.1,
+    textAlign: 'center',
   },
   authError: {
     fontFamily: 'Newsreader_400Regular_Italic',
@@ -1435,7 +1481,8 @@ const styles = StyleSheet.create({
   },
   ctaButton: {
     alignSelf: 'center',
-    height: 52,
+    minHeight: 52,
+    paddingVertical: 12,
     paddingHorizontal: 40,
     borderRadius: 26,
     borderWidth: StyleSheet.hairlineWidth,
@@ -1450,6 +1497,8 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     letterSpacing: 0.1,
     includeFontPadding: false,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   ctaFilled: {
     alignSelf: 'center',
@@ -1457,7 +1506,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 9,
-    height: 52,
+    minHeight: 52,
+    paddingVertical: 12,
     paddingHorizontal: 38,
     borderRadius: 26,
     shadowOpacity: 0.18,
@@ -1468,8 +1518,11 @@ const styles = StyleSheet.create({
   ctaFilledText: {
     fontFamily: 'Newsreader_500Medium',
     fontSize: 17,
+    lineHeight: 21,
     letterSpacing: 0.2,
     includeFontPadding: false,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   ctaFilledArrow: {
     fontFamily: 'Newsreader_400Regular',

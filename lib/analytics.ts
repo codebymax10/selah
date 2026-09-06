@@ -14,6 +14,7 @@ import type { NotificationValueMoment } from '@/lib/notifications/primePromptEli
 type EventProps = {
   // Activation + conversion
   onboarding_step_viewed: { step: string; step_index: number };
+  onboarding_resumed: { step_index: number };
   onboarding_completed: { auth_method: 'apple' | 'google' | 'guest'; join_reason: string; experience: string; flow_version?: 'first_reading_v1' };
   onboarding_reading_chosen: { starter_key: string; choice: 'read' | 'explore' };
   onboarding_reading_started: { starter_key: string };
@@ -54,6 +55,10 @@ type EventProps = {
   // Journeys
   journey_started: { starter_key: string; day_count: number };
   custom_journey_tapped: { signed_in: boolean };
+  /** The AI returned a usable custom plan (the reader is now on the preview). */
+  custom_journey_generated: { day_count: number };
+  /** The reader tapped Begin on a custom plan — the custom twin of journey_started. */
+  custom_journey_started: { day_count: number };
   journey_day_completed: { day_index: number; day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };
   journey_passage_read: { day_index: number; extra: boolean };
   journey_completed: { day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };

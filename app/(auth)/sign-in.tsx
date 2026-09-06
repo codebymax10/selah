@@ -28,6 +28,10 @@ import { useGate } from '@/lib/GateContext';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { setPersonProperties, track } from '@/lib/analytics';
 
+// Buttons follow the reader's text size up to this cap; the box grows with
+// the label (minHeight, not height) so nothing clips.
+const BUTTON_FONT_SCALE_MAX = 2;
+
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = { duration: 560, easing: Easing.out(Easing.cubic) };
 
@@ -186,7 +190,7 @@ export default function SignInScreen() {
             {pending === 'guest' ? (
               <SelahSpinner size={20} color={p.ink4} />
             ) : (
-              <Text style={[styles.guestText, { color: p.ink4 }]}>Continue as guest</Text>
+              <WrapText text="Continue as guest" style={[styles.guestText, { color: p.ink4 }]} maxFontSizeMultiplier={BUTTON_FONT_SCALE_MAX} />
             )}
           </Pressable>
         </Animated.View>
@@ -250,7 +254,7 @@ function AuthButton({
       ) : (
         <>
           <Ionicons name={icon} size={18} color={featured ? p.accent : p.ink2} />
-          <Text style={[styles.authButtonText, { color: featured ? p.accent : p.ink2 }]}>{label}</Text>
+          <WrapText text={label} style={[styles.authButtonText, { color: featured ? p.accent : p.ink2 }]} maxFontSizeMultiplier={BUTTON_FONT_SCALE_MAX} />
         </>
       )}
     </Pressable>
@@ -330,7 +334,9 @@ const styles = StyleSheet.create({
     marginTop: 40,
   },
   authButton: {
-    height: 54,
+    minHeight: 54,
+    paddingVertical: 12,
+    paddingHorizontal: 18,
     borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
@@ -344,9 +350,11 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     letterSpacing: 0.1,
     includeFontPadding: false,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   guestLink: {
-    alignSelf: 'center',
+    alignSelf: 'stretch',
     minHeight: 30,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -359,6 +367,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
     letterSpacing: 0.1,
+    textAlign: 'center',
   },
   authError: {
     fontFamily: 'Newsreader_400Regular_Italic',
