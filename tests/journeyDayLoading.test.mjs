@@ -38,6 +38,8 @@ function fixture({ authored = false } = {}) {
     '@/lib/useSafeInsets': { useSafeInsets: () => ({ top: 0, bottom: 0 }) },
     '@/lib/notifications/NotificationPrimeProvider': { useNotificationPrime: () => noop },
     '@/lib/analytics': { track: noop }, '@/lib/reviewPrompt': { maybeAskForReview: noop },
+    '@/lib/firstReading': { useFirstReading: () => ({ firstReading: null }), writeFirstReading: async () => {} },
+    '@/lib/useJourneyPosition': { useJourneyPosition: () => ({}) },
     '@/components/SelahSpinner': 'Spinner', '@/components/WrapText': 'WrapText',
     '@/modules/liquid-glass': { NativeTabBar: { setVisible: noop } },
     '@/lib/useJourney': { useJourney: () => ({ active, history: [], loading: false,

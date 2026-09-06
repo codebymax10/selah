@@ -1,3 +1,6 @@
+import { useFirstReading, writeFirstReading } from '@/lib/firstReading';
+import { useJourneyPosition } from '@/lib/useJourneyPosition';
+import { useAuth } from '@/lib/AuthContext';
 import { useNotificationPrime } from '@/lib/notifications/NotificationPrimeProvider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '@/lib/analytics';
@@ -175,6 +178,12 @@ export default function JourneyDayScreen() {
   const p = palette[scheme];
   const insets = useSafeInsets();
   const router = useRouter();
+  const { firstReading } = useFirstReading();
+  const { authHandoff, completeAuthHandoff } = useAuth();
+  function leaveReading() {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)');
+  }
   const triggerNotificationPrime = useNotificationPrime();
   const params = useLocalSearchParams<{ day: string }>();
   // The day thread switches days IN PLACE — the content updates on this same
@@ -198,6 +207,13 @@ export default function JourneyDayScreen() {
 
   const journey = sealedJourney ?? active;
   const day: JourneyDay | undefined = journey?.days[dayIndex];
+  const isFirstReadingDay = firstReading?.phase === 'reading' && firstReading.journeyId === journey?.id && dayIndex === 0;
+  useEffect(() => {
+    if (!authHandoff || journeyLoading) return;
+    let second: number | undefined;
+    const first = requestAnimationFrame(() => { second = requestAnimationFrame(completeAuthHandoff); });
+    return () => { cancelAnimationFrame(first); if (second !== undefined) cancelAnimationFrame(second); };
+  }, [authHandoff, journeyLoading, completeAuthHandoff]);
 
   // The passage the day on screen points to. Verses are tagged with this key so a
   // day switch — which moves `day` one render ahead of the fetch that refills the
@@ -467,12 +483,12 @@ export default function JourneyDayScreen() {
   }, [passageText, day, explaining, explainError, runExplain]);
 
   const mainRef = useRef<ScrollView>(null);
+  const readingPosition = useJourneyPosition(journey ? `${journey.id}:day:${dayIndex}` : null, mainRef);
   function goToDay(i: number) {
     closeDayMenu();
     if (i === dayIndex) return;
     Haptics.selectionAsync();
-    // jump back to the top so the new day reads from its opening, then swap
-    mainRef.current?.scrollTo({ y: 0, animated: false });
+    // The position hook restores this day, or starts it at the top.
     setDayIndex(i);
   }
 
@@ -529,10 +545,15 @@ export default function JourneyDayScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     // Already sealed — slip back without a second celebration.
     if (day.completed) {
-      router.back();
+      leaveReading();
       return;
     }
     setCompleting(true);
+    if (isFirstReadingDay) {
+      if (journey.starterKey) track('onboarding_reading_completed', { starter_key: journey.starterKey });
+      // The onboarding hand-off ends here; the seal itself is the ordinary one.
+      if (firstReading) void writeFirstReading({ ...firstReading, phase: 'finished' }).catch(() => {});
+    }
     // Whether sealing THIS day finishes the whole journey (days can complete out
     // of order via the day picker, so "last index" isn't the test) — the same
     // check markDayComplete uses to graduate.
@@ -614,7 +635,7 @@ export default function JourneyDayScreen() {
         <StatusBar style={p.statusBar} />
         <Ground />
         <Text style={[styles.missing, { color: p.bone2 }]}>This day isn’t available.</Text>
-        <Pressable onPress={() => router.back()} hitSlop={10}>
+        <Pressable onPress={leaveReading} hitSlop={10}>
           <Text style={[styles.missingBack, { color: p.gilt }]}>Go back</Text>
         </Pressable>
       </View>
@@ -633,7 +654,7 @@ export default function JourneyDayScreen() {
       <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
         <View style={styles.chromeRow}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={leaveReading}
             hitSlop={14}
             style={({ pressed }) => [styles.chromeBtn, { opacity: pressed ? 0.4 : 1 }]}
           >
@@ -670,6 +691,9 @@ export default function JourneyDayScreen() {
       <View style={styles.scrollArea}>
       <ScrollView
         ref={mainRef}
+        onScroll={readingPosition.onScroll}
+        onContentSizeChange={readingPosition.onContentSizeChange}
+        scrollEventThrottle={100}
         style={styles.scrollArea}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]}
@@ -751,7 +775,7 @@ export default function JourneyDayScreen() {
           >
             <Ionicons name="checkmark" size={15} color={p.gilt} />
             <Text style={[styles.completeText, { color: p.gilt }]}>
-              {day.completed ? completedLabel(day.completedAt) : 'MARK DAY COMPLETE'}
+              {day.completed ? completedLabel(day.completedAt) : isFirstReadingDay ? 'FINISH TODAY' : 'MARK DAY COMPLETE'}
             </Text>
           </Pressable>
         </Animated.View>
@@ -839,7 +863,7 @@ export default function JourneyDayScreen() {
               </Animated.View>
             </View>
             <Animated.View style={[styles.celTextWrap, sealTextStyle]}>
-              <Text style={[styles.celTitle, { color: p.bone }]}>
+              <Text style={[styles.celTitle, { color: p.bone, textAlign: 'center' }]}>
                 {completingJourney ? 'Journey complete' : 'Day complete'}
               </Text>
               <Text style={[styles.celMeta, { color: p.gilt }]} numberOfLines={1}>
@@ -895,7 +919,7 @@ function ExplanationBlock({
   onRetry: () => void;
 }) {
   return (
-    <View>
+    <View accessible={!!text} accessibilityRole={text ? 'text' : undefined} accessibilityLabel={text}>
       {text ? (
         <WrapText text={text} style={[styles.explanation, { color: p.bone }]} />
       ) : loading ? (

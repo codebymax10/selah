@@ -100,7 +100,7 @@ export default function JourneyCard({
 }: Props) {
   const C = usePal();
   const showInvite = !active;
-  const showNext = !active && hasHistory && !!suggestion && !!onBeginSuggested;
+  const showNext = !active && !!suggestion && !!onBeginSuggested;
 
   // With an active plan, the eyebrow carries the plan's own name; without one it
   // keeps the "your journey" framing for the invite states.
@@ -202,7 +202,7 @@ function ActiveBody({
   const done = completedCount(journey);
   const idx = currentDayIndex(journey);
   const day = journey.days[idx];
-  const dayLabel = done === 0 ? 'Begin today’s reading' : 'Continue reading';
+  const dayLabel = done === 0 ? 'Continue your reading' : 'Continue reading';
   // The plan name now lives in the card's eyebrow, so the meta is just position.
   const meta = `DAY ${idx + 1} OF ${total}`;
 

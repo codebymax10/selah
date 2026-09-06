@@ -2,6 +2,7 @@ import { warmChapterFromDisk } from '@/lib/bibleApi';
 import { primeAskHistorySnapshot } from '@/lib/useAskHistory';
 import { primeReaderSettingsSnapshot } from '@/lib/useBibleReaderSettings';
 import { primeJourneySnapshot } from '@/lib/useJourney';
+import { primeFirstReadingSnapshot } from '@/lib/firstReading';
 import { primeLastReadSnapshot } from '@/lib/useLastRead';
 import { primeLibrarySnapshot } from '@/lib/useLibrary';
 import { primeOnboardingProfileSnapshot } from '@/lib/useOnboardingProfile';
@@ -24,6 +25,7 @@ export async function primeLocalDataSnapshots(): Promise<void> {
     primeOnboardingProfileSnapshot(),
     primeJourneySnapshot(),
     primeActiveDaySnapshot(),
+    primeFirstReadingSnapshot(),
   ]);
 
   // One-time hand-off from the retired reader Theme toggle into the app-wide

@@ -80,6 +80,7 @@ import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
 import type { ScriptureSourcePayload } from '@/lib/openRouterProxy';
 import { consumeVerseTarget, type VerseTarget } from '@/lib/verseTarget';
+import { useJourneyPosition } from '@/lib/useJourneyPosition';
 import { consumeJourneyReading, isJourneyReadingChapter, journeyReadingRange, setJourneyReadingResult, type JourneyReadingSession } from '@/lib/journeyReading';
 import { passageReadKey, type JourneyMark } from '@/lib/journey/types';
 import { setAndroidTabBarVisible } from '@/lib/androidTabBarVisibility';
@@ -1220,6 +1221,10 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   const headerCollapsedRef = useRef(false);
 
   const scrollRef = useRef<FlatList<BibleVerse | ReaderBlock>>(null);
+  const focusedReadingRef = useRef<ScrollView>(null);
+  const passagePosition = useJourneyPosition(journeyReading && focusRange
+    ? `${journeyReading.journeyId}:passage:${journeyReading.dayIndex}:${bookId}:${chapter}:${focusRange.start}-${focusRange.end}:${translation}`
+    : null, focusedReadingRef);
   const lastScrollY = useRef(0);
   const tabBarShown = useRef(true);
   const setTabBarVisible = useCallback((visible: boolean, animated: boolean) => {
@@ -2323,6 +2328,10 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
         // keeps a short excerpt vertically centered (flexGrow:1 + center) while
         // letting a tall one expand and scroll instead of overflowing off-screen.
         <ScrollView
+          ref={focusedReadingRef}
+          onScroll={passagePosition.onScroll}
+          onContentSizeChange={passagePosition.onContentSizeChange}
+          scrollEventThrottle={100}
           style={styles.passageFocusScroll}
           contentContainerStyle={[styles.passageFocus, { paddingTop: headerH, paddingBottom: insets.bottom + (initialJourneyReading ? 132 : 60) }]}
           showsVerticalScrollIndicator={false}

@@ -35,8 +35,9 @@ import { useCurrentDayKey, useStreakDetails } from '@/lib/useStreak';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { scheduleUserDataSync } from '@/lib/userDataSync';
-import { useJourney } from '@/lib/useJourney';
-import { suggestNextJourney, type NextJourneySuggestion } from '@/constants/StarterJourneys';
+import { primeJourneySnapshot, useJourney } from '@/lib/useJourney';
+import { openFirstReading, useFirstReading } from '@/lib/firstReading';
+import { STARTER_JOURNEYS, suggestNextJourney, type NextJourneySuggestion } from '@/constants/StarterJourneys';
 import { prefetchChapters } from '@/lib/bibleApi';
 import JourneyCard from '@/components/JourneyCard';
 import FeelingCard from '@/components/FeelingCard';
@@ -175,13 +176,20 @@ export default function HomeScreen() {
     completeAuthHandoff,
   } = useAuth();
 
+  const { firstReading } = useFirstReading();
+
   // The hand-off after a finished journey: with no active plan and at least one
   // completed, the journey card suggests the next step — curated ordering,
   // filtered against everything already finished (newest history entry is the
   // one just completed).
   const nextSuggestion = useMemo(
-    () => (!journey && journeyHistory.length > 0 ? suggestNextJourney(journeyHistory[0], journeyHistory) : null),
-    [journey, journeyHistory],
+    () => {
+      if (journey) return null;
+      if (journeyHistory.length > 0) return suggestNextJourney(journeyHistory[0], journeyHistory);
+      const starter = firstReading?.phase === 'ready' ? STARTER_JOURNEYS.find(s => s.key === firstReading.starterKey) : null;
+      return starter ? { kind: 'starter' as const, starter } : null;
+    },
+    [journey, journeyHistory, firstReading],
   );
   const [translation] = useTranslation();
   // The reflection, once generated, is cached. The × minimizes it (collapsed=true)
@@ -364,6 +372,12 @@ export default function HomeScreen() {
   async function beginSuggested(suggestion: NextJourneySuggestion) {
     if (suggestion.kind === 'starter') {
       try {
+        if (firstReading?.phase === 'ready' && firstReading.starterKey === suggestion.starter.key) {
+          const route = await openFirstReading(user?.id ?? null, isSignedIn, true);
+          await primeJourneySnapshot();
+          router.push(route as never);
+          return;
+        }
         await startStarter(suggestion.starter.key);
         router.push('/journey/0');
       } catch {

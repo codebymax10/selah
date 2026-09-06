@@ -34,7 +34,7 @@ import { PRIVACY_POLICY_URL, TERMS_OF_USE_URL } from '@/constants/legalUrls';
 import { usePinScrollToEnd, useScreenKeyboardLift } from '@/lib/keyboardPad';
 import {
   completeStagedOnboarding,
-  EXPERIENCE_LABELS,
+  readOnboardingProfile,
   stageOnboardingProfile,
   type CurrentNeed,
   type ExperienceLevel,
@@ -42,6 +42,8 @@ import {
 } from '@/lib/useOnboardingProfile';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
+import { recommendFirstReading } from '@/lib/firstReadingRecommendation';
+import { readFirstReading, writeFirstReading } from '@/lib/firstReading';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { setPersonProperties, track } from '@/lib/analytics';
 
@@ -83,7 +85,6 @@ const NEED_CHOICES: Choice<CurrentNeed>[] = [
   { value: 'explanations', inline: 'Simple Bible explanations' },
   { value: 'verses', inline: 'Verses for my situation' },
   { value: 'reading_path', inline: 'A daily reading path' },
-  { value: 'reflection', inline: 'Reflection questions' },
   { value: 'prayer', inline: 'Help with prayer' },
   { value: 'answers', inline: 'Answers to faith questions' },
 ];
@@ -106,41 +107,24 @@ const EXPERIENCE_CHOICES: Choice<ExperienceLevel>[] = [
   },
 ];
 
-const REASON_INSIGHT: Record<Exclude<JoinReason, 'other'>, string> = {
-  understand: 'The Bible has felt hard to understand.',
-  closer: 'You want Scripture to feel less distant.',
-  habit: 'You want a rhythm you can actually keep.',
-  guidance: 'You need guidance for what you are carrying.',
-  deeper: 'You want more than quick answers.',
+// Step 5 — the reveal says, plainly, what Selah will do about each thing they
+// asked for. Only explicit choices; free text is never classified.
+// Verb phrases after "Selah will …", in the order they were chosen.
+// 'reflection' is no longer offered (the feature is gone) but stays in the
+// type so older saved profiles still parse; it can't be chosen here.
+const NEED_PROMISE: Partial<Record<CurrentNeed, string>> = {
+  explanations: 'explain each passage in plain words',
+  verses: 'find verses for what you are facing',
+  reading_path: 'give you one short reading each day',
+  prayer: 'help you pray in ordinary words',
+  answers: 'answer your questions about faith from the Bible itself',
+  other: 'stay close to what you named',
 };
 
-const REASON_FOCUS: Record<Exclude<JoinReason, 'other'>, string> = {
-  understand: 'Clear Bible understanding',
-  closer: 'Feeling closer to God',
-  habit: 'A steady reading rhythm',
-  guidance: 'Wisdom for daily life',
-  deeper: 'A deeper walk with God',
-};
-
-// Verb phrases that read after "Selah …" in the overview body.
-const NEED_PROMISE: Record<Exclude<CurrentNeed, 'other'>, string> = {
-  explanations: 'makes every passage plain',
-  verses: 'brings you verses for exactly what you’re facing',
-  reading_path: 'gives you one small reading a day',
-  reflection: 'asks the question that makes it stick',
-  prayer: 'turns what you read into prayer',
-  answers: 'takes your hardest questions seriously',
-};
-
-// Compact labels for the "WHAT YOU ASKED FOR" line — every selected need shows.
-const NEED_SHORT: Record<Exclude<CurrentNeed, 'other'>, string> = {
-  explanations: 'Plain-word explanations',
-  verses: 'Verses for your situation',
-  reading_path: 'One small reading a day',
-  reflection: 'Room to reflect',
-  prayer: 'Words for prayer',
-  answers: 'Honest answers',
-};
+function joinPromises(items: string[]) {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
 
 const palette = {
   light: {
@@ -187,16 +171,6 @@ const palette = {
 
 type Pal = (typeof palette)[keyof typeof palette];
 
-function capFirst(s: string): string {
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
-}
-
-// Free-text answers land in styled copy — trim and drop trailing punctuation
-// so a sentence like "I want peace." doesn't render as `"I want peace.".`
-function tidyCustom(s: string): string {
-  return capFirst(s.trim().replace(/[.!?…\s]+$/u, ''));
-}
-
 export default function OnboardingScreen() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
@@ -214,6 +188,8 @@ export default function OnboardingScreen() {
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
 
   const [step, setStep] = useState(0);
+  const [readingChoice, setReadingChoice] = useState<'read' | 'explore'>('read');
+  const [returningSignIn, setReturningSignIn] = useState(false);
   const [name, setName] = useState('');
   const [reason, setReason] = useState<JoinReason | null>(null);
   const [needs, setNeeds] = useState<CurrentNeed[]>([]);
@@ -224,6 +200,22 @@ export default function OnboardingScreen() {
   const [pendingAuth, setPendingAuth] = useState<null | 'apple' | 'google' | 'guest'>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [shapedPathKey, setShapedPathKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([readFirstReading(), readOnboardingProfile()]).then(([reading, profile]) => {
+      if (cancelled || reading?.phase !== 'pending' || !profile) return;
+      setName(profile.name);
+      setReason(profile.reason);
+      setNeeds(profile.needs);
+      setExperience(profile.experience);
+      setCustomReason(profile.customReason ?? '');
+      setCustomNeed(profile.customNeed ?? '');
+      setReadingChoice(reading.choice);
+      setStep(6);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   const reveal = useSharedValue(0);
   const progressValue = useSharedValue(1 / TOTAL_STEPS);
@@ -255,10 +247,13 @@ export default function OnboardingScreen() {
   // iOS: the KeyboardAvoidingView already lifts the footer above the keyboard,
   // so the home-indicator inset it normally clears becomes dead space between
   // the button and the keys — fold it away as the keyboard rises.
+  // Welcome carries the sign-in line beneath its button, so it sits lower to
+  // keep the button itself from floating too high above the home indicator.
+  const footerBase = step === 0 || step === 5 ? 10 : 24;
   const footerPad = useAnimatedStyle(() => ({
     paddingBottom:
-      insets.bottom + 24 - (IS_ANDROID ? 0 : Math.min(keyboardHeight.value, insets.bottom)),
-  }));
+      insets.bottom + footerBase - (IS_ANDROID ? 0 : Math.min(keyboardHeight.value, insets.bottom)),
+  }), [footerBase, insets.bottom]);
   usePinScrollToEnd(keyboardHeight, scrollRef);
   // iOS scrolls only far enough to reveal the focused input, leaving the rule
   // beneath it under the keyboard; the custom fields are the last thing in the
@@ -369,6 +364,7 @@ export default function OnboardingScreen() {
   }
 
   function goBack() {
+    if (returningSignIn) { setReturningSignIn(false); setStep(0); return; }
     if (step === 0 || saving) return;
     Keyboard.dismiss();
     resetScroll();
@@ -396,9 +392,16 @@ export default function OnboardingScreen() {
   }
 
   async function stagePath() {
+    if (returningSignIn) return;
     if (!reason || !experience || needs.length === 0) {
       throw new Error('Your path is missing a few details. Please go back and finish setup.');
     }
+    const recommendation = recommendFirstReading({ reason, experience, needs });
+    const previous = await readFirstReading();
+    await writeFirstReading({
+      version: 1, starterKey: recommendation.starter.key, choice: readingChoice,
+      phase: 'pending', createdAt: previous?.phase === 'pending' ? previous.createdAt : Date.now(),
+    });
     await stageOnboardingProfile({
       name,
       reason,
@@ -445,10 +448,17 @@ export default function OnboardingScreen() {
       // matching React veil above profile handoff and routing until Home is
       // ready; opening or cancelling the provider never covers this page.
       beginAuthHandoff();
+      if (returningSignIn && !(await readOnboardingProfile())) {
+        setReturningSignIn(false);
+        setStep(1);
+        return;
+      }
       await completeStagedOnboarding();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      track('onboarding_completed', { auth_method: provider, join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
-      setPersonProperties({ name: name.trim(), join_reason: reason ?? 'unknown', experience: experience ?? 'unknown', auth_provider: provider });
+      if (!returningSignIn) {
+        track('onboarding_completed', { auth_method: provider, join_reason: reason ?? 'unknown', experience: experience ?? 'unknown', flow_version: 'first_reading_v1' });
+        setPersonProperties({ name: name.trim(), join_reason: reason ?? 'unknown', experience: experience ?? 'unknown', auth_provider: provider });
+      }
       completeOnboarding();
       continueHandoff = true;
     } catch (e) {
@@ -471,10 +481,17 @@ export default function OnboardingScreen() {
       await stagePath();
       beginAuthHandoff();
       await continueAsGuest();
+      if (returningSignIn && !(await readOnboardingProfile())) {
+        setReturningSignIn(false);
+        setStep(1);
+        return;
+      }
       await completeStagedOnboarding();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      track('onboarding_completed', { auth_method: 'guest', join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
-      setPersonProperties({ name: name.trim(), join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
+      if (!returningSignIn) {
+        track('onboarding_completed', { auth_method: 'guest', join_reason: reason ?? 'unknown', experience: experience ?? 'unknown', flow_version: 'first_reading_v1' });
+        setPersonProperties({ name: name.trim(), join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
+      }
       track('guest_session_started', { screen: 'onboarding' });
       completeOnboarding();
       continueHandoff = true;
@@ -487,41 +504,25 @@ export default function OnboardingScreen() {
     }
   }
 
-  const overview = useMemo(() => {
-    if (!reason || !experience || needs.length === 0) return null;
-    const customReasonText = tidyCustom(customReason);
-    const customNeedText = tidyCustom(customNeed);
+  const recommendation = useMemo(() => reason && experience && needs.length
+    ? recommendFirstReading({ reason, experience, needs }) : null, [reason, experience, needs]);
 
-    // Their own words become the focus itself — shown once, never spliced
-    // into a sentence where free text breaks the grammar.
-    const reasonInsight = reason === 'other' ? 'What you named matters.' : REASON_INSIGHT[reason];
-    const reasonFocus =
-      reason === 'other' ? customReasonText || 'What you named' : REASON_FOCUS[reason];
+  // One calm paragraph: why this reading (from their answers), then what Selah
+  // will do about each thing they asked for, in their order.
+  const revealParagraph = useMemo(() => {
+    if (!recommendation) return '';
+    const promises = needs.flatMap(n => NEED_PROMISE[n] ?? []);
+    return `${recommendation.why} Along the way, Selah will ${joinPromises(promises)}.`;
+  }, [needs, recommendation]);
 
-    // Promise back what they picked, in the order they picked it. Two reads
-    // as one confident sentence; a third would turn it into a list, so the
-    // "asked for" line below carries the full set.
-    const promised = needs.filter(n => n !== 'other').map(n => NEED_PROMISE[n]).slice(0, 2);
-    const promise = promised.length
-      ? `Selah ${promised.join(' and ')}.`
-      : 'Selah stays close to what you named.';
+  function chooseReading(choice: 'read' | 'explore') {
+    if (!recommendation || saving) return;
+    setReadingChoice(choice);
+    track('onboarding_reading_chosen', { starter_key: recommendation.starter.key, choice });
+    goNext();
+  }
 
-    const asked = needs.map(n =>
-      n === 'other' ? customNeedText || 'What you named' : NEED_SHORT[n],
-    );
-
-    return {
-      title: `${name.trim()}, this is where Selah helps.`,
-      body: `${reasonInsight} ${promise}`,
-      focus: [
-        { label: 'YOUR FOCUS', value: reasonFocus },
-        { label: 'WHAT YOU ASKED FOR', value: asked.join('  ·  ') },
-        { label: 'BUILT FOR', value: EXPERIENCE_LABELS[experience] },
-      ],
-    };
-  }, [customNeed, customReason, experience, name, needs, reason]);
-
-  const ctaLabel = step === 0 ? 'Begin' : step === 5 ? 'Begin Your Journey' : 'Continue';
+  const ctaLabel = step === 0 ? 'Begin' : step === 5 ? 'Start today’s reading' : 'Continue';
 
   return (
     <KeyboardAvoidingView
@@ -758,31 +759,28 @@ export default function OnboardingScreen() {
           {/* 5 — Personalization moment */}
           {step === 5 && building && (
             <View style={styles.center}>
-              <WrapText text="Shaping your path…" style={[styles.buildingText, { color: p.ink2 }]} />
+              <WrapText text="Finding your first reading…" style={[styles.buildingText, { color: p.ink2 }]} />
             </View>
           )}
-          {step === 5 && !building && overview && (
-            <Animated.View style={[styles.center, revealStyle]}>
-              <WrapText text={overview.title} style={[styles.journeyTitle, { color: p.ink }]} />
-              <WrapText text={overview.body} style={[styles.journeyBody, styles.centerText, { color: p.ink2 }]} />
+          {step === 5 && !building && recommendation && (
+            <Animated.View style={[styles.reveal, revealStyle]}>
+              <WrapText
+                text={`Based on what you shared, ${name.trim()}.`}
+                style={[styles.readyTitle, styles.revealTitle, { color: p.ink }]}
+              />
+              <WrapText text={revealParagraph} style={[styles.lead, styles.centerText, styles.revealBody, { color: p.ink2 }]} />
               <View style={[styles.focusRule, { backgroundColor: p.rule }]} />
-              <View style={styles.focusList}>
-                {overview.focus.map(item => (
-                  <View key={item.label} style={styles.focusItem}>
-                    <Text style={[styles.focusLabel, { color: p.ink4 }]}>{item.label}</Text>
-                    <WrapText text={item.value} style={[styles.focusValue, { color: p.ink }]} />
-                  </View>
-                ))}
-              </View>
+              <WrapText text="Your first reading" style={[styles.lead, styles.centerText, styles.revealEyebrow, { color: p.ink3 }]} />
+              <WrapText text={recommendation.starter.title} style={[styles.lead, styles.centerText, styles.revealReading, { color: p.ink }]} />
             </Animated.View>
           )}
 
           {/* 6 — Path ready */}
           {step === 6 && (
             <View style={styles.center}>
-              <WrapText text="Your path is ready." style={[styles.readyTitle, { color: p.ink }]} />
+              <WrapText text={returningSignIn ? "Welcome back." : readingChoice === 'read' ? "Your reading is ready." : "Welcome to Selah."} style={[styles.readyTitle, { color: p.ink }]} />
               <WrapText
-                text="Sign in so your readings, highlights, and reflections are always here — on any device, whenever you return."
+                text="Sign in to save your progress across devices, or continue as a guest."
                 style={[styles.lead, styles.centerText, { color: p.ink2 }]}
               />
               <View style={styles.authActions}>
@@ -841,12 +839,15 @@ export default function OnboardingScreen() {
                 <Text style={[styles.ctaButtonText, { color: p.accent }]}>{ctaLabel}</Text>
                 <Ionicons name="arrow-forward" size={16} color={p.accent} />
               </Pressable>
+              <Pressable accessibilityRole="button" onPress={() => { setReturningSignIn(true); setReadingChoice('explore'); setStep(6); }} style={({ pressed }) => [styles.welcomeSignIn, { opacity: pressed ? 0.55 : 1 }]}>
+                <Text style={[styles.welcomeSignInText, { color: p.ink4 }]}>Already have an account? Sign in</Text>
+              </Pressable>
             </Animated.View>
           ) : step === 5 ? (
             <Animated.View entering={JOURNEY_CTA_ENTERING}>
               <Pressable
                 disabled={!canContinue || saving}
-                onPress={goNext}
+                onPress={() => chooseReading('read')}
                 hitSlop={14}
                 style={({ pressed }) => [
                   styles.ctaFilled,
@@ -860,6 +861,9 @@ export default function OnboardingScreen() {
               >
                 <Text style={[styles.ctaFilledText, { color: p.onCtaSolid }]}>{ctaLabel}</Text>
                 <Text style={[styles.ctaFilledArrow, { color: p.onCtaSolid }]}>→</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" disabled={saving} onPress={() => chooseReading('explore')} style={({ pressed }) => [styles.welcomeSignIn, { opacity: pressed ? 0.55 : 1 }]}>
+                <Text style={[styles.welcomeSignInText, { color: p.ink4 }]}>Explore Selah instead</Text>
               </Pressable>
             </Animated.View>
           ) : (
@@ -1263,6 +1267,30 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     textAlign: 'center',
   },
+  // Step 5 — the reveal. Set in the same three faces as every other step
+  // (light title, regular lead, italic helper) so nothing here reads as new.
+  reveal: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+  },
+  revealTitle: {
+    fontSize: 38,
+    lineHeight: 44,
+    letterSpacing: -0.7,
+  },
+  revealBody: {
+    alignSelf: 'stretch',
+    paddingHorizontal: 4,
+    marginTop: 20,
+  },
+  revealEyebrow: {
+    alignSelf: 'stretch',
+    marginTop: 26,
+  },
+  revealReading: {
+    alignSelf: 'stretch',
+    marginTop: 0,
+  },
   journeyTitle: {
     fontFamily: 'Newsreader_300Light',
     textAlign: 'center',
@@ -1351,6 +1379,23 @@ const styles = StyleSheet.create({
     marginTop: 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  // The quiet line beneath a primary button (Welcome's sign-in, step 5's
+  // explore): clear air under the button, a step quieter so it reads as an
+  // aside rather than a second CTA.
+  welcomeSignIn: {
+    alignSelf: 'center',
+    minHeight: 30,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginTop: 16,
+    alignItems: 'center',
+  },
+  welcomeSignInText: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 14,
+    lineHeight: 18,
+    letterSpacing: 0.1,
   },
   guestText: {
     fontFamily: 'Newsreader_400Regular_Italic',

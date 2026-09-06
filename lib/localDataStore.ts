@@ -33,7 +33,8 @@ export type LocalDataArea =
   | 'notificationPreference'
   | 'notificationRhythm'
   | 'onboardingProfile'
-  | 'journey';
+  | 'journey'
+  | 'firstReading';
 
 type Listener = () => void;
 

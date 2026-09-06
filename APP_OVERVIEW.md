@@ -61,7 +61,11 @@ These answers shape the experience. They influence:
 - Recommended reading journeys
 - Custom journey ideas
 
-After onboarding, the user can sign in with Apple or Google or continue as a guest.
+The personalization reveal recommends one existing, prewritten reading plan from the user's explicit reason, needs, and Bible experience. It shows why the plan fits, today's title and preview, and two choices: **Start today's reading** or **Explore Selah instead**. It does not generate an AI plan or infer a personal struggle from free text.
+
+Apple/Google sign-in and **Continue as guest** follow that choice. Starting opens the real first day directly; exploring opens Home with the recommendation available to start later. The choice survives interrupted authentication. Returning accounts retain their existing active journey and completed history rather than having them replaced by the recommendation. A returning-user sign-in shortcut is also available on Welcome.
+
+The first day is optional and can be left at any time. Journey-day and focused-passage scroll positions are remembered locally, alongside the existing passage-read ticks and day completion. On first-day completion, the screen stays open with tomorrow's topic, **Continue to Home**, and an optional **Remind me tomorrow** button. Only that button requests notification permission; automatic reminder invitations are suppressed during the first-reading flow. Enabling reminders here starts the schedule no earlier than the following day.
 
 ## Home
 
@@ -308,7 +312,7 @@ For signed-in accounts, active dates can synchronize across devices.
 
 ## Notifications
 
-Notifications are off by default. Selah offers to enable reminders once, after the first meaningful action: finishing a journey day, closing a verse or chapter explanation, leaving a viewed Ask answer (New question or switching tabs), or saving a highlight or creating a note. The invitation appears over the current screen after the action finishes; journey completion shows it over Home after the seal. Loading, synced history, and simply opening Home do not trigger it.
+Notifications are off by default. The onboarding first reading uses the optional completion-screen reminder button described above; seeing that button counts as the one-time invitation, including when the reader leaves it alone. Outside this flow, Selah offers to enable reminders once, after the first meaningful action: finishing a journey day, closing a verse or chapter explanation, leaving a viewed Ask answer (New question or switching tabs), or saving a highlight or creating a note. The invitation appears over the current screen after the action finishes; journey completion shows it over Home after the seal. Loading, synced history, and simply opening Home do not trigger it.
 
 Users can select a morning or evening rhythm. Reminders are scheduled locally on the device and may contain:
 

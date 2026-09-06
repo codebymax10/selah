@@ -25,6 +25,7 @@ function fixture(t, { pathname: initialPath = '/bible', preference: initialPrefe
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let pathname = initialPath;
   let preference = initialPreference;
+  let firstReading = null;
   let readPreference = async () => preference;
   let onAppState;
   const tracked = [];
@@ -36,6 +37,8 @@ function fixture(t, { pathname: initialPath = '/bible', preference: initialPrefe
       addEventListener: (_event, listener) => { onAppState = listener; return { remove() {} }; },
     } },
     'expo-router': { usePathname: () => pathname, useSegments: () => ['(tabs)'] },
+    '@/lib/firstReading': { useFirstReading: () => ({ firstReading }) },
+    '@/lib/useJourney': { useJourney: () => ({ active: { id: 'first-plan' } }) },
     '@/components/NotificationPrePrime': 'Prime',
     '@/lib/analytics': { track: (event, props) => tracked.push({ event, props }) },
     '@/lib/AuthContext': { useAuth: () => ({ session: {}, loading: false }) },
@@ -52,6 +55,7 @@ function fixture(t, { pathname: initialPath = '/bible', preference: initialPrefe
   const settle = async () => { t.mock.timers.tick(700); await flush(); view.render(); };
   t.after(() => view.unmount());
   return { h, module, view, mount, trigger, prime, settle, tracked,
+    setFirstReading: next => { firstReading = next; view.render(); },
     route: next => { pathname = next; view.render(); },
     background: () => { onAppState('background'); view.render(); },
     foreground: () => { onAppState('active'); view.render(); },
@@ -162,5 +166,34 @@ test('saving while reminders are enabled does not leave an invitation waiting fo
   f.setPreference('off'); await f.settle();
   assert.equal(f.prime().visible, false);
   f.trigger('note_saved'); await f.settle();
+  assert.equal(f.prime().visible, true);
+});
+
+test('onboarding first reading drops automatic invitations instead of queuing one for Home', async t => {
+  const f = fixture(t, { pathname: '/journey/read' });
+  f.setFirstReading({ phase: 'reading', journeyId: 'first-plan' });
+  f.trigger('highlight_saved');
+  f.trigger('explanation_closed');
+  await f.settle(); assert.equal(f.prime().visible, false);
+  f.route('/');
+  await f.settle(); assert.equal(f.prime().visible, false);
+  // A later action elsewhere still follows the existing rules.
+  f.trigger('note_saved');
+  await f.settle(); assert.equal(f.prime().visible, true);
+});
+
+test('a pending first-reading handoff suppresses automatic invitations on every route', async t => {
+  const f = fixture(t);
+  f.setFirstReading({ phase: 'pending' });
+  f.trigger('note_saved');
+  await f.settle(); assert.equal(f.prime().visible, false);
+});
+
+test('the first reading\u2019s own seal is offered on Home even though the trigger fires from the reading', async t => {
+  const f = fixture(t, { pathname: '/journey/0' });
+  f.setFirstReading({ phase: 'reading', journeyId: 'first-plan' });
+  f.trigger('journey_day_completed');
+  await f.settle(); assert.equal(f.prime().visible, false);
+  f.route('/'); await f.settle();
   assert.equal(f.prime().visible, true);
 });

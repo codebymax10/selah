@@ -17,7 +17,7 @@ export type CurrentNeed =
   | 'explanations'
   | 'verses'
   | 'reading_path'
-  | 'reflection'
+  | 'reflection' // retired Sep 2026 — kept so older profiles still parse
   | 'prayer'
   | 'answers'
   | 'other';

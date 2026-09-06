@@ -9,6 +9,8 @@ import { routeRedirectTarget } from '@/lib/routeGate';
 import { readNotificationPreferenceData } from '@/lib/localDataStore';
 import { useNotificationPreference } from '@/lib/useNotificationPreference';
 import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
+import { useFirstReading } from '@/lib/firstReading';
+import { useJourney } from '@/lib/useJourney';
 import { hasSeenPrimePrompt, markPrimePromptSeen } from './primePrompt';
 import { shouldOfferNotificationPrime, type NotificationValueMoment } from './primePromptEligibility';
 
@@ -36,6 +38,19 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
   const { session, loading: authLoading } = useAuth();
   const { onboarded, guest, loading: gateLoading } = useGate();
   const pathname = usePathname();
+  const { firstReading } = useFirstReading();
+  const { active: journey } = useJourney();
+  // Two kinds of quiet during the onboarding hand-off. Before the reading has
+  // started ('pending') nothing may ask, and any moment is dropped. WHILE the
+  // first reading is open, incidental moments are still dropped, but the day's
+  // own seal fires `journey_day_completed` from that very screen and is held
+  // to surface on Home a beat later — dropping it too was why the first
+  // reader never got asked.
+  const handoffPending = firstReading?.phase === 'pending';
+  const handoffReading =
+    firstReading?.phase === 'reading' && firstReading.journeyId === journey?.id &&
+    pathname.startsWith('/journey/');
+  const suppressed = handoffPending || handoffReading;
   const segments = useSegments();
   const isCurrent = useLocalDataOwner();
   const [preference] = useNotificationPreference();
@@ -47,8 +62,12 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
     pathname !== '/auth/callback' && routeRedirectTarget(segments[0], onboarded, !!session || guest) === null;
 
   const trigger = useCallback((next: NotificationValueMoment) => {
-    if (isCurrent() && !offered.current) setMoment(previous => previous ?? next);
-  }, [isCurrent]);
+    if (!isCurrent() || offered.current || handoffPending) return;
+    // Inside the first reading only its own seal may queue; a highlight or an
+    // explanation on the way is dropped rather than saved up for Home.
+    if (handoffReading && next !== 'journey_day_completed') return;
+    setMoment(previous => previous ?? next);
+  }, [isCurrent, handoffPending, handoffReading]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => setAppActive(state === 'active'));
@@ -58,8 +77,14 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
   useEffect(() => {
     // An action while reminders are already enabled (or the app is gated)
     // must not linger and surface later when settings or auth change.
-    if (preference !== 'off' || !appReady) {
+    if (preference !== 'off' || !appReady || handoffPending) {
       setMoment(null);
+      setVisible(false);
+      return;
+    }
+    if (handoffReading) {
+      // Hold the moment; it is offered once the seal has carried them to Home.
+      setVisible(false);
       return;
     }
     const eligibility = { preference, moment, pathname, appReady, appActive, hasSeen: offered.current };
@@ -84,13 +109,13 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
       })().catch(() => {});
     }, 700);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [preference, moment, pathname, appReady, appActive, isCurrent]);
+  }, [preference, moment, pathname, appReady, appActive, isCurrent, handoffPending, handoffReading]);
 
   return (
     <NotificationPrimeContext.Provider value={trigger}>
       {children}
       <NotificationPrePrime
-        visible={visible && appReady}
+        visible={visible && appReady && !suppressed}
         onShow={() => {
           void markPrimePromptSeen();
           if (moment) track('notification_prime_shown', { moment });
