@@ -1070,6 +1070,9 @@ function ReaderStepper({
   );
 }
 
+const NO_HIGHLIGHTS: Record<number, string> = {};
+const NO_NOTE_MARKS = { spans: new Map<number, number>(), ends: new Map<number, number>() };
+
 export default function BibleScreen({ initialJourneyReading }: { initialJourneyReading?: JourneyReadingSession } = {}) {
   const triggerNotificationPrime = useNotificationPrime();
   const [readerSettings, setReaderSettings, resetReaderSettings] = useBibleReaderSettings();
@@ -1538,6 +1541,12 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     });
     return { spans, ends };
   }, [libraryNotes, bookId, chapter, translation]);
+
+  // A journey reading is the plan's clean page: the reader's own highlights and
+  // note marks stay in the Library and off the passage (the day's gilt marks
+  // still show). The popup keeps working off the real map underneath.
+  const shownHighlights = initialJourneyReading ? NO_HIGHLIGHTS : highlights;
+  const shownNoteMarks = initialJourneyReading ? NO_NOTE_MARKS : noteMarks;
 
   // The saved note (if any) for the verse the note modal is open on — used to
   // update it, or to delete it when the user clears the text and confirms.
@@ -2164,9 +2173,9 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
         italic={block.italic}
         gapAfter={block.gapAfter}
         selectedVerses={selectedVerses}
-        highlights={highlights}
-        noteSpans={noteMarks.spans}
-        noteEnds={noteMarks.ends}
+        highlights={shownHighlights}
+        noteSpans={shownNoteMarks.spans}
+        noteEnds={shownNoteMarks.ends}
         colors={colors}
         typography={readerTypography}
         onPress={onVersePress}
@@ -2344,9 +2353,9 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
                   verse={v}
                   cleanText={cleanVerseText(v.text)}
                   isSelected={selectedVerses.includes(v.verse)}
-                  highlightColor={highlights[v.verse] ?? null}
-                  hasNote={noteMarks.spans.get(v.verse) === v.verse}
-                  noted={noteMarks.spans.has(v.verse)}
+                  highlightColor={shownHighlights[v.verse] ?? null}
+                  hasNote={shownNoteMarks.spans.get(v.verse) === v.verse}
+                  noted={shownNoteMarks.spans.has(v.verse)}
                   colors={colors}
                   typography={readerTypography}
                   onPress={onVersePress}
@@ -2380,9 +2389,9 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
                 verse={item}
                 cleanText={cleanVerseText(item.text)}
                 isSelected={selectedVerses.includes(item.verse)}
-                highlightColor={highlights[item.verse] ?? null}
-                hasNote={noteMarks.spans.get(item.verse) === item.verse}
-                noted={noteMarks.spans.has(item.verse)}
+                highlightColor={shownHighlights[item.verse] ?? null}
+                hasNote={shownNoteMarks.spans.get(item.verse) === item.verse}
+                noted={shownNoteMarks.spans.has(item.verse)}
                 colors={colors}
                 typography={readerTypography}
                 onPress={onVersePress}
@@ -2395,7 +2404,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
           // feed it every value the rows depend on (selection, highlights, notes,
           // theme, type settings). The memoized VerseRow then skips any verse
           // whose props didn't actually change.
-          extraData={[selectedVerses, highlights, noteMarks, readerTypography, colors, journeyMarks]}
+          extraData={[selectedVerses, shownHighlights, shownNoteMarks, readerTypography, colors, journeyMarks]}
           contentContainerStyle={[styles.passage, { paddingTop: headerH + 4, paddingBottom: insets.bottom + (initialJourneyReading ? 172 : 100) }]}
           showsVerticalScrollIndicator={false}
           onScroll={handleScroll}
