@@ -44,6 +44,7 @@ function fixture(platform, passage = { bookId: 'john', chapter: 1, verseStart: 1
     consumeJourneyReading: handoff.consumeJourneyReading, journeyReadingRange: handoff.journeyReadingRange,
     setJourneyReadingSession: noop, setFocusRange: next => { range = next; },
     consumeVerseTarget: () => null, refreshLibrary: noop, withTiming: v => v,
+    BackHandler: { addEventListener: () => ({ remove: noop }) }, hardwareBackRef: { current: () => false },
   };
   scope.setTabBarVisible = compile(callback('app/(tabs)/bible.tsx', 'setTabBarVisible'), scope);
   return { view, scope, range: () => range, native: () => nativeVisible,

@@ -25,3 +25,20 @@ export function routeRedirectTarget(
   if (firstReadingPending && !inLegal && seg0 !== 'first-reading') return '/first-reading';
   return inOnboarding || inAuth || seg0 === undefined ? '/(tabs)' : null;
 }
+
+// A notification tap can arrive before the root Stack exists (a cold start from
+// the tap) or while the gate is still about to redirect. Deep-link only once
+// the gate would leave the current route alone. Until the app's <Stack> has
+// mounted the route segments are empty (seg0 undefined) and the gate's answer
+// is '/(tabs)' — so this also covers the mount race, where router.push throws
+// ("navigate before mounting the Root Layout"). Note useRootNavigationState()
+// is NOT a mount signal: it reads expo-router's internal root navigator, which
+// exists before the app's Stack does.
+export function canDeliverNotificationRoute(args: {
+  seg0: string | undefined;
+  onboarded: boolean;
+  authed: boolean;
+  firstReadingPending: boolean;
+}): boolean {
+  return routeRedirectTarget(args.seg0, args.onboarded, args.authed, args.firstReadingPending) === null;
+}

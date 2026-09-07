@@ -24,7 +24,8 @@ function fixture({ authored = false } = {}) {
   const router = { push: noop, back: noop, dismissTo: noop };
   const h = createHarness({
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { Alert: { alert: noop }, Platform: { OS: 'ios' }, Pressable: 'Pressable', ScrollView: 'ScrollView',
+    'react-native': { Alert: { alert: noop }, BackHandler: { addEventListener: () => ({ remove: noop }) },
+      Platform: { OS: 'ios' }, Pressable: 'Pressable', ScrollView: 'ScrollView',
       Text: 'Text', View: 'View', useColorScheme: () => 'light', StyleSheet: { create: x => x, hairlineWidth: 1 } },
     'react-native-reanimated': { __esModule: true, default: { View: 'Animated.View' },
       useSharedValue: value => ({ value }), useAnimatedStyle: fn => fn(),
@@ -48,6 +49,8 @@ function fixture({ authored = false } = {}) {
     '@/lib/useLastRead': { useLastRead: () => [{}, noop] },
     '@/lib/openRouterProxy': { GuestLimitError: class extends Error {} },
     '@/lib/bibleApi': {
+      PassageUnavailableError: class extends Error {},
+      ChapterUnavailableError: class extends Error {},
       prefetchChapters: noop,
       getCachedPassageVerses: (...args) => cache.get(key(...args)) ?? null,
       fetchPassageVerses: (...args) => {

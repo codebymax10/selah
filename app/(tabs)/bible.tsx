@@ -12,6 +12,7 @@ import {
   Share,
   TextInput,
   Platform,
+  BackHandler,
   Keyboard,
   KeyboardAvoidingView,
   useWindowDimensions,
@@ -54,7 +55,7 @@ import {
   isStructuredTranslation,
 } from '@/constants/BibleBooks';
 import type { BibleBook, Translation } from '@/constants/BibleBooks';
-import { fetchChapter, getCachedChapter, hasCachedChapter } from '@/lib/bibleApi';
+import { ChapterUnavailableError, fetchChapter, getCachedChapter, hasCachedChapter } from '@/lib/bibleApi';
 import type { BibleVerse, ChapterBlock } from '@/lib/bibleApi';
 import { useBibleReaderLocation } from '@/lib/useBibleReaderLocation';
 import { useReadingHistory } from '@/lib/useReadingHistory';
@@ -1171,6 +1172,9 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   );
   const [loading, setLoading] = useState(() => !hasCachedChapter(bookId, chapter, translation));
   const [error, setError] = useState(false);
+  // The server declined the read for the day (api.bible budget spent). Shown
+  // instead of the connection error — Retry cannot clear it.
+  const [unavailable, setUnavailable] = useState<string | null>(null);
   const [headerH, setHeaderH] = useState(0);
   const [selectedVerses, setSelectedVerses] = useState<number[]>([]);
   const [highlights, setHighlights] = useState<Record<number, string>>({});
@@ -1194,6 +1198,15 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     () => sliceReaderBlocks(readerBlocks, focusRange),
     [readerBlocks, focusRange],
   );
+  // A focused range the loaded translation has no verses for (the NIV omits
+  // Matthew 17:21; a journey verified against another translation) would paint
+  // an empty page with only "Read full chapter" — open the chapter instead.
+  const focusEmpty =
+    focusRange !== null && !loading && !error && !unavailable && verses.length > 0 &&
+    (readerLayout === 'paragraph' ? focusReaderBlocks.length === 0 : focusVerses.length === 0);
+  useEffect(() => {
+    if (focusEmpty) setFocusRange(null);
+  }, [focusEmpty]);
   // The plan's marks for the chapter on screen — only while a journey day's
   // passage is open, and only for that passage's own chapter.
   const journeyMarks = useMemo(() => {
@@ -1278,9 +1291,13 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
       swipeX.value = withTiming(0, { duration: 180 });
     });
 
+  // Android hardware back while this tab is focused; see the assignment below.
+  const hardwareBackRef = useRef<() => boolean>(() => false);
+
   // Restore tab bar and header buttons whenever this screen comes into focus
   useFocusEffect(useCallback(() => {
     isFocusedRef.current = true;
+    const backSub = BackHandler.addEventListener('hardwareBackPress', () => hardwareBackRef.current());
     // A journey day may have handed us a passage — take it BEFORE the tab-bar
     // call so the bar stays hidden for the session.
     const session = initialJourneyReading ? consumeJourneyReading() : null;
@@ -1306,6 +1323,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     refreshLibrary();
 
     return () => {
+      backSub.remove();
       // Mark unfocused FIRST so any in-flight momentum scroll events bail out of
       // the tab-bar logic below instead of re-hiding the bar on the next tab.
       isFocusedRef.current = false;
@@ -1453,6 +1471,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
       setLoading(true);
     }
     setError(false);
+    setUnavailable(null);
     try {
       const data = await fetchChapter(bId, ch, tr);
       if (loadRequestId.current === requestId) {
@@ -1460,8 +1479,11 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
         setBlocks(data.blocks ?? null);
         setChapterCopyright(data.copyright ?? null);
       }
-    } catch {
-      if (loadRequestId.current === requestId) setError(true);
+    } catch (e) {
+      if (loadRequestId.current === requestId) {
+        if (e instanceof ChapterUnavailableError) setUnavailable(e.message);
+        else setError(true);
+      }
     } finally {
       if (loadRequestId.current === requestId) setLoading(false);
     }
@@ -1507,8 +1529,8 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
       // Warm both neighbours, crossing into the next/previous book at the edges.
       const prev = adjacentChapter(bookId, chapter, -1);
       const next = adjacentChapter(bookId, chapter, 1);
-      if (prev) fetchChapter(prev.bookId, prev.chapter, translation).catch(() => {});
-      if (next) fetchChapter(next.bookId, next.chapter, translation).catch(() => {});
+      if (prev) fetchChapter(prev.bookId, prev.chapter, translation, { prefetch: true }).catch(() => {});
+      if (next) fetchChapter(next.bookId, next.chapter, translation, { prefetch: true }).catch(() => {});
     });
   }, [bookId, chapter, translation, initialJourneyReading, load, popupAnim, setTabBarVisible]);
 
@@ -2128,6 +2150,21 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     popupAnim.value = withTiming(0, { duration: 240, easing: Easing.in(Easing.quad) });
   }
 
+  // Android hardware back: close the verse popup (an overlay, not a Modal), then
+  // leave a focused passage for the full chapter, before the OS default — which
+  // on the tab root is exiting the app. A journey reading pops to its day as usual.
+  hardwareBackRef.current = () => {
+    if (popupOpenRef.current) {
+      closePopup();
+      return true;
+    }
+    if (focusRange !== null && !initialJourneyReading) {
+      setFocusRange(null);
+      return true;
+    }
+    return false;
+  };
+
   function handleVersePress(verseNum: number) {
     Haptics.selectionAsync();
     if (selectedVersesRef.current.has(verseNum)) {
@@ -2317,6 +2354,13 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
       {loading ? (
         <View style={[styles.centered, { paddingTop: headerH }]}>
           <SelahSpinner size={34} color={colors.accent} />
+        </View>
+      ) : unavailable ? (
+        <View style={[styles.centered, { paddingTop: headerH }]}>
+          <View style={[styles.errorCard, { backgroundColor: colors.surface }]}>
+            <Ionicons name="time-outline" size={32} color={colors.textSecondary} />
+            <Text style={[styles.errorText, { color: colors.text }]}>{unavailable}</Text>
+          </View>
         </View>
       ) : error ? (
         <View style={[styles.centered, { paddingTop: headerH }]}>

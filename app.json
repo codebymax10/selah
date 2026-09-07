@@ -19,7 +19,7 @@
       }
     },
     "android": {
-      "versionCode": 6,
+      "versionCode": 7,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -41,6 +41,8 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/withAndroidSplashCompatibility",
+      ["./plugins/withAndroidAsyncStorageSize", { "sizeInMB": 50 }],
       [
         "expo-splash-screen",
         {
@@ -71,7 +73,6 @@
       "./plugins/withSigning",
       "./plugins/withAndroidReleaseSigning",
       "./plugins/withAndroidOAuthReturnTransition",
-      "./plugins/withAndroidSplashCompatibility",
       "./plugins/withIosIconFallback",
       "expo-localization"
     ],

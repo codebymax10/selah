@@ -123,8 +123,11 @@ const BARE_CHAPTER_VERSE_RE = /\b\d+\s*:\s*\d+\b/;
 // Sentence-initial capitals are exempt so ordinary counting ("About 40 of
 // them...") survives, and a trailing measure word ("Egypt 400 years") marks
 // the number as a quantity rather than a chapter.
+// Era markers ("AD 70", "BC 586") are dates, never book names, and distances
+// ("Ur 200 miles from Haran") are quantities — both are ordinary historical
+// prose the explain/devotional prompts ask for.
 const MIDSENTENCE_NAME_NUMBER_RE =
-  /(?<=[\p{Ll},;]\s+(?:[123]\s+)?)\p{Lu}\p{L}+(?:['’]\p{L}+)?\.?\s+\d{1,3}\b(?![,.]?\d)(?!\s*(?:years?|days?|weeks?|months?|hours?|minutes?|times?|people|persons?|men|women|children|disciples?|apostles?|tribes?|loaves|fish(?:es)?|baskets?|coins?|talents?|denarii|pieces?|sheep|percent|%))/u;
+  /(?<=[\p{Ll},;]\s+(?:[123]\s+)?)(?!(?:AD|BC|CE|BCE)\b)\p{Lu}\p{L}+(?:['’]\p{L}+)?\.?\s+\d{1,3}\b(?![,.]?\d)(?!\s*(?:years?|days?|weeks?|months?|hours?|minutes?|times?|people|persons?|men|women|children|disciples?|apostles?|tribes?|loaves|fish(?:es)?|baskets?|coins?|talents?|denarii|pieces?|sheep|percent|%|miles?|kilomet(?:er|re)s?|km|feet|foot|cubits?|inch(?:es)?|met(?:er|re)s?|yards?|stadia|furlongs?))/u;
 const WORD_RE = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
 const SOURCE_COPY_MIN_WORDS = 5;
 

@@ -20,7 +20,7 @@ import { GateProvider, useGate } from '@/lib/GateContext';
 import { LocalDataScopeGate } from '@/lib/LocalDataScopeGate';
 import { purgeRemoteGuestAppData } from '@/lib/guestDataPrivacy';
 import { subscribeLocalData } from '@/lib/localDataStore';
-import { routeRedirectTarget } from '@/lib/routeGate';
+import { canDeliverNotificationRoute, routeRedirectTarget } from '@/lib/routeGate';
 import {
   configureNotificationHandler,
   rescheduleNotifications,
@@ -248,6 +248,9 @@ function NotificationGate() {
   const { onboarded, guest, loading: gateLoading, firstReadingPending } = useGate();
   const lastResponse = Notifications.useLastNotificationResponse();
   const handledResponseId = useRef<string | null>(null);
+  // Empty until the app's <Stack> has mounted and the gate's initial replace
+  // has landed — see canDeliverNotificationRoute.
+  const segments = useSegments();
 
   useEffect(() => {
     rescheduleNotifications();
@@ -277,6 +280,16 @@ function NotificationGate() {
     // useProtectedRoute's initial replace would stomp an early push. Hold the
     // response (the hook retains it) until the gate has settled, then navigate.
     if (authLoading || gateLoading || onboarded === null || firstReadingPending) return;
+    const authed = !!session || guest;
+    // On a launch-from-tap the gate settles in the SAME commit that first mounts
+    // the Stack, and this effect runs before the Stack's own — so also wait for
+    // the segments to show the gate's initial replace has landed.
+    if (!canDeliverNotificationRoute({
+      seg0: segments[0],
+      onboarded,
+      authed,
+      firstReadingPending,
+    })) return;
     // `useLastNotificationResponse` retains the last tap and replays it on remount
     // AND on the next cold launch — which would deep-link into a journey when the
     // reader actually just opened the app normally. Handle each response once (by
@@ -295,12 +308,12 @@ function NotificationGate() {
       typeof route === 'string' &&
       route.startsWith('/journey/') &&
       onboarded &&
-      (!!session || guest)
+      authed
     ) {
       router.push(route as never);
     }
     Notifications.clearLastNotificationResponseAsync().catch(() => {});
-  }, [lastResponse, router, authLoading, gateLoading, onboarded, session, guest, firstReadingPending]);
+  }, [lastResponse, router, authLoading, gateLoading, onboarded, session, guest, firstReadingPending, segments]);
 
   return null;
 }

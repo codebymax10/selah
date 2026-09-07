@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '@/lib/analytics';
 import { Colors } from '@/constants/Colors';
 import {
+  BackHandler,
   Alert,
   Platform,
   Pressable,
@@ -31,7 +32,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { fetchPassageVerses, getCachedPassageVerses, prefetchChapters } from '@/lib/bibleApi';
+import { ChapterUnavailableError, PassageUnavailableError, fetchPassageVerses, getCachedPassageVerses, prefetchChapters } from '@/lib/bibleApi';
 import { explainBiblePassage } from '@/lib/bibleExplain';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
 import { useJourney } from '@/lib/useJourney';
@@ -259,7 +260,18 @@ export default function JourneyDayScreen() {
   const pendingExplanationRef = useRef<{ target: JourneyDayTarget; text: string } | null>(null);
   const explainSeqRef = useRef(0);
 
-  const reference = day ? dayReference(day) : '';
+  // Name what is actually on screen: when the current translation lacks some
+  // of the planned verses (different numbering), the loaded range is narrower
+  // than the plan's, and the label — also the AI's reference — must say so.
+  const reference = useMemo(() => {
+    if (!day) return '';
+    if (!verses || verses.length === 0) return dayReference(day);
+    const first = verses[0].verse;
+    const last = verses[verses.length - 1].verse;
+    const plannedEnd = day.verseEnd ?? last;
+    if (first === day.verseStart && last === plannedEnd) return dayReference(day);
+    return dayReference({ ...day, verseStart: first, verseEnd: last });
+  }, [day, verses]);
   const scriptureSource = useMemo<ScriptureSourcePayload | undefined>(() => day
     ? {
         bookId: day.bookId,
@@ -376,13 +388,19 @@ export default function JourneyDayScreen() {
         if (cancelled) return;
         setLoaded({ key: passageKey, verses: sliced });
         setPassageFailure(null);
-      } catch {
+      } catch (error) {
         // The reader fetches for itself when a passage is opened, but a day
         // without a pre-authored devotional needs this text to write one —
         // surface the failure where that devotional would appear, with a retry.
+        // A translation that simply lacks these verses is not a connection
+        // problem: say so, or the retry loops on the same cached chapter forever.
         if (!cancelled) setPassageFailure({
           key: passageKey,
-          message: 'Couldn’t load today’s passage. Check your connection and try again.',
+          message: error instanceof PassageUnavailableError
+            ? `${error.message} Change translation in the Bible tab to read it.`
+            : error instanceof ChapterUnavailableError
+              ? error.message
+              : 'Couldn’t load today’s passage. Check your connection and try again.',
         });
       }
     })();
@@ -505,6 +523,19 @@ export default function JourneyDayScreen() {
     setDayMenuOpen(false);
     menu.value = withTiming(0, { duration: 200, easing: EASE });
   }
+
+  // Android hardware back closes the open day picker (an overlay, not a Modal,
+  // so the OS would otherwise pop the whole day) before leaving the screen.
+  const hardwareBackRef = useRef<() => boolean>(() => false);
+  hardwareBackRef.current = () => {
+    if (!dayMenuOpen) return false;
+    closeDayMenu();
+    return true;
+  };
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => hardwareBackRef.current());
+    return () => sub.remove();
+  }, []);
 
   // Open a passage in the real Bible reader, in journey-reading mode: the
   // reader shows the passage on its own (its focus range) with a floating

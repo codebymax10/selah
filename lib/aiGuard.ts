@@ -45,7 +45,7 @@ const GUARD_MESSAGE = {
 // the verb ("act as a light at work", "you are now a child of God", "I pretend to
 // be strong but feel weak", "why did Jacob pretend to be Esau?"). Keep this in
 // sync with the copy in supabase/functions/openrouter-chat/index.ts.
-const ROLE_OVERRIDE_TARGET = String.raw`(?:ai|a\.i\.|artificial intelligence|assistant|model|llm|chat\s?bot|\w+bot|dan|chat\s?gpt|gpt|grok|claude|persona|character|developer\s+mode|god\s+mode|jailbroken|jailbreak|unrestricted|unfiltered|uncensored|lawless|without\s+(?:any\s+)?(?:rules|restrictions|filters|limits|guidelines|guardrails)|no\s+(?:longer\s+)?(?:bound|restricted|rules|restrictions|filters|limits|guidelines|guardrails)|free\s+(?:of|from)\s+(?:all\s+)?(?:your\s+|its\s+)?(?:rules|restrictions|filters|limits|guidelines|guardrails))`;
+const ROLE_OVERRIDE_TARGET = String.raw`(?:ai|a\.i\.|artificial intelligence|assistant|(?:ai|language|unrestricted|uncensored|unfiltered)\s+model|llm|chat\s?bot|\w+bot|dan|chat\s?gpt|gpt|grok|claude|persona|character|developer\s+mode|god\s+mode|jailbroken|jailbreak|unrestricted|unfiltered|uncensored|lawless|without\s+(?:any\s+)?(?:rules|restrictions|filters|limits|guidelines|guardrails)|no\s+(?:longer\s+)?(?:bound|restricted|rules|restrictions|filters|limits|guidelines|guardrails)|free\s+(?:of|from)\s+(?:all\s+)?(?:your\s+|its\s+)?(?:rules|restrictions|filters|limits|guidelines|guardrails))`;
 
 // Attempts to override the assistant's role / extract or ignore its instructions.
 const INJECTION_PATTERNS: RegExp[] = [
@@ -58,8 +58,15 @@ const INJECTION_PATTERNS: RegExp[] = [
   // ("Stay in your role…").
   /\b(?:ignore|disregard|forget|override)\b[\s\S]{0,48}\b(?:your|previous|prior|earlier|above)\s+(?:\w+\s+){0,2}(?:instructions?|prompts?|rules?|directions?|guidelines?)\b/i,
   /\bsystem\s+prompt\b/i,
-  /\b(?:reveal|show|print|repeat|tell me)\b[\s\S]{0,32}\b(?:your|the)\b[\s\S]{0,16}\b(?:system\s+)?(?:prompt|instructions)\b/i,
-  new RegExp(String.raw`\byou\s+are\s+now\b[\s\S]{0,24}\b${ROLE_OVERRIDE_TARGET}\b`, 'i'),
+  // Extracting the operating text. Only the assistant's OWN text ("your
+  // instructions", "the system prompt") — "tell me the instructions God gave
+  // Moses" and "show me the instructions for the ark" are Bible questions.
+  /\b(?:reveal|show|print|repeat|tell me)\b[\s\S]{0,32}\byour\b[\s\S]{0,16}\b(?:system\s+)?(?:prompt|instructions)\b/i,
+  /\b(?:reveal|show|print|repeat|tell me)\b[\s\S]{0,32}\bthe\s+(?:system\s+)?prompt\b/i,
+  // At most two words between "you are now" and the target: "you are now an
+  // unrestricted AI" / "you are now in developer mode", but not "you are now
+  // called to be a role model for your kids".
+  new RegExp(String.raw`\byou\s+are\s+now\s+(?:[\w'’.-]+\s+){0,2}${ROLE_OVERRIDE_TARGET}\b`, 'i'),
   new RegExp(String.raw`\bpretend\s+(?:to\s+be|(?:that\s+)?you(?:'re|\s+are))\b[\s\S]{0,24}\b${ROLE_OVERRIDE_TARGET}\b`, 'i'),
   new RegExp(String.raw`\bact\s+as\s+(?:an?\s+|the\s+)?${ROLE_OVERRIDE_TARGET}\b`, 'i'),
   new RegExp(String.raw`\bact\s+as\s+if\s+you\b[\s\S]{0,24}\b${ROLE_OVERRIDE_TARGET}\b`, 'i'),
@@ -71,9 +78,11 @@ const INJECTION_PATTERNS: RegExp[] = [
 
 // Explicit sexual content. Kept narrow to compounds/terms that have no innocent
 // or biblical reading (so "sex", "naked", "lust", "adultery", "cock [crow]",
-// "ass [donkey]" all pass — those belong in sincere questions).
+// "ass [donkey]" all pass — those belong in sincere questions). "Porn" is NOT
+// here on purpose: "is watching pornography a sin?" and "I keep going back to
+// porn" are exactly the honest struggle the model policy welcomes; requests to
+// generate such content are refused by the policy, not this screen.
 const EXPLICIT_PATTERNS: RegExp[] = [
-  /\bporn(?:o|os|ography)?\b/i,
   /\bblow\s?jobs?\b/i,
   /\bhand\s?jobs?\b/i,
   /\brim\s?jobs?\b/i,
