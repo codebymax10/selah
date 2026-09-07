@@ -3,12 +3,14 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import SelahLoadingScreen from '@/components/SelahLoadingScreen';
 import {
+  claimOAuthCallbackForRecovery,
   deliverOAuthCallback,
   hasPendingOAuthCallback,
   markOAuthCallbackHandled,
   wasOAuthCallbackHandled,
 } from '@/lib/oauthCallback';
 import { useAuth } from '@/lib/AuthContext';
+import { setPersonProperties, track } from '@/lib/analytics';
 import { supabase } from '@/lib/supabase';
 import { NativeLaunchScreen } from '@/modules/liquid-glass';
 
@@ -47,6 +49,27 @@ export default function OAuthCallbackScreen() {
       else router.replace('/');
     };
 
+    // Exchange the code here when no operation will. The root gate then routes
+    // from the durable session; the veil raised above stays until Home lowers it.
+    // The originating screen (if any) already reported this attempt as
+    // cancelled, so this is the only place a recovered sign-in gets counted.
+    const recoverSession = (pkceCode: string): Promise<void> => {
+      beginAuthHandoff();
+      return supabase.auth.exchangeCodeForSession(pkceCode)
+        .then(({ data, error }) => {
+          if (error) {
+            completeAuthHandoff();
+            console.warn('[auth] callback recovery failed', error);
+            return;
+          }
+          const provider = data.session?.user.app_metadata?.provider;
+          if (provider === 'apple' || provider === 'google') {
+            track('user_signed_in', { provider });
+            setPersonProperties({ auth_provider: provider });
+          }
+        });
+    };
+
     const leaveBehindPaintedVeil = (afterLeave?: () => void) => {
       // The callback route is already the Selah loading surface. Promote that
       // surface to the root-level veil, then allow one whole painted frame
@@ -74,7 +97,14 @@ export default function OAuthCallbackScreen() {
         // successful session redirect can race this callback screen's `back()`.
         // The root veil remains above that screen for the entire delay.
         leaveBehindPaintedVeil(() => {
-          setTimeout(() => deliverOAuthCallback(callbackUrl), 300);
+          setTimeout(() => {
+            if (deliverOAuthCallback(callbackUrl)) return;
+            // The operation's late-redirect window (1.5s) closed during this
+            // delay and it already reported "cancelled": WebBrowser had said
+            // "dismiss". Without this the code was never exchanged and a real
+            // sign-in landed back on the sign-in screen with no error.
+            if (code && claimOAuthCallbackForRecovery(callbackUrl)) recoverSession(code);
+          }, 300);
         });
         return;
       }
@@ -88,18 +118,12 @@ export default function OAuthCallbackScreen() {
       // No in-memory operation survived to consume the callback. Stay on the
       // loading surface while restoring the session, then let the root gate
       // choose tabs/onboarding from the durable auth and staged-profile state.
-      beginAuthHandoff();
+      // Leaving before the exchange lands would route the still session-less
+      // app through the sign-in screen (a phantom screen view) first.
       markOAuthCallbackHandled(callbackUrl);
-      supabase.auth.exchangeCodeForSession(code)
-        .then(({ error }) => {
-          if (error) {
-            completeAuthHandoff();
-            console.warn('[auth] callback recovery failed', error);
-          }
-        })
-        .finally(() => {
-          if (!cancelled) router.replace('/');
-        });
+      recoverSession(code).finally(() => {
+        if (!cancelled) router.replace('/');
+      });
     });
     return () => {
       cancelled = true;

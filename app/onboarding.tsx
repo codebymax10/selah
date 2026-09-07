@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BackHandler,
   KeyboardAvoidingView,
   Keyboard,
   Linking,
@@ -197,6 +198,11 @@ export default function OnboardingScreen() {
   const [step, setStep] = useState(0);
   const [readingChoice, setReadingChoice] = useState<'read' | 'explore'>('read');
   const [returningSignIn, setReturningSignIn] = useState(false);
+  const hardwareBackRef = useRef<() => boolean>(() => false);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => hardwareBackRef.current());
+    return () => sub.remove();
+  }, []);
   const [name, setName] = useState('');
   const [reason, setReason] = useState<JoinReason | null>(null);
   const [needs, setNeeds] = useState<CurrentNeed[]>([]);
@@ -400,6 +406,14 @@ export default function OnboardingScreen() {
     if (step === 3) setPersonProperties({ name: name.trim() });
     if (step < TOTAL_STEPS - 1) advance();
   }
+
+  // Android hardware back steps back through onboarding like the on-screen
+  // arrow; only the first step (nothing to go back to) lets the OS exit.
+  hardwareBackRef.current = () => {
+    if (step === 0 && !returningSignIn) return false;
+    goBack();
+    return true;
+  };
 
   function goBack() {
     if (returningSignIn) { setReturningSignIn(false); setStep(0); return; }

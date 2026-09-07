@@ -2,11 +2,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // Relative + extension (not '@/'): node's test runner resolves runtime imports
 // only this way (the alias works for type-only imports, which node erases).
 import { BIBLE_TRANSLATIONS, type Translation } from '../constants/BibleBooks.ts';
-import { selectPassageVerses } from './selectPassageVerses.ts';
+import { selectAvailablePassageVerses } from './selectPassageVerses.ts';
 // Relative with an explicit extension (not the '@/' alias) so node's
 // type-stripping test runner can resolve this runtime import — the '@/' alias
 // only works for type-only imports, which node erases.
 import { SEED_CHAPTERS } from './bibleChapterSeed.ts';
+import { ChapterNotPrefetchedError, ChapterUnavailableError } from './chapterErrors.ts';
+
+export { ChapterNotPrefetchedError, ChapterUnavailableError };
 
 export type BibleVerse = {
   book_name: string;
@@ -45,7 +48,12 @@ const PROXY_TRANSLATIONS: ReadonlySet<Translation> = new Set(
 const cache = new Map<string, ChapterResponse>();
 // Coalesce concurrent requests for the same chapter (e.g. a background prefetch
 // racing the screen that just opened it) so a chapter is never fetched twice.
-const pending = new Map<string, Promise<ChapterResponse>>();
+// In-flight requests, deduped by chapter. A prefetch is served cache-only by
+// the proxy, so a real read that finds a prefetch in flight waits for it and
+// then fetches for itself if the prefetch came up empty.
+const pending = new Map<string, { promise: Promise<ChapterResponse>; prefetch: boolean }>();
+
+export type FetchChapterOptions = { prefetch?: boolean };
 
 // Abort a stalled request instead of leaving the reader spinning forever.
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -64,7 +72,37 @@ const REQUEST_TIMEOUT_MS = 10_000;
 // so the reader's paragraph layout would fall back to guessed breaks forever.
 const DISK_PREFIX = 'bible_chapter_v3:';
 const DISK_INDEX_KEY = 'bible_chapter_index_v3';
-const DISK_CAP = 400;
+// 150 × ~12 KB structured chapters ≈ 1.8 MB. Android's AsyncStorage database
+// defaults to 6 MB for the WHOLE app (raised to 50 MB by
+// plugins/withAndroidAsyncStorageSize, but keep the cache small regardless):
+// once it fills, every write fails silently — highlights and notes included.
+const DISK_CAP = 150;
+// The v1/v2 copies were never read again but still occupied the same database
+// (up to 400 chapters each). Remove them once; the flag key makes it one-shot.
+const LEGACY_DISK_PREFIXES = ['bible_chapter_v1:', 'bible_chapter_v2:'];
+const LEGACY_INDEX_KEYS = ['bible_chapter_index_v1', 'bible_chapter_index_v2'];
+const LEGACY_PURGED_KEY = 'bible_chapter_legacy_purged_v3';
+let legacyPurge: Promise<void> | null = null;
+
+function purgeLegacyDiskCache(): Promise<void> {
+  if (!legacyPurge) {
+    legacyPurge = (async () => {
+      try {
+        if (await AsyncStorage.getItem(LEGACY_PURGED_KEY)) return;
+        const keys = await AsyncStorage.getAllKeys();
+        const stale = keys.filter(
+          k => LEGACY_DISK_PREFIXES.some(prefix => k.startsWith(prefix)) || LEGACY_INDEX_KEYS.includes(k),
+        );
+        if (stale.length) await AsyncStorage.multiRemove(stale);
+        await AsyncStorage.setItem(LEGACY_PURGED_KEY, 'true');
+      } catch {
+        // Try again on the next persist.
+        legacyPurge = null;
+      }
+    })();
+  }
+  return legacyPurge;
+}
 
 // Seed the bundled chapters (Genesis 1, the first-launch landing) so the very
 // first Bible open paints real scripture on the first frame — no fetch, no
@@ -117,8 +155,20 @@ async function readChapterFromDisk(key: string, translation: Translation): Promi
   }
 }
 
-async function persistChapterToDisk(key: string, data: ChapterResponse) {
+// Persists run one at a time: the index is read-modify-write, and neighbour
+// prefetches / search fan-out persist concurrently. Overlapping runs dropped
+// the loser's key from the index while its blob stayed on disk — un-evictable.
+let persistQueue: Promise<void> = Promise.resolve();
+
+function persistChapterToDisk(key: string, data: ChapterResponse): Promise<void> {
+  const run = persistQueue.then(() => writeChapterToDisk(key, data));
+  persistQueue = run.catch(() => {});
+  return run;
+}
+
+async function writeChapterToDisk(key: string, data: ChapterResponse) {
   try {
+    await purgeLegacyDiskCache();
     await AsyncStorage.setItem(DISK_PREFIX + key, JSON.stringify(data));
     const raw = await AsyncStorage.getItem(DISK_INDEX_KEY);
     const list: string[] = raw ? JSON.parse(raw) : [];
@@ -138,14 +188,16 @@ async function fetchChapterFromNetwork(
   bookId: string,
   chapter: number,
   translation: Translation,
+  options: FetchChapterOptions,
 ): Promise<ChapterResponse> {
   if (PROXY_TRANSLATIONS.has(translation)) {
     // Lazy import: the proxy pulls in lib/supabase (and through it
     // react-native), which the node test runner that imports this file
     // cannot resolve. Only the niv/nlt path ever loads it.
     const { fetchProxyChapter } = await import('./bibleChapterProxy.ts');
-    return fetchProxyChapter(bookId, chapter, translation);
+    return fetchProxyChapter(bookId, chapter, translation, options);
   }
+  // bible-api.com texts have no quota to protect: a prefetch is a plain fetch.
   const url = `https://bible-api.com/${bookId}+${chapter}?translation=${translation}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -185,16 +237,32 @@ export async function warmChapterFromDisk(
   return false;
 }
 
+// `prefetch` marks speculative warming: licensed translations are then served
+// from the server cache only (never an upstream api.bible call, never a slot of
+// the daily caps) and a miss rejects with ChapterNotPrefetchedError.
 export async function fetchChapter(
   bookId: string,
   chapter: number,
   translation: Translation,
+  options: FetchChapterOptions = {},
 ): Promise<ChapterResponse> {
   const key = cacheKey(bookId, chapter, translation);
   const hit = cache.get(key);
   if (hit) return hit;
   const inflight = pending.get(key);
-  if (inflight) return inflight;
+  if (inflight) {
+    if (inflight.prefetch && !options.prefetch) {
+      // Let the prefetch finish (it may land the chapter), then read for real.
+      try {
+        return await inflight.promise;
+      } catch {
+        const landed = cache.get(key);
+        if (landed) return landed;
+      }
+    } else {
+      return inflight.promise;
+    }
+  }
 
   const request = (async () => {
     // Disk before network: a chapter read once paints instantly on later launches.
@@ -203,23 +271,34 @@ export async function fetchChapter(
       cache.set(key, fromDisk);
       return fromDisk;
     }
-    const data = await fetchChapterFromNetwork(bookId, chapter, translation);
+    const data = await fetchChapterFromNetwork(bookId, chapter, translation, options);
     cache.set(key, data);
     persistChapterToDisk(key, data);
     return data;
   })();
 
-  pending.set(key, request);
+  const entry = { promise: request, prefetch: !!options.prefetch };
+  pending.set(key, entry);
   try {
     return await request;
   } finally {
-    pending.delete(key);
+    if (pending.get(key) === entry) pending.delete(key);
   }
 }
 
-// Fetch a chapter and return just the focused passage's verses in the given
-// translation. Invalid endpoints fail closed instead of substituting another
-// real verse under the requested reference.
+// The chapter loaded, but the current translation has none of the requested
+// verses (different verse numbering). Distinct from a network failure so a
+// screen can say so instead of "check your connection" — a retry can't fix it.
+export class PassageUnavailableError extends Error {
+  constructor(translation: Translation) {
+    super(`This reading is not in the ${translation.toUpperCase()} text.`);
+    this.name = 'PassageUnavailableError';
+  }
+}
+
+// Fetch a chapter and return the focused passage's verses in the given
+// translation. A missing endpoint narrows to the verses the translation has;
+// only a range with none of them fails (closed — never a substitute verse).
 export async function fetchPassageVerses(
   bookId: string,
   chapter: number,
@@ -228,8 +307,8 @@ export async function fetchPassageVerses(
   translation: Translation,
 ): Promise<BibleVerse[]> {
   const data = await fetchChapter(bookId, chapter, translation);
-  const selected = selectPassageVerses(data.verses, verseStart, verseEnd);
-  if (!selected) throw new Error('Invalid passage selection');
+  const selected = selectAvailablePassageVerses(data.verses, verseStart, verseEnd);
+  if (!selected) throw new PassageUnavailableError(translation);
   return selected;
 }
 
@@ -245,7 +324,7 @@ export function getCachedPassageVerses(
 ): BibleVerse[] | null {
   const data = cache.get(cacheKey(bookId, chapter, translation));
   return data
-    ? selectPassageVerses(data.verses, verseStart, verseEnd)
+    ? selectAvailablePassageVerses(data.verses, verseStart, verseEnd)
     : null;
 }
 
@@ -281,9 +360,9 @@ export async function prefetchChapters(
     seen.add(k);
     if (hasCachedChapter(bookId, chapter, translation)) continue;
     try {
-      await fetchChapter(bookId, chapter, translation);
+      await fetchChapter(bookId, chapter, translation, { prefetch: true });
     } catch {
-      // ignore — opening the day will retry and surface any real error
+      // ignore — opening the day will fetch for real and surface any error
     }
   }
 }

@@ -5,6 +5,8 @@ const path = require('node:path');
 
 // Expo SDK 54 puts this Android 13 attribute in the unqualified style. Keep
 // older devices on the shared base and apply the attribute only on API 33+.
+// Mods run last-registered-first, so this plugin must be listed BEFORE
+// expo-splash-screen in app.json to see (and split) the styles it writes.
 function splitSplashStyles(xml) {
   const styles = xml.resources.style ?? [];
   const splash = styles.find(style => style.$.name === 'Theme.App.SplashScreen');
@@ -31,9 +33,17 @@ module.exports = config => withAndroidStyles(config, async mod => {
   const file = path.join(directory, 'styles.xml');
   await fs.mkdir(directory, { recursive: true });
   const xml = await readXMLAsync({ path: file, fallback: '<resources/>' });
-  xml.resources.style = (xml.resources.style ?? []).filter(style => style.$.name !== variant.$.name);
-  xml.resources.style.push(variant);
-  await writeXMLAsync({ path: file, xml });
+  await writeXMLAsync({ path: file, xml: mergeVariantStyle(xml, variant) });
   return mod;
 });
+
+// A fresh (clean-prebuild) values-v33 file parses `<resources/>` to an empty
+// string, not an object, so the resources node must be rebuilt before use.
+function mergeVariantStyle(xml, variant) {
+  const resources = xml.resources && typeof xml.resources === 'object' ? xml.resources : {};
+  resources.style = (resources.style ?? []).filter(style => style.$.name !== variant.$.name);
+  resources.style.push(variant);
+  return { ...xml, resources };
+}
 module.exports.splitSplashStyles = splitSplashStyles;
+module.exports.mergeVariantStyle = mergeVariantStyle;

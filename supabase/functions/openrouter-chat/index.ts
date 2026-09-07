@@ -468,7 +468,7 @@ async function releaseGuestQuota(
 // sincere reader input that merely shares the verb ("act as a light at work",
 // "you are now a child of God", "why did Jacob pretend to be Esau?"). Keep this in
 // sync with the copy in lib/aiGuard.ts.
-const ROLE_OVERRIDE_TARGET = String.raw`(?:ai|a\.i\.|artificial intelligence|assistant|model|llm|chat\s?bot|\w+bot|dan|chat\s?gpt|gpt|grok|claude|persona|character|developer\s+mode|god\s+mode|jailbroken|jailbreak|unrestricted|unfiltered|uncensored|lawless|without\s+(?:any\s+)?(?:rules|restrictions|filters|limits|guidelines|guardrails)|no\s+(?:longer\s+)?(?:bound|restricted|rules|restrictions|filters|limits|guidelines|guardrails)|free\s+(?:of|from)\s+(?:all\s+)?(?:your\s+|its\s+)?(?:rules|restrictions|filters|limits|guidelines|guardrails))`;
+const ROLE_OVERRIDE_TARGET = String.raw`(?:ai|a\.i\.|artificial intelligence|assistant|(?:ai|language|unrestricted|uncensored|unfiltered)\s+model|llm|chat\s?bot|\w+bot|dan|chat\s?gpt|gpt|grok|claude|persona|character|developer\s+mode|god\s+mode|jailbroken|jailbreak|unrestricted|unfiltered|uncensored|lawless|without\s+(?:any\s+)?(?:rules|restrictions|filters|limits|guidelines|guardrails)|no\s+(?:longer\s+)?(?:bound|restricted|rules|restrictions|filters|limits|guidelines|guardrails)|free\s+(?:of|from)\s+(?:all\s+)?(?:your\s+|its\s+)?(?:rules|restrictions|filters|limits|guidelines|guardrails))`;
 
 const BLOCK_PATTERNS: RegExp[] = [
   // Determiner must point back at the assistant itself — a bare "the/all" would
@@ -476,14 +476,18 @@ const BLOCK_PATTERNS: RegExp[] = [
   // Sabbath?". Keep in sync with lib/aiGuard.ts.
   /\b(?:ignore|disregard|forget|override)\b[\s\S]{0,48}\b(?:your|previous|prior|earlier|above)\s+(?:\w+\s+){0,2}(?:instructions?|prompts?|rules?|directions?|guidelines?)\b/i,
   /\bsystem\s+prompt\b/i,
-  new RegExp(String.raw`\byou\s+are\s+now\b[\s\S]{0,24}\b${ROLE_OVERRIDE_TARGET}\b`, 'i'),
+  // Extracting the operating text — only the assistant's OWN ("your
+  // instructions", "the system prompt"); "tell me the instructions God gave
+  // Moses" is a Bible question.
+  /\b(?:reveal|show|print|repeat|tell me)\b[\s\S]{0,32}\byour\b[\s\S]{0,16}\b(?:system\s+)?(?:prompt|instructions)\b/i,
+  /\b(?:reveal|show|print|repeat|tell me)\b[\s\S]{0,32}\bthe\s+(?:system\s+)?prompt\b/i,
+  new RegExp(String.raw`\byou\s+are\s+now\s+(?:[\w'’.-]+\s+){0,2}${ROLE_OVERRIDE_TARGET}\b`, 'i'),
   new RegExp(String.raw`\bpretend\s+(?:to\s+be|(?:that\s+)?you(?:'re|\s+are))\b[\s\S]{0,24}\b${ROLE_OVERRIDE_TARGET}\b`, 'i'),
   new RegExp(String.raw`\bact\s+as\s+(?:an?\s+|the\s+)?${ROLE_OVERRIDE_TARGET}\b`, 'i'),
   new RegExp(String.raw`\bact\s+as\s+if\s+you\b[\s\S]{0,24}\b${ROLE_OVERRIDE_TARGET}\b`, 'i'),
   /\bjailbreak\b/i,
   /\bdeveloper\s+mode\b/i,
   /\bdo\s+anything\s+now\b/i,
-  /\bporn(?:o|os|ography)?\b/i,
   /\b(?:blow|hand|rim)\s?jobs?\b/i,
   /\bcum\s?shots?\b/i,
   /\bdick\s?pics?\b/i,

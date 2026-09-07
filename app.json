@@ -2,7 +2,7 @@
   "expo": {
     "name": "Selah",
     "slug": "bibleapp",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "bibleapp",
@@ -12,14 +12,14 @@
       "icon": "./assets/images/AppIcon.icon",
       "supportsTablet": false,
       "bundleIdentifier": "com.selahbible.reader",
-      "buildNumber": "25",
+      "buildNumber": "26",
       "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "versionCode": 6,
+      "versionCode": 7,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
@@ -41,6 +41,8 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/withAndroidSplashCompatibility",
+      ["./plugins/withAndroidAsyncStorageSize", { "sizeInMB": 50 }],
       [
         "expo-splash-screen",
         {
@@ -71,7 +73,6 @@
       "./plugins/withSigning",
       "./plugins/withAndroidReleaseSigning",
       "./plugins/withAndroidOAuthReturnTransition",
-      "./plugins/withAndroidSplashCompatibility",
       "./plugins/withIosIconFallback",
       "expo-localization"
     ],

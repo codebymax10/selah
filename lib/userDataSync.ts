@@ -1125,7 +1125,10 @@ async function syncUserDataInner(userId: string) {
               : 'newsreader',
           fontSize: remote.preferences.reader_font_size ?? 20,
           lineSpacing: remote.preferences.reader_line_spacing ?? 12,
-          layout: remote.preferences.reader_layout === 'paragraph' ? 'paragraph' : 'verses',
+          // NULL = the reader never chose (rows predating the toggle carried the
+          // old DB default 'verses' and silently overrode the app's paragraph
+          // default on every sync). Only an explicit 'verses' hydrates as verses.
+          layout: remote.preferences.reader_layout === 'verses' ? 'verses' : 'paragraph',
         })
       : Promise.resolve(),
     progressAction.applyRemote && remote.progress

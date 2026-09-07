@@ -263,7 +263,18 @@ export default function LamplightTabBar({ state, descriptors, navigation }: Bott
         visibilityStyle,
       ]}
     >
-      <View style={[styles.shadowShell, { backgroundColor: colors.glassShadowSurface, shadowColor: colors.text }]}>
+      {/* Android paints the elevation shadow in shadowColor: the dark theme's
+          near-white text would cast a pale halo under the pill, so keep it
+          ink-black there. */}
+      <View
+        style={[
+          styles.shadowShell,
+          {
+            backgroundColor: colors.glassShadowSurface,
+            shadowColor: scheme === 'light' ? colors.text : '#000000',
+          },
+        ]}
+      >
         <View
           onLayout={(event) => {
             setRailWidth(event.nativeEvent.layout.width - PILL_PADDING * 2);

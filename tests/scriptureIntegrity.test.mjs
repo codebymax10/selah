@@ -407,7 +407,14 @@ test('interpretation text allows ordinary numbers while still blocking reference
   assert.equal(referenceFreeText('Jesus fed about 5,000 people with five loaves and two fish.'), true);
   assert.equal(referenceFreeText('He fasted for 40 days before this moment.'), true);
   assert.equal(referenceFreeText('There were 12 baskets of leftovers.'), true);
+  // Dates and distances are historical prose, not reference forms.
+  assert.equal(referenceFreeText('The temple was destroyed in AD 70, a generation after this was written.'), true);
+  assert.equal(referenceFreeText('Paul wrote this around AD 55 to a church he loved.'), true);
+  assert.equal(referenceFreeText('Jerusalem fell in BC 586 and the exile began.'), true);
+  assert.equal(referenceFreeText('Abraham left Ur 200 miles from Haran.'), true);
+  assert.equal(referenceFreeText('The road drops from Jerusalem 17 miles down to Jericho.'), true);
   assert.equal(referenceFreeText('The answer is found at 56:3.'), false);
+  assert.equal(referenceFreeText('Read Hezekiah 3 for the rest.'), false);
   assert.equal(referenceFreeText('See 1 Peter 5:7 for the promise.'), false);
   assert.equal(referenceFreeText('Verse 12 promises help.'), false);
 

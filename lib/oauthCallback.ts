@@ -54,3 +54,13 @@ export function markOAuthCallbackHandled(url: string) {
 export function wasOAuthCallbackHandled(url: string): boolean {
   return handledCallbackKey === callbackKey(url);
 }
+
+// The originating operation gave up on its late-callback window before the
+// router copy of the deep link arrived, so nobody holds the code any more.
+// Claim it for the callback route's own exchange — once — unless the code was
+// already consumed by the Linking listener or WebBrowser result.
+export function claimOAuthCallbackForRecovery(url: string): boolean {
+  if (pending || wasOAuthCallbackHandled(url)) return false;
+  handledCallbackKey = callbackKey(url);
+  return true;
+}

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -121,6 +122,20 @@ export default function CustomJourneyScreen() {
 
   const [focus, setFocus] = useState('');
   const [mode, setMode] = useState<Mode>({ kind: 'compose' });
+
+  // Android hardware back mirrors the on-screen chevron: from the reveal (or
+  // its error) return to compose instead of popping the screen and discarding
+  // the plan the AI just generated.
+  const hardwareBackRef = useRef<() => boolean>(() => false);
+  hardwareBackRef.current = () => {
+    if (mode.kind !== 'reveal' && mode.kind !== 'error') return false;
+    setMode({ kind: 'compose' });
+    return true;
+  };
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => hardwareBackRef.current());
+    return () => sub.remove();
+  }, []);
   // Android keyboard pad (see lib/keyboardPad): the composer input auto-focuses,
   // and the suggestion list + "Shape my path" CTA below it must stay reachable
   // by scrolling while the keyboard is up. No pin-to-end — the focused input is

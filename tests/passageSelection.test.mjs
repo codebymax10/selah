@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { selectPassageVerses } from '../lib/selectPassageVerses.ts';
+import { selectAvailablePassageVerses, selectPassageVerses } from '../lib/selectPassageVerses.ts';
 
 const verses = [
   { verse: 1, text: 'First verse.' },
@@ -35,4 +35,16 @@ test('rejects reversed and malformed ranges', () => {
 test('rejects a missing end verse instead of returning a partial range', () => {
   assert.equal(selectPassageVerses(verses, 1, 3), null);
   assert.equal(selectPassageVerses(verses, 1, 50), null);
+});
+
+test('a translation missing an endpoint still shows the verses of the range it has', () => {
+  // Verse 3 does not exist in this translation (e.g. NIV omits Matthew 17:21).
+  assert.deepEqual(selectAvailablePassageVerses(verses, 3, 4), [verses[2]]);
+  assert.deepEqual(selectAvailablePassageVerses(verses, 1, 3), [verses[0], verses[1]]);
+  // The exact selection is preferred when it exists.
+  assert.deepEqual(selectAvailablePassageVerses(verses, 2, 4), [verses[1], verses[2]]);
+  // Nothing of the range exists → still fail closed.
+  assert.equal(selectAvailablePassageVerses(verses, 3, 3), null);
+  assert.equal(selectAvailablePassageVerses(verses, 9), null);
+  assert.equal(selectAvailablePassageVerses(verses, 4, 2), null);
 });

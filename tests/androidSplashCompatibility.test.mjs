@@ -21,3 +21,11 @@ test('generated splash styles isolate API 33 behavior and preserve the shared la
   assert.deepEqual(plugin.splitSplashStyles(xml), variant);
   assert.deepEqual(xml, once, 'regeneration must not duplicate styles or introduce parent cycles');
 });
+
+test('API 33 variant merges into a freshly created (empty) values-v33 resources file', () => {
+  const variant = { $: { name: 'Theme.App.SplashScreen', parent: 'Theme.App.SplashScreen.Base' }, item: [] };
+  const fresh = plugin.mergeVariantStyle({ resources: '' }, variant);
+  assert.deepEqual(fresh.resources.style, [variant]);
+  const existing = plugin.mergeVariantStyle({ resources: { style: [variant, { $: { name: 'Other' } }] } }, variant);
+  assert.deepEqual(existing.resources.style.map(style => style.$.name), ['Other', 'Theme.App.SplashScreen']);
+});

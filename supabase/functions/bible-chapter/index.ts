@@ -13,6 +13,12 @@ import { parseChapter, type BibleVerse, type ChapterBlock } from './parse.ts';
 
 const UPSTREAM_TIMEOUT_MS = 10_000;
 const MAX_BODY_BYTES = 2_000;
+// Upstream (cache-miss) fetches per UTC day. The Starter key allows 5,000 calls
+// a month for ALL users, and anonymous sessions are free to mint, so the global
+// cap is the real backstop (160/day ≈ 4,800/month worst case); the per-user cap
+// just stops one session from eating the day's budget. Cache hits are free.
+const USER_DAILY_UPSTREAM_LIMIT = 60;
+const GLOBAL_DAILY_UPSTREAM_LIMIT = 160;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -38,7 +44,7 @@ Deno.serve(async (req) => {
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) return json(req, { error: 'Invalid or expired session' }, 401);
 
-  let body: { translation?: unknown; bookId?: unknown; chapter?: unknown };
+  let body: { translation?: unknown; bookId?: unknown; chapter?: unknown; prefetch?: unknown };
   try {
     const rawBody = await req.text();
     if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
@@ -55,6 +61,11 @@ Deno.serve(async (req) => {
   const translation = typeof body.translation === 'string' ? body.translation : '';
   const bookId = typeof body.bookId === 'string' ? body.bookId : '';
   const chapter = typeof body.chapter === 'number' ? body.chapter : NaN;
+  // Speculative warming (every day of a plan, the reader's neighbours) is
+  // served from the cache only. It never spends an upstream call or a slot of
+  // the daily caps — a few readers opening fresh custom plans on a cold cache
+  // would otherwise burn the global budget on chapters nobody reads.
+  const prefetch = body.prefetch === true;
 
   const bibleId = API_BIBLE_IDS[translation];
   if (!bibleId) return json(req, { error: 'Unsupported translation' }, 400);
@@ -88,7 +99,26 @@ Deno.serve(async (req) => {
     }, 200);
   }
 
-  // Cache miss — fetch from api.bible. Notes and chapter numbers are stripped
+  if (prefetch) return json(req, { error: 'Not cached', prefetch: true }, 404);
+
+  // Cache miss — count it before spending an upstream call. A failing counter
+  // (e.g. the migration not yet applied) logs and lets the fetch through rather
+  // than taking NIV/NLT down for everyone.
+  const today = new Date().toISOString().slice(0, 10);
+  const { data: quota, error: quotaError } = await admin.rpc('consume_chapter_fetch_quota', {
+    p_user_id: user.id,
+    p_day: today,
+    p_user_limit: USER_DAILY_UPSTREAM_LIMIT,
+    p_global_limit: GLOBAL_DAILY_UPSTREAM_LIMIT,
+  });
+  if (quotaError) {
+    console.error(`[bible-chapter] quota check failed: ${quotaError.message}`);
+  } else if (quota !== 'ok') {
+    console.warn(`[bible-chapter] upstream cap reached (${quota}) for ${translation} ${bookId} ${chapter}`);
+    return json(req, { error: 'This chapter isn’t available right now. Please try again later.' }, 429);
+  }
+
+  // Fetch from api.bible. Notes and chapter numbers are stripped
   // upstream; section titles are kept (they become heading blocks for the
   // reader's paragraph layout). Verse numbers MUST be included: NLT poetry paragraphs
   // carry no per-text-node verseId, so the "verse" milestone tags the numbers

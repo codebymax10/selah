@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import type { Translation } from '@/constants/BibleBooks';
 import type { ChapterResponse } from './bibleApi.ts';
+import { ChapterNotPrefetchedError, ChapterUnavailableError } from './chapterErrors.ts';
 
 // Client side of the bible-chapter edge function: licensed api.bible
 // translations (NIV / NLT) are fetched through Supabase, never directly — the
@@ -56,10 +57,32 @@ async function invokeBibleChapter(args: {
   }
 }
 
+async function readInvokeError(error: unknown): Promise<{ status: number; message?: string; prefetch?: boolean } | null> {
+  const context = (error as { context?: unknown } | null)?.context;
+  if (!context || typeof context !== 'object') return null;
+  const status = (context as { status?: unknown }).status;
+  if (typeof status !== 'number') return null;
+  try {
+    const body = await (context as { json: () => Promise<unknown> }).json();
+    if (body && typeof body === 'object') {
+      const { error: message, prefetch } = body as { error?: unknown; prefetch?: unknown };
+      return {
+        status,
+        message: typeof message === 'string' ? message : undefined,
+        prefetch: prefetch === true,
+      };
+    }
+  } catch {
+    // Body already consumed or not JSON — the status alone is enough.
+  }
+  return { status };
+}
+
 export async function fetchProxyChapter(
   bookId: string,
   chapter: number,
   translation: Translation,
+  options: { prefetch?: boolean } = {},
 ): Promise<ChapterResponse> {
   const { data: sessionData } = await supabase.auth.getSession();
   let session = sessionData.session;
@@ -71,7 +94,7 @@ export async function fetchProxyChapter(
   if (!accessToken) throw new Error('Sign in to read this translation.');
 
   const args = {
-    body: { translation, bookId, chapter },
+    body: { translation, bookId, chapter, ...(options.prefetch ? { prefetch: true } : {}) },
     headers: { Authorization: `Bearer ${accessToken}` },
   };
   let result = await invokeBibleChapter(args);
@@ -80,6 +103,13 @@ export async function fetchProxyChapter(
     result = await invokeBibleChapter(args);
   }
   if (result.error) {
+    const detail = await readInvokeError(result.error);
+    if (detail?.status === 404 && detail.prefetch) throw new ChapterNotPrefetchedError();
+    if (detail?.status === 429) {
+      throw new ChapterUnavailableError(
+        detail.message ?? 'This chapter isn’t available right now. Please try again later.',
+      );
+    }
     throw new Error('Could not load this chapter.');
   }
 
