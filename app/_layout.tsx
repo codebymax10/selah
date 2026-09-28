@@ -388,7 +388,7 @@ function WidgetGate() {
         router.push('/journey/new');
         return;
       case 'verse':
-        setVerseTarget(target.verse, target.verseEnd);
+        setVerseTarget(target.verse, target.verseEnd, { bookId: target.bookId, chapter: target.chapter });
         setLastRead({ bookId: target.bookId, chapter: target.chapter });
         router.navigate('/(tabs)/bible');
         return;

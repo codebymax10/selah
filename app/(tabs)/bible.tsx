@@ -80,7 +80,7 @@ import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
 import type { ScriptureSourcePayload } from '@/lib/openRouterProxy';
-import { consumeVerseTarget, type VerseTarget } from '@/lib/verseTarget';
+import { consumeVerseTarget, peekVerseTarget, subscribeVerseTarget, type VerseTarget } from '@/lib/verseTarget';
 import { useJourneyPosition } from '@/lib/useJourneyPosition';
 import { consumeJourneyReading, isJourneyReadingChapter, journeyReadingRange, setJourneyReadingResult, type JourneyReadingSession } from '@/lib/journeyReading';
 import { passageReadKey, type JourneyMark } from '@/lib/journey/types';
@@ -1293,6 +1293,9 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
 
   // Android hardware back while this tab is focused; see the assignment below.
   const hardwareBackRef = useRef<() => boolean>(() => false);
+  // Takes a verse target for the chapter already on screen; see the assignment below.
+  const sameChapterTargetRef = useRef<() => void>(() => {});
+  useEffect(() => subscribeVerseTarget(() => sameChapterTargetRef.current()), []);
 
   // Restore tab bar and header buttons whenever this screen comes into focus
   useFocusEffect(useCallback(() => {
@@ -2149,6 +2152,21 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     if (restoreTabBar && tabBarWasShown.current) setTabBarVisible(true, true);
     popupAnim.value = withTiming(0, { duration: 240, easing: Easing.in(Easing.quad) });
   }
+
+  // A widget tap can land while this tab is already open on the very chapter it
+  // names: no focus or chapter change follows to pick the target up, and it
+  // would linger until it focused some later chapter. Take it on the spot, as
+  // search does on the same chapter; any other chapter is left to the chapter
+  // effect, which the tap's own chapter change triggers.
+  sameChapterTargetRef.current = () => {
+    const target = peekVerseTarget();
+    if (!target || initialJourneyReading || !isFocusedRef.current) return;
+    if (target.bookId !== bookId || target.chapter !== chapter) return;
+    consumeVerseTarget();
+    closePopup();
+    setFocusRange({ start: target.verse, end: target.verseEnd ?? target.verse });
+    focusedReadingRef.current?.scrollTo({ y: 0, animated: false });
+  };
 
   // Android hardware back: close the verse popup (an overlay, not a Modal), then
   // leave a focused passage for the full chapter, before the OS default — which
