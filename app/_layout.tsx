@@ -19,13 +19,18 @@ import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { GateProvider, useGate } from '@/lib/GateContext';
 import { LocalDataScopeGate } from '@/lib/LocalDataScopeGate';
 import { purgeRemoteGuestAppData } from '@/lib/guestDataPrivacy';
-import { subscribeLocalData } from '@/lib/localDataStore';
+import { readJourneyData, subscribeLocalData } from '@/lib/localDataStore';
 import { canDeliverNotificationRoute, routeRedirectTarget } from '@/lib/routeGate';
 import {
   configureNotificationHandler,
   rescheduleNotifications,
 } from '@/lib/notifications/scheduler';
 import { NotificationPrimeProvider } from '@/lib/notifications/NotificationPrimeProvider';
+import { scheduleWidgetSync, syncWidgets } from '@/lib/widgets/syncWidgets';
+import { clearPendingWidgetTarget, usePendingWidgetTarget } from '@/lib/widgets/pendingWidgetTarget';
+import { useLastRead } from '@/lib/useLastRead';
+import { useTranslation } from '@/lib/useTranslation';
+import { setVerseTarget } from '@/lib/verseTarget';
 import { AccountUpsellModal } from '@/components/AccountUpsellModal';
 import AuthHandoffVeil from '@/components/AuthHandoffVeil';
 import LaunchCover from '@/components/LaunchCover';
@@ -318,6 +323,98 @@ function NotificationGate() {
   return null;
 }
 
+// Drives the iOS widgets. Renders nothing.
+//  • Keeps their snapshot fresh (lib/widgets/syncWidgets): on launch, on every
+//    foreground/background, and whenever the data they show changes. Mounted
+//    inside LocalDataScopeGate, so an account switch or sign-out remounts it and
+//    republishes the new scope's data (a signed-out phone keeps no one's plan).
+//  • Delivers widget taps. app/+native-intent.tsx parks the tapped target; it is
+//    acted on only once the route gate has settled — the notification-tap rule
+//    (canDeliverNotificationRoute) — and only for a reader the gate lets into
+//    the tabs. Otherwise the tap just opened the app, which is all it can do.
+function WidgetGate() {
+  const router = useRouter();
+  const { session, loading: authLoading } = useAuth();
+  const { onboarded, guest, loading: gateLoading, firstReadingPending } = useGate();
+  const segments = useSegments();
+  const [lastRead, setLastRead] = useLastRead();
+  const [translation] = useTranslation();
+  const pending = usePendingWidgetTarget();
+
+  // The reader saves its place and translation without a local-data broadcast
+  // (both write with notify=false), so the subscriptions below never see a
+  // chapter turn or a translation switch. Watch the hooks' live values instead,
+  // so Continue Reading (and the verses' wording) follow within a second.
+  useEffect(() => {
+    if (Platform.OS === 'ios') scheduleWidgetSync();
+  }, [lastRead.bookId, lastRead.chapter, translation]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    syncWidgets();
+    const appStateSub = AppState.addEventListener('change', state => {
+      if (state === 'active' || state === 'background') syncWidgets();
+    });
+    const unsubs = (['journey', 'library', 'translation', 'lastRead', 'firstReading', 'onboardingProfile'] as const)
+      .map(area => subscribeLocalData(area, scheduleWidgetSync));
+    return () => {
+      appStateSub.remove();
+      unsubs.forEach(unsub => unsub());
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!pending) return;
+    if (authLoading || gateLoading || onboarded === null || firstReadingPending) return;
+    const authed = !!session || guest;
+    if (!canDeliverNotificationRoute({
+      seg0: segments[0],
+      onboarded,
+      authed,
+      firstReadingPending,
+    })) return;
+    const { target } = pending;
+    clearPendingWidgetTarget();
+    track('widget_opened', { widget: target.widget, action: target.action });
+    if (!onboarded || !authed) return;
+
+    switch (target.action) {
+      case 'open':
+        return;
+      case 'home':
+        router.navigate('/(tabs)');
+        return;
+      case 'journey-new':
+        router.push('/journey/new');
+        return;
+      case 'verse':
+        setVerseTarget(target.verse, target.verseEnd);
+        setLastRead({ bookId: target.bookId, chapter: target.chapter });
+        router.navigate('/(tabs)/bible');
+        return;
+      case 'read':
+        setLastRead({ bookId: target.bookId, chapter: target.chapter });
+        router.navigate('/(tabs)/bible');
+        return;
+      case 'journey':
+        // The snapshot can trail the plan (a day finished on another device, a
+        // plan replaced): open the day only if it still exists, else Home.
+        readJourneyData()
+          .then(state => {
+            const days = state.active?.days.length ?? 0;
+            // navigate, not push: a tap while that day is already open
+            // stays on it instead of stacking a duplicate.
+            if (target.day < days) router.navigate(`/journey/${target.day}`);
+            else router.navigate('/(tabs)');
+          })
+          .catch(() => router.navigate('/(tabs)'));
+        return;
+    }
+  }, [pending, router, setLastRead, authLoading, gateLoading, onboarded, session, guest, firstReadingPending, segments]);
+
+  return null;
+}
+
 // Expo Router renders this in place of any route/layout that throws during
 // render, instead of a blank white screen. Also forwards the error to Sentry.
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
@@ -446,6 +543,7 @@ function RootLayout() {
                       <ScreenTracker />
                       <GuestDataPrivacyGate />
                       <NotificationGate />
+                      <WidgetGate />
                       <NotificationPrimeProvider>
                         <RootNavigator />
                         <AccountUpsellModal />

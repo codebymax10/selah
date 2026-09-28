@@ -14,6 +14,10 @@
       "bundleIdentifier": "com.selahbible.reader",
       "buildNumber": "26",
       "usesAppleSignIn": true,
+      "appleTeamId": "7DU2H5L58U",
+      "entitlements": {
+        "com.apple.security.application-groups": ["group.com.selahbible.reader"]
+      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -74,7 +78,8 @@
       "./plugins/withAndroidReleaseSigning",
       "./plugins/withAndroidOAuthReturnTransition",
       "./plugins/withIosIconFallback",
-      "expo-localization"
+      "expo-localization",
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": true,

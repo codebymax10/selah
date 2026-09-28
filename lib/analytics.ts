@@ -52,6 +52,10 @@ type EventProps = {
   notification_optin: { granted: boolean; source: 'pre_prime' | 'account' };
   notification_opened: { kind: string };
 
+  // iOS widgets. `widget` is the widget kind tapped (verse, journey, ring, cross,
+  // reading); `action` is where the tap led — never the verse or chapter itself.
+  widget_opened: { widget: string; action: string };
+
   // Journeys
   journey_started: { starter_key: string; day_count: number };
   custom_journey_tapped: { signed_in: boolean };
@@ -97,6 +101,8 @@ type PersonProps = {
   experience: string;
   auth_provider: 'apple' | 'google';
   translation: string;
+  /** Comma-joined kinds of the iOS widgets currently installed, or 'none'. */
+  widget_kinds: string;
 };
 
 export function setPersonProperties(props: Partial<PersonProps>): void {

@@ -112,8 +112,9 @@ export async function hasNotificationPermission(): Promise<boolean> {
 // the current translation). KJV is the bundled wording, so no work there. Each
 // verse resolves through the chapter cache — warm after the first pass — and any
 // failure keeps its bundled KJV text, so scheduling offline still queues a
-// complete window.
-async function resolveStarterVerses(
+// complete window. Also used by the iOS widget snapshot (lib/widgets/syncWidgets),
+// so the widget's curated verse matches too.
+export async function resolveStarterVerses(
   translation: Translation,
 ): Promise<Record<CurrentNeed, ReturnVerse> | undefined> {
   if (translation === 'kjv') return undefined;

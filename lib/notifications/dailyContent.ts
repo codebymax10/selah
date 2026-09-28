@@ -161,6 +161,22 @@ export function pickReturnVerse(
   return blend[(dayOfYear(today) + dayOffset) % blend.length];
 }
 
+// The Home card's eyebrow for the day's verse (shared with the iOS widget): the
+// reader's own verse resurfaced, the brand-new reader's first verse, or — on a
+// blended curated day for a reader who's saved a little — a neutral "for today".
+// Whether it's their own save is a per-verse check, since sparse saves are
+// interleaved with curated openers day by day (see pickReturnVerse).
+export function returnVerseEyebrow(
+  verse: Pick<ReturnVerse, 'bookId' | 'chapter' | 'verse'>,
+  highlights: Pick<SavedHighlight, 'bookId' | 'chapter' | 'verse'>[],
+): 'WORTH RETURNING TO' | 'A VERSE TO BEGIN WITH' | 'A VERSE FOR TODAY' {
+  const isOwnSave = highlights.some(
+    h => h.bookId === verse.bookId && h.chapter === verse.chapter && h.verse === verse.verse,
+  );
+  if (isOwnSave) return 'WORTH RETURNING TO';
+  return highlights.length === 0 ? 'A VERSE TO BEGIN WITH' : 'A VERSE FOR TODAY';
+}
+
 export type NotificationKind = 'journey' | 'verse';
 
 export type NotificationContent = {
@@ -176,7 +192,7 @@ function truncate(text: string, max: number): string {
   return t.length > max ? `${t.slice(0, max).trimEnd()}…` : t;
 }
 
-function verseReference(v: ReturnVerse): string {
+export function verseReference(v: ReturnVerse): string {
   if (v.verseEnd && v.verseEnd > v.verse) {
     return `${v.bookName} ${v.chapter}:${v.verse}-${v.verseEnd}`;
   }

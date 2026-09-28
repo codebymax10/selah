@@ -53,3 +53,27 @@ export const NativeTabBar = {
   addTabPressListener: (cb: (index: number) => void) =>
     (_emitter as any)?.addListener('onTabPress', (e: { index: number }) => cb(e.index)),
 };
+
+// ─── SelahWidgets ────────────────────────────────────────────────────────────
+
+// The iOS widgets' data hand-off (see lib/widgets/syncWidgets.ts). Absent on
+// Android and on any binary built before the widgets shipped — every call is
+// then a no-op, so JS stays safe on older native code.
+const _widgetsModule = Platform.OS === 'ios' ? (() => {
+  try { return requireNativeModule('SelahWidgets'); } catch { return null; }
+})() : null;
+
+export const SelahWidgets = {
+  available: !!_widgetsModule,
+  setSnapshot: async (json: string): Promise<boolean> =>
+    _widgetsModule ? !!(await _widgetsModule.setSnapshot(json)) : false,
+  installedKinds: async (): Promise<string[]> => {
+    if (!_widgetsModule) return [];
+    try {
+      const kinds = await _widgetsModule.installedKinds();
+      return Array.isArray(kinds) ? kinds.filter((k: unknown): k is string => typeof k === 'string') : [];
+    } catch {
+      return [];
+    }
+  },
+};

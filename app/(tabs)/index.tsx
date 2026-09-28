@@ -30,7 +30,7 @@ import Animated, {
 import { useLastRead } from '@/lib/useLastRead';
 import { useLibrary } from '@/lib/useLibrary';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
-import { pickReturnVerse, type ReturnVerse } from '@/lib/notifications/dailyContent';
+import { pickReturnVerse, returnVerseEyebrow, type ReturnVerse } from '@/lib/notifications/dailyContent';
 import { useCurrentDayKey, useStreakDetails } from '@/lib/useStreak';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
@@ -238,14 +238,8 @@ export default function HomeScreen() {
   );
   const isCurated = returnVerse != null && !isOwnSave;
 
-  // The card eyebrow: their own verse resurfaced, the brand-new reader's first
-  // verse, or — on a blended curated day for a reader who's saved a little — a
-  // neutral "for today".
-  const eyebrow = isOwnSave
-    ? 'WORTH RETURNING TO'
-    : highlights.length === 0
-      ? 'A VERSE TO BEGIN WITH'
-      : 'A VERSE FOR TODAY';
+  // The card eyebrow (shared with the iOS widget — see returnVerseEyebrow).
+  const eyebrow = returnVerse ? returnVerseEyebrow(returnVerse, highlights) : '';
 
   // A curated opener follows the app's translation; a saved highlight keeps the
   // exact wording the reader highlighted, so normally only curated verses are
