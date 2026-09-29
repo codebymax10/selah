@@ -19,13 +19,8 @@ import { useSafeInsets } from '@/lib/useSafeInsets';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import Animated, {
-  cancelAnimation,
-  Easing,
   useAnimatedRef,
-  useAnimatedStyle,
   useSharedValue,
-  withRepeat,
-  withTiming,
 } from 'react-native-reanimated';
 import { usePinScrollToEnd, useScreenKeyboardLift, useScreenKeyboardPad } from '@/lib/keyboardPad';
 import WrapText from '@/components/WrapText';
@@ -43,8 +38,6 @@ const PAL = {
   light: {
     bg: ['#FCF7EF', '#F7EDDC', '#F1E3CE'] as const,
     bgFlat: '#FBF5EC',
-    lamp: '#E6A258',
-    lampCore: '#F2C277',
     ink: '#2A1B10',
     ink2: '#5A4632',
     ink3: '#8A7156',
@@ -71,8 +64,6 @@ const PAL = {
   dark: {
     bg: ['#171513', '#141210', '#111010'] as const,
     bgFlat: '#131211',
-    lamp: '#C77A3C',
-    lampCore: '#E8A75C',
     ink: '#F7F2E8',
     ink2: '#E6E3DD',
     ink3: '#C9C5BD',
@@ -183,7 +174,7 @@ export default function CustomJourneyScreen() {
     runGenerate();
   }
 
-  // Revise the previewed plan in place. Plays the same "shaping" lamp state, then
+  // Revise the previewed plan in place. Plays the same "shaping" state, then
   // returns to the revised preview. On failure the current preview is kept.
   async function runRevise(current: Journey, instruction: string) {
     const text = instruction.trim();
@@ -218,7 +209,6 @@ export default function CustomJourneyScreen() {
     <View style={[styles.root, { backgroundColor: C.bgFlat }]}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <LinearGradient colors={C.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFillObject} />
-      <Lamp generating={mode.kind === 'generating'} />
 
       <View style={[styles.topBar, { paddingTop: insets.top + 10 }]}>
         <Pressable
@@ -303,31 +293,6 @@ export default function CustomJourneyScreen() {
         </KeyboardAvoidingView>
       )}
     </View>
-  );
-}
-
-// The lamp glow; swells while generating (the "suspense" breath).
-function Lamp({ generating }: { generating: boolean }) {
-  const C = usePal();
-  // In the dark the lamp is the light source, not an accent — full strength,
-  // matching the journey-day screen's dark lamp.
-  const dark = useColorScheme() === 'dark';
-  const breath = useSharedValue(0.7);
-  useEffect(() => {
-    breath.value = withRepeat(
-      withTiming(1, { duration: generating ? 1800 : 4200, easing: Easing.inOut(Easing.quad) }),
-      -1,
-      true,
-    );
-    return () => cancelAnimation(breath);
-  }, [generating, breath]);
-  const lampStyle = useAnimatedStyle(() => ({ opacity: (0.5 + breath.value * 0.5) * (dark ? 1 : generating ? 0.85 : 0.5) }));
-  const coreStyle = useAnimatedStyle(() => ({ opacity: (0.5 + breath.value * 0.5) * (dark ? 1 : generating ? 0.9 : 0.55) }));
-  return (
-    <>
-      <Animated.View style={[styles.lamp, { backgroundColor: C.lamp, shadowColor: C.lamp }, lampStyle]} pointerEvents="none" />
-      <Animated.View style={[styles.lampCore, { backgroundColor: C.lampCore, shadowColor: C.lampCore }, coreStyle]} pointerEvents="none" />
-    </>
   );
 }
 
@@ -479,15 +444,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   keyboardClip: { overflow: 'hidden' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 },
-
-  lamp: {
-    position: 'absolute', top: -64, alignSelf: 'center', width: 64, height: 64, borderRadius: 32,
-    shadowOpacity: 0.6, shadowRadius: 140, shadowOffset: { width: 0, height: 168 },
-  },
-  lampCore: {
-    position: 'absolute', top: -48, alignSelf: 'center', width: 30, height: 30, borderRadius: 15,
-    shadowOpacity: 0.8, shadowRadius: 84, shadowOffset: { width: 0, height: 150 },
-  },
 
   topBar: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingBottom: 2 },
   backBtn: { width: 40, height: 40, alignItems: 'flex-start', justifyContent: 'center' },

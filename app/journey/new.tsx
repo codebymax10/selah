@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import { track } from '@/lib/analytics';
 import {
   Alert,
@@ -16,14 +16,6 @@ import { StatusBar } from 'expo-status-bar';
 import { useSafeInsets } from '@/lib/useSafeInsets';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import Animated, {
-  cancelAnimation,
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
 import WrapText from '@/components/WrapText';
 import { STARTER_JOURNEYS, type StarterJourney } from '@/constants/StarterJourneys';
 import { useJourney } from '@/lib/useJourney';
@@ -32,16 +24,14 @@ import { type Journey } from '@/lib/journey/types';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Choose your path — a fine-press catalogue of reading journeys, lit by the same
-// lamp as the reading screen. A featured path, the rest grouped beneath it, a
+// Choose your path — a fine-press catalogue of reading journeys, in the same warm
+// paper and gilt as the reading screen. A featured path, the rest grouped beneath it, a
 // card that opens the custom composer, and the journeys you've already finished.
 // ─────────────────────────────────────────────────────────────────────────────
 const PAL = {
   light: {
     bg: ['#FCF7EF', '#F7EDDC', '#F1E3CE'] as const,
     bgFlat: '#FBF5EC',
-    lamp: '#E6A258',
-    lampCore: '#F2C277',
     ink: '#2A1B10',
     ink2: '#5A4632',
     ink3: '#8A7156',
@@ -65,8 +55,6 @@ const PAL = {
   dark: {
     bg: ['#171513', '#141210', '#111010'] as const,
     bgFlat: '#131211',
-    lamp: '#C77A3C',
-    lampCore: '#E8A75C',
     ink: '#F7F2E8',
     ink2: '#E6E3DD',
     ink3: '#C9C5BD',
@@ -184,7 +172,6 @@ export default function NewJourneyScreen() {
     <View style={[styles.root, { backgroundColor: C.bgFlat }]}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <LinearGradient colors={C.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFillObject} />
-      <Lamp />
 
       {/* Back chevron — bare gilt, matching the reading screen's chrome */}
       <View style={[styles.topBar, { paddingTop: insets.top + 10 }]}>
@@ -342,39 +329,9 @@ function SectionLabel({ label }: { label: string }) {
   );
 }
 
-// The lamp glow — a slow, warm breath high on the page.
-function Lamp() {
-  const C = usePal();
-  // In the dark the lamp is the light source, not an accent — full strength,
-  // matching the journey-day screen's dark lamp.
-  const strength = useColorScheme() === 'dark' ? { lamp: 1, core: 1 } : { lamp: 0.5, core: 0.55 };
-  const breath = useSharedValue(0.7);
-  useEffect(() => {
-    breath.value = withRepeat(withTiming(1, { duration: 4200, easing: Easing.inOut(Easing.quad) }), -1, true);
-    return () => cancelAnimation(breath);
-  }, [breath]);
-  const lampStyle = useAnimatedStyle(() => ({ opacity: (0.5 + breath.value * 0.5) * strength.lamp }));
-  const coreStyle = useAnimatedStyle(() => ({ opacity: (0.5 + breath.value * 0.5) * strength.core }));
-  return (
-    <>
-      <Animated.View style={[styles.lamp, { backgroundColor: C.lamp, shadowColor: C.lamp }, lampStyle]} pointerEvents="none" />
-      <Animated.View style={[styles.lampCore, { backgroundColor: C.lampCore, shadowColor: C.lampCore }, coreStyle]} pointerEvents="none" />
-    </>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-
-  lamp: {
-    position: 'absolute', top: -64, alignSelf: 'center', width: 64, height: 64, borderRadius: 32,
-    shadowOpacity: 0.6, shadowRadius: 140, shadowOffset: { width: 0, height: 168 },
-  },
-  lampCore: {
-    position: 'absolute', top: -48, alignSelf: 'center', width: 30, height: 30, borderRadius: 15,
-    shadowOpacity: 0.8, shadowRadius: 84, shadowOffset: { width: 0, height: 150 },
-  },
 
   topBar: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingBottom: 2 },
   backBtn: { width: 40, height: 40, alignItems: 'flex-start', justifyContent: 'center' },

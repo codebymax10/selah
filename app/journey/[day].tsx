@@ -28,7 +28,6 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
-  withRepeat,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -47,13 +46,13 @@ import { GuestLimitError, type ScriptureSourcePayload } from '@/lib/openRouterPr
 // By Lamplight.
 //
 // "Your word is a lamp to my feet, a light to my path." (Ps 119:105). Opening a
-// day is a hushed, focused reading moment lit by a single warm glow — the
-// Scripture is the light. Dark mode is a candlelit sanctuary (bone on near-
-// black); light mode is the same room at dawn (deep espresso ink on warm paper,
-// morning light washing over the opening). Both stay warm and high-contrast so
-// the reading reads crisp and premium. Gilt carries every editorial mark; one
-// warm terracotta band closes the day. The glow breathes slowly — a held
-// breath, the meaning of "Selah."
+// day is a hushed, focused reading moment — the Scripture is the light. Dark
+// mode is a candlelit sanctuary (bone on near-black); light mode is the same
+// room at dawn (deep espresso ink on warm paper). Both stay warm and
+// high-contrast so the reading reads crisp and premium. Gilt carries every
+// editorial mark; one warm terracotta band closes the day. (A breathing lamp
+// glow once sat at the top — removed Sep 2026: invisible at ~1/255 of change
+// yet redrawn every frame, even under the passage reader.)
 // ─────────────────────────────────────────────────────────────────────────────
 const EASE = Easing.out(Easing.cubic);
 
@@ -80,9 +79,7 @@ type Pal = {
   bg: readonly [string, string, string];
   bgFlat: string;
   card: string;
-  lamp: string;
   lampCore: string;
-  lampOpacity: { lamp: number; core: number };
   bone: string;
   bone2: string;
   bone3: string;
@@ -111,9 +108,7 @@ const palette: Record<'light' | 'dark', Pal> = {
     bgFlat: '#FBF5EC',
     card: '#FFFCF6',
     // morning light washing over the opening
-    lamp: '#E6A258',
     lampCore: '#F2C277',
-    lampOpacity: { lamp: 0.5, core: 0.55 },
     // ink set — deep and warm for real contrast on paper
     bone: '#2A1B10',
     bone2: '#5A4632',
@@ -141,9 +136,7 @@ const palette: Record<'light' | 'dark', Pal> = {
     bg: ['#171513', '#141210', '#111010'],
     bgFlat: '#131211',
     card: '#252321',
-    lamp: '#C77A3C',
     lampCore: '#E8A75C',
-    lampOpacity: { lamp: 1, core: 1 },
     bone: '#F7F2E8',
     bone2: '#E4DDD0',
     bone3: '#C2BAAA',
@@ -311,14 +304,6 @@ export default function JourneyDayScreen() {
     opacity: enter.value,
     transform: [{ translateY: (1 - enter.value) * 14 }],
   }));
-
-  // The lamp breathes — a slow, shallow swell. A held breath: Selah.
-  const breath = useSharedValue(0.7);
-  useEffect(() => {
-    breath.value = withRepeat(withTiming(1, { duration: 4200, easing: Easing.inOut(Easing.quad) }), -1, true);
-  }, [breath]);
-  const lampStyle = useAnimatedStyle(() => ({ opacity: (0.66 + breath.value * 0.34) * p.lampOpacity.lamp }));
-  const coreStyle = useAnimatedStyle(() => ({ opacity: (0.66 + breath.value * 0.34) * p.lampOpacity.core }));
 
   // The day index lives in a button; tapping it drops a small picker. `menu`
   // (0=closed, 1=open) drives the card's fade/slide, the backdrop, and the
@@ -641,14 +626,8 @@ export default function JourneyDayScreen() {
   }
 
   const Ground = () => (
-    <>
-      <LinearGradient colors={p.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFillObject} />
-      {/* the lamp: a warm glow high on the page, breathing slowly */}
-      <Animated.View style={[styles.lamp, { backgroundColor: p.lamp, shadowColor: p.lamp }, lampStyle]} pointerEvents="none" />
-      <Animated.View style={[styles.lampCore, { backgroundColor: p.lampCore, shadowColor: p.lampCore }, coreStyle]} pointerEvents="none" />
-    </>
+    <LinearGradient colors={p.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFillObject} />
   );
-
 
   if (journeyLoading && !journey) {
     return (
@@ -976,32 +955,6 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center', gap: 14 },
   missing: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 18 },
   missingBack: { fontFamily: 'Newsreader_500Medium', fontSize: 16 },
-
-  // The lamp — a small source casting a large, feathered glow downward over the
-  // opening (light from above). The disc sits off the top so only its blurred
-  // halo shows — a solid low-opacity circle reads as a hard ball.
-  lamp: {
-    position: 'absolute',
-    top: -64,
-    alignSelf: 'center',
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    shadowOpacity: 0.6,
-    shadowRadius: 140,
-    shadowOffset: { width: 0, height: 168 },
-  },
-  lampCore: {
-    position: 'absolute',
-    top: -48,
-    alignSelf: 'center',
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    shadowOpacity: 0.8,
-    shadowRadius: 84,
-    shadowOffset: { width: 0, height: 150 },
-  },
 
   // Header — one quiet row: bare gilt glyphs flanking the compact day button.
   header: { paddingBottom: 6 },
