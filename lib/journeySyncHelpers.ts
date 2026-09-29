@@ -4,8 +4,20 @@ export function nextJourneyUpdatedAt(previous: number, now = Date.now()): number
   return Math.max(now, previous + 1);
 }
 
+// Postgres jsonb reorders object keys (shortest first), so the copy the server
+// echoes back never matches the device's copy byte for byte. Comparing raw
+// JSON.stringify output made identical states look different and the sync
+// retried forever. Serialize with sorted keys so only content counts.
+function stableStringify(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+    const source = v as Record<string, unknown>;
+    return Object.fromEntries(Object.keys(source).sort().map(key => [key, source[key]]));
+  });
+}
+
 export function journeyStatesEqual(left: JourneyState, right: JourneyState): boolean {
-  return JSON.stringify(left) === JSON.stringify(right);
+  return stableStringify(left) === stableStringify(right);
 }
 
 export function isEmptyJourneyState(state: JourneyState): boolean {
@@ -62,7 +74,7 @@ function mergeJourneyCopies(
 }
 
 function contentWithoutRevision(state: JourneyState) {
-  return JSON.stringify({ active: state.active, history: state.history });
+  return stableStringify({ active: state.active, history: state.history });
 }
 
 /**
