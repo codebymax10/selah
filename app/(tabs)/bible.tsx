@@ -1295,6 +1295,12 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   const hardwareBackRef = useRef<() => boolean>(() => false);
   // Takes a verse target for the chapter already on screen; see the assignment below.
   const sameChapterTargetRef = useRef<() => void>(() => {});
+  // On first mount the focus effect runs before the chapter effect in the same
+  // commit, and the chapter effect's reset would wipe a range the focus effect
+  // just set (a verse tap that opens the reader for the first time, e.g. a
+  // widget tap on a cold launch). Until the chapter effect has run once, it is
+  // the one that takes a pending verse target.
+  const chapterEffectRanRef = useRef(false);
   useEffect(() => subscribeVerseTarget(() => sameChapterTargetRef.current()), []);
 
   // Restore tab bar and header buttons whenever this screen comes into focus
@@ -1320,7 +1326,9 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     headerCollapsedRef.current = false;
     headerCollapsed.value = withTiming(0, { duration: 200 });
 
-    const target = isFocusedRef.current && !initialJourneyReading ? consumeVerseTarget() : null;
+    const target = isFocusedRef.current && !initialJourneyReading && chapterEffectRanRef.current
+      ? consumeVerseTarget()
+      : null;
     if (target !== null) setFocusRange({ start: target.verse, end: target.verseEnd ?? target.verse });
 
     refreshLibrary();
@@ -1504,6 +1512,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
 
     const target = searchTargetRef.current ?? (isFocusedRef.current && !initialJourneyReading ? consumeVerseTarget() : null);
     searchTargetRef.current = null;
+    chapterEffectRanRef.current = true;
     selectedVersesRef.current = new Set();
     popupOpenRef.current = false;
     setSelectedVerses([]);

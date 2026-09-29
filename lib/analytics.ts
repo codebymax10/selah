@@ -55,6 +55,12 @@ type EventProps = {
   // iOS widgets. `widget` is the widget kind tapped (verse, journey, ring, cross,
   // reading); `action` is where the tap led — never the verse or chapter itself.
   widget_opened: { widget: string; action: string };
+  // Home's one-time "Selah on your Home Screen" card. cohort: 'existing' = a
+  // reader from before the widgets shipped; 'new' = shown after their third day.
+  // via: 'close' = the ×, 'guide' = closed after opening "Show me how".
+  widget_intro_shown: { cohort: 'existing' | 'new' };
+  widget_intro_opened: { cohort: 'existing' | 'new' };
+  widget_intro_dismissed: { cohort: 'existing' | 'new'; via: 'close' | 'guide' };
 
   // Journeys
   journey_started: { starter_key: string; day_count: number };

@@ -231,3 +231,27 @@ test('curated openers always follow the saves, so every widget size has a short 
   // The lock screen's limit (VerseFit.lock, 80 characters) always has something.
   assert.ok(snap.short.some(v => v.text.length <= 80));
 });
+
+test('widget intro: readers from before the update see it at once; new readers after 3 days', async () => {
+  const { shouldShowWidgetIntro, widgetIntroCohort, WIDGET_INTRO_NEW_READER_DAYS } =
+    await import('../lib/widgets/widgetIntroRule.ts');
+  const today = '2026-09-29';
+
+  // Cohort, decided on the first open of the new build.
+  assert.equal(widgetIntroCohort(['2026-09-12', today], today), 'existing');
+  assert.equal(widgetIntroCohort([today], today), 'new');
+  assert.equal(widgetIntroCohort([], today), 'new');
+
+  // An existing reader sees it right away, even with only a day or two of use.
+  assert.equal(shouldShowWidgetIntro({ cohort: 'existing', done: false }, 1), true);
+  // A new reader waits for their third day of use.
+  assert.equal(WIDGET_INTRO_NEW_READER_DAYS, 3);
+  assert.equal(shouldShowWidgetIntro({ cohort: 'new', done: false }, 1), false);
+  assert.equal(shouldShowWidgetIntro({ cohort: 'new', done: false }, 2), false);
+  assert.equal(shouldShowWidgetIntro({ cohort: 'new', done: false }, 3), true);
+  // Closed, walked through, or a widget already added: never again.
+  assert.equal(shouldShowWidgetIntro({ cohort: 'existing', done: true }, 10), false);
+  assert.equal(shouldShowWidgetIntro({ cohort: 'new', done: true }, 10), false);
+  // Not loaded yet: nothing flashes in.
+  assert.equal(shouldShowWidgetIntro(null, 10), false);
+});
