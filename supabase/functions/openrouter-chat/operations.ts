@@ -427,7 +427,7 @@ function normalizeBookKey(name: string): string {
 }
 
 const BOOK_BY_LENIENT_NAME = (() => {
-  const map = new Map<string, { name: string; chapters: number }>();
+  const map = new Map<string, { name: string; chapters: number; bookId: string }>();
   for (const [name, book] of BOOK_BY_NAME) map.set(normalizeBookKey(name), book);
   const aliases: [string, string][] = [
     ["songofsongs", "Song of Solomon"],
@@ -1131,7 +1131,7 @@ async function verifiedPassagePayload(
   }
 }
 
-async function verifiedAskPayload(
+export async function verifiedAskPayload(
   payloadValue: unknown,
   dependencies: OperationDependencies,
 ): Promise<Dict> {
@@ -1894,4 +1894,274 @@ export async function buildVerifiedOperation(
     return verified;
   }
   return buildOperation(operation, payloadValue);
+}
+
+// ── Ask in one trip ─────────────────────────────────────────────────────────
+// The app used to run Ask as three round trips: bible_search, then its own
+// chapter fetches, then bible_ask — which re-fetched the same chapters here to
+// verify them. These operations run the same two generations back to back on
+// the server instead, with the same prompts, models, and verification, so the
+// reader waits for one trip. bible_search / bible_ask stay for older builds.
+
+export type AskPipelineOperation = "bible_ask_full" | "bible_ask_followup_full";
+
+export const ASK_PIPELINE_OPERATIONS: readonly AskPipelineOperation[] = [
+  "bible_ask_full",
+  "bible_ask_followup_full",
+];
+
+export function isAskPipelineOperation(
+  value: unknown,
+): value is AskPipelineOperation {
+  return ASK_PIPELINE_OPERATIONS.includes(value as AskPipelineOperation);
+}
+
+// A verse as the Ask screen shows it — the same shape lib/bibleSearch.ts built
+// on the client from its own chapter fetch.
+export type AskShownPassage = {
+  bookId: string;
+  bookName: string;
+  chapter: number;
+  verse: number;
+  text: string;
+  relevanceNote: string;
+};
+
+export type AskAnswerStep =
+  | { kind: "answer"; operation: BuiltOperation; shown: AskShownPassage[] }
+  // The search mapped the question to no verse: off-topic, so no answer is
+  // generated (the app shows its gentle redirect).
+  | { kind: "off_topic" };
+
+export type AskPipeline = {
+  operation: AskPipelineOperation;
+  feature: AiFeature;
+  guestLimit: number;
+  // Charged up front for both generations: one unit for the search, one for
+  // the answer — what the two separate calls cost before.
+  costUnits: number;
+  // Generations the up-front charge covers; only retries beyond these are
+  // billed after the fact.
+  coveredAttempts: number;
+  screenedInputs: string[];
+  search: BuiltOperation;
+  // A follow-up can still be answered from the thread's verses when its own
+  // search fails; a first question cannot.
+  searchOptional: boolean;
+  // Builds the answer step from the search's verified output (null when the
+  // search produced nothing usable).
+  answer: (searchContent: string | null) => Promise<AskAnswerStep>;
+};
+
+type SearchRef = {
+  bookId: string;
+  bookName: string;
+  chapter: number;
+  verse: number;
+  relevanceNote: string;
+};
+
+// Parses a verified bible_search response into canonical references, with the
+// same alias-tolerant book lookup the client used.
+export function searchResultRefs(content: string): SearchRef[] {
+  const refs: SearchRef[] = [];
+  for (const raw of searchResults(content) ?? []) {
+    const book = typeof raw.book === "string"
+      ? BOOK_BY_LENIENT_NAME.get(normalizeBookKey(raw.book))
+      : undefined;
+    const note = typeof raw.relevanceNote === "string"
+      ? raw.relevanceNote.trim()
+      : "";
+    if (
+      !book ||
+      !Number.isInteger(raw.chapter) ||
+      !Number.isInteger(raw.verse) ||
+      !note
+    ) {
+      continue;
+    }
+    refs.push({
+      bookId: book.bookId,
+      bookName: book.name,
+      chapter: raw.chapter as number,
+      verse: raw.verse as number,
+      relevanceNote: note,
+    });
+  }
+  return refs;
+}
+
+// Looks each search result up in the reader's translation, dropping any verse
+// the chapter doesn't have — exactly what the client's searchVerses did. The
+// loader is memoized per request, so the answer step's verification reuses
+// these chapters instead of fetching them again.
+async function resolveSearchPassages(
+  content: string,
+  tx: string,
+  dependencies: OperationDependencies,
+): Promise<AskShownPassage[]> {
+  const settled = await Promise.allSettled(
+    searchResultRefs(content).map(async (ref) => {
+      const chapter = await dependencies.loadChapter(ref.bookId, ref.chapter, tx);
+      const verse = chapter.verses.find((v) => v.verse === ref.verse);
+      if (!verse || !verse.text.trim()) return null;
+      return {
+        ...ref,
+        text: verse.text.trim().replace(/\s*\n\s*/g, " "),
+      };
+    }),
+  );
+  const found = settled.flatMap((result) =>
+    result.status === "fulfilled" && result.value ? [result.value] : []
+  );
+  if (found.length === 0) {
+    const failed = settled.find((result) => result.status === "rejected");
+    if (failed?.status === "rejected") throw failed.reason;
+  }
+  return found;
+}
+
+function askSource(passage: AskShownPassage): Dict {
+  return {
+    bookId: passage.bookId,
+    bookName: passage.bookName,
+    chapter: passage.chapter,
+    verse: passage.verse,
+    relevanceNote: passage.relevanceNote,
+  };
+}
+
+const passageKey = (p: { bookId: string; chapter: number; verse: number }) =>
+  `${p.bookId}-${p.chapter}-${p.verse}`;
+
+function threadPassages(value: unknown): AskShownPassage[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 8) {
+    throw new OperationValidationError("passages must contain 1 to 8 items");
+  }
+  return value.map((item, index) => {
+    const p = object(
+      item,
+      ["bookId", "bookName", "chapter", "verse", "text", "relevanceNote"],
+      `passages[${index}]`,
+    );
+    const bookId = text(p.bookId, `passages[${index}].bookId`, 40);
+    const book = BOOKS[bookId];
+    if (!book) {
+      throw new OperationValidationError(`passages[${index}].bookId is invalid`);
+    }
+    return {
+      bookId,
+      bookName: book.name,
+      chapter: integer(p.chapter, `passages[${index}].chapter`, 1, book.chapters),
+      verse: integer(p.verse, `passages[${index}].verse`, 1, 200),
+      // Display text only; the answer step re-reads every verse itself.
+      text: text(p.text, `passages[${index}].text`, 2_000, true),
+      relevanceNote: text(p.relevanceNote, `passages[${index}].relevanceNote`, 300),
+    };
+  });
+}
+
+export function buildAskPipeline(
+  operationValue: unknown,
+  payloadValue: unknown,
+  dependencies: OperationDependencies,
+): AskPipeline {
+  if (operationValue === "bible_ask_full") {
+    const p = object(payloadValue, [
+      "question",
+      "translation",
+      "readerName",
+      "experience",
+    ]);
+    const question = text(p.question, "question", 500);
+    const tx = lowerTranslation(p.translation);
+    const name = optionalName(p.readerName);
+    return {
+      operation: "bible_ask_full",
+      feature: "ask",
+      guestLimit: 3,
+      costUnits: 2,
+      coveredAttempts: 2,
+      screenedInputs: [question, name],
+      search: buildOperation("bible_search", { query: question }),
+      searchOptional: false,
+      answer: async (searchContent) => {
+        const shown = searchContent
+          ? await resolveSearchPassages(searchContent, tx, dependencies)
+          : [];
+        if (shown.length === 0) return { kind: "off_topic" };
+        const verified = await verifiedAskPayload({
+          question,
+          translation: p.translation,
+          readerName: p.readerName,
+          passages: shown.map(askSource),
+        }, dependencies);
+        return {
+          kind: "answer",
+          operation: buildOperation("bible_ask", verified),
+          shown,
+        };
+      },
+    };
+  }
+
+  if (operationValue === "bible_ask_followup_full") {
+    const p = object(payloadValue, [
+      "originalQuestion",
+      "previousAnswer",
+      "followUpQuestion",
+      "translation",
+      "passages",
+      "readerName",
+      "experience",
+    ]);
+    const original = text(p.originalQuestion, "originalQuestion", 500);
+    const previous = text(p.previousAnswer, "previousAnswer", 2_000);
+    const followUp = text(p.followUpQuestion, "followUpQuestion", 500);
+    const tx = lowerTranslation(p.translation);
+    const name = optionalName(p.readerName);
+    const existing = threadPassages(p.passages);
+    return {
+      operation: "bible_ask_followup_full",
+      feature: "ask",
+      guestLimit: 3,
+      costUnits: 2,
+      coveredAttempts: 2,
+      screenedInputs: [original, previous, followUp, name],
+      search: buildOperation("bible_search", { query: followUp }),
+      searchOptional: true,
+      answer: async (searchContent) => {
+        // A clarifying follow-up ("what do you mean?") often finds nothing new;
+        // it simply leans on the verses already in the thread. A search whose
+        // chapters can't be loaded is treated the same way.
+        let found: AskShownPassage[] = [];
+        if (searchContent) {
+          try {
+            found = await resolveSearchPassages(searchContent, tx, dependencies);
+          } catch {
+            found = [];
+          }
+        }
+        const seen = new Set(existing.map(passageKey));
+        const fresh = found.filter((passage) => !seen.has(passageKey(passage)));
+        // This turn's new verses first, capped to the follow-up's limit of 8.
+        const grounding = [...fresh, ...existing].slice(0, 8);
+        const verified = await verifiedAskPayload({
+          originalQuestion: original,
+          previousAnswer: previous,
+          followUpQuestion: followUp,
+          translation: p.translation,
+          readerName: p.readerName,
+          passages: grounding.map(askSource),
+        }, dependencies);
+        return {
+          kind: "answer",
+          operation: buildOperation("bible_ask_followup", verified),
+          shown: fresh,
+        };
+      },
+    };
+  }
+
+  throw new OperationValidationError("Missing or unknown operation");
 }

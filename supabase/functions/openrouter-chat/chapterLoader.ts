@@ -20,10 +20,13 @@ type LoaderConfig = {
 
 export class ChapterLoadError extends Error {}
 
-const LICENSED_TRANSLATIONS = new Set(["niv", "nlt"]);
+// Served by the bible-chapter function, exactly like the app's featured
+// translations (lib/bibleApi.ts PROXY_TRANSLATIONS) — so the verses the server
+// verifies and quotes are the same text the reader sees. KJV moved there with
+// the app's paragraph layout.
+const LICENSED_TRANSLATIONS = new Set(["niv", "nlt", "kjv"]);
 const PUBLIC_TRANSLATIONS = new Set([
   "web",
-  "kjv",
   "asv",
   "webbe",
   "bbe",

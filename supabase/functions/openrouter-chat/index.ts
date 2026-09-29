@@ -6,9 +6,13 @@
 
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
+  buildAskPipeline,
   buildVerifiedOperation,
+  isAskPipelineOperation,
   OperationValidationError,
   type AiFeature,
+  type AskPipeline,
+  type BuiltOperation,
 } from './operations.ts';
 import { createChapterLoader } from './chapterLoader.ts';
 import { processCandidate } from './responseValidation.ts';
@@ -16,6 +20,7 @@ import {
   extraDailyCostUnits,
   newAttemptLedger,
   refundableGlobalCredits,
+  type AttemptLedger,
 } from './usageAccounting.ts';
 
 type RequestBody = {
@@ -53,6 +58,36 @@ const REQUEST_ID_HEADER = 'x-selah-request-id';
 const DUPLICATE_WAIT_MS = 55_000;
 const JOURNEY_DUPLICATE_WAIT_MS = 90_000;
 const DUPLICATE_POLL_MS = 700;
+
+// One request's worth of work behind the shared auth / quota / idempotency
+// gate: a single operation, or Ask in one trip (search + answer).
+type Job = {
+  feature: AiFeature;
+  guestLimit: number;
+  costUnits: number;
+  screenedInputs: string[];
+  // Charged per generation beyond `coveredAttempts`.
+  attemptCost: number;
+  coveredAttempts: number;
+  run: (ctx: RunContext) => Promise<JobResult>;
+};
+
+type JobResult = {
+  content: string;
+  // Some generation failed verification (vs. the provider being unavailable).
+  rejected: boolean;
+  // An answer that spent no answer generation (an off-topic Ask) hands the
+  // guest's lifetime credit back, as the separate search call never took one.
+  releaseGuestCredit?: boolean;
+};
+
+type RunContext = {
+  admin: SupabaseClient;
+  openRouterKey: string;
+  supabaseUrl: string;
+  today: string;
+  ledger: AttemptLedger;
+};
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -96,11 +131,12 @@ Deno.serve(async (req) => {
     return json(req, { error: 'Invalid JSON body' }, 400);
   }
 
-  let operation;
+  const loadChapter = createChapterLoader({ supabaseUrl, anonKey, authHeader });
+  let job: Job;
   try {
-    operation = await buildVerifiedOperation(body.operation, body.payload, {
-      loadChapter: createChapterLoader({ supabaseUrl, anonKey, authHeader }),
-    });
+    job = isAskPipelineOperation(body.operation)
+      ? askPipelineJob(buildAskPipeline(body.operation, body.payload, { loadChapter }))
+      : singleOperationJob(await buildVerifiedOperation(body.operation, body.payload, { loadChapter }));
   } catch (error) {
     const message = error instanceof OperationValidationError ? error.message : 'Invalid operation payload';
     return json(req, { error: message }, 400);
@@ -108,7 +144,7 @@ Deno.serve(async (req) => {
 
   // The client guard is UX only. Screen all free-form reader-controlled fields
   // again after strict schema validation and before consuming any quota.
-  if (operation.screenedInputs.some(isBlockedInput)) {
+  if (job.screenedInputs.some(isBlockedInput)) {
     return json(req, { error: "Let's keep this focused on the Bible, faith, and prayer." }, 400);
   }
 
@@ -120,7 +156,7 @@ Deno.serve(async (req) => {
   // still running; only a first attempt goes on to charge and generate.
   const requestId = readRequestId(req);
   const claim = requestId
-    ? await claimRequest(admin, requestId, user.id, duplicateWaitMs(operation.feature))
+    ? await claimRequest(admin, requestId, user.id, duplicateWaitMs(job.feature))
     : { kind: 'unclaimed' as const };
   if (claim.kind === 'replay') return json(req, { content: claim.content }, 200);
   if (claim.kind === 'conflict') {
@@ -137,10 +173,10 @@ Deno.serve(async (req) => {
   try {
     const { data: budgetStatus, error: budgetError } = await admin.rpc('consume_ai_request_budget', {
       p_user_id: user.id,
-      p_feature: operation.feature,
+      p_feature: job.feature,
       p_is_anonymous: isAnonymous,
-      p_guest_lifetime_limit: operation.guestLimit,
-      p_cost_units: operation.costUnits,
+      p_guest_lifetime_limit: job.guestLimit,
+      p_cost_units: job.costUnits,
       p_minute_request_limit: isAnonymous
         ? ANONYMOUS_MINUTE_REQUEST_LIMIT
         : ACCOUNT_MINUTE_REQUEST_LIMIT,
@@ -157,7 +193,7 @@ Deno.serve(async (req) => {
       return json(req, {
         error: 'guest_limit',
         code: 'GUEST_LIMIT',
-        feature: operation.feature,
+        feature: job.feature,
       }, 403);
     }
     if (budgetStatus === 'rate_limit') {
@@ -182,113 +218,23 @@ Deno.serve(async (req) => {
       p_limit: GLOBAL_DAILY_LIMIT,
     });
     if (globalError) {
-      if (isAnonymous) await releaseGuestQuota(admin, user.id, operation.feature);
+      if (isAnonymous) await releaseGuestQuota(admin, user.id, job.feature);
       return json(req, { error: 'Could not verify availability. Please try again.' }, 500);
     }
     if (!globalAllowed) {
-      if (isAnonymous) await releaseGuestQuota(admin, user.id, operation.feature);
+      if (isAnonymous) await releaseGuestQuota(admin, user.id, job.feature);
       return json(req, { error: 'Selah is unusually busy right now. Please try again later.' }, 503);
     }
     ledger.globalCredits += 1;
 
-    // Most operations call the model once. A guarded operation may retry if the
-    // model's answer fails deterministic validation or structured rendering.
-    // Guarded content always fails closed; an invalid attempt is never returned.
-    // The reader is charged one request's worth of quota up front; the extra
-    // generations a retry buys are billed to the cost counters below.
-    // Even unvalidated operations get a second attempt: it covers a transient
-    // upstream failure AND a capped generation (finish_reason "length"), so a
-    // mid-sentence cut is retried rather than shipped.
-    const maxAttempts = operation.validate || operation.transform
-      ? VALIDATION_MAX_ATTEMPTS
-      : 2;
-    let content = '';
-    let rejectedCandidate = false;
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      if (attempt > 1) {
-        const { data: retryAllowed, error: retryError } = await admin.rpc('consume_global_ai_quota', {
-          p_day: today,
-          p_limit: GLOBAL_DAILY_LIMIT,
-        });
-        if (retryError || !retryAllowed) {
-          console.warn(`[openrouter-chat] global cap stopped retry ${attempt} for ${operation.operation}`);
-          break;
-        }
-        ledger.globalCredits += 1;
-      }
-
-      let response: Response;
-      try {
-        response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-          method: 'POST',
-          signal: AbortSignal.timeout(30_000),
-          headers: {
-            Authorization: `Bearer ${openRouterKey}`,
-            'Content-Type': 'application/json',
-            'HTTP-Referer': supabaseUrl,
-            'X-Title': 'Selah Bible App',
-          },
-          body: JSON.stringify({
-            model: operation.model ?? OPENROUTER_MODEL,
-            reasoning: operation.reasoning ?? { enabled: false },
-            max_tokens: operation.maxTokens,
-            temperature: operation.temperature,
-            messages: operation.messages,
-          }),
-        });
-      } catch (error) {
-        console.error(`[openrouter-chat] upstream fetch failed (attempt ${attempt}): ${error instanceof Error ? error.message : String(error)}`);
-        continue;
-      }
-
-      if (!response.ok) {
-        const detail = await response.text().catch(() => response.statusText);
-        console.error(`[openrouter-chat] upstream ${response.status} (attempt ${attempt}): ${detail.slice(0, 300)}`);
-        continue;
-      }
-      // The provider produced a completion, so this attempt generated tokens and
-      // cost money — whether or not the answer survives verification below.
-      ledger.billedAttempts += 1;
-
-      let candidate = '';
-      let finishReason = '';
-      try {
-        const data = await response.json() as {
-          choices?: { finish_reason?: string; message?: { content?: string } }[];
-        };
-        candidate = data.choices?.[0]?.message?.content?.trim() ?? '';
-        finishReason = data.choices?.[0]?.finish_reason ?? '';
-      } catch {
-        // Falls through to the retry / empty-content handling below.
-      }
-
-      if (!candidate) continue;
-      if (candidate.length > MAX_RESPONSE_CHARS) candidate = candidate.slice(0, MAX_RESPONSE_CHARS);
-      if (finishReason === 'length') {
-        // The model ran into max_tokens, so the text is cut mid-thought. Budgets
-        // are sized so this should never happen — log it so a regression is
-        // visible and spend a retry on a complete answer.
-        console.warn(`[openrouter-chat] ${operation.operation} hit max_tokens=${operation.maxTokens} (attempt ${attempt})`);
-        continue;
-      }
-      const accepted = await processCandidate(operation, candidate, {
-        finalAttempt: attempt === maxAttempts,
-      });
-      if (accepted !== null) {
-        content = accepted;
-        break;
-      }
-      rejectedCandidate = true;
-      // The rejected text is the only evidence of WHICH verification rule an
-      // answer keeps tripping, so log a slice of it alongside the failure.
-      console.warn(`[openrouter-chat] ${operation.operation} failed response verification (attempt ${attempt}): ${candidate.slice(0, 700)}`);
-    }
+    const result = await job.run({ admin, openRouterKey, supabaseUrl, today, ledger });
+    const content = result.content;
 
     // Bill the extra generations this request needed, on success and failure
     // alike: the tokens were spent either way. Leaving them uncounted is what
     // let a request that reliably fails verification cost up to three times its
     // budgeted weight while the guest's lifetime credit was handed back.
-    const extraCost = extraDailyCostUnits(ledger, operation.costUnits);
+    const extraCost = extraDailyCostUnits(ledger, job.attemptCost, job.coveredAttempts);
     if (extraCost > 0) {
       const { error: chargeError } = await admin.rpc('charge_ai_daily_cost', {
         p_user_id: user.id,
@@ -303,16 +249,20 @@ Deno.serve(async (req) => {
       await refundFailedUpstream(
         admin,
         user.id,
-        operation.feature,
+        job.feature,
         isAnonymous,
         today,
         refundableGlobalCredits(ledger),
       );
       return json(req, {
-        error: rejectedCandidate
+        error: result.rejected
           ? 'I couldn’t verify this answer. Please try again.'
           : 'The assistant is unavailable right now. Please try again.',
       }, 502);
+    }
+
+    if (result.releaseGuestCredit && isAnonymous) {
+      await releaseGuestQuota(admin, user.id, job.feature);
     }
 
     if (holdsClaim) {
@@ -341,6 +291,153 @@ Deno.serve(async (req) => {
     }
   }
 });
+
+function singleOperationJob(operation: BuiltOperation): Job {
+  return {
+    feature: operation.feature,
+    guestLimit: operation.guestLimit,
+    costUnits: operation.costUnits,
+    screenedInputs: operation.screenedInputs,
+    attemptCost: operation.costUnits,
+    coveredAttempts: 1,
+    run: (ctx) => runModel(operation, ctx),
+  };
+}
+
+// Ask in one trip: the search generation, the verse lookups, and the answer
+// generation run back to back here instead of across three app round trips.
+// The content is JSON the app unpacks: {answer, passages} or {offTopic: true}.
+function askPipelineJob(pipeline: AskPipeline): Job {
+  return {
+    feature: pipeline.feature,
+    guestLimit: pipeline.guestLimit,
+    costUnits: pipeline.costUnits,
+    screenedInputs: pipeline.screenedInputs,
+    attemptCost: 1,
+    coveredAttempts: pipeline.coveredAttempts,
+    run: async (ctx) => {
+      const search = await runModel(pipeline.search, ctx);
+      if (!search.content && !pipeline.searchOptional) return search;
+
+      let step;
+      try {
+        step = await pipeline.answer(search.content || null);
+      } catch (error) {
+        console.error(`[openrouter-chat] ${pipeline.operation} could not load its verses: ${error instanceof Error ? error.message : String(error)}`);
+        return { content: '', rejected: false };
+      }
+      if (step.kind === 'off_topic') {
+        return { content: JSON.stringify({ offTopic: true }), rejected: false, releaseGuestCredit: true };
+      }
+
+      // The answer is a second generation, so it takes its own global credit.
+      if (!await consumeGlobalCredit(ctx)) {
+        console.warn(`[openrouter-chat] global cap stopped the answer step of ${pipeline.operation}`);
+        return { content: '', rejected: false };
+      }
+      const answer = await runModel(step.operation, ctx);
+      if (!answer.content) return { content: '', rejected: search.rejected || answer.rejected };
+      return {
+        content: JSON.stringify({ answer: answer.content, passages: step.shown }),
+        rejected: false,
+      };
+    },
+  };
+}
+
+async function consumeGlobalCredit(ctx: RunContext): Promise<boolean> {
+  const { data: allowed, error } = await ctx.admin.rpc('consume_global_ai_quota', {
+    p_day: ctx.today,
+    p_limit: GLOBAL_DAILY_LIMIT,
+  });
+  if (error || !allowed) return false;
+  ctx.ledger.globalCredits += 1;
+  return true;
+}
+
+// One generation, with retries. Most operations call the model once. A guarded
+// operation may retry if the model's answer fails deterministic validation or
+// structured rendering. Guarded content always fails closed; an invalid attempt
+// is never returned. The first attempt's global credit is taken by the caller;
+// each retry takes its own. Even unvalidated operations get a second attempt:
+// it covers a transient upstream failure AND a capped generation (finish_reason
+// "length"), so a mid-sentence cut is retried rather than shipped.
+async function runModel(operation: BuiltOperation, ctx: RunContext): Promise<JobResult> {
+  const maxAttempts = operation.validate || operation.transform
+    ? VALIDATION_MAX_ATTEMPTS
+    : 2;
+  let rejectedCandidate = false;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (attempt > 1 && !await consumeGlobalCredit(ctx)) {
+      console.warn(`[openrouter-chat] global cap stopped retry ${attempt} for ${operation.operation}`);
+      break;
+    }
+
+    let response: Response;
+    try {
+      response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        signal: AbortSignal.timeout(30_000),
+        headers: {
+          Authorization: `Bearer ${ctx.openRouterKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': ctx.supabaseUrl,
+          'X-Title': 'Selah Bible App',
+        },
+        body: JSON.stringify({
+          model: operation.model ?? OPENROUTER_MODEL,
+          reasoning: operation.reasoning ?? { enabled: false },
+          max_tokens: operation.maxTokens,
+          temperature: operation.temperature,
+          messages: operation.messages,
+        }),
+      });
+    } catch (error) {
+      console.error(`[openrouter-chat] upstream fetch failed (attempt ${attempt}): ${error instanceof Error ? error.message : String(error)}`);
+      continue;
+    }
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => response.statusText);
+      console.error(`[openrouter-chat] upstream ${response.status} (attempt ${attempt}): ${detail.slice(0, 300)}`);
+      continue;
+    }
+    // The provider produced a completion, so this attempt generated tokens and
+    // cost money — whether or not the answer survives verification below.
+    ctx.ledger.billedAttempts += 1;
+
+    let candidate = '';
+    let finishReason = '';
+    try {
+      const data = await response.json() as {
+        choices?: { finish_reason?: string; message?: { content?: string } }[];
+      };
+      candidate = data.choices?.[0]?.message?.content?.trim() ?? '';
+      finishReason = data.choices?.[0]?.finish_reason ?? '';
+    } catch {
+      // Falls through to the retry / empty-content handling below.
+    }
+
+    if (!candidate) continue;
+    if (candidate.length > MAX_RESPONSE_CHARS) candidate = candidate.slice(0, MAX_RESPONSE_CHARS);
+    if (finishReason === 'length') {
+      // The model ran into max_tokens, so the text is cut mid-thought. Budgets
+      // are sized so this should never happen — log it so a regression is
+      // visible and spend a retry on a complete answer.
+      console.warn(`[openrouter-chat] ${operation.operation} hit max_tokens=${operation.maxTokens} (attempt ${attempt})`);
+      continue;
+    }
+    const accepted = await processCandidate(operation, candidate, {
+      finalAttempt: attempt === maxAttempts,
+    });
+    if (accepted !== null) return { content: accepted, rejected: rejectedCandidate };
+    rejectedCandidate = true;
+    // The rejected text is the only evidence of WHICH verification rule an
+    // answer keeps tripping, so log a slice of it alongside the failure.
+    console.warn(`[openrouter-chat] ${operation.operation} failed response verification (attempt ${attempt}): ${candidate.slice(0, 700)}`);
+  }
+  return { content: '', rejected: rejectedCandidate };
+}
 
 function readRequestId(req: Request): string | null {
   const value = req.headers.get(REQUEST_ID_HEADER)?.trim() ?? '';

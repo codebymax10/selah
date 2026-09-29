@@ -21,6 +21,8 @@ export type AiOperation =
   | 'bible_search'
   | 'bible_ask'
   | 'bible_ask_followup'
+  | 'bible_ask_full'
+  | 'bible_ask_followup_full'
   | 'bible_explain'
   | 'bible_devotional_explain'
   | 'bible_reflection_chat'
@@ -74,6 +76,21 @@ export type AiOperationPayloads = {
     translation: string;
     passages: PassagePayload[];
     experience?: string | null;
+    readerName?: string | null;
+  };
+  // Ask in one trip: the server searches, looks the verses up, and answers.
+  // Its content is JSON — {answer, passages} or {offTopic: true}.
+  bible_ask_full: {
+    question: string;
+    translation: string;
+    readerName?: string | null;
+  };
+  bible_ask_followup_full: {
+    originalQuestion: string;
+    previousAnswer: string;
+    followUpQuestion: string;
+    translation: string;
+    passages: PassagePayload[];
     readerName?: string | null;
   };
   bible_explain: {
@@ -159,6 +176,8 @@ const OPERATION_FEATURE: Record<AiOperation, AiFeature> = {
   bible_search: 'search',
   bible_ask: 'ask',
   bible_ask_followup: 'ask',
+  bible_ask_full: 'ask',
+  bible_ask_followup_full: 'ask',
   bible_explain: 'explanation',
   bible_devotional_explain: 'journey_day',
   bible_reflection_chat: 'explanation',
@@ -270,6 +289,11 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
   operation: Operation,
   payload: AiOperationPayloads[Operation],
   errorLabel: string,
+  options: {
+    // Whether a successful reply used up one of a guest's free tries. An
+    // off-topic Ask is answered without one (the server hands the credit back).
+    countsAsUse?: (content: string) => boolean;
+  } = {},
 ): Promise<string> {
   const feature = OPERATION_FEATURE[operation];
 
@@ -358,7 +382,7 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
   }
 
   // Count this successful guest call so the next over-limit attempt is instant.
-  if (feature && isGuest) bumpGuestUsage(feature, guestOwner);
+  if (feature && isGuest && (options.countsAsUse?.(content) ?? true)) bumpGuestUsage(feature, guestOwner);
 
   return cleanOpenRouterText(content);
 }
