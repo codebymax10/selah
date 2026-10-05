@@ -34,7 +34,8 @@ import Animated, {
 import { ChapterUnavailableError, PassageUnavailableError, fetchPassageVerses, getCachedPassageVerses, prefetchChapters } from '@/lib/bibleApi';
 import { explainBiblePassage } from '@/lib/bibleExplain';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
-import { useJourney } from '@/lib/useJourney';
+import { saveDayExplanationDetached, useJourney } from '@/lib/useJourney';
+import { captureLocalDataOwner } from '@/lib/localDataScope';
 import { useTranslation } from '@/lib/useTranslation';
 import WrapText from '@/components/WrapText';
 import { dayReference, passageReadKey, type Journey, type JourneyDay, type JourneyDayTarget, type JourneyReading } from '@/lib/journey/types';
@@ -173,7 +174,7 @@ export default function JourneyDayScreen() {
   const insets = useSafeInsets();
   const router = useRouter();
   const { firstReading } = useFirstReading();
-  const { authHandoff, completeAuthHandoff } = useAuth();
+  const { authHandoff, completeAuthHandoff, user, isSignedIn } = useAuth();
   function leaveReading() {
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)');
@@ -251,6 +252,21 @@ export default function JourneyDayScreen() {
   // in place rather than remounting.
   const [explainDone, setExplainDone] = useState(false);
   const pendingExplanationRef = useRef<{ target: JourneyDayTarget; text: string } | null>(null);
+  // Leaving mid-generation must not throw the finished devotional away (it was
+  // already billed): an in-flight result, or one still waiting for the ring to
+  // close, is saved through the detached path once this screen is gone.
+  const mountedRef = useRef(true);
+  const detachedSaveRef = useRef<{ owner: () => boolean; userId: string | null; isSignedIn: boolean } | null>(null);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      const pending = pendingExplanationRef.current;
+      const ctx = detachedSaveRef.current;
+      pendingExplanationRef.current = null;
+      if (pending && ctx) void saveDayExplanationDetached(pending.target, pending.text, ctx).catch(() => {});
+    };
+  }, []);
   const explainSeqRef = useRef(0);
 
   // Name what is actually on screen: when the current translation lacks some
@@ -414,6 +430,8 @@ export default function JourneyDayScreen() {
     if (!day || !journey || !passageText || explaining) return;
     const target: JourneyDayTarget = { journeyId: journey.id, dayIndex, passageKey: passageReadKey(day) };
     const seq = (explainSeqRef.current += 1);
+    const ctx = { owner: captureLocalDataOwner(), userId: user?.id ?? null, isSignedIn: !!isSignedIn };
+    detachedSaveRef.current = ctx;
     setExplainError(null);
     setExplaining(true);
     setExplainDone(false);
@@ -435,6 +453,11 @@ export default function JourneyDayScreen() {
           nextHook: journey.days[dayIndex + 1]?.hook,
         },
       });
+      if (!mountedRef.current) {
+        // Reader left the screen mid-request — save it for their next visit.
+        void saveDayExplanationDetached(target, text, ctx).catch(() => {});
+        return;
+      }
       if (seq !== explainSeqRef.current) {
         // Reader moved on mid-request — persist quietly so this day is ready later.
         setDayExplanation(target, text);
@@ -458,7 +481,7 @@ export default function JourneyDayScreen() {
       );
       setExplaining(false);
     }
-  }, [day, journey, passageText, explaining, reference, scriptureSource, setDayExplanation, dayIndex, translation]);
+  }, [day, journey, passageText, explaining, reference, scriptureSource, setDayExplanation, dayIndex, translation, user, isSignedIn]);
 
   // Day or translation switched while an explanation was mid-handshake: apply a
   // finished-but-unrevealed text and reset the ring state so `explaining` can't
@@ -511,10 +534,16 @@ export default function JourneyDayScreen() {
 
   // Android hardware back closes the open day picker (an overlay, not a Modal,
   // so the OS would otherwise pop the whole day) before leaving the screen.
+  // Opened from onboarding's first reading, the day is the ONLY route in the
+  // stack — the default back would exit the app, so go Home like the chevron.
   const hardwareBackRef = useRef<() => boolean>(() => false);
   hardwareBackRef.current = () => {
-    if (!dayMenuOpen) return false;
-    closeDayMenu();
+    if (dayMenuOpen) {
+      closeDayMenu();
+      return true;
+    }
+    if (router.canGoBack()) return false;
+    router.replace('/(tabs)');
     return true;
   };
   useEffect(() => {

@@ -126,7 +126,7 @@ export default function LibraryScreen() {
     refresh,
   } = useLibrary();
   const { profile } = useOnboardingProfile();
-  const readerName = profile?.name?.trim().split(' ')[0] || null;
+  const readerName = profile?.name?.trim().split(' ')[0]?.slice(0, 50) || null;
   const [translation] = useTranslation();
 
   // A top-level tab always shows the tab bar when focused, so a full-screen route

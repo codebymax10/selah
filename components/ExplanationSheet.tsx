@@ -196,6 +196,10 @@ export default function ExplanationSheet({
       }
     } catch (e: unknown) {
       if (chatRequestId.current === requestId) {
+        // Drop the unanswered question so it isn't resent (and re-rejected)
+        // with every later message; hand it back to the input to retry.
+        setChatMessages(chatMessages);
+        setChatInput(question);
         setChatError(e instanceof Error ? e.message : 'Answer failed - please try again');
       }
     } finally {
@@ -359,6 +363,7 @@ export default function ExplanationSheet({
                       selectionColor={colors.accent}
                       value={chatInput}
                       onChangeText={setChatInput}
+                      maxLength={1200}
                       multiline
                     />
                     <Pressable

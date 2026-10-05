@@ -12,7 +12,7 @@
       "icon": "./assets/images/AppIcon.icon",
       "supportsTablet": false,
       "bundleIdentifier": "com.selahbible.reader",
-      "buildNumber": "27",
+      "buildNumber": "28",
       "usesAppleSignIn": true,
       "appleTeamId": "7DU2H5L58U",
       "entitlements": {
@@ -37,6 +37,7 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
+      "allowBackup": false,
       "package": "com.selahbible.reader"
     },
     "web": {

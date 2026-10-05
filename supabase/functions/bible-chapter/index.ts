@@ -13,12 +13,15 @@ import { parseChapter, type BibleVerse, type ChapterBlock } from './parse.ts';
 
 const UPSTREAM_TIMEOUT_MS = 10_000;
 const MAX_BODY_BYTES = 2_000;
-// Upstream (cache-miss) fetches per UTC day. The Starter key allows 5,000 calls
-// a month for ALL users, and anonymous sessions are free to mint, so the global
-// cap is the real backstop (160/day ≈ 4,800/month worst case); the per-user cap
-// just stops one session from eating the day's budget. Cache hits are free.
+// Upstream (cache-miss) fetches. The Starter key allows 5,000 calls a month for
+// ALL users, and anonymous sessions are free to mint. Real use is ~15 a day, so
+// the daily cap is sized for a launch spike (a flat 160/day once turned a busy
+// day into "unavailable" for everyone) and the MONTHLY cap is what keeps the
+// plan from being exceeded. The per-user cap just stops one session from eating
+// the day's budget. Cache hits are free.
 const USER_DAILY_UPSTREAM_LIMIT = 60;
-const GLOBAL_DAILY_UPSTREAM_LIMIT = 160;
+const GLOBAL_DAILY_UPSTREAM_LIMIT = 400;
+const GLOBAL_MONTHLY_UPSTREAM_LIMIT = 4_800;
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -67,9 +70,11 @@ Deno.serve(async (req) => {
   // would otherwise burn the global budget on chapters nobody reads.
   const prefetch = body.prefetch === true;
 
-  const bibleId = API_BIBLE_IDS[translation];
+  // Own keys only: an inherited name like "constructor" must not pass as a
+  // book and spend upstream quota on a request api.bible can only reject.
+  const bibleId = Object.hasOwn(API_BIBLE_IDS, translation) ? API_BIBLE_IDS[translation] : undefined;
   if (!bibleId) return json(req, { error: 'Unsupported translation' }, 400);
-  const book = BOOKS[bookId];
+  const book = Object.hasOwn(BOOKS, bookId) ? BOOKS[bookId] : undefined;
   if (!book) return json(req, { error: 'Unknown book' }, 400);
   if (!Number.isInteger(chapter) || chapter < 1 || chapter > book.chapters) {
     return json(req, { error: 'Invalid chapter' }, 400);
@@ -105,6 +110,21 @@ Deno.serve(async (req) => {
   // (e.g. the migration not yet applied) logs and lets the fetch through rather
   // than taking NIV/NLT down for everyone.
   const today = new Date().toISOString().slice(0, 10);
+  // Month-to-date total. Not atomic with the daily counter, so a burst can
+  // overshoot by a few calls — the 200-call margin under the plan absorbs that.
+  const { data: monthRows, error: monthError } = await admin
+    .from('chapter_fetch_global_usage')
+    .select('count')
+    .gte('day', `${today.slice(0, 7)}-01`);
+  if (monthError) {
+    console.error(`[bible-chapter] monthly usage read failed: ${monthError.message}`);
+  } else {
+    const monthTotal = (monthRows ?? []).reduce((sum, row) => sum + (Number(row.count) || 0), 0);
+    if (monthTotal >= GLOBAL_MONTHLY_UPSTREAM_LIMIT) {
+      console.warn(`[bible-chapter] monthly upstream cap reached for ${translation} ${bookId} ${chapter}`);
+      return json(req, { error: 'This chapter isn’t available right now. Please try again later.' }, 429);
+    }
+  }
   const { data: quota, error: quotaError } = await admin.rpc('consume_chapter_fetch_quota', {
     p_user_id: user.id,
     p_day: today,

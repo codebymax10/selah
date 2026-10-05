@@ -248,6 +248,7 @@ export default function CustomJourneyScreen() {
             <TextInput
               value={focus}
               onChangeText={setFocus}
+              maxLength={500}
               placeholder="In your own words…"
               placeholderTextColor={C.placeholder}
               selectionColor={C.gilt}
@@ -388,6 +389,7 @@ function Reveal({
               <TextInput
                 value={instruction}
                 onChangeText={setInstruction}
+                maxLength={500}
                 onFocus={() => { editFocused.value = true; }}
                 onBlur={() => { editFocused.value = false; }}
                 placeholder="Tell Selah what to change…"

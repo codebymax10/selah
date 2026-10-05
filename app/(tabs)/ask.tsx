@@ -161,7 +161,7 @@ export default function AskScreen() {
   const { items, saveResult, addFollowUp, deleteItem, refresh: refreshHistory } = useAskHistory();
   const { profile } = useOnboardingProfile();
   // First name woven into answers so Ask speaks to the reader, not at them.
-  const readerName = profile?.name?.trim().split(' ')[0] || null;
+  const readerName = profile?.name?.trim().split(' ')[0]?.slice(0, 50) || null;
 
   const [query, setQuery] = useState('');
   const [current, setCurrent] = useState<AskHistoryItem | null>(null);
@@ -698,6 +698,7 @@ export default function AskScreen() {
                 selectionColor={colors.accent}
                 value={query}
                 onChangeText={setQuery}
+                maxLength={500}
                 onSubmitEditing={() => submitQuestion()}
                 returnKeyType="search"
                 multiline
@@ -880,6 +881,7 @@ export default function AskScreen() {
                 selectionColor={colors.accent}
                 value={followUpText}
                 onChangeText={setFollowUpText}
+                maxLength={500}
                 onFocus={() => { followUpFocused.value = true; }}
                 onBlur={() => { followUpFocused.value = false; }}
                 onSubmitEditing={() => submitFollowUp()}

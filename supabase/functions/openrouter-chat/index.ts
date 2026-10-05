@@ -44,7 +44,9 @@ const ANONYMOUS_DAILY_COST_LIMIT = envInt('AI_ANON_DAILY_COST_LIMIT', 1, 10_000,
 const ACCOUNT_DAILY_COST_LIMIT = envInt('AI_ACCOUNT_DAILY_COST_LIMIT', 1, 100_000, 250);
 
 // Never lower the protection of the existing identity-independent backstop.
-const GLOBAL_DAILY_LIMIT = envInt('AI_GLOBAL_DAILY_LIMIT', 1, 1_000_000, 5_000);
+// Real use is ~10–200 a day; 20,000 leaves room for a launch spike while still
+// capping a runaway day (each unit is one upstream model call).
+const GLOBAL_DAILY_LIMIT = envInt('AI_GLOBAL_DAILY_LIMIT', 1, 1_000_000, 20_000);
 
 // Idempotency. The app sends one request id per question and reuses it for the
 // retry it makes when a request dies at the network layer, so the retry must

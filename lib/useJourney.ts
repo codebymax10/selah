@@ -36,6 +36,36 @@ export async function primeJourneySnapshot(): Promise<void> {
   snapshot = await readJourneyData();
 }
 
+// Save a day's devotional after the screen that asked for it has gone (the
+// reader backed out while it was still being written). The hook's persist is
+// tied to a mounted screen, so without this a finished — and already billed —
+// devotional was dropped and generated again on the next open. Only lands if
+// the same account scope is still active and the same journey/day/passage is
+// still the target and has no explanation yet.
+export async function saveDayExplanationDetached(
+  target: JourneyDayTarget,
+  explanation: string,
+  ctx: { owner: () => boolean; userId: string | null; isSignedIn: boolean },
+): Promise<boolean> {
+  if (!ctx.owner()) return false;
+  const disk = await readJourneyData();
+  if (!ctx.owner()) return false;
+  const current = snapshot && snapshot.updatedAt >= disk.updatedAt ? snapshot : disk;
+  const active = current.active;
+  const day = active?.days.find(d => d.index === target.dayIndex);
+  if (!active || !day || active.id !== target.journeyId || passageReadKey(day) !== target.passageKey) return false;
+  if (day.explanation) return false;
+  const next: JourneyState = refreshStarterContent({
+    ...current,
+    active: { ...active, days: active.days.map(d => (d.index === target.dayIndex ? { ...d, explanation } : d)) },
+    version: 1,
+    updatedAt: nextJourneyUpdatedAt(current.updatedAt),
+  });
+  snapshot = next;
+  await (ctx.userId && ctx.isSignedIn ? persistJourneyChange(ctx.userId, next) : writeJourneyData(next, true));
+  return true;
+}
+
 export function useJourney() {
   const { user, isSignedIn } = useAuth();
   const isCurrent = useLocalDataOwner();

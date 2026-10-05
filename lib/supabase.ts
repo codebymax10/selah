@@ -9,7 +9,25 @@ const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 // Match the SDK's existing default key so current installations stay signed in.
 const authStorageKey = `sb-${supabaseUrl ? new URL(supabaseUrl).hostname.split('.')[0] : 'selah'}-auth-token`;
 const authStorage = createLocalAuthStorage(AsyncStorage);
-const authFetch = createExitAwareAuthFetch((input, init) => globalThis.fetch(input, init));
+// RN's Android HTTP client has no read timeout: on a captive portal or a dead
+// socket a REST/auth call can hang for minutes, and launch (scope sync), sign-
+// out and account switches all await one. Bound them; the sync paths already
+// treat a failed request as "offline, keep local". Edge functions (AI, chapter
+// proxy) carry their own longer deadlines and are left alone.
+const DATA_REQUEST_TIMEOUT_MS = 20_000;
+function fetchWithDeadline(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  if (url.includes('/functions/v1/')) return globalThis.fetch(input, init);
+  const controller = new AbortController();
+  // Keep honouring the caller's own cancel (the token-refresh exit path).
+  const callerSignal = init?.signal;
+  if (callerSignal?.aborted) controller.abort();
+  else callerSignal?.addEventListener('abort', () => controller.abort());
+  const timer = setTimeout(() => controller.abort(), DATA_REQUEST_TIMEOUT_MS);
+  return globalThis.fetch(input, { ...init, signal: controller.signal })
+    .finally(() => clearTimeout(timer));
+}
+const authFetch = createExitAwareAuthFetch(fetchWithDeadline);
 
 if (!supabaseUrl || !supabaseAnonKey) {
   // Fail loud in dev — a missing key silently breaks every auth call otherwise.

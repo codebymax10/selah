@@ -21,7 +21,7 @@ test('launch, sync, background, auth transitions and an already offered invitati
   }
 });
 
-function fixture(t, { pathname: initialPath = '/bible', preference: initialPreference = 'off', seen = false, platform = 'ios' } = {}) {
+function fixture(t, { pathname: initialPath = '/bible', preference: initialPreference = 'off', seen = false, platform = 'ios', permission = true } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let pathname = initialPath;
   let preference = initialPreference;
@@ -45,6 +45,11 @@ function fixture(t, { pathname: initialPath = '/bible', preference: initialPrefe
     '@/lib/GateContext': { useGate: () => ({ onboarded: true, guest: false, loading: false }) },
     '@/lib/localDataStore': { readNotificationPreferenceData: () => readPreference() },
     '@/lib/useNotificationPreference': { useNotificationPreference: () => [preference] },
+    '@/lib/notifications/scheduler': { hasNotificationPermission: async () => permission },
+    '@/lib/notifications/useNotificationPermission': {
+      useNotificationPermission: () => [permission, async () => {}],
+      effectiveNotificationPreference: (stored, granted) => (stored === 'daily' && granted === false ? 'off' : stored),
+    },
   });
   if (seen) h.disk.set('selah_notif_prime_seen_v1', 'true');
   const module = h.load('lib/notifications/NotificationPrimeProvider.tsx');
@@ -196,4 +201,11 @@ test('the first reading\u2019s own seal is offered on Home even though the trigg
   await f.settle(); assert.equal(f.prime().visible, false);
   f.route('/'); await f.settle();
   assert.equal(f.prime().visible, true);
+});
+
+test('reminders on for the account but not permitted on this device still get the invitation', async t => {
+  const { trigger, prime, settle } = fixture(t, { preference: 'daily', permission: false });
+  trigger('highlight_saved');
+  await settle();
+  assert.equal(prime().visible, true);
 });

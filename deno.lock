@@ -9,6 +9,7 @@
   "workspace": {
     "packageJson": {
       "dependencies": [
+        "npm:@bacons/apple-targets@^4.0.7",
         "npm:@expo-google-fonts/newsreader@~0.4.1",
         "npm:@expo-google-fonts/source-serif-4@~0.4.1",
         "npm:@expo/vector-icons@^15.0.3",

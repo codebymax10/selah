@@ -1115,7 +1115,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   const [translation, setTranslation] = useTranslation();
   const { profile } = useOnboardingProfile();
   // First name woven into AI explanations/chat so they speak to the reader.
-  const readerName = profile?.name?.trim().split(' ')[0] || null;
+  const readerName = profile?.name?.trim().split(' ')[0]?.slice(0, 50) || null;
   const [{ bookId, chapter }, setReaderLocation] = useBibleReaderLocation(initialJourneyReading?.passage);
   chapterRef.current = { bookId, chapter };
   const {
@@ -2727,6 +2727,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
               selectionColor={colors.accent}
               value={searchQuery}
               onChangeText={setSearchQuery}
+              maxLength={500}
               onSubmitEditing={() => executeSearch(searchQuery)}
               returnKeyType="search"
               autoFocus
@@ -3357,6 +3358,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
                 selectionColor={colors.accent}
                 value={currentReflectAnswer}
                 onChangeText={updateReflectAnswer}
+                maxLength={1200}
                 multiline
                 autoFocus
                 textAlignVertical="top"

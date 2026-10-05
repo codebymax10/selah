@@ -134,7 +134,8 @@ export class JourneyGenerationError extends Error {}
 
 export function profileForAi(profile: OnboardingProfile) {
   return {
-    name: profile.name,
+    // Server caps profile.name at 50 chars; older builds had no input limit.
+    name: profile.name ? profile.name.slice(0, 50) : profile.name,
     reason: profile.reason,
     experience: profile.experience,
     needs: profile.needs,

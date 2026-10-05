@@ -12,6 +12,11 @@ import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
 import { useFirstReading } from '@/lib/firstReading';
 import { useJourney } from '@/lib/useJourney';
 import { hasSeenPrimePrompt, markPrimePromptSeen } from './primePrompt';
+import { hasNotificationPermission } from '@/lib/notifications/scheduler';
+import {
+  effectiveNotificationPreference,
+  useNotificationPermission,
+} from '@/lib/notifications/useNotificationPermission';
 import { shouldOfferNotificationPrime, type NotificationValueMoment } from './primePromptEligibility';
 
 const NotificationPrimeContext = createContext<(moment: NotificationValueMoment) => void>(() => {});
@@ -53,7 +58,11 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
   const suppressed = handoffPending || handoffReading;
   const segments = useSegments();
   const isCurrent = useLocalDataOwner();
-  const [preference] = useNotificationPreference();
+  const [storedPreference] = useNotificationPreference();
+  const [permissionGranted, refreshPermission] = useNotificationPermission();
+  // Reminders "on" for the account but not permitted on THIS device (an iOS
+  // reader on a fresh Android install) still deserve the opt-in prompt here.
+  const preference = effectiveNotificationPreference(storedPreference, permissionGranted);
   const [moment, setMoment] = useState<NotificationValueMoment | null>(null);
   const [visible, setVisible] = useState(false);
   const offered = useRef(false);
@@ -94,12 +103,14 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
     // Native sheets additionally wait for onDismiss before queuing the moment.
     const timer = setTimeout(() => {
       void (async () => {
-        const [hasSeen, storedPreference] = await Promise.all([
-          hasSeenPrimePrompt(), readNotificationPreferenceData(),
+        const [hasSeen, latestPreference, latestPermission] = await Promise.all([
+          hasSeenPrimePrompt(), readNotificationPreferenceData(), hasNotificationPermission().catch(() => null),
         ]);
         if (cancelled || !isCurrent()) return;
         if (!shouldOfferNotificationPrime({
-          ...eligibility, preference: storedPreference, hasSeen: hasSeen || offered.current,
+          ...eligibility,
+          preference: effectiveNotificationPreference(latestPreference, latestPermission),
+          hasSeen: hasSeen || offered.current,
         })) {
           setMoment(null);
           return;
@@ -120,7 +131,7 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
           void markPrimePromptSeen();
           if (moment) track('notification_prime_shown', { moment });
         }}
-        onClose={() => { setVisible(false); setMoment(null); }}
+        onClose={() => { setVisible(false); setMoment(null); void refreshPermission(); }}
       />
     </NotificationPrimeContext.Provider>
   );

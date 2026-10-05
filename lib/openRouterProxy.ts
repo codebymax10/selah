@@ -276,6 +276,29 @@ async function invokeOpenRouter(args: {
   }
 }
 
+// Request ids of questions that have not been answered yet, so a manual retry
+// of the same question (same account, operation and payload) re-sends the same
+// id. Entries go when the question is answered or after RETRY_ID_TTL_MS.
+const RETRY_ID_TTL_MS = 15 * 60_000;
+const MAX_UNANSWERED_IDS = 20;
+const unansweredRequestIds = new Map<string, { id: string; at: number }>();
+
+function takeRetryRequestId(key: string): string {
+  const now = Date.now();
+  for (const [k, entry] of unansweredRequestIds) {
+    if (now - entry.at > RETRY_ID_TTL_MS) unansweredRequestIds.delete(k);
+  }
+  const existing = unansweredRequestIds.get(key);
+  if (existing) return existing.id;
+  if (unansweredRequestIds.size >= MAX_UNANSWERED_IDS) {
+    const oldest = unansweredRequestIds.keys().next().value;
+    if (oldest !== undefined) unansweredRequestIds.delete(oldest);
+  }
+  const id = Crypto.randomUUID();
+  unansweredRequestIds.set(key, { id, at: now });
+  return id;
+}
+
 // True when the stored session's access token is expired or within a minute of
 // it, so it's worth refreshing before spending a round-trip to have it rejected.
 // `expires_at` is a UNIX timestamp in seconds.
@@ -321,8 +344,12 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
   // response was lost in transit is charged and generated a second time — one
   // question eating two of a guest's three lifetime credits. The server claims
   // the id on the first attempt and answers a retry from that same attempt.
-  // A fresh call (including the reader tapping "Try again") gets a new id.
-  const requestId = Crypto.randomUUID();
+  // The reader's own "Try again" of the SAME question after a failure (a
+  // 120s timeout the server finished anyway) reuses the id too, so it replays
+  // the stored answer instead of buying a second one. Once a question has been
+  // answered, asking it again gets a fresh id and a fresh answer.
+  const retryKey = `${session?.user?.id ?? ''}|${operation}|${JSON.stringify(payload)}`;
+  const requestId = takeRetryRequestId(retryKey);
 
   const buildArgs = (token: string) => ({
     body: { operation, payload },
@@ -351,6 +378,7 @@ export async function callOpenRouterProxy<Operation extends AiOperation>(
     }
   }
   const { data, error } = result;
+  if (!error && typeof data?.content === 'string' && data.content.trim()) unansweredRequestIds.delete(retryKey);
   if (error) {
     if (result.timedOut) {
       track('ai_request_failed', { operation, reason: 'timeout' });

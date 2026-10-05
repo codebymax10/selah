@@ -2045,7 +2045,7 @@ function threadPassages(value: unknown): AskShownPassage[] {
       `passages[${index}]`,
     );
     const bookId = text(p.bookId, `passages[${index}].bookId`, 40);
-    const book = BOOKS[bookId];
+    const book = Object.hasOwn(BOOKS, bookId) ? BOOKS[bookId] : undefined;
     if (!book) {
       throw new OperationValidationError(`passages[${index}].bookId is invalid`);
     }

@@ -769,6 +769,7 @@ export default function OnboardingScreen() {
                 <TextInput
                   value={name}
                   onChangeText={setName}
+                  maxLength={50}
                   placeholder={IS_ANDROID ? undefined : 'your name'}
                   placeholderTextColor={p.ink4}
                   selectionColor={p.accent}

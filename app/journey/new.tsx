@@ -152,7 +152,16 @@ export default function NewJourneyScreen() {
         id: `journey-${now}-${Math.random().toString(36).slice(2, 7)}`,
         createdAt: now,
         completedAt: undefined,
-        days: finished.days.map(d => ({ ...d, completed: false, completedAt: undefined })),
+        // Keep the authored text (and any generated explanation); drop every
+        // trace of the last run so ticks, answers and prayers start fresh.
+        days: finished.days.map(d => ({
+          ...d,
+          completed: false,
+          completedAt: undefined,
+          readDone: undefined,
+          reflection: undefined,
+          prayer: undefined,
+        })),
       };
       commit(fresh);
       openDayOne();

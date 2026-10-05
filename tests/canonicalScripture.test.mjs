@@ -168,6 +168,33 @@ test('the production loader retrieves public-domain chapters from bible-api', as
   assert.equal(chapter.verses[0].verse, 7);
 });
 
+test('the production loader reads one-chapter books whole, not as verse 1', async () => {
+  const requested = [];
+  const { createChapterLoader } = await import(
+    '../supabase/functions/openrouter-chat/chapterLoader.ts'
+  ).catch(() => ({}));
+  assert.equal(typeof createChapterLoader, 'function');
+  const loader = createChapterLoader({
+    supabaseUrl: 'https://project.supabase.co',
+    anonKey: 'anon-key',
+    authHeader: 'Bearer token',
+    fetchImpl: async (url) => {
+      requested.push(String(url));
+      return new Response(JSON.stringify({
+        verses: [{ book: 'Jude', verse: 24, text: 'Now to him who is able to keep them from stumbling.' }],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+
+  const chapter = await loader('jude', 1, 'web');
+  await loader('2+john', 1, 'asv');
+  assert.deepEqual(requested, [
+    'https://bible-api.com/data/web/JUD/1',
+    'https://bible-api.com/data/asv/2JN/1',
+  ]);
+  assert.equal(chapter.verses[0].verse, 24);
+});
+
 test('the production loader reuses the authenticated licensed chapter function', async () => {
   let requestInit;
   const { createChapterLoader } = await import(

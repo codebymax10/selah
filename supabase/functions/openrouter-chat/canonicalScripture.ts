@@ -81,7 +81,7 @@ function canonicalSource(value: ScriptureSource): {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new ScriptureResolutionError("Scripture source is invalid");
   }
-  const book = BOOKS[value.bookId];
+  const book = Object.hasOwn(BOOKS, value.bookId) ? BOOKS[value.bookId] : undefined;
   if (!book) throw new ScriptureResolutionError("Scripture book is invalid");
   if (
     !positiveInteger(value.chapter) ||

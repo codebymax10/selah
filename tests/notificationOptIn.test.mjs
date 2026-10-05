@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  disableNotificationsIfPermissionMissing,
+  effectiveNotificationPreference,
   enableNotificationsIfPermitted,
 } from '../lib/notifications/optIn.ts';
 
@@ -42,14 +42,10 @@ test('keeps notifications off when the permission request fails', async () => {
   assert.equal(enabled, false);
 });
 
-test('turns an enabled preference off when OS permission is missing', async () => {
-  let enabled = true;
-  const outcome = await disableNotificationsIfPermissionMissing(
-    enabled,
-    async () => false,
-    (next) => { enabled = next; },
-  );
-
-  assert.equal(outcome, 'disabled');
-  assert.equal(enabled, false);
+test('a device without permission treats account reminders as off, without changing them', () => {
+  assert.equal(effectiveNotificationPreference('daily', false), 'off');
+  assert.equal(effectiveNotificationPreference('daily', true), 'daily');
+  assert.equal(effectiveNotificationPreference('daily', null), 'daily');
+  assert.equal(effectiveNotificationPreference('off', true), 'off');
+  assert.equal(effectiveNotificationPreference('off', false), 'off');
 });
