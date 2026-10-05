@@ -35,6 +35,14 @@ const HEADING_STYLES = new Set([
   's', 's1', 's2', 's3', 's4', 'ms', 'ms1', 'ms2', 'ms3', 'mr', 'r', 'sr', 'qa', 'sp', 'd',
 ]);
 
+const CELL_SEPARATOR = '—';
+const ROW_END = '\u0001';
+// Rows end with ROW_END; between two rows of one verse it becomes "; ", and at
+// the end of a verse or a row's own block it is dropped. A cell separator left
+// dangling by an empty cell goes with it.
+const ROW_END_TAIL = /(?:\s*—)*\s*\u0001[\s\u0001—]*$/;
+const ROW_END_GAP = /(?:\s*—)*\s*\u0001[\s\u0001]*/g;
+
 export function isHeadingStyle(style: string): boolean {
   return HEADING_STYLES.has(style);
 }
@@ -117,6 +125,10 @@ export function parseChapter(
         (typeof attrs.verseId === 'string' ? verseNumberFrom(attrs.verseId) : null) ??
         (typeof attrs.vid === 'string' ? verseNumberFrom(attrs.vid) : null);
       if (marked != null) current = marked;
+      if (node.name === 'table') {
+        walkTable(node.items);
+        continue;
+      }
       if (node.name === 'para') {
         const style = typeof attrs.style === 'string' ? attrs.style : 'p';
         const outer = block;
@@ -132,11 +144,49 @@ export function parseChapter(
       if (node.items) walk(node.items);
     }
   };
+  // NLT sets some lists as tables (tribes and census counts in Numbers 1–2,
+  // the returning families in Ezra 2 / Nehemiah 7). Walked like a paragraph,
+  // every cell ran together ("Tribe Leader Number Judah Nahshon…") and the
+  // implicit block a table fell into swallowed every LATER table too, so the
+  // paragraph layout showed them ahead of the verses between them. Each row
+  // is its own block now: a header row (th cells) is a heading — like section
+  // titles it never joins verse text — and a data row a flush `tr` line.
+  // Cells are joined by " — "; rows that share a verse are kept apart in the
+  // verse text by a ROW_END sentinel that clean() turns into "; ".
+  const walkTable = (rows: unknown) => {
+    if (!Array.isArray(rows)) return;
+    const outer = block;
+    for (const row of rows as ContentNode[]) {
+      if (!row || typeof row !== 'object' || !Array.isArray(row.items)) continue;
+      const cells = (row.items as ContentNode[]).filter(c => c && typeof c === 'object');
+      const header = cells.length > 0 && cells.every(c => (c.attrs?.style ?? '').startsWith('th'));
+      block = header ? { type: 'heading', style: 'th', parts: [] } : { type: 'para', style: 'tr', runs: [] };
+      rawBlocks.push(block);
+      cells.forEach((cell, index) => {
+        if (index > 0) appendText(CELL_SEPARATOR);
+        walk(cell.items);
+      });
+      if (!header) appendText(ROW_END);
+    }
+    block = outer;
+  };
+
   walk(content);
 
   // The KJV text carries its 1611 pilcrows (¶) inline at paragraph starts;
   // the paragraph structure is delivered as blocks, so the glyph is dropped.
-  const clean = (parts: string[]) => parts.join(' ').replace(/¶/g, ' ').replace(/\s+/g, ' ').trim();
+  // Styled words (the small-caps divine name, italics) arrive as their own
+  // nodes, so the space join also lands before punctuation ("the Lord .") —
+  // tidyScriptureSpacing undoes exactly that (mirrors lib/scriptureSpacing.ts).
+  const clean = (parts: string[]) =>
+    tidyScriptureSpacing(
+      parts.join(' ')
+        .replace(/¶/g, ' ')
+        .replace(/\s+/g, ' ')
+        .replace(ROW_END_TAIL, '')
+        .replace(ROW_END_GAP, '; ')
+        .trim(),
+    );
 
   const verses: BibleVerse[] = [];
   for (const [verse, parts] of byVerse) {
@@ -169,4 +219,23 @@ export function parseChapterContent(
   chapter: number,
 ): BibleVerse[] {
   return parseChapter(content, bookName, chapter).verses;
+}
+
+// Mirrors lib/scriptureSpacing.ts — change together. Leaves "’ ”" (the
+// publishers' nested-quote spacing), spaced em-dashes and printed ellipses
+// (NLT's spaced ". . .", Eph 3:1) alone.
+const ELLIPSIS = /(\s*\.(?:\s*\.){2,})/;
+
+export function tidyScriptureSpacing(text: string): string {
+  return text
+    .split(ELLIPSIS)
+    .map((part, index) => (index % 2 ? part : tidyRun(part)))
+    .join('');
+}
+
+function tidyRun(text: string): string {
+  return text
+    .replace(/(\S)\s+([,.;:!?])/g, '$1$2')
+    .replace(/([A-Za-z.,;:!?])\s+([’”])/g, '$1$2')
+    .replace(/([“‘(])\s+/g, '$1');
 }

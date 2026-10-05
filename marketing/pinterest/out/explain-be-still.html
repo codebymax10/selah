@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,200..800;1,6..72,200..800&display=swap">
+<style>html,body{margin:0;background:#F5EFE5}</style></head><body>
+<div style="position: relative; width: 540px; height: 810px; overflow: hidden; background: #F5EFE5 url('file:///Users/maksim/Desktop/selah/assets/images/home-parchment-bg.png') center 70% / cover no-repeat; font-family: 'Newsreader', Georgia, serif">
+<div style="position: absolute; inset: 0; background: rgba(252, 247, 240, 0.30)"></div>
+
+<div style="position: absolute; left: 60px; top: 92px; width: 420px; height: 598px; border-radius: 22px; background: rgba(255, 253, 249, 0.94); border: 1px solid rgba(196, 131, 74, 0.14); box-sizing: border-box; box-shadow: 0 2px 6px rgba(120, 80, 40, 0.06), 0 24px 60px rgba(120, 80, 40, 0.14)">
+<div id="fit" style="position: absolute; inset: 0; box-sizing: border-box; padding: 56px 50px 50px; display: flex; flex-direction: column; justify-content: space-between; gap: 34px; overflow: hidden">
+<div style="flex-grow: 1; display: flex; flex-direction: column; justify-content: center; gap: 30px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 11px; font-weight: 600; letter-spacing: 0.3em; color: #A8662A">PSALM 46:10</span>
+<p style="margin: 0; font-size: 22px; line-height: 1.35; color: #6A5644; ">“Be still, and know that I am God.”</p>
+</div>
+<p id="answer" style="margin: 0; font-weight: 400; font-size: 40px; line-height: 1.2; letter-spacing: -0.014em; color: #24170E; ">It doesn’t mean <span style="color: #8A4A1E">be quiet.</span> In Hebrew it means let your hands drop. Stop fighting, and let God be God.</p>
+</div>
+
+</div>
+</div>
+
+<div style="position: absolute; left: 0; bottom: 50px; width: 540px; display: flex; flex-direction: column; align-items: center; gap: 8px">
+<span style="font-size: 13px; font-weight: 500; letter-spacing: 0.46em; padding-left: 0.46em; color: #8F7E6E">SELAH</span>
+</div>
+
+</div>
+<script>
+// Shrink the answer until the card's content fits (long answers), never below 24px.
+document.fonts.ready.then(() => {
+  const box = document.getElementById('fit'), a = document.getElementById('answer');
+  let s = 40;
+  while (box.scrollHeight > box.clientHeight + 1 && s > 24) { s -= 1; a.style.fontSize = s + 'px'; }
+});
+</script>
+</body></html>

@@ -29,6 +29,11 @@ type JourneySyncIntent = {
 const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const retryAttempts = new Map<string, number>();
+// Back-to-back passes that ended unsettled. A pass that never converges must
+// not re-run instantly forever (one device made ~73k requests a day that way);
+// after a few tries it waits on the backoff schedule like a failed pass.
+const unsettledPasses = new Map<string, number>();
+const MAX_IMMEDIATE_PASSES = 3;
 const runningSyncs = new Map<string, Promise<void>>();
 const runningReconciliations = new Map<string, Promise<JourneyState>>();
 const storageQueues = new Map<string, Promise<void>>();
@@ -256,9 +261,13 @@ function syncJourney(userId: string): Promise<void> {
   const next = syncJourneyInner(userId)
     .then(clean => {
       if (!clean) {
-        scheduleJourneySync(userId, 0);
+        const passes = (unsettledPasses.get(userId) ?? 0) + 1;
+        unsettledPasses.set(userId, passes);
+        if (passes < MAX_IMMEDIATE_PASSES) scheduleJourneySync(userId, 0);
+        else scheduleRetry(userId);
         return;
       }
+      unsettledPasses.delete(userId);
       retryAttempts.delete(userId);
       const retry = retryTimers.get(userId);
       if (retry) clearTimeout(retry);
@@ -342,6 +351,7 @@ export async function prepareJourneySyncForScope() {
   pendingTimers.clear();
   retryTimers.clear();
   retryAttempts.clear();
+  unsettledPasses.clear();
 
   await Promise.allSettled([
     ...runningSyncs.values(),
@@ -354,5 +364,6 @@ export async function prepareJourneySyncForScope() {
   pendingTimers.clear();
   retryTimers.clear();
   retryAttempts.clear();
+  unsettledPasses.clear();
   storageQueues.clear();
 }

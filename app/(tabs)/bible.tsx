@@ -80,7 +80,7 @@ import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { showAccountUpsell } from '@/lib/accountUpsell';
 import { guestFeatureExhausted } from '@/lib/guestQuotaCache';
 import type { ScriptureSourcePayload } from '@/lib/openRouterProxy';
-import { consumeVerseTarget, type VerseTarget } from '@/lib/verseTarget';
+import { consumeVerseTarget, peekVerseTarget, subscribeVerseTarget, type VerseTarget } from '@/lib/verseTarget';
 import { useJourneyPosition } from '@/lib/useJourneyPosition';
 import { consumeJourneyReading, isJourneyReadingChapter, journeyReadingRange, setJourneyReadingResult, type JourneyReadingSession } from '@/lib/journeyReading';
 import { passageReadKey, type JourneyMark } from '@/lib/journey/types';
@@ -1115,7 +1115,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   const [translation, setTranslation] = useTranslation();
   const { profile } = useOnboardingProfile();
   // First name woven into AI explanations/chat so they speak to the reader.
-  const readerName = profile?.name?.trim().split(' ')[0] || null;
+  const readerName = profile?.name?.trim().split(' ')[0]?.slice(0, 50) || null;
   const [{ bookId, chapter }, setReaderLocation] = useBibleReaderLocation(initialJourneyReading?.passage);
   chapterRef.current = { bookId, chapter };
   const {
@@ -1293,6 +1293,15 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
 
   // Android hardware back while this tab is focused; see the assignment below.
   const hardwareBackRef = useRef<() => boolean>(() => false);
+  // Takes a verse target for the chapter already on screen; see the assignment below.
+  const sameChapterTargetRef = useRef<() => void>(() => {});
+  // On first mount the focus effect runs before the chapter effect in the same
+  // commit, and the chapter effect's reset would wipe a range the focus effect
+  // just set (a verse tap that opens the reader for the first time, e.g. a
+  // widget tap on a cold launch). Until the chapter effect has run once, it is
+  // the one that takes a pending verse target.
+  const chapterEffectRanRef = useRef(false);
+  useEffect(() => subscribeVerseTarget(() => sameChapterTargetRef.current()), []);
 
   // Restore tab bar and header buttons whenever this screen comes into focus
   useFocusEffect(useCallback(() => {
@@ -1317,7 +1326,9 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     headerCollapsedRef.current = false;
     headerCollapsed.value = withTiming(0, { duration: 200 });
 
-    const target = isFocusedRef.current && !initialJourneyReading ? consumeVerseTarget() : null;
+    const target = isFocusedRef.current && !initialJourneyReading && chapterEffectRanRef.current
+      ? consumeVerseTarget()
+      : null;
     if (target !== null) setFocusRange({ start: target.verse, end: target.verseEnd ?? target.verse });
 
     refreshLibrary();
@@ -1501,6 +1512,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
 
     const target = searchTargetRef.current ?? (isFocusedRef.current && !initialJourneyReading ? consumeVerseTarget() : null);
     searchTargetRef.current = null;
+    chapterEffectRanRef.current = true;
     selectedVersesRef.current = new Set();
     popupOpenRef.current = false;
     setSelectedVerses([]);
@@ -2150,6 +2162,21 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     popupAnim.value = withTiming(0, { duration: 240, easing: Easing.in(Easing.quad) });
   }
 
+  // A widget tap can land while this tab is already open on the very chapter it
+  // names: no focus or chapter change follows to pick the target up, and it
+  // would linger until it focused some later chapter. Take it on the spot, as
+  // search does on the same chapter; any other chapter is left to the chapter
+  // effect, which the tap's own chapter change triggers.
+  sameChapterTargetRef.current = () => {
+    const target = peekVerseTarget();
+    if (!target || initialJourneyReading || !isFocusedRef.current) return;
+    if (target.bookId !== bookId || target.chapter !== chapter) return;
+    consumeVerseTarget();
+    closePopup();
+    setFocusRange({ start: target.verse, end: target.verseEnd ?? target.verse });
+    focusedReadingRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
   // Android hardware back: close the verse popup (an overlay, not a Modal), then
   // leave a focused passage for the full chapter, before the OS default — which
   // on the tab root is exiting the app. A journey reading pops to its day as usual.
@@ -2700,6 +2727,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
               selectionColor={colors.accent}
               value={searchQuery}
               onChangeText={setSearchQuery}
+              maxLength={500}
               onSubmitEditing={() => executeSearch(searchQuery)}
               returnKeyType="search"
               autoFocus
@@ -3330,6 +3358,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
                 selectionColor={colors.accent}
                 value={currentReflectAnswer}
                 onChangeText={updateReflectAnswer}
+                maxLength={1200}
                 multiline
                 autoFocus
                 textAlignVertical="top"

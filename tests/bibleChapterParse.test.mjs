@@ -295,3 +295,51 @@ test('book map covers all 66 books; bible ids present', () => {
   assert.ok(API_BIBLE_IDS.nlt);
   assert.ok(API_BIBLE_IDS.kjv);
 });
+
+// Live NLT Numbers 2 shape (trimmed): a table after the intro paragraph, a
+// header row of th cells, rows whose verse milestone sits inside the first
+// cell, then a later paragraph and a second table.
+const cell = (style, verseId, text, milestone) => ({
+  name: 'cell', type: 'tag', attrs: { style, align: 'start' },
+  items: [
+    ...(milestone ? [{ name: 'verse', type: 'tag', attrs: { number: milestone, style: 'v', sid: `NUM 2:${milestone}` }, items: [{ text: milestone, type: 'text' }] }] : []),
+    { text, type: 'text', attrs: { verseId } },
+  ],
+});
+const row = cells => ({ name: 'row', type: 'tag', attrs: { style: 'tr' }, items: cells });
+const TABLE_CHAPTER = [
+  { name: 'para', type: 'tag', attrs: { style: 'p' }, items: [
+    { name: 'verse', type: 'tag', attrs: { number: '3-4', style: 'v', sid: 'NUM 2:3-4' }, items: [{ text: '3-4', type: 'text' }] },
+    { text: 'These are the names of the tribes:', type: 'text', attrs: { verseId: 'NUM.2.3-NUM.2.4' } },
+  ] },
+  { name: 'table', type: 'tag', items: [
+    row([cell('th1', 'NUM.2.5-NUM.2.6', 'Tribe '), cell('th2', 'NUM.2.5-NUM.2.6', 'Leader '), cell('th3', 'NUM.2.5-NUM.2.6', 'Number')]),
+    row([cell('tc1', 'NUM.2.5-NUM.2.6', 'Judah '), cell('tc2', 'NUM.2.5-NUM.2.6', 'Nahshon son of Amminadab '), cell('tc3', 'NUM.2.5-NUM.2.6', '74,600')]),
+    row([cell('tc1', 'NUM.2.5-NUM.2.6', 'Issachar ', '5-6'), cell('tc2', 'NUM.2.5-NUM.2.6', 'Nethanel son of Zuar '), cell('tc3', 'NUM.2.5-NUM.2.6', '54,400')]),
+  ] },
+  { name: 'para', type: 'tag', attrs: { style: 'm' }, items: [
+    { name: 'verse', type: 'tag', attrs: { number: '9', style: 'v', sid: 'NUM 2:9' }, items: [{ text: '9', type: 'text' }] },
+    { text: 'So the total is 186,400.', type: 'text', attrs: { verseId: 'NUM.2.9' } },
+  ] },
+  { name: 'table', type: 'tag', items: [
+    row([cell('tc1', 'NUM.2.12-NUM.2.13', 'Simeon ', '12-13'), cell('tc2', 'NUM.2.12-NUM.2.13', 'Shelumiel '), cell('tc3', 'NUM.2.12-NUM.2.13', '59,300')]),
+  ] },
+];
+
+test('table rows become their own blocks, in document order, cells kept apart', () => {
+  const { verses, blocks } = parseChapter(TABLE_CHAPTER, 'Numbers', 2);
+  assert.deepEqual(verses.map(v => [v.verse, v.text]), [
+    [3, 'These are the names of the tribes:'],
+    [5, 'Judah — Nahshon son of Amminadab — 74,600; Issachar — Nethanel son of Zuar — 54,400'],
+    [9, 'So the total is 186,400.'],
+    [12, 'Simeon — Shelumiel — 59,300'],
+  ]);
+  assert.deepEqual(blocks, [
+    { type: 'para', style: 'p', runs: [{ verse: 3, text: 'These are the names of the tribes:' }] },
+    { type: 'heading', style: 'th', text: 'Tribe — Leader — Number' },
+    { type: 'para', style: 'tr', runs: [{ verse: 5, text: 'Judah — Nahshon son of Amminadab — 74,600' }] },
+    { type: 'para', style: 'tr', runs: [{ verse: 5, text: 'Issachar — Nethanel son of Zuar — 54,400' }] },
+    { type: 'para', style: 'm', runs: [{ verse: 9, text: 'So the total is 186,400.' }] },
+    { type: 'para', style: 'tr', runs: [{ verse: 12, text: 'Simeon — Shelumiel — 59,300' }] },
+  ]);
+});

@@ -1,0 +1,132 @@
+[
+  {
+    "id": "ask-tired-of-asking",
+    "type": "ask",
+    "label": "",
+    "prompt": "Does God get tired of me asking for the same thing?",
+    "answer": "*No.* Jesus told a story about a widow who kept coming back — so that we would always pray and never give up. Persistence isn’t a burden to God. *It’s the invitation.*",
+    "ref": "LUKE 18:1–8",
+    "title": "Does God get tired of me asking for the same thing?",
+    "description": "Jesus told the parable of the persistent widow so we would always pray and not give up. A short answer from Luke 18. #prayer #bibleverse #christianquotes #faith"
+  },
+  {
+    "id": "ask-selah-meaning",
+    "type": "ask",
+    "label": "",
+    "prompt": "What does “Selah” actually mean?",
+    "answer": "No one knows for sure. It appears 74 times, likely as a musical mark — many scholars think it means *pause.* A breath, to let the words land.",
+    "ref": "PSALMS · HABAKKUK",
+    "title": "What does “Selah” mean in the Bible?",
+    "description": "Selah appears 74 times in the Psalms and Habakkuk. Most likely a musical mark — a pause to let the words land. #selah #psalms #biblestudy #christianliving"
+  },
+  {
+    "id": "ask-where-to-start",
+    "type": "ask",
+    "label": "",
+    "prompt": "Where should I start reading the Bible?",
+    "answer": "Start with *Mark* — short, fast, and all about Jesus. You can read it in an afternoon. Then John, then the Psalms.",
+    "ref": "MARK 1:1",
+    "title": "Where should I start reading the Bible?",
+    "description": "New to the Bible? Start with the Gospel of Mark — short, fast and all about Jesus. Then John, then Psalms. #biblereading #newchristian #biblestudy #faith"
+  },
+  {
+    "id": "ask-doubts",
+    "type": "ask",
+    "label": "",
+    "prompt": "Is it okay to have doubts?",
+    "answer": "Doubt runs all through Scripture — the Psalms, Thomas, a father who cried, “Help my unbelief!” Jesus didn’t send him away. *He helped him.*",
+    "ref": "MARK 9:24",
+    "title": "Is it okay to have doubts as a Christian?",
+    "description": "Doubt shows up all through Scripture — and Jesus meets it with help, not rejection. Mark 9:24. #doubt #faith #christianencouragement #bibleverse"
+  },
+  {
+    "id": "ask-cant-feel-god",
+    "type": "ask",
+    "label": "",
+    "prompt": "What do I do when I can’t feel God?",
+    "answer": "Pray anyway. Psalm 13 opens with “How long wilt thou forget me?” and ends in trust. David didn’t wait to *feel it* before he said it.",
+    "ref": "PSALM 13",
+    "title": "What to do when you can’t feel God",
+    "description": "Psalm 13 starts with “How long wilt thou forget me?” and ends in trust. You can pray before you feel it. #psalms #prayer #christianencouragement #faith"
+  },
+  {
+    "id": "ask-worry",
+    "type": "ask",
+    "label": "",
+    "prompt": "How do I stop worrying?",
+    "answer": "Jesus doesn’t just say stop. He says *look* — at the birds, at the lilies. Your Father already knows what you need. Take today, and leave tomorrow to him.",
+    "ref": "MATTHEW 6:25–34",
+    "title": "What Jesus said about worry",
+    "description": "Look at the birds, consider the lilies — your Father knows what you need. Matthew 6:25–34 on anxiety and worry. #anxiety #worry #bibleverse #faith"
+  },
+  {
+    "id": "ask-after-messing-up",
+    "type": "ask",
+    "label": "",
+    "prompt": "Does God still love me after I mess up?",
+    "answer": "Peter denied Jesus three times. After the resurrection, Jesus asked him three times, “Lovest thou me?” — and gave him a job. *Failure wasn’t the end of his story.*",
+    "ref": "JOHN 21:15–17",
+    "title": "Does God still love me after I mess up?",
+    "description": "Peter denied Jesus three times — and Jesus restored him three times. Grace in John 21. #grace #godslove #christianencouragement #bibleverse"
+  },
+  {
+    "id": "explain-be-still",
+    "type": "explain",
+    "label": "PSALM 46:10",
+    "prompt": "“Be still, and know that I am God.”",
+    "answer": "It doesn’t mean *be quiet.* In Hebrew it means let your hands drop. Stop fighting, and let God be God.",
+    "ref": "",
+    "title": "What “Be still” really means (Psalm 46:10)",
+    "description": "“Be still” in Psalm 46:10 isn’t about being quiet — the Hebrew means to let go and stop striving. #psalm46 #bestill #biblestudy #bibleverse"
+  },
+  {
+    "id": "explain-jesus-wept",
+    "type": "explain",
+    "label": "JOHN 11:35",
+    "prompt": "“Jesus wept.”",
+    "answer": "He knew he was about to raise Lazarus — and he *wept anyway.* Knowing the ending didn’t make the grief any less real.",
+    "ref": "",
+    "title": "Why did Jesus weep? (John 11:35)",
+    "description": "Jesus knew he would raise Lazarus, and he still wept. Grief is real, even with hope. #grief #jesuswept #bibleverse #christianencouragement"
+  },
+  {
+    "id": "explain-phil-4-13",
+    "type": "explain",
+    "label": "PHILIPPIANS 4:13",
+    "prompt": "“I can do all things through Christ which strengtheneth me.”",
+    "answer": "Paul wrote this under arrest. It isn’t a promise you’ll *win* — it’s strength to endure whatever comes.",
+    "ref": "",
+    "title": "Philippians 4:13 in context",
+    "description": "Paul wrote “I can do all things” from custody, about contentment in plenty or need. Strength to endure, not a promise to win. #philippians413 #biblestudy #bibleverse #faith"
+  },
+  {
+    "id": "explain-jer-29-11",
+    "type": "explain",
+    "label": "JEREMIAH 29:11",
+    "prompt": "“For I know the thoughts that I think toward you, saith the Lord, thoughts of peace…”",
+    "answer": "God said this to exiles in Babylon — right after telling them they’d be there seventy years. It’s not a quick fix. *It’s hope for the long wait.*",
+    "ref": "",
+    "title": "Jeremiah 29:11 in context",
+    "description": "Jeremiah 29:11 was written to exiles facing seventy years in Babylon — a promise for the long wait. #jeremiah2911 #biblestudy #hope #bibleverse"
+  },
+  {
+    "id": "explain-judge-not",
+    "type": "explain",
+    "label": "MATTHEW 7:1",
+    "prompt": "“Judge not, that ye be not judged.”",
+    "answer": "Jesus isn’t banning discernment — a few verses later he warns about false prophets. He’s warning against judging others *while ignoring your own log.*",
+    "ref": "",
+    "title": "What “Judge not” really means (Matthew 7:1)",
+    "description": "Matthew 7:1 isn’t a ban on discernment — it’s a warning about hypocrisy. Read it with verses 3–5 and 15. #matthew7 #biblestudy #christianliving #bibleverse"
+  },
+  {
+    "id": "explain-romans-8-28",
+    "type": "explain",
+    "label": "ROMANS 8:28",
+    "prompt": "“All things work together for good to them that love God…”",
+    "answer": "It doesn’t say everything is good. It says God works *in* all things — even the bad ones. The next verse says the good is becoming like Jesus.",
+    "ref": "",
+    "title": "Romans 8:28 doesn’t say everything is good",
+    "description": "Romans 8:28 says God works in all things for good — and verse 29 says what that good is. #romans828 #biblestudy #hope #bibleverse"
+  }
+]

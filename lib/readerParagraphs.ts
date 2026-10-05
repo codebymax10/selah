@@ -120,7 +120,8 @@ function headingLevel(style: string): HeadingLevel {
   // Psalm superscription / speaker line: unnumbered scripture text, set italic.
   if (style === 'd' || style === 'sp') return 'title';
   if (style.startsWith('ms')) return 'major';
-  if (style === 'qa' || style === 's3' || style === 's4') return 'minor';
+  // th: an NLT table's header row (Numbers 1–2, Ezra 2, Nehemiah 7).
+  if (style === 'qa' || style === 's3' || style === 's4' || style === 'th') return 'minor';
   return 'section';
 }
 

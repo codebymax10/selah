@@ -22,6 +22,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import Animated, {
   Easing,
+  FadeIn,
+  FadeOut,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -30,7 +32,7 @@ import Animated, {
 import { useLastRead } from '@/lib/useLastRead';
 import { useLibrary } from '@/lib/useLibrary';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
-import { pickReturnVerse, type ReturnVerse } from '@/lib/notifications/dailyContent';
+import { pickReturnVerse, returnVerseEyebrow, type ReturnVerse } from '@/lib/notifications/dailyContent';
 import { useCurrentDayKey, useStreakDetails } from '@/lib/useStreak';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
@@ -41,6 +43,9 @@ import { STARTER_JOURNEYS, suggestNextJourney, type NextJourneySuggestion } from
 import { prefetchChapters } from '@/lib/bibleApi';
 import JourneyCard from '@/components/JourneyCard';
 import FeelingCard from '@/components/FeelingCard';
+import WidgetIntroCard from '@/components/WidgetIntroCard';
+import WidgetGuideModal from '@/components/WidgetGuideModal';
+import { useWidgetIntro } from '@/lib/widgets/useWidgetIntro';
 import StreakModal from '@/components/StreakModal';
 import { setVerseTarget } from '@/lib/verseTarget';
 import { generateDevotional } from '@/lib/quickDevotional';
@@ -224,6 +229,12 @@ export default function HomeScreen() {
   // the key itself — noon of the local day, the same anchor computeLongest uses
   // — so the verse is pinned to exactly that day, not a separately-sampled clock.
   const currentDayKey = useCurrentDayKey();
+
+  // The one-time "Selah on your Home Screen" card (iOS). Counts days of use from
+  // the same record as the streak pill.
+  const widgetIntro = useWidgetIntro(streakDetails.activeDays, currentDayKey);
+  const [widgetGuideOpen, setWidgetGuideOpen] = useState(false);
+
   const returnVerse = useMemo<ReturnVerse | null>(() => {
     if (profileLoading) return null; // avoid a flash of the default before the need resolves
     const today = new Date(`${currentDayKey}T12:00:00`);
@@ -238,14 +249,8 @@ export default function HomeScreen() {
   );
   const isCurated = returnVerse != null && !isOwnSave;
 
-  // The card eyebrow: their own verse resurfaced, the brand-new reader's first
-  // verse, or — on a blended curated day for a reader who's saved a little — a
-  // neutral "for today".
-  const eyebrow = isOwnSave
-    ? 'WORTH RETURNING TO'
-    : highlights.length === 0
-      ? 'A VERSE TO BEGIN WITH'
-      : 'A VERSE FOR TODAY';
+  // The card eyebrow (shared with the iOS widget — see returnVerseEyebrow).
+  const eyebrow = returnVerse ? returnVerseEyebrow(returnVerse, highlights) : '';
 
   // A curated opener follows the app's translation; a saved highlight keeps the
   // exact wording the reader highlighted, so normally only curated verses are
@@ -510,6 +515,22 @@ export default function HomeScreen() {
           />
         </Animated.View>
 
+        {/* ── The widgets, announced once — right under the journey, gone for
+             good once closed, walked through, or a widget is added. It is
+             decided a beat after Home paints (storage + installed widgets), so
+             it fades in rather than popping. ── */}
+        {widgetIntro.visible && (
+          <Animated.View entering={FadeIn.duration(260)} exiting={FadeOut.duration(180)}>
+            <Animated.View style={[styles.station, threadStyle]}>
+              <WidgetIntroCard
+                colors={p}
+                onShowMe={() => { widgetIntro.opened(); setWidgetGuideOpen(true); }}
+                onClose={() => widgetIntro.finish('close')}
+              />
+            </Animated.View>
+          </Animated.View>
+        )}
+
         {/* ── 3 · Return — a saved highlight resurfaced, with a short devotional
              written on it. The thread tapers out below the last card. ── */}
         {returnVerse && (
@@ -589,6 +610,11 @@ export default function HomeScreen() {
         visible={streakOpen}
         onClose={() => setStreakOpen(false)}
         details={streakDetails}
+      />
+
+      <WidgetGuideModal
+        visible={widgetGuideOpen}
+        onClose={() => { setWidgetGuideOpen(false); widgetIntro.finish('guide'); }}
       />
 
     </KeyboardAvoidingView>

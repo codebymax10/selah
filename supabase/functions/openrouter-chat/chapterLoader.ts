@@ -20,10 +20,13 @@ type LoaderConfig = {
 
 export class ChapterLoadError extends Error {}
 
-const LICENSED_TRANSLATIONS = new Set(["niv", "nlt"]);
+// Served by the bible-chapter function, exactly like the app's featured
+// translations (lib/bibleApi.ts PROXY_TRANSLATIONS) — so the verses the server
+// verifies and quotes are the same text the reader sees. KJV moved there with
+// the app's paragraph layout.
+const LICENSED_TRANSLATIONS = new Set(["niv", "nlt", "kjv"]);
 const PUBLIC_TRANSLATIONS = new Set([
   "web",
-  "kjv",
   "asv",
   "webbe",
   "bbe",
@@ -64,7 +67,7 @@ async function loadChapterFromProvider(
   chapter: number,
   translation: string,
 ): Promise<CanonicalChapter> {
-  const book = BOOKS[bookId];
+  const book = Object.hasOwn(BOOKS, bookId) ? BOOKS[bookId] : undefined;
   if (!book || !Number.isInteger(chapter) || chapter < 1 || chapter > book.chapters) {
     throw new ChapterLoadError("Scripture location is invalid");
   }
@@ -76,8 +79,12 @@ async function loadChapterFromProvider(
   }
 
   const licensed = LICENSED_TRANSLATIONS.has(translation);
+  // A one-chapter book's "jude+1" reads as VERSE 1 on bible-api.com, so those
+  // go through the whole-chapter data endpoint (mirrors lib/bibleApi.ts).
   const url = licensed
     ? `${config.supabaseUrl}/functions/v1/bible-chapter`
+    : book.chapters === 1
+    ? `https://bible-api.com/data/${translation}/${book.osis}/${chapter}`
     : `https://bible-api.com/${bookId}+${chapter}?translation=${translation}`;
   let response: Response;
   try {

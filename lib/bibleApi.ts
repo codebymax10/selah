@@ -7,6 +7,7 @@ import { selectAvailablePassageVerses } from './selectPassageVerses.ts';
 // type-stripping test runner can resolve this runtime import — the '@/' alias
 // only works for type-only imports, which node erases.
 import { SEED_CHAPTERS } from './bibleChapterSeed.ts';
+import { tidyScriptureSpacing } from './scriptureSpacing.ts';
 import { ChapterNotPrefetchedError, ChapterUnavailableError } from './chapterErrors.ts';
 
 export { ChapterNotPrefetchedError, ChapterUnavailableError };
@@ -108,7 +109,7 @@ function purgeLegacyDiskCache(): Promise<void> {
 // first Bible open paints real scripture on the first frame — no fetch, no
 // spinner. Seeds are never written back to disk; they live in memory only.
 for (const { key, data } of SEED_CHAPTERS) {
-  if (!cache.has(key)) cache.set(key, data);
+  if (!cache.has(key)) cache.set(key, tidyChapter(data));
 }
 
 function cacheKey(bookId: string, chapter: number, translation: Translation) {
@@ -127,6 +128,18 @@ export function getCachedChapter(
   translation: Translation,
 ): ChapterResponse | null {
   return cache.get(cacheKey(bookId, chapter, translation)) ?? null;
+}
+
+// Licensed (api.bible) chapters cached before the server parser fix carry
+// stray spaces around styled words ("the Lord ."); tidy every copy we serve.
+function tidyChapter(data: ChapterResponse): ChapterResponse {
+  return {
+    ...data,
+    verses: data.verses.map(v => ({ ...v, text: tidyScriptureSpacing(v.text) })),
+    blocks: data.blocks?.map(b => b.type === 'heading'
+      ? { ...b, text: tidyScriptureSpacing(b.text) }
+      : { ...b, runs: b.runs.map(r => ({ ...r, text: tidyScriptureSpacing(r.text) })) }),
+  };
 }
 
 function isValidChapter(data: unknown): data is ChapterResponse {
@@ -149,7 +162,10 @@ async function readChapterFromDisk(key: string, translation: Translation): Promi
     const raw = await AsyncStorage.getItem(DISK_PREFIX + key);
     if (!raw) return null;
     const data = JSON.parse(raw) as ChapterResponse;
-    return isValidChapter(data) && isComplete(data, translation) ? data : null;
+    // Older builds cached one-chapter books (Jude, Obadiah…) as just verse 1.
+    if (data?.verses?.length === 1 && SINGLE_CHAPTER_BOOK_CODES[key.split(':')[0]]) return null;
+    if (!isValidChapter(data) || !isComplete(data, translation)) return null;
+    return PROXY_TRANSLATIONS.has(translation) ? tidyChapter(data) : data;
   } catch {
     return null;
   }
@@ -184,6 +200,62 @@ async function writeChapterToDisk(key: string, data: ChapterResponse) {
   }
 }
 
+// bible-api.com allows ~15 requests per 30s per IP. Each chapter turn used to
+// cost three (the read plus both neighbours), and a journey warms every day at
+// once, so a few quick turns tripped the limit and the reader showed "Unable to
+// load chapter". Speculative fetches now spend at most half the window and
+// stand down while the service is pushing back; a real read that is refused
+// waits out the window once instead of failing.
+const PUBLIC_WINDOW_MS = 30_000;
+const PUBLIC_PREFETCH_BUDGET = 7;
+const PUBLIC_BACKOFF_MS = 3_000;
+const publicRequestTimes: number[] = [];
+let publicBackoffUntil = 0;
+
+function publicPrefetchAllowed(now: number): boolean {
+  while (publicRequestTimes.length && now - publicRequestTimes[0] > PUBLIC_WINDOW_MS) publicRequestTimes.shift();
+  return now >= publicBackoffUntil && publicRequestTimes.length < PUBLIC_PREFETCH_BUDGET;
+}
+
+const SINGLE_CHAPTER_BOOK_CODES: Record<string, string> = {
+  obadiah: 'OBA',
+  philemon: 'PHM',
+  '2+john': '2JN',
+  '3+john': '3JN',
+  jude: 'JUD',
+};
+
+// /data/{translation}/{book}/{chapter} names the book `book`, not `book_name`.
+function fromDataEndpoint(raw: unknown, translation: Translation): ChapterResponse {
+  const verses = (raw as { verses?: unknown })?.verses;
+  if (!Array.isArray(verses)) return { verses: [], translation_id: translation };
+  return {
+    translation_id: translation,
+    verses: verses.map((v: { book?: string; book_name?: string; chapter: number; verse: number; text: string }) => ({
+      book_name: v.book_name ?? v.book ?? '',
+      chapter: v.chapter,
+      verse: v.verse,
+      text: v.text,
+    })),
+  };
+}
+
+async function fetchPublic(url: string): Promise<Response> {
+  publicRequestTimes.push(Date.now());
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Request timed out');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchChapterFromNetwork(
   bookId: string,
   chapter: number,
@@ -195,25 +267,33 @@ async function fetchChapterFromNetwork(
     // react-native), which the node test runner that imports this file
     // cannot resolve. Only the niv/nlt path ever loads it.
     const { fetchProxyChapter } = await import('./bibleChapterProxy.ts');
-    return fetchProxyChapter(bookId, chapter, translation, options);
+    return tidyChapter(await fetchProxyChapter(bookId, chapter, translation, options));
   }
   // bible-api.com texts have no quota to protect: a prefetch is a plain fetch.
-  const url = `https://bible-api.com/${bookId}+${chapter}?translation=${translation}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  let res: Response;
-  try {
-    res = await fetch(url, { signal: controller.signal });
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      throw new Error('Request timed out');
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
+  // A one-chapter book's "jude+1" reads as VERSE 1, so those go through the
+  // whole-chapter data endpoint instead.
+  const singleChapterCode = SINGLE_CHAPTER_BOOK_CODES[bookId];
+  const url = singleChapterCode
+    ? `https://bible-api.com/data/${translation}/${singleChapterCode}/${chapter}`
+    : `https://bible-api.com/${bookId}+${chapter}?translation=${translation}`;
+  if (options.prefetch && !publicPrefetchAllowed(Date.now())) {
+    throw new ChapterNotPrefetchedError();
+  }
+  let res = await fetchPublic(url);
+  if (res.status === 429) {
+    const retryAfter = Number(res.headers.get('retry-after'));
+    const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
+      ? Math.min(retryAfter * 1000, 8_000)
+      : PUBLIC_BACKOFF_MS;
+    publicBackoffUntil = Date.now() + waitMs;
+    if (options.prefetch) throw new ChapterNotPrefetchedError();
+    await new Promise(resolve => setTimeout(resolve, waitMs));
+    res = await fetchPublic(url);
   }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json() as ChapterResponse;
+  const data = singleChapterCode
+    ? fromDataEndpoint(await res.json(), translation)
+    : await res.json() as ChapterResponse;
   // Never cache a malformed payload — every consumer maps over `verses`.
   if (!isValidChapter(data)) throw new Error('Malformed chapter response');
   return data;

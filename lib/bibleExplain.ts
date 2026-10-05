@@ -268,7 +268,9 @@ export async function chatAboutBiblePassage({
     reference,
     passageText: truncatePassage(passageText),
     translation,
-    messages: messages.slice(-12),
+    // The server rejects any turn over 1,200 chars; a long saved answer must
+    // not wedge the whole conversation.
+    messages: messages.slice(-12).map(m => ({ ...m, content: m.content.slice(0, 1200) })),
     readerName,
     source,
   }, 'Chat request failed');

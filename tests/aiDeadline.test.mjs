@@ -55,3 +55,29 @@ test('a late guest-limit error cannot show an account-creation prompt after upgr
   assert.equal(upsells, 0);
   assert.equal(cache.guestFeatureExhausted('extra'), false);
 });
+
+test('"Try again" after a failure re-sends the same request id; an answered question gets a fresh one', async () => {
+  let n = 0;
+  const seen = [];
+  const replies = [
+    { error: Object.assign(new Error('Failed to send a request to the Edge Function'), { name: 'FunctionsFetchError' }) },
+    { error: Object.assign(new Error('Failed to send a request to the Edge Function'), { name: 'FunctionsFetchError' }) },
+    { data: { content: 'Answer' }, error: null },
+    { data: { content: 'Fresh answer' }, error: null },
+  ];
+  const h = createHarness({
+    'expo-crypto': { randomUUID: () => `id-${++n}` },
+    '@/lib/analytics': { track() {} },
+    '@/lib/accountUpsell': { showAccountUpsell() {} },
+    '@/lib/supabase': { supabase: {
+      auth: { getSession: async () => ({ data: { session: { access_token: 'fixture', user: { id: 'account', is_anonymous: false } } } }) },
+      functions: { invoke: async (_name, { headers }) => { seen.push(headers['X-Selah-Request-Id']); return replies.shift(); } },
+    } },
+  });
+  const { callOpenRouterProxy } = h.load('lib/openRouterProxy.ts');
+  const payload = { question: 'What is grace?' };
+  await assert.rejects(callOpenRouterProxy('bible_ask', payload, 'Failed')); // attempt + its transient retry
+  assert.equal(await callOpenRouterProxy('bible_ask', payload, 'Failed'), 'Answer'); // reader's "Try again"
+  assert.equal(await callOpenRouterProxy('bible_ask', payload, 'Failed'), 'Fresh answer'); // asked again later
+  assert.deepEqual(seen, ['id-1', 'id-1', 'id-1', 'id-2']);
+});

@@ -22,13 +22,15 @@ export function newAttemptLedger(): AttemptLedger {
   return { globalCredits: 0, billedAttempts: 0 };
 }
 
-// The first billed attempt is covered by the up-front charge; each additional
-// one is charged after the fact at the same weight.
+// The up-front charge covers the request's planned generations — one, or two
+// for Ask in one trip (search + answer); each additional one is charged after
+// the fact at the same per-generation weight.
 export function extraDailyCostUnits(
   ledger: AttemptLedger,
   costUnits: number,
+  coveredAttempts = 1,
 ): number {
-  return Math.max(0, ledger.billedAttempts - 1) * costUnits;
+  return Math.max(0, ledger.billedAttempts - coveredAttempts) * costUnits;
 }
 
 // A request that produced no answer gives back only the credits it never spent

@@ -1,0 +1,292 @@
+// The data contract between the app and the iOS widget extension
+// (targets/widget/Snapshot.swift decodes exactly this shape — change both
+// together and bump `v`). The widget can't run JS or read AsyncStorage, so the
+// app pre-renders everything a widget shows: the Home verse card's verse for
+// each of the next 30 days (so it keeps turning while the app stays closed),
+// today's journey card (plus the card it turns into at midnight), the reader's
+// saved verses for the lock-screen pin picker, and where they left off reading.
+//
+// Pure — callers pass loaded data — so node's test runner can load it.
+import type { SavedHighlight } from '@/lib/useLibrary';
+import type { CurrentNeed } from '@/lib/useOnboardingProfile';
+import { BIBLE_BOOKS } from '../../constants/BibleBooks.ts';
+import {
+  completedCount,
+  currentDayIndex,
+  daySealedToday,
+  dayReference,
+  isJourneyComplete,
+  type Journey,
+} from '../journey/types.ts';
+import {
+  pickReturnVerse,
+  returnVerseEyebrow,
+  STARTER_VERSES,
+  verseReference,
+  type ReturnVerse,
+} from '../notifications/dailyContent.ts';
+import { widgetLinks } from './widgetLinks.ts';
+
+export const WIDGET_SNAPSHOT_VERSION = 1;
+/** Days of the Home verse baked ahead, so the widget keeps turning through an absence. */
+export const WIDGET_VERSE_DAYS = 30;
+/** Saved verses offered to the pin picker, newest first. */
+const MAX_SAVED = 100;
+/** Longest verse (characters) any widget shows — the large widget's limit
+ *  (VerseFit in VerseWidget.swift, keep equal to `large.maxChars`). Each size
+ *  has its own lower limit there; this keeps longer verses out of the pin
+ *  picker and the stand-ins list altogether. */
+export const WIDGET_VERSE_MAX_CHARS = 220;
+/** The reader's own saves offered as stand-ins (the curated openers always follow). */
+const MAX_SHORT_SAVES = 16;
+
+export type WidgetVerse = {
+  text: string;
+  /** "Psalms 46:10" — the widget uppercases it where the app does. */
+  reference: string;
+  link: string;
+};
+
+export type WidgetDailyVerse = WidgetVerse & {
+  /** Local calendar day, YYYY-MM-DD. */
+  date: string;
+  /** The Home card's eyebrow for this day. */
+  label: ReturnType<typeof returnVerseEyebrow>;
+};
+
+export type WidgetSavedVerse = WidgetVerse & { id: string };
+
+/** A stand-in for a day whose verse is too long for a widget. */
+export type WidgetShortVerse = WidgetVerse & { label: WidgetDailyVerse['label'] };
+
+export type WidgetJourneyCard = {
+  kind: 'active' | 'rest' | 'next' | 'invite';
+  /** The card's gilt eyebrow, exactly as the Home JourneyCard sets it. */
+  eyebrow: string;
+  title: string;
+  body?: string;
+  /** "DAY 4 OF 7" */
+  meta?: string;
+  /** "JOHN 3:1-21" */
+  reference?: string;
+  cta?: string;
+  dayNumber?: number;
+  totalDays?: number;
+  completedDays?: number;
+  link: string;
+};
+
+export type WidgetJourneyEntry = {
+  /** Local calendar day this card starts showing, YYYY-MM-DD. */
+  from: string;
+  card: WidgetJourneyCard;
+};
+
+export type WidgetSnapshot = {
+  v: number;
+  writtenAt: number;
+  days: WidgetDailyVerse[];
+  saved: WidgetSavedVerse[];
+  /** Short verses (the reader's saves first, then curated openers) a widget
+   *  rotates through on days when the day's verse doesn't fit it. */
+  short: WidgetShortVerse[];
+  journey: WidgetJourneyEntry[];
+  lastRead: { reference: string; short: string; link: string } | null;
+};
+
+export type JourneySuggestionSummary = { title: string; subtitle: string };
+
+export function localDateKey(d: Date): string {
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function plusDays(d: Date, days: number): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, 12);
+}
+
+function clean(text: string): string {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+// Short book names for the round "Continue reading" widget, which has room for
+// about eight characters ("1 Cor 13"). Anything not listed is short already.
+const SHORT_BOOK: Record<string, string> = {
+  genesis: 'Gen', exodus: 'Exod', leviticus: 'Lev', numbers: 'Num', deuteronomy: 'Deut',
+  joshua: 'Josh', judges: 'Judg', '1+samuel': '1 Sam', '2+samuel': '2 Sam',
+  '1+kings': '1 Kgs', '2+kings': '2 Kgs', '1+chronicles': '1 Chr', '2+chronicles': '2 Chr',
+  nehemiah: 'Neh', esther: 'Esth', psalms: 'Ps', proverbs: 'Prov', ecclesiastes: 'Eccl',
+  'song+of+solomon': 'Song', isaiah: 'Isa', jeremiah: 'Jer', lamentations: 'Lam',
+  ezekiel: 'Ezek', daniel: 'Dan', obadiah: 'Obad', habakkuk: 'Hab', zephaniah: 'Zeph',
+  haggai: 'Hag', zechariah: 'Zech', malachi: 'Mal', matthew: 'Matt', romans: 'Rom',
+  '1+corinthians': '1 Cor', '2+corinthians': '2 Cor', galatians: 'Gal', ephesians: 'Eph',
+  philippians: 'Phil', colossians: 'Col', '1+thessalonians': '1 Thess',
+  '2+thessalonians': '2 Thess', '1+timothy': '1 Tim', '2+timothy': '2 Tim',
+  philemon: 'Phlm', hebrews: 'Heb', james: 'Jas', '1+peter': '1 Pet', '2+peter': '2 Pet',
+  revelation: 'Rev',
+};
+
+// The Home JourneyCard's content for `now`, state for state (see
+// components/JourneyCard.tsx). The widget never shows the busy state.
+export function buildJourneyCard(args: {
+  journey: Journey | null;
+  hasHistory: boolean;
+  suggestion: JourneySuggestionSummary | null;
+  now: Date;
+}): WidgetJourneyCard {
+  const { journey, hasHistory, suggestion, now } = args;
+
+  if (journey && journey.days.length > 0) {
+    const total = journey.days.length;
+    const done = completedCount(journey);
+    const sealed = daySealedToday(journey, now);
+    if (sealed) {
+      const next = journey.days[currentDayIndex(journey)];
+      const hook = next?.hook?.trim();
+      return {
+        kind: 'rest',
+        eyebrow: `DAY ${sealed.index + 1} OF ${total} COMPLETE`,
+        title: 'Until tomorrow',
+        ...(hook ? { body: hook } : {}),
+        meta: `DAY ${sealed.index + 1} OF ${total}`,
+        dayNumber: sealed.index + 1,
+        totalDays: total,
+        completedDays: done,
+        link: widgetLinks.home(),
+      };
+    }
+    const idx = currentDayIndex(journey);
+    const day = journey.days[idx];
+    return {
+      kind: 'active',
+      eyebrow: journey.title?.trim() ? journey.title.trim().toUpperCase() : 'YOUR JOURNEY',
+      title: day.theme,
+      meta: `DAY ${idx + 1} OF ${total}`,
+      reference: dayReference(day).toUpperCase(),
+      cta: done === 0 ? 'Continue your reading' : 'Continue reading',
+      dayNumber: idx + 1,
+      totalDays: total,
+      completedDays: done,
+      link: widgetLinks.journey(idx),
+    };
+  }
+
+  const eyebrow = hasHistory ? 'CONTINUE YOUR PATH' : 'START HERE';
+  if (suggestion) {
+    return {
+      kind: 'next',
+      eyebrow,
+      title: suggestion.title,
+      body: suggestion.subtitle,
+      cta: 'Begin this journey',
+      // Beginning a plan runs app logic (the Home card's Begin), so the tap
+      // lands on Home with that card, rather than starting anything itself.
+      link: widgetLinks.home(),
+    };
+  }
+  return {
+    kind: 'invite',
+    eyebrow,
+    title: hasHistory ? 'Ready for what’s next' : 'Your daily reading',
+    body: hasHistory
+      ? 'Pick a path or shape your own — a little each day.'
+      : 'A short, guided Bible reading each day, with space to reflect — shaped around whatever you’re walking through.',
+    cta: hasHistory ? 'Begin the next journey' : 'Choose your reading',
+    link: widgetLinks.journeyNew(),
+  };
+}
+
+export function buildWidgetSnapshot(args: {
+  now: Date;
+  highlights: SavedHighlight[];
+  firstNeed: CurrentNeed | undefined;
+  /** Curated openers in the reader's translation (the scheduler's resolveStarterVerses). */
+  starters?: Record<CurrentNeed, ReturnVerse>;
+  journey: Journey | null;
+  hasHistory: boolean;
+  suggestion: JourneySuggestionSummary | null;
+  lastRead: { bookId: string; chapter: number } | null;
+}): WidgetSnapshot {
+  const { now, highlights, firstNeed, starters, journey, hasHistory, suggestion, lastRead } = args;
+  const today = plusDays(now, 0);
+
+  // Each day's entry is exactly what Home's verse card will show that day: the
+  // card asks pickReturnVerse for offset 0 on its own date (noon), so do the same.
+  const days: WidgetDailyVerse[] = [];
+  for (let i = 0; i < WIDGET_VERSE_DAYS; i++) {
+    const date = plusDays(today, i);
+    const v = pickReturnVerse(highlights, firstNeed, 0, date, starters);
+    if (!v || v.verseText.trim() === '') continue;
+    days.push({
+      date: localDateKey(date),
+      label: returnVerseEyebrow(v, highlights),
+      text: clean(v.verseText),
+      reference: verseReference(v),
+      link: widgetLinks.verse(v),
+    });
+  }
+
+  const saved: WidgetSavedVerse[] = highlights
+    .filter(h => h.verseText.trim() !== '' && clean(h.verseText).length <= WIDGET_VERSE_MAX_CHARS)
+    .sort((a, b) => b.savedAt - a.savedAt)
+    .slice(0, MAX_SAVED)
+    .map(h => ({
+      id: h.id,
+      text: clean(h.verseText),
+      reference: verseReference(h),
+      link: widgetLinks.verse(h),
+    }));
+
+  // Stand-ins for days whose verse is too long for a widget's size: the
+  // reader's own single-verse saves (newest first), then the curated openers —
+  // always included, so even the lock screen's short limit has some (Psalm
+  // 23:1 is ~45 characters in every translation).
+  const short: WidgetShortVerse[] = [];
+  const seen = new Set<string>();
+  const addShort = (v: ReturnVerse, label: WidgetShortVerse['label']) => {
+    const text = clean(v.verseText);
+    const reference = verseReference(v);
+    if (!text || text.length > WIDGET_VERSE_MAX_CHARS || seen.has(reference)) return;
+    seen.add(reference);
+    short.push({ label, text, reference, link: widgetLinks.verse(v) });
+  };
+  [...highlights]
+    .filter(h => !(h.verseEnd && h.verseEnd > h.verse))
+    .sort((a, b) => b.savedAt - a.savedAt)
+    .slice(0, MAX_SHORT_SAVES)
+    .forEach(h => addShort(h, 'WORTH RETURNING TO'));
+  Object.values(starters ?? STARTER_VERSES).forEach(v =>
+    addShort(v, highlights.length === 0 ? 'A VERSE TO BEGIN WITH' : 'A VERSE FOR TODAY'));
+
+  // Today's card, plus the card a sealed day turns into at local midnight (the
+  // Home card flips then too — see daySealedToday). A finished plan has no
+  // "tomorrow" day to invite, so it keeps today's card until the app runs.
+  const journeyEntries: WidgetJourneyEntry[] = [
+    { from: localDateKey(today), card: buildJourneyCard({ journey, hasHistory, suggestion, now }) },
+  ];
+  if (journey && daySealedToday(journey, now) && !isJourneyComplete(journey)) {
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 0, 0, 1);
+    journeyEntries.push({
+      from: localDateKey(tomorrow),
+      card: buildJourneyCard({ journey, hasHistory, suggestion, now: tomorrow }),
+    });
+  }
+
+  const book = lastRead ? BIBLE_BOOKS.find(b => b.id === lastRead.bookId) : undefined;
+  return {
+    v: WIDGET_SNAPSHOT_VERSION,
+    writtenAt: now.getTime(),
+    days,
+    saved,
+    short,
+    journey: journeyEntries,
+    lastRead: lastRead && book
+      ? {
+          reference: `${book.name} ${lastRead.chapter}`,
+          short: `${SHORT_BOOK[book.id] ?? book.name} ${lastRead.chapter}`,
+          link: widgetLinks.read(book.id, lastRead.chapter),
+        }
+      : null,
+  };
+}

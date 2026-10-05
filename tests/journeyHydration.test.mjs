@@ -111,3 +111,25 @@ test('targeted journey writes validate the passage and accept valid main and ext
   assert.equal(view.result.active.days[0].explanation, 'Correct devotional');
   view.unmount();
 });
+
+test('a devotional finished after the day screen closed is saved once, only to its own day', async () => {
+  const f = fixture(), journey = f.starter();
+  delete journey.days[1].explanation;
+  await f.seed(state(journey, Date.now()));
+  const { passageReadKey } = f.h.load('lib/journey/types.ts');
+  const day = journey.days[1];
+  const target = { journeyId: journey.id, dayIndex: day.index, passageKey: passageReadKey(day) };
+  const ctx = { owner: () => true, userId: null, isSignedIn: false };
+
+  assert.equal(await f.module.saveDayExplanationDetached(target, 'Written while away.', ctx), true);
+  assert.equal(f.writes.length, 1);
+  assert.equal(f.writes[0].active.days[1].explanation, 'Written while away.');
+
+  // Never overwrites an explanation that is already there.
+  f.disk(f.writes[0]);
+  assert.equal(await f.module.saveDayExplanationDetached(target, 'A second copy.', ctx), false);
+  // Never lands in another account's scope or another journey.
+  assert.equal(await f.module.saveDayExplanationDetached(target, 'x', { ...ctx, owner: () => false }), false);
+  assert.equal(await f.module.saveDayExplanationDetached({ ...target, journeyId: 'other' }, 'x', ctx), false);
+  assert.equal(f.writes.length, 1);
+});
