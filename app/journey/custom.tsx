@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   BackHandler,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -334,6 +335,15 @@ function Reveal({
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const editFocused = useSharedValue(false);
   usePinScrollToEnd(keyboardHeight, scrollRef, editFocused);
+  // iOS: KeyboardAvoidingView shrinks the viewport but never scrolls, so the
+  // field stayed under the keyboard. Bring it into view once the keyboard lands.
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const sub = Keyboard.addListener('keyboardDidShow', () => {
+      if (editFocused.value) scrollRef.current?.scrollToEnd({ animated: true });
+    });
+    return () => sub.remove();
+  }, [editFocused, scrollRef]);
 
   function submit() {
     const text = instruction.trim();

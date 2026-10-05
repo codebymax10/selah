@@ -36,6 +36,7 @@ import { explainBiblePassage } from '@/lib/bibleExplain';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
 import { saveDayExplanationDetached, useJourney } from '@/lib/useJourney';
 import { captureLocalDataOwner } from '@/lib/localDataScope';
+import { claimNavigation } from '@/lib/navigationGuard';
 import { useTranslation } from '@/lib/useTranslation';
 import WrapText from '@/components/WrapText';
 import { dayReference, passageReadKey, type Journey, type JourneyDay, type JourneyDayTarget, type JourneyReading } from '@/lib/journey/types';
@@ -558,7 +559,7 @@ export default function JourneyDayScreen() {
   // day stays mounted and the return is a plain pop — never a replace to the
   // `(tabs)` route, which rebuilt the tab navigator and re-mounted the day.
   function openInReader(passage: JourneyReading) {
-    if (!journey) return;
+    if (!journey || !claimNavigation()) return;
     Haptics.selectionAsync();
     setJourneyReading({ journeyId: journey.id, dayIndex, passage });
     router.push('/journey/read');

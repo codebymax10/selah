@@ -38,6 +38,8 @@ import { useOnboardingProfile, type CurrentNeed } from '@/lib/useOnboardingProfi
 import { BIBLE_TRANSLATIONS, type Translation } from '@/constants/BibleBooks';
 import { consumeAskTarget } from '@/lib/askTarget';
 import type { SavedInsight } from '@/lib/useLibrary';
+import { quoteVerse } from '@/lib/quoteVerse';
+import StatusBarShield from '@/components/StatusBarShield';
 import {
   PendingAnswerViewTracker,
   type PendingAnswerView,
@@ -580,7 +582,7 @@ export default function AskScreen() {
             <Text style={[styles.readBtnText, { color: colors.accent }]}>Read</Text>
           </View>
         </View>
-        <WrapText text={`"${passage.text}"`} style={[styles.passageText, { color: colors.text }]} />
+        <WrapText text={quoteVerse(passage.text)} style={[styles.passageText, { color: colors.text }]} />
       </Pressable>
     );
   }
@@ -916,6 +918,7 @@ export default function AskScreen() {
       </Animated.ScrollView>
       </Animated.View>
       </View>
+      <StatusBarShield background={<View style={[StyleSheet.absoluteFillObject, { backgroundColor: colors.background }]} />} />
     </KeyboardAvoidingView>
   );
 }

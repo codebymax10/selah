@@ -108,7 +108,12 @@ export function parseChapter(
     else block.runs.push({ verse: current, parts: [text] });
   };
 
-  const walk = (nodes: unknown) => {
+  // inTable: NLT tables tag their header and first rows with the NEXT verse's
+  // verseId (Numbers 1 puts Reuben, verse 5, under NUM.1.6), while the verse
+  // milestones inside the rows sit where the print edition numbers them. In a
+  // table only milestones move the verse, so rows before the first milestone
+  // stay with the verse the table continues.
+  const walk = (nodes: unknown, inTable = false) => {
     if (!Array.isArray(nodes)) return;
     for (const node of nodes as ContentNode[]) {
       if (!node || typeof node !== 'object') continue;
@@ -121,7 +126,7 @@ export function parseChapter(
         if (num != null) current = num;
         continue;
       }
-      const marked =
+      const marked = inTable ? null :
         (typeof attrs.verseId === 'string' ? verseNumberFrom(attrs.verseId) : null) ??
         (typeof attrs.vid === 'string' ? verseNumberFrom(attrs.vid) : null);
       if (marked != null) current = marked;
@@ -141,7 +146,7 @@ export function parseChapter(
         continue;
       }
       if (typeof node.text === 'string') appendText(node.text);
-      if (node.items) walk(node.items);
+      if (node.items) walk(node.items, inTable);
     }
   };
   // NLT sets some lists as tables (tribes and census counts in Numbers 1–2,
@@ -164,7 +169,7 @@ export function parseChapter(
       rawBlocks.push(block);
       cells.forEach((cell, index) => {
         if (index > 0) appendText(CELL_SEPARATOR);
-        walk(cell.items);
+        walk(cell.items, true);
       });
       if (!header) appendText(ROW_END);
     }
@@ -235,7 +240,7 @@ export function tidyScriptureSpacing(text: string): string {
 
 function tidyRun(text: string): string {
   return text
-    .replace(/(\S)\s+([,.;:!?])/g, '$1$2')
+    .replace(/(\S)\s+([,.;:!?)])/g, '$1$2')
     .replace(/([A-Za-z.,;:!?])\s+([’”])/g, '$1$2')
     .replace(/([“‘(])\s+/g, '$1');
 }

@@ -329,17 +329,47 @@ const TABLE_CHAPTER = [
 test('table rows become their own blocks, in document order, cells kept apart', () => {
   const { verses, blocks } = parseChapter(TABLE_CHAPTER, 'Numbers', 2);
   assert.deepEqual(verses.map(v => [v.verse, v.text]), [
-    [3, 'These are the names of the tribes:'],
-    [5, 'Judah — Nahshon son of Amminadab — 74,600; Issachar — Nethanel son of Zuar — 54,400'],
+    // Print NLT: the Judah row belongs to 3-4, though api.bible tags it 5-6.
+    [3, 'These are the names of the tribes: Judah — Nahshon son of Amminadab — 74,600'],
+    [5, 'Issachar — Nethanel son of Zuar — 54,400'],
     [9, 'So the total is 186,400.'],
     [12, 'Simeon — Shelumiel — 59,300'],
   ]);
   assert.deepEqual(blocks, [
     { type: 'para', style: 'p', runs: [{ verse: 3, text: 'These are the names of the tribes:' }] },
     { type: 'heading', style: 'th', text: 'Tribe — Leader — Number' },
-    { type: 'para', style: 'tr', runs: [{ verse: 5, text: 'Judah — Nahshon son of Amminadab — 74,600' }] },
+    { type: 'para', style: 'tr', runs: [{ verse: 3, text: 'Judah — Nahshon son of Amminadab — 74,600' }] },
     { type: 'para', style: 'tr', runs: [{ verse: 5, text: 'Issachar — Nethanel son of Zuar — 54,400' }] },
     { type: 'para', style: 'm', runs: [{ verse: 9, text: 'So the total is 186,400.' }] },
     { type: 'para', style: 'tr', runs: [{ verse: 12, text: 'Simeon — Shelumiel — 59,300' }] },
+  ]);
+});
+
+// Live NLT Numbers 1 shape (trimmed): verse 5 introduces the table and owns its
+// first row (Reuben), but api.bible tags that row NUM.1.6; Simeon's row carries
+// the verse-6 milestone. Print (and every other translation) has Reuben in 5.
+test('a table row before the first milestone stays with the verse the table continues', () => {
+  const chapter = [
+    { name: 'para', type: 'tag', attrs: { style: 'p' }, items: [
+      { name: 'verse', type: 'tag', attrs: { number: '5', style: 'v', sid: 'NUM 1:5' }, items: [{ text: '5', type: 'text' }] },
+      { text: '“These are the tribes and the names of the leaders who will assist you:', type: 'text', attrs: { verseId: 'NUM.1.5' } },
+    ] },
+    { name: 'table', type: 'tag', items: [
+      row([cell('th1', 'NUM.1.6', 'Tribe '), cell('th2', 'NUM.1.6', 'Leader')]),
+      row([cell('tc1', 'NUM.1.6', 'Reuben '), cell('tc2', 'NUM.1.6', 'Elizur son of Shedeur')]),
+      row([cell('tc1', 'NUM.1.6', 'Simeon ', '6'), cell('tc2', 'NUM.1.6', 'Shelumiel son of Zurishaddai')]),
+      row([cell('tc1', 'NUM.1.7', 'Judah ', '7'), cell('tc2', 'NUM.1.7', 'Nahshon son of Amminadab')]),
+    ] },
+  ];
+  const { verses, blocks } = parseChapter(chapter, 'Numbers', 1);
+  assert.deepEqual(verses.map(v => [v.verse, v.text]), [
+    [5, '“These are the tribes and the names of the leaders who will assist you: Reuben — Elizur son of Shedeur'],
+    [6, 'Simeon — Shelumiel son of Zurishaddai'],
+    [7, 'Judah — Nahshon son of Amminadab'],
+  ]);
+  assert.deepEqual(blocks.filter(b => b.style === 'tr').map(b => b.runs.map(r => [r.verse, r.text])), [
+    [[5, 'Reuben — Elizur son of Shedeur']],
+    [[6, 'Simeon — Shelumiel son of Zurishaddai']],
+    [[7, 'Judah — Nahshon son of Amminadab']],
   ]);
 });

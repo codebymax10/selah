@@ -2834,7 +2834,17 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
         visible={bookPickerVisible}
         animationType="slide"
         presentationStyle="pageSheet"
-        onRequestClose={closeBookPicker}
+        onRequestClose={() => {
+          // Android Back from the chapter grid or Recent steps back to the
+          // book list, like the header chevron. (iOS calls this on swipe-down,
+          // which must close the sheet.)
+          if (Platform.OS === 'android' && (pickerBook || pickerHistory)) {
+            setPickerBook(null);
+            setPickerHistory(false);
+            return;
+          }
+          closeBookPicker();
+        }}
       >
         <View style={[styles.modalContainer, modalTopInset, { backgroundColor: colors.background }]}>
           {/* Modal header */}

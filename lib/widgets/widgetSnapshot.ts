@@ -26,6 +26,7 @@ import {
   type ReturnVerse,
 } from '../notifications/dailyContent.ts';
 import { widgetLinks } from './widgetLinks.ts';
+import { verseForQuoting } from '../quoteVerse.ts';
 
 export const WIDGET_SNAPSHOT_VERSION = 1;
 /** Days of the Home verse baked ahead, so the widget keeps turning through an absence. */
@@ -106,8 +107,10 @@ function plusDays(d: Date, days: number): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, 12);
 }
 
+// Verse text only: the widget wraps it in “…” itself, so it is prepared the
+// same way as the app's own verse cards (see lib/quoteVerse).
 function clean(text: string): string {
-  return text.replace(/\s+/g, ' ').trim();
+  return verseForQuoting(text.replace(/\s+/g, ' '));
 }
 
 // Short book names for the round "Continue reading" widget, which has room for

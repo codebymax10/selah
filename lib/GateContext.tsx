@@ -23,6 +23,8 @@ interface GateContextValue {
   deleteGuestData: () => Promise<void>;
 }
 
+const OFFLINE_MESSAGE = 'Couldn’t reach the server. Check your connection and try again.';
+
 const GateContext = createContext<GateContextValue | undefined>(undefined);
 
 export function GateProvider({ children }: { children: React.ReactNode }) {
@@ -78,12 +80,14 @@ export function GateProvider({ children }: { children: React.ReactNode }) {
 
   const deleteGuestData = useCallback(async () => {
     const { data: userData, error: userError } = await supabase.auth.getUser();
+    // Offline, getUser fails too — say so instead of "no guest session".
+    if (userError?.name === 'AuthRetryableFetchError') throw new Error(OFFLINE_MESSAGE);
     if (userError || userData.user?.is_anonymous !== true) {
       throw new Error('No active guest session was found.');
     }
 
     const { error } = await supabase.functions.invoke('delete-account');
-    if (error) throw error;
+    if (error) throw error.name === 'FunctionsFetchError' ? new Error(OFFLINE_MESSAGE) : error;
 
     // Clear sensitive device-local data before the auth event moves the routing
     // gate away from Account.

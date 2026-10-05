@@ -17,6 +17,9 @@ const cases = [
   ['How can he now say, ‘I came down from heaven’ ?”', 'How can he now say, ‘I came down from heaven’?”'],
   ['‘And he was numbered with the transgressors’ ; and I tell you', '‘And he was numbered with the transgressors’; and I tell you'],
   ['written in your Law, ‘I have said you are “gods” ’ ?', 'written in your Law, ‘I have said you are “gods” ’?'],
+  // A styled word or quote just before a closing parenthesis (NLT John 1:41).
+  ['(which means “Christ” ).', '(which means “Christ”).'],
+  ['Thomas (also known as Didymus ) said', 'Thomas (also known as Didymus) said'],
   // Tidied around an ellipsis, which itself stays exactly as printed.
   ['you Gentiles . . . says the Lord .', 'you Gentiles . . . says the Lord.'],
 ];

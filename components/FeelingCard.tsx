@@ -15,6 +15,7 @@ import { generateQuickPrayer } from '@/lib/quickPrayer';
 import { useTranslation } from '@/lib/useTranslation';
 import { usePassageText } from '@/lib/usePassageText';
 import WrapText from '@/components/WrapText';
+import { quoteVerse } from '@/lib/quoteVerse';
 
 // The subset of the Home palette this card paints with. The Home palette is a
 // superset, so it can be passed straight through as `colors`.
@@ -192,7 +193,7 @@ export default function FeelingCard({ colors: c, onReadInFull }: Props) {
       </View>
 
       <Animated.View key={`${selected.id}-${passageIdx}`} entering={FadeIn.duration(220)}>
-        <WrapText text={`“${verseText}”`} style={[styles.verse, { color: c.ink }]} />
+        <WrapText text={quoteVerse(verseText)} style={[styles.verse, { color: c.ink }]} />
         <Text style={[styles.ref, { color: c.ink4 }]}>{refOf(passage).toUpperCase()}</Text>
 
         <View style={[styles.rule, { backgroundColor: c.divider }]} />
