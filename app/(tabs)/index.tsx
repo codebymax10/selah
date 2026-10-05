@@ -53,6 +53,9 @@ import { useTranslation } from '@/lib/useTranslation';
 import { usePassageTextState } from '@/lib/usePassageText';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import WrapText from '@/components/WrapText';
+import StatusBarShield from '@/components/StatusBarShield';
+import { quoteVerse } from '@/lib/quoteVerse';
+import { claimNavigation } from '@/lib/navigationGuard';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = Easing.out(Easing.cubic);
@@ -368,6 +371,7 @@ export default function HomeScreen() {
   }
 
   function openJourneyDay(dayIndex: number) {
+    if (!claimNavigation()) return;
     router.push(`/journey/${dayIndex}`);
   }
 
@@ -426,26 +430,26 @@ export default function HomeScreen() {
     if (generated) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   }
 
+  const backdrop = scheme === 'dark' ? (
+    <LinearGradient
+      colors={['#171513', '#151312', '#121110']}
+      locations={[0, 0.46, 1]}
+      style={StyleSheet.absoluteFillObject}
+    />
+  ) : (
+    <>
+      <Image source={BACKGROUND_TEXTURE} contentFit="cover" style={StyleSheet.absoluteFillObject} transition={0} />
+      <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.overlay }]} />
+    </>
+  );
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={[styles.root, { backgroundColor: p.bg }]}
     >
       {/* ── The table: watercolor parchment, one thin calming wash ── */}
-      {scheme === 'dark' ? (
-        <>
-          <LinearGradient
-            colors={['#171513', '#151312', '#121110']}
-            locations={[0, 0.46, 1]}
-            style={StyleSheet.absoluteFillObject}
-          />
-        </>
-      ) : (
-        <>
-          <Image source={BACKGROUND_TEXTURE} contentFit="cover" style={StyleSheet.absoluteFillObject} transition={0} />
-          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.overlay }]} />
-        </>
-      )}
+      {backdrop}
       {/* Floor gradient — seats the lower content and the tab bar. */}
       <LinearGradient colors={p.floor} style={styles.floor} pointerEvents="none" />
 
@@ -556,7 +560,7 @@ export default function HomeScreen() {
                 )}
               </View>
               {returnQuote !== '' && (
-                <WrapText text={`“${returnQuote}”`} style={[styles.threadQuote, { color: p.ink }]} />
+                <WrapText text={quoteVerse(returnQuote)} style={[styles.threadQuote, { color: p.ink }]} />
               )}
               <Text style={[styles.threadAttr, { color: p.ink4 }]}>
                 {`${returnVerse.bookName} ${returnVerse.chapter}:${returnVerse.verse}${returnVerse.verseEnd && returnVerse.verseEnd > returnVerse.verse ? `-${returnVerse.verseEnd}` : ''}`.toUpperCase()}
@@ -604,6 +608,7 @@ export default function HomeScreen() {
           <FeelingCard colors={p} onReadInFull={(passage) => openPlace(passage)} />
         </Animated.View>
       </ScrollView>
+      <StatusBarShield background={backdrop} />
 
       {/* The streak detail sheet — the kept-rhythm record behind the home pill. */}
       <StreakModal

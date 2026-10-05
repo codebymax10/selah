@@ -157,6 +157,15 @@ function isComplete(data: ChapterResponse, translation: Translation): boolean {
   return !PROXY_TRANSLATIONS.has(translation) || Array.isArray(data.blocks);
 }
 
+// NLT table chapters whose verse numbers a server parser fix corrected (Oct
+// 2026): a table's first rows were filed under the NEXT verse — Numbers 1 put
+// Reuben in verse 6 instead of 5. A copy saved before the fix lacks that row in
+// its real verse, so it is re-fetched (the server copy is already corrected).
+const RENUMBERED_TABLE_CHAPTERS: Record<string, { verse: number; row: string }> = {
+  'numbers:1:nlt': { verse: 5, row: 'Reuben' },
+  'numbers:2:nlt': { verse: 3, row: 'Judah' },
+};
+
 async function readChapterFromDisk(key: string, translation: Translation): Promise<ChapterResponse | null> {
   try {
     const raw = await AsyncStorage.getItem(DISK_PREFIX + key);
@@ -164,6 +173,8 @@ async function readChapterFromDisk(key: string, translation: Translation): Promi
     const data = JSON.parse(raw) as ChapterResponse;
     // Older builds cached one-chapter books (Jude, Obadiah…) as just verse 1.
     if (data?.verses?.length === 1 && SINGLE_CHAPTER_BOOK_CODES[key.split(':')[0]]) return null;
+    const renumbered = RENUMBERED_TABLE_CHAPTERS[key];
+    if (renumbered && !data?.verses?.find(v => v.verse === renumbered.verse)?.text.includes(renumbered.row)) return null;
     if (!isValidChapter(data) || !isComplete(data, translation)) return null;
     return PROXY_TRANSLATIONS.has(translation) ? tidyChapter(data) : data;
   } catch {

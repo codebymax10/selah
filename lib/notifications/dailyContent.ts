@@ -18,6 +18,7 @@ import {
   type Journey,
 } from '../journey/types.ts';
 import { dayOfYear, isReturningPing } from './cadence.ts';
+import { quoteVerse } from '../quoteVerse.ts';
 
 // The minimal shape the "return" card needs — a saved highlight is a superset,
 // so both a real save and a curated opener flow through the same render path.
@@ -253,7 +254,7 @@ export function buildNotificationContent(args: {
   return {
     kind: 'verse',
     title: 'Worth returning to',
-    body: `"${truncate(v.verseText, 140)}" — ${verseReference(v)}`,
+    body: `${quoteVerse(truncate(v.verseText, 140))} — ${verseReference(v)}`,
     route: '/(tabs)',
   };
 }

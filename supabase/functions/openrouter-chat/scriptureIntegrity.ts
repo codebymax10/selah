@@ -409,7 +409,14 @@ export function renderStructuredScriptureResponse(
     quotedPassageIds.add(part.passageId);
   }
 
-  for (const part of parts) {
+  // A quote already ends with its reference, so a citation of the same
+  // passage right after it would print the reference twice ("John 3:5 John
+  // 3:5"), and one standing alone after the closing sentence ("…to life.
+  // John 3:3") repeats a reference the reader already has. Both are dropped;
+  // a citation woven into a sentence ("as John 3:3 shows") always stays.
+  let justQuoted: string | null = null;
+  const shown = new Set<string>();
+  for (const [index, part] of parts.entries()) {
     if (part.type === "text") {
       if (
         passages.some((passage) =>
@@ -420,18 +427,27 @@ export function renderStructuredScriptureResponse(
         return null;
       }
       rendered.push(part.text);
+      if (/[^\s,.;:!?]/.test(part.text)) justQuoted = null;
       continue;
     }
     const passage = byId.get(part.passageId);
     if (!passage) return null;
     scriptureParts += 1;
     if (part.type === "citation") {
-      rendered.push(passage.reference);
+      const next = parts[index + 1];
+      const trailingTag = shown.has(part.passageId) &&
+        /[.!?]["”’]?\s*$/.test(rendered[rendered.length - 1] ?? "") &&
+        (!next || (next.type === "text" && !/[^\s,.;:!?]/.test(next.text)));
+      if (justQuoted !== part.passageId && !trailingTag) rendered.push(passage.reference);
+      shown.add(part.passageId);
+      justQuoted = null;
       continue;
     }
     const exact = exactSourceQuote(passage.text, part.quote);
     if (!exact) return null;
     rendered.push(`“${exact}” ${passage.reference}`);
+    shown.add(part.passageId);
+    justQuoted = part.passageId;
   }
 
   if (requireScripture && scriptureParts === 0) return null;

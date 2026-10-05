@@ -35,6 +35,7 @@ import { setVerseTarget } from '@/lib/verseTarget';
 import { setAskTarget } from '@/lib/askTarget';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { track } from '@/lib/analytics';
+import { quoteVerse } from '@/lib/quoteVerse';
 import { formatNoteVerseSelection, noteVerseNumbers } from '@/lib/noteVerseSelection';
 
 type TypeFilter = 'all' | 'highlight' | 'note' | 'reflection' | 'insight' | 'explanation';
@@ -526,7 +527,7 @@ export default function LibraryScreen() {
           ) : isNote ? (
             <>
               <WrapText
-                text={`"${verseText}"`}
+                text={quoteVerse(verseText)}
                 style={[styles.cardText, styles.cardScriptureText, { color: colors.text }]}
                 maxLines={3}
                 ellipsis
@@ -539,7 +540,7 @@ export default function LibraryScreen() {
             // A multi-verse highlight can run long — cap the card at roughly
             // two full verses and let the "…" say there's more.
             <WrapText
-              text={`"${verseText}"`}
+              text={quoteVerse(verseText)}
               style={[styles.cardText, styles.cardScriptureText, { color: colors.text }]}
               maxLines={7}
               ellipsis

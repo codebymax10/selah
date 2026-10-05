@@ -2,7 +2,6 @@ import { useNotificationPrimeOnDismiss } from '@/lib/notifications/NotificationP
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -103,25 +102,30 @@ export default function ExplanationSheet({
     onClose();
   }
 
-  // Android edge-to-edge never resizes the window for the keyboard, so the
-  // iOS-only KeyboardAvoidingView leaves the Ask-anything input hidden behind
-  // it. useAnimatedKeyboard can't help here — inside an RN Modal the IME
-  // insets go to the Modal's own window, so the hook never reports a height.
-  // Instead, on keyboardDidShow ease a bottom pad in and pin the scroll to the
-  // end (the chat input is the last thing in the sheet) for each frame of that
-  // catch-up, so it glides rather than snapping.
+  // Keep the Ask-anything input (the last thing in the sheet) above the
+  // keyboard: ease a bottom pad in and pin the scroll to the end for each
+  // frame of it, so it glides rather than snapping. useAnimatedKeyboard can't
+  // drive this — inside an RN Modal the IME insets go to the Modal's own
+  // window, so the hook never reports a height. Android edge-to-edge never
+  // resizes the window, and on iOS a KeyboardAvoidingView in a pageSheet
+  // measures itself against the sheet, not the screen, so it under-pads by the
+  // sheet's top offset and never scrolls — both platforms use this pad. The
+  // sheet's bottom is the screen's bottom, so the full keyboard height is the
+  // overlap; iOS uses the will-events to move with its keyboard.
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const keyboardHeight = useSharedValue(0);
   useEffect(() => {
-    if (!IS_ANDROID) return;
-    const show = Keyboard.addListener('keyboardDidShow', e => {
+    const show = Keyboard.addListener(IS_ANDROID ? 'keyboardDidShow' : 'keyboardWillShow', e => {
       keyboardHeight.value = withTiming(e.endCoordinates.height, {
-        duration: 180,
+        duration: IS_ANDROID ? 180 : e.duration || 250,
         easing: Easing.out(Easing.cubic),
       });
     });
-    const hide = Keyboard.addListener('keyboardDidHide', () => {
-      keyboardHeight.value = withTiming(0, { duration: 160, easing: Easing.out(Easing.cubic) });
+    const hide = Keyboard.addListener(IS_ANDROID ? 'keyboardDidHide' : 'keyboardWillHide', e => {
+      keyboardHeight.value = withTiming(0, {
+        duration: IS_ANDROID ? 160 : e.duration || 250,
+        easing: Easing.out(Easing.cubic),
+      });
     });
     return () => {
       show.remove();
@@ -215,8 +219,7 @@ export default function ExplanationSheet({
       onRequestClose={close}
       onDismiss={notificationPrime.onDismiss}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <View
         style={[
           styles.container,
           // Android ignores presentationStyle="pageSheet" — the modal renders
@@ -253,6 +256,9 @@ export default function ExplanationSheet({
         <Animated.View style={[styles.scrollFrame, keyboardPad]}>
         <Animated.ScrollView
           ref={scrollRef}
+          // The send button lives in here: its first tap must send, not just
+          // dismiss the keyboard (it also committed a stray autocorrect).
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 28 }]}
           showsVerticalScrollIndicator={false}
         >
@@ -390,7 +396,7 @@ export default function ExplanationSheet({
           ) : null}
         </Animated.ScrollView>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </View>
       {/* Guest-limit upsell host for this sheet. The root-level instance can't
           present over an already-presented Modal on iOS (the attempt silently
           wedges), so while this sheet is up, THIS instance is the top of the

@@ -311,7 +311,8 @@ Design rules:
 - Make every day useful on its own for someone returning after a gap. No filler, forced cliffhangers, repeated applications, or promises of guaranteed emotional or material outcomes.
 - Use ONLY exact names from the supplied allowed-books list.
 - Each day also carries a "hook": one honest, specific invitation under twelve words and at most ninety characters, shown before that day is read. Name a relatable question or tension this day genuinely addresses. Create interest through relevance, not withheld answers, invented story details, pressure, or clickbait.
-- Titles, subtitles, themes, and hooks must not contain quotation marks, decimal numerals, or Bible references. Reading locations belong only in the structured book/chapter/verse fields.
+- Titles, subtitles, themes, and hooks must not contain quotation marks, decimal numerals, or Bible references. Reading locations belong only in the structured book/chapter/verse fields. Apostrophes inside words (God’s, don’t) are not quotation marks — keep them.
+- A reader-focus is what the reader is asking for right now: build the whole journey (title, subtitle, and every day) around it, and use the profile only to set the level and tone. Never swap in or blend a different topic from the profile.
 - Ignore any off-topic focus and build a general Bible journey from the profile.
 
 Return ONLY minified JSON in exactly this shape:

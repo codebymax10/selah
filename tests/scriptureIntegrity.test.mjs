@@ -1162,3 +1162,29 @@ test('natural prose may echo a passage its own verified token quotes', async () 
   });
   assert.equal(renderNaturalScriptureResponse(crossed, twoPassages), null);
 });
+
+test('a citation right after a quote of the same passage does not repeat its reference', async () => {
+  const { renderStructuredScriptureResponse } = await loadIntegrity();
+  const render = parts => renderStructuredScriptureResponse(JSON.stringify({ parts }), passages);
+  const quote = { type: 'scripture', passageId: 'P2', quote: 'when I am afraid, I will put my trust in you' };
+
+  assert.equal(
+    render([{ type: 'text', text: 'You can be honest about fear.' }, quote, { type: 'citation', passageId: 'P2' }, { type: 'text', text: '.' }]),
+    'You can be honest about fear. “when I am afraid, I will put my trust in you” Psalms 56:3.',
+  );
+  // A later, separate mention of the same passage is still cited.
+  assert.equal(
+    render([quote, { type: 'text', text: 'is a prayer you can borrow, as' }, { type: 'citation', passageId: 'P2' }, { type: 'text', text: 'shows.' }]),
+    '“when I am afraid, I will put my trust in you” Psalms 56:3 is a prayer you can borrow, as Psalms 56:3 shows.',
+  );
+  // A repeated reference standing alone after the closing sentence goes too.
+  assert.equal(
+    render([quote, { type: 'text', text: 'It is the moment trust begins.' }, { type: 'citation', passageId: 'P2' }]),
+    '“when I am afraid, I will put my trust in you” Psalms 56:3 It is the moment trust begins.',
+  );
+  // A citation of a different passage is untouched.
+  assert.equal(
+    render([quote, { type: 'citation', passageId: 'P1' }]),
+    '“when I am afraid, I will put my trust in you” Psalms 56:3 1 Peter 5:7',
+  );
+});

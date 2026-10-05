@@ -64,6 +64,7 @@ import {
 } from '@/constants/BibleBooks';
 import { ACCOUNT_DELETION_URL, PRIVACY_POLICY_URL, TERMS_OF_USE_URL } from '@/constants/legalUrls';
 import { getStoreSharePayload } from '@/lib/storeShare';
+import StatusBarShield from '@/components/StatusBarShield';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = { duration: 640, easing: Easing.out(Easing.cubic) };
@@ -540,20 +541,22 @@ export default function AccountScreen() {
   const s1 = useAnimatedStyle(() => ({ opacity: a1.value, transform: [{ translateY: (1 - a1.value) * 14 }] }));
   const s2 = useAnimatedStyle(() => ({ opacity: a2.value, transform: [{ translateY: (1 - a2.value) * 14 }] }));
 
+  const backdrop = scheme === 'dark' ? (
+    <LinearGradient
+      colors={['#171513', '#151312', '#121110']}
+      locations={[0, 0.45, 1]}
+      style={StyleSheet.absoluteFillObject}
+    />
+  ) : (
+    <>
+      <Image source={BACKGROUND_TEXTURE} contentFit="cover" style={StyleSheet.absoluteFillObject} transition={0} />
+      <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.bgOverlay }]} />
+    </>
+  );
+
   return (
     <View style={[styles.root, { backgroundColor: p.bg }]}>
-      {scheme === 'dark' ? (
-        <LinearGradient
-          colors={['#171513', '#151312', '#121110']}
-          locations={[0, 0.45, 1]}
-          style={StyleSheet.absoluteFillObject}
-        />
-      ) : (
-        <>
-          <Image source={BACKGROUND_TEXTURE} contentFit="cover" style={StyleSheet.absoluteFillObject} transition={0} />
-          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: p.bgOverlay }]} />
-        </>
-      )}
+      {backdrop}
 
       <ScrollView
         style={styles.scroll}
@@ -762,6 +765,7 @@ export default function AccountScreen() {
           <Text style={[styles.version, { color: p.ink4 }]}>Selah · Version {version}</Text>
         </Animated.View>
       </ScrollView>
+      <StatusBarShield background={backdrop} />
 
       {/* Edit name */}
       <Modal visible={editingName} animationType="fade" transparent onRequestClose={() => setEditingName(false)}>
