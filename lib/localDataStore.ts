@@ -34,7 +34,8 @@ export type LocalDataArea =
   | 'notificationRhythm'
   | 'onboardingProfile'
   | 'journey'
-  | 'firstReading';
+  | 'firstReading'
+  | 'widgetChoice';
 
 type Listener = () => void;
 
@@ -50,6 +51,7 @@ const READER_SETTINGS_KEY = 'bible_reader_settings_v1';
 const NOTIFICATION_KEY = 'selah_notification_preference';
 const NOTIFICATION_RHYTHM_KEY = 'selah_notification_rhythm';
 export const JOURNEY_STORAGE_KEY = 'selah_journey_v1';
+const WIDGET_CHOICE_KEY = 'selah_widget_choice_v1';
 
 const DEFAULT_TRANSLATION: Translation = 'nlt';
 const DEFAULT_LAST_READ: LastRead = { bookId: 'genesis', chapter: 1 };
@@ -291,6 +293,50 @@ export async function readJourneyData(): Promise<JourneyState> {
 export async function writeJourneyData(state: JourneyState, notify = true) {
   await writeJson(JOURNEY_STORAGE_KEY, state);
   if (notify) notifyLocalData('journey');
+}
+
+/** A verse the reader set from the Bible reader (More → Set as … widget). */
+export type WidgetChosenVerse = {
+  bookId: string;
+  bookName: string;
+  chapter: number;
+  verse: number;
+  verseEnd?: number;
+  text: string;
+  translation: Translation;
+};
+
+/** The verses the iOS Verse widget shows when set to "Chosen in Selah": one
+ *  for the Lock Screen, one for the Home Screen. */
+export type WidgetChoice = { lock?: WidgetChosenVerse; home?: WidgetChosenVerse };
+
+function asChosenVerse(value: unknown): WidgetChosenVerse | undefined {
+  const v = value as Partial<WidgetChosenVerse> | null;
+  return v && typeof v.bookId === 'string' && typeof v.text === 'string'
+    && typeof v.chapter === 'number' && typeof v.verse === 'number'
+    ? (v as WidgetChosenVerse)
+    : undefined;
+}
+
+export async function readWidgetChoiceData(): Promise<WidgetChoice> {
+  const raw = await readJson<WidgetChoice>(WIDGET_CHOICE_KEY);
+  const lock = asChosenVerse(raw?.lock);
+  const home = asChosenVerse(raw?.home);
+  return { ...(lock ? { lock } : {}), ...(home ? { home } : {}) };
+}
+
+// Read-modify-write, so writes queue: setting Lock then Home in quick
+// succession must keep both.
+let widgetChoiceWrites: Promise<void> = Promise.resolve();
+
+export function writeWidgetChosenVerse(place: keyof WidgetChoice, verse: WidgetChosenVerse): Promise<void> {
+  const write = widgetChoiceWrites.then(async () => {
+    const current = await readWidgetChoiceData();
+    await writeJson(WIDGET_CHOICE_KEY, { ...current, [place]: verse });
+    notifyLocalData('widgetChoice');
+  });
+  widgetChoiceWrites = write.catch(() => {});
+  return write;
 }
 
 export async function clearJourneyData() {

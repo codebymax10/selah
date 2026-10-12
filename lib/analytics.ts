@@ -61,6 +61,10 @@ type EventProps = {
   widget_intro_shown: { cohort: 'existing' | 'new' };
   widget_intro_opened: { cohort: 'existing' | 'new' };
   widget_intro_dismissed: { cohort: 'existing' | 'new'; via: 'close' | 'guide' };
+  // The reader popup's More: a verse set on the Verse widget ("Chosen in
+  // Selah"), or copied. Never which verse.
+  widget_verse_set: { place: 'lock' | 'home'; verse_count: number };
+  verse_copied: { verse_count: number };
 
   // Journeys
   journey_started: { starter_key: string; day_count: number };

@@ -75,6 +75,11 @@ import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { track } from '@/lib/analytics';
 import { explainBiblePassage, generateReflectionTurn, type BibleChatMessage, type ReflectionExchange } from '@/lib/bibleExplain';
 import ExplanationSheet from '@/components/ExplanationSheet';
+import VerseMoreSheet, { type WidgetPlace } from '@/components/VerseMoreSheet';
+import * as Clipboard from 'expo-clipboard';
+import { quoteVerse } from '@/lib/quoteVerse';
+import { writeWidgetChosenVerse } from '@/lib/localDataStore';
+import { syncWidgets } from '@/lib/widgets/syncWidgets';
 import { AccountUpsellModal } from '@/components/AccountUpsellModal';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { showAccountUpsell } from '@/lib/accountUpsell';
@@ -169,6 +174,24 @@ const READER_FONTS: { label: string; value: BibleReaderFont }[] = [
 ];
 
 type BibleColors = typeof Colors[keyof typeof Colors];
+
+/** The passage the verse popup's More sheet acts on, captured when it opens. */
+type VerseMoreTarget = {
+  bookId: string;
+  bookName: string;
+  chapter: number;
+  translation: Translation;
+  translationLabel: string;
+  verseCount: number;
+  /** "John 3:16-17" or "John 3:3, 7" */
+  reference: string;
+  /** The selected verses, for the preview and Copy. */
+  text: string;
+  start: number;
+  end: number;
+  /** start..end whole, for the widget. */
+  widgetText: string;
+};
 type ReaderTypography = { fontFamily?: string; fontSize: number; lineHeight: number };
 
 type AiExplainRequest = {
@@ -1354,6 +1377,14 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   const [translationPickerVisible, setTranslationPickerVisible] = useState(false);
   const [showMoreTranslations, setShowMoreTranslations] = useState(false);
   const [moreMenuVisible, setMoreMenuVisible] = useState(false);
+  // The verse popup's More sheet. `verseMore` is the passage it was opened on,
+  // captured then (so a chapter change underneath can't swap it) and kept after
+  // closing (so the sheet doesn't blank while it fades out); the key remounts
+  // the sheet on each opening, so it always starts on its menu.
+  const [verseMore, setVerseMore] = useState<VerseMoreTarget | null>(null);
+  const [verseMoreOpen, setVerseMoreOpen] = useState(false);
+  const [verseMoreKey, setVerseMoreKey] = useState(0);
+  const verseMoreOpenRef = useRef(false);
   const [customizeVisible, setCustomizeVisible] = useState(false);
   const [pickerBook, setPickerBook] = useState<BibleBook | null>(null);
   const [pickerHistory, setPickerHistory] = useState(false);
@@ -2268,6 +2299,67 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     }
   }
 
+  // ── Verse popup → More ──
+  const translationLabel = BIBLE_TRANSLATIONS.find(t => t.value === translation)?.label ?? translation.toUpperCase();
+
+  function openVerseMore() {
+    const sel = [...selectedVersesRef.current].sort((a, b) => a - b);
+    if (sel.length === 0) return;
+    const textOf = (n: number) => verses.find(v => v.verse === n)?.text.trim() ?? '';
+    const join = (parts: string[]) => parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+    const start = sel[0];
+    const end = sel[sel.length - 1];
+    const name = bookMeta?.name ?? bookId;
+    setVerseMore({
+      bookId,
+      bookName: name,
+      chapter,
+      translation,
+      translationLabel,
+      verseCount: sel.length,
+      reference: `${name} ${chapter}:${formatNoteVerseSelection(sel)}`,
+      text: join(sel.map(textOf)),
+      start,
+      end,
+      // A widget shows one passage: a gappy selection (3 and 7) becomes 3-7.
+      widgetText: join(verses.filter(v => v.verse >= start && v.verse <= end).map(v => v.text.trim())),
+    });
+    setVerseMoreKey(k => k + 1);
+    verseMoreOpenRef.current = true;
+    setVerseMoreOpen(true);
+    closePopup(false);
+  }
+
+  function closeVerseMore() {
+    if (!verseMoreOpenRef.current) return;
+    verseMoreOpenRef.current = false;
+    setVerseMoreOpen(false);
+    if (tabBarWasShown.current) setTabBarVisible(true, true);
+  }
+
+  async function setVerseOnWidget(place: WidgetPlace) {
+    const target = verseMore;
+    if (!target) return;
+    await writeWidgetChosenVerse(place, {
+      bookId: target.bookId,
+      bookName: target.bookName,
+      chapter: target.chapter,
+      verse: target.start,
+      ...(target.end > target.start ? { verseEnd: target.end } : {}),
+      text: target.widgetText,
+      translation: target.translation,
+    });
+    track('widget_verse_set', { place, verse_count: target.end - target.start + 1 });
+    syncWidgets();
+  }
+
+  async function copyVerseMore() {
+    const target = verseMore;
+    if (!target) return;
+    await Clipboard.setStringAsync(`${quoteVerse(target.text)}\n${target.reference} ${target.translationLabel}`);
+    track('verse_copied', { verse_count: target.verseCount });
+  }
+
   // Collapse/expand the header and hide/show the platform tab bar on scroll
   // direction. A JS onScroll handler (not a worklet) because FlatList needs the
   // JS scroll event to drive its own virtualization; this rides along on it. The
@@ -2682,6 +2774,13 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
             <Ionicons name="share-outline" size={21} color={colors.accent} />
             <Text style={[styles.popupActionLabel, { color: colors.text }]}>Share</Text>
           </Pressable>
+          <Pressable
+            onPress={openVerseMore}
+            style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Ionicons name="ellipsis-horizontal-circle-outline" size={21} color={colors.accent} />
+            <Text style={[styles.popupActionLabel, { color: colors.text }]}>More</Text>
+          </Pressable>
         </View>
       </ReAnimated.View>
 
@@ -2800,6 +2899,19 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
             this Modal on iOS (same reason as the Explanation/Reflect sheets). */}
         <AccountUpsellModal />
       </Modal>
+
+      {/* ── Verse popup → More ── */}
+      <VerseMoreSheet
+        key={verseMoreKey}
+        visible={verseMoreOpen}
+        colors={colors}
+        bottomInset={insets.bottom}
+        reference={verseMore ? `${verseMore.reference} · ${verseMore.translationLabel}` : ''}
+        text={verseMore?.text ?? ''}
+        onSetWidget={setVerseOnWidget}
+        onCopy={copyVerseMore}
+        onClose={closeVerseMore}
+      />
 
       {/* ── AI explanation modal ── */}
       <ExplanationSheet
@@ -3694,7 +3806,7 @@ const styles = StyleSheet.create({
   popupAction: {
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingVertical: 2,
   },
   popupActionLabel: {

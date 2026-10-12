@@ -355,7 +355,7 @@ function WidgetGate() {
     const appStateSub = AppState.addEventListener('change', state => {
       if (state === 'active' || state === 'background') syncWidgets();
     });
-    const unsubs = (['journey', 'library', 'translation', 'lastRead', 'firstReading', 'onboardingProfile'] as const)
+    const unsubs = (['journey', 'library', 'translation', 'lastRead', 'firstReading', 'onboardingProfile', 'widgetChoice'] as const)
       .map(area => subscribeLocalData(area, scheduleWidgetSync));
     return () => {
       appStateSub.remove();

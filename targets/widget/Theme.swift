@@ -65,13 +65,15 @@ enum HomeSize {
 
 /// A home widget's content: text centered in Newsreader with a small tracked
 /// caption under it. `fixed` makes the text report its full height (for
-/// ViewThatFits measuring); otherwise it may shrink a little to fit.
+/// ViewThatFits measuring); `trimmed` keeps the caption whole and ends the text
+/// in "…" where it runs out of room; otherwise it may shrink a little to fit.
 struct CenteredBlock: View {
   let text: String
   let caption: String?
   let size: HomeSize
   let font: Font
   var fixed = false
+  var trimmed = false
 
   @Environment(\.colorScheme) private var scheme
   @Environment(\.widgetRenderingMode) private var renderingMode
@@ -85,7 +87,8 @@ struct CenteredBlock: View {
         .lineSpacing(size.lineSpacing)
         .multilineTextAlignment(.center)
         .foregroundStyle(fullColor ? page.ink : Color.primary)
-        .minimumScaleFactor(fixed ? 1 : 0.6)
+        .minimumScaleFactor(fixed || trimmed ? 1 : 0.6)
+        .truncationMode(.tail)
         .fixedSize(horizontal: false, vertical: fixed)
       if let caption {
         Text(caption.uppercased())
@@ -95,6 +98,7 @@ struct CenteredBlock: View {
           .minimumScaleFactor(0.7)
           .foregroundStyle(fullColor ? page.caption : Color.secondary)
           .widgetAccentable()
+          .layoutPriority(1)
       }
     }
     .frame(maxWidth: .infinity)

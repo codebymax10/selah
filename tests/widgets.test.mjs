@@ -187,14 +187,13 @@ test('saved verses for the pin picker are newest first, ranges included, blanks 
   assert.equal(snap.saved[0].reference, 'Philippians 4:6-7');
 });
 
-test('too-long verses stay out of the pin picker and the stand-ins; curated openers back them up', () => {
+test('too-long verses stay out of the legacy pin list', () => {
   const long = 'A'.repeat(WIDGET_VERSE_MAX_CHARS + 1);
   const snap = buildWidgetSnapshot({
     now: NOW,
     highlights: [
       { id: 'short', bookId: 'psalms', bookName: 'Psalms', chapter: 56, verse: 3, verseText: 'When I am afraid, I will put my trust in you.', color: 'y', translation: 'nlt', savedAt: 2 },
       { id: 'long', bookId: 'romans', bookName: 'Romans', chapter: 8, verse: 4, verseText: long, color: 'y', translation: 'nlt', savedAt: 3 },
-      { id: 'range', bookId: 'john', bookName: 'John', chapter: 1, verse: 1, verseEnd: 2, verseText: 'In the beginning.', color: 'y', translation: 'nlt', savedAt: 1 },
     ],
     firstNeed: 'prayer',
     journey: null,
@@ -202,34 +201,48 @@ test('too-long verses stay out of the pin picker and the stand-ins; curated open
     suggestion: null,
     lastRead: null,
   });
-  assert.deepEqual(snap.saved.map(s => s.id), ['short', 'range']);
-  // Stand-ins: the reader's short single-verse saves first, then short openers.
-  assert.equal(snap.short[0].reference, 'Psalms 56:3');
-  assert.equal(snap.short[0].label, 'WORTH RETURNING TO');
-  assert.ok(snap.short.every(v => v.text.length <= WIDGET_VERSE_MAX_CHARS));
-  assert.ok(!snap.short.some(v => v.reference === 'Romans 8:4' || v.reference === 'John 1:1-2'));
-  assert.ok(snap.short.some(v => v.reference === 'Psalms 23:1' && v.label === 'A VERSE FOR TODAY'));
+  assert.deepEqual(snap.saved.map(s => s.id), ['short']);
 });
 
-test('curated openers always follow the saves, so every widget size has a short stand-in', () => {
-  const highlights = Array.from({ length: 30 }, (_, i) => ({
-    id: `h${i}`, bookId: 'psalms', bookName: 'Psalms', chapter: 100 + i, verse: 1,
-    verseText: 'Make a joyful noise unto the LORD, all ye lands. Serve the LORD with gladness and come before his presence.',
-    color: 'y', translation: 'kjv', savedAt: i,
-  }));
+test('Verse of the Day: two weeks ahead, same verse for everyone that day, unfetched days left out', async () => {
+  const { verseOfTheDay, VOTD_POOL } = await import('../lib/widgets/verseOfTheDay.ts');
+  const { votdKey, votdRefsAhead, WIDGET_VOTD_DAYS } = await import('../lib/widgets/widgetSnapshot.ts');
+  const refs = votdRefsAhead(NOW);
+  const texts = new Map(refs.map(r => [votdKey(r), `Text of ${votdKey(r)}`]));
+  texts.delete(votdKey(verseOfTheDay(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + 3, 12))));
   const snap = buildWidgetSnapshot({
-    now: NOW,
-    highlights,
-    firstNeed: 'prayer',
-    journey: null,
-    hasHistory: false,
-    suggestion: null,
-    lastRead: null,
+    now: NOW, highlights: [], firstNeed: undefined, journey: null, hasHistory: false,
+    suggestion: null, lastRead: null, votdTexts: texts,
   });
-  assert.equal(snap.short.filter(v => v.label === 'WORTH RETURNING TO').length, 16);
-  assert.ok(snap.short.some(v => v.reference === 'Psalms 23:1'));
-  // The lock screen's limit (VerseFit.lock, 80 characters) always has something.
-  assert.ok(snap.short.some(v => v.text.length <= 80));
+  assert.equal(snap.votd.length, WIDGET_VOTD_DAYS - 1);
+  assert.equal(snap.votd[0].date, localDateKey(NOW));
+  assert.equal(snap.votd[0].label, 'VERSE OF THE DAY');
+  assert.ok(snap.votd[0].link.startsWith('bibleapp://widget/verse?'));
+  // Consecutive days differ, and every pool entry names a real book.
+  assert.notEqual(snap.votd[0].reference, snap.votd[1].reference);
+  const { BIBLE_BOOKS } = await import('../constants/BibleBooks.ts');
+  for (const r of VOTD_POOL) {
+    const book = BIBLE_BOOKS.find(b => b.id === r.bookId);
+    assert.ok(book && r.chapter <= book.chapters, `${r.bookId} ${r.chapter}`);
+  }
+  // Without texts (offline first run) there's simply no Verse of the Day yet.
+  const offline = buildWidgetSnapshot({
+    now: NOW, highlights: [], firstNeed: undefined, journey: null, hasHistory: false, suggestion: null, lastRead: null,
+  });
+  assert.deepEqual(offline.votd, []);
+});
+
+test('verses chosen in the reader go to their own placement, with a reference and link', () => {
+  const snap = buildWidgetSnapshot({
+    now: NOW, highlights: [], firstNeed: undefined, journey: null, hasHistory: false, suggestion: null, lastRead: null,
+    chosen: {
+      lock: { bookId: 'john', bookName: 'John', chapter: 3, verse: 16, verseEnd: 17, text: 'For God  so loved the world.' },
+    },
+  });
+  assert.equal(snap.chosen.home, undefined);
+  assert.equal(snap.chosen.lock.reference, 'John 3:16-17');
+  assert.equal(snap.chosen.lock.text, 'For God so loved the world.');
+  assert.equal(parseWidgetLink(snap.chosen.lock.link).action, 'verse');
 });
 
 test('widget intro: readers from before the update see it at once; new readers after 3 days', async () => {
