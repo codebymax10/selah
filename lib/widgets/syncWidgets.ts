@@ -5,7 +5,11 @@ import {
   readLastReadData,
   readLibraryData,
   readTranslationData,
+  readWidgetChoiceData,
 } from '@/lib/localDataStore';
+import { fetchChapter } from '@/lib/bibleApi';
+import { selectAvailablePassageVerses } from '@/lib/selectPassageVerses';
+import type { Translation } from '@/constants/BibleBooks';
 import { readFirstReading } from '@/lib/firstReading';
 import { readOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { STARTER_JOURNEYS, suggestNextJourney } from '@/constants/StarterJourneys';
@@ -13,6 +17,8 @@ import { resolveStarterVerses } from '@/lib/notifications/scheduler';
 import { setPersonProperties } from '@/lib/analytics';
 import {
   buildWidgetSnapshot,
+  votdKey,
+  votdRefsAhead,
   type JourneySuggestionSummary,
 } from '@/lib/widgets/widgetSnapshot';
 
@@ -47,21 +53,64 @@ async function journeySuggestion(
   return starter ? { title: starter.title, subtitle: starter.subtitle } : null;
 }
 
+// The Verse of the Day texts for the next two weeks, in the reader's
+// translation. Only today's is a real read; the days ahead are prefetches —
+// licensed translations then come from the proxy's cache only (no upstream
+// quota) and the public ones stay inside the reader's prefetch budget (they
+// give up on a 429 instead of waiting) — so the reader's own chapter turns are
+// never starved. Chapters land in the reader's cache, so later syncs are free.
+// A chapter that couldn't be had rests for a while rather than being asked for
+// on every foreground. Capped in time: whatever misses is left out, and the
+// widget shows Home's verse that day.
+const VOTD_FETCH_CONCURRENCY = 2;
+const VOTD_FETCH_BUDGET_MS = 8_000;
+const VOTD_RETRY_AFTER_MS = 30 * 60_000;
+const votdMissedAt = new Map<string, number>();
+
+async function resolveVotdTexts(now: Date, translation: Translation): Promise<Map<string, string>> {
+  const texts = new Map<string, string>();
+  const queue = votdRefsAhead(now).map((ref, i) => ({ ref, prefetch: i > 0 }));
+  const worker = async () => {
+    for (let item = queue.shift(); item; item = queue.shift()) {
+      const { ref, prefetch } = item;
+      const missKey = `${translation} ${ref.bookId} ${ref.chapter}`;
+      if (Date.now() - (votdMissedAt.get(missKey) ?? 0) < VOTD_RETRY_AFTER_MS) continue;
+      try {
+        const chapter = await fetchChapter(ref.bookId, ref.chapter, translation, { prefetch });
+        const verses = selectAvailablePassageVerses(chapter.verses, ref.verse, ref.verse) ?? [];
+        const text = verses.map(v => v.text.trim()).join(' ').replace(/\s+/g, ' ').trim();
+        if (text) texts.set(votdKey(ref), text);
+      } catch {
+        votdMissedAt.set(missKey, Date.now());
+      }
+    }
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.all(Array.from({ length: VOTD_FETCH_CONCURRENCY }, worker)),
+    new Promise<void>(resolve => { timer = setTimeout(resolve, VOTD_FETCH_BUDGET_MS); }),
+  ]).finally(() => clearTimeout(timer));
+  queue.length = 0;
+  return new Map(texts);
+}
+
 async function runSync(): Promise<void> {
-  const [library, journeyState, translation, lastRead, profile] = await Promise.all([
+  const [library, journeyState, translation, lastRead, profile, widgetChoice] = await Promise.all([
     readLibraryData(),
     readJourneyData(),
     readTranslationData(),
     readLastReadData(),
     readOnboardingProfile(),
+    readWidgetChoiceData(),
   ]);
   const now = new Date();
   const journey = journeyState.active;
   // The curated openers in the reader's translation — the same wording the Home
   // card fetches and the notification scheduler bakes.
-  const [starters, suggestion] = await Promise.all([
+  const [starters, suggestion, votdTexts] = await Promise.all([
     resolveStarterVerses(translation),
     journey ? Promise.resolve(null) : journeySuggestion(journeyState.history),
+    resolveVotdTexts(now, translation),
   ]);
   const snapshot = buildWidgetSnapshot({
     now,
@@ -72,6 +121,8 @@ async function runSync(): Promise<void> {
     hasHistory: journeyState.history.length > 0,
     suggestion,
     lastRead,
+    votdTexts,
+    chosen: widgetChoice,
   });
   // Every write reloads the widgets' timelines; skip the identical ones (the
   // write time alone always differs).

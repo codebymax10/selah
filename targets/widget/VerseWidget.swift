@@ -2,21 +2,18 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-// "Verse": the same verse as Home's verse card ("Worth returning to" — the
-// reader's saved verses resurfaced, or a curated opener for a new reader), day
-// by day. Edit Widget can instead pin one saved verse. Each size has its own
-// length limit (VerseFit): a verse over it is never squeezed in — the day's
-// verse gives way to a short stand-in, a pinned one to the day's verse.
+// "Verse": Edit Widget offers three verses — Same as Home (Home's verse card,
+// "Worth returning to", day by day), Verse of the Day (a best-loved verse, the
+// same for everyone that day), or Chosen in Selah (set in the Bible reader:
+// tap a verse → More → Set as Lock/Home Screen widget; one each). Whatever the
+// verse, it shows: the type steps down as the verse gets longer, to a floor
+// that's still easy to read, and past that the verse is trimmed with "…".
 
-// MARK: - Length limits
+// MARK: - Type sizes
 
-/// How long a verse each widget size shows, and the type sizes it tries
-/// (largest first). Measured with Newsreader: a verse at the limit fits whole at
-/// the smallest size on a standard (390pt) iPhone. On the SE the longest lock
-/// screen and medium verses shrink slightly (the last-resort layouts below);
-/// medium's 145 lets in John 3:16 and Psalm 23:4. lib/widgets/widgetSnapshot.ts caps saved verses at
-/// the largest limit — keep WIDGET_VERSE_MAX_CHARS equal to `large.maxChars`.
-enum VerseFit: CaseIterable {
+/// The type sizes each widget size tries, largest first; the last is the
+/// floor a too-long verse is trimmed at.
+enum VerseFit {
   case lock, small, medium, large
 
   init(_ family: WidgetFamily) {
@@ -28,21 +25,12 @@ enum VerseFit: CaseIterable {
     }
   }
 
-  var maxChars: Int {
-    switch self {
-    case .lock: 80
-    case .small: 80
-    case .medium: 145
-    case .large: 220
-    }
-  }
-
   var sizes: [CGFloat] {
     switch self {
-    case .lock: [17, 16, 15, 14, 13]
-    case .small: [17, 16, 15, 14]
-    case .medium: [20, 19, 18, 17]
-    case .large: [26, 24, 23, 22, 21, 20]
+    case .lock: [17, 16, 15, 14, 13, 12]
+    case .small: [17, 16, 15, 14, 13]
+    case .medium: [20, 19, 18, 17, 16, 15]
+    case .large: [26, 24, 23, 22, 21, 20, 19, 18]
     }
   }
 
@@ -59,12 +47,55 @@ enum VerseFit: CaseIterable {
     }
   }
 
-  func fits(_ text: String) -> Bool { text.count <= maxChars }
+  var floor: CGFloat { sizes.last ?? 12 }
+}
 
-  /// The picker's note for a saved verse too long for some sizes.
-  static func note(for text: String) -> String? {
-    if allCases.allSatisfy({ $0.fits(text) }) { return nil }
-    return VerseFit.medium.fits(text) ? "Medium and large widgets only" : "Large widget only"
+// MARK: - Lock screen excerpts
+
+/// Shorter versions of a verse for the lock screen, which fits only a sentence
+/// or so: cut at a natural pause (comma, semicolon, colon, dash, sentence end)
+/// or, failing that, after a whole word — never mid-word — each ending in "…".
+/// Ordered so the widget's ViewThatFits takes the best that fits: longest
+/// first, with a pause preferred over a word cut unless the word cut keeps
+/// clearly more of the verse.
+enum LockExcerpts {
+  /// How much longer (in characters) a word cut must be to beat a pause.
+  static let pauseBonus = 25
+  /// An excerpt shorter than this many words says too little to show.
+  static let minWords = 4
+  /// Word cuts are only offered up to here — beyond it nothing fits anyway.
+  static let maxWordCut = 140
+
+  static func of(_ text: String) -> [String] {
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    var scored: [(text: String, score: Int)] = []
+    var seen = Set<String>()
+
+    func add(_ cut: Substring, bonus: Int) {
+      // Drop the pause mark itself (and any closing quote or space before it);
+      // the "…" stands in for it. ? and ! carry meaning, so they stay.
+      var head = String(cut)
+      while let last = head.last, ",;:.—–-’'”\" ".contains(last) || last.isWhitespace {
+        head.removeLast()
+      }
+      guard head.split(whereSeparator: \.isWhitespace).count >= minWords else { return }
+      let excerpt = head + "…"
+      guard excerpt.count < text.count, seen.insert(excerpt).inserted else { return }
+      scored.append((excerpt, head.count + bonus))
+    }
+
+    let pauses: Set<Character> = [",", ";", ":", ".", "!", "?", "—", "–"]
+    for i in text.indices where pauses.contains(text[i]) {
+      let end = text.index(after: i)
+      guard end < text.endIndex else { continue }  // the whole verse, already tried
+      add(text[..<end], bonus: pauseBonus)
+    }
+    for i in text.indices where text[i].isWhitespace {
+      guard text.distance(from: text.startIndex, to: i) <= maxWordCut else { break }
+      add(text[..<i], bonus: 0)
+    }
+
+    return scored.sorted { $0.score > $1.score }.map(\.text)
   }
 }
 
@@ -73,7 +104,6 @@ enum VerseFit: CaseIterable {
 struct VerseChoice: AppEntity {
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Verse"
   static let defaultQuery = VerseChoiceQuery()
-  static let dailyID = "daily"
 
   let id: String
   let title: String
@@ -83,70 +113,36 @@ struct VerseChoice: AppEntity {
     DisplayRepresentation(title: "\(title)", subtitle: "\(subtitle)")
   }
 
-  // Mirrors Home's verse card (the app has no "verse of the day"). Kept short:
-  // Edit Widget's row truncates past ~15 characters ("Worth returning…").
-  static let daily = VerseChoice(id: dailyID, title: "Same as Home", subtitle: "The “Worth returning to” verse · changes daily")
+  // "daily" predates the other two — existing widgets keep their setting.
+  static let daily = VerseChoice(id: "daily", title: "Same as Home", subtitle: "The “Worth returning to” verse · changes daily")
+  static let votd = VerseChoice(id: "votd", title: "Verse of the Day", subtitle: "A best-loved verse · changes daily")
+  static let chosen = VerseChoice(id: "chosen", title: "Chosen in Selah", subtitle: "In the Bible, tap a verse, then More")
+  static let options: [VerseChoice] = [daily, votd, chosen]
 }
 
-/// Edit Widget's verse list: "Same as Home" (Home's verse card) on top, then the
-/// reader's saved verses (the snapshot drops any too long for every size; ones
-/// that only fit the bigger widgets say so), under a header saying how a verse
-/// gets there. Searchable by reference or text.
-struct VerseChoiceQuery: EntityStringQuery {
+/// Edit Widget's three options. A widget pinned to a saved verse under the old
+/// picker (its id is the save's) still resolves, so it keeps that verse until
+/// the reader picks again.
+struct VerseChoiceQuery: EntityQuery {
   func entities(for identifiers: [VerseChoice.ID]) async throws -> [VerseChoice] {
-    ([.daily] + savedChoices()).filter { identifiers.contains($0.id) }
+    let legacy = (SnapshotStore.load()?.saved ?? []).map {
+      VerseChoice(id: $0.id, title: $0.reference, subtitle: $0.text)
+    }
+    return (VerseChoice.options + legacy).filter { identifiers.contains($0.id) }
   }
 
-  func suggestedEntities() async throws -> IntentItemCollection<VerseChoice> {
-    collection(savedChoices())
-  }
-
-  func entities(matching string: String) async throws -> IntentItemCollection<VerseChoice> {
-    // Every word must appear somewhere, so "rom 8" finds "Romans 8:1".
-    let words = string.split(whereSeparator: \.isWhitespace).map(String.init)
-    guard !words.isEmpty else { return collection(savedChoices()) }
-    let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-    return collection(savedChoices().filter { choice in
-      let haystack = choice.title + " " + choice.subtitle
-      return words.allSatisfy { haystack.range(of: $0, options: options) != nil }
-    }, includeDaily: false)
+  func suggestedEntities() async throws -> [VerseChoice] {
+    VerseChoice.options
   }
 
   func defaultResult() async -> VerseChoice? {
     .daily
   }
-
-  private func collection(_ saved: [VerseChoice], includeDaily: Bool = true) -> IntentItemCollection<VerseChoice> {
-    var sections: [IntentItemSection<VerseChoice>] = []
-    if includeDaily {
-      sections.append(IntentItemSection(items: [IntentItem(.daily, title: "\(VerseChoice.daily.title)", subtitle: "\(VerseChoice.daily.subtitle)")]))
-    }
-    // iOS shows a section's title but not its subtitle, so the how-to lives in
-    // the title.
-    let savedSection = IntentItemSection(
-      "Your saved verses · highlight a verse in Selah to add it here",
-      items: saved.map { IntentItem($0, title: "\($0.title)", subtitle: "\($0.subtitle)") }
-    )
-    sections.append(savedSection)
-    return IntentItemCollection(promptLabel: "Choose a verse", sections: sections)
-  }
-
-  private func savedChoices() -> [VerseChoice] {
-    (SnapshotStore.load()?.saved ?? []).map { verse in
-      VerseChoice(
-        id: verse.id,
-        title: verse.reference,
-        // Saved verses are short by construction (≤ the large limit), so show
-        // them whole.
-        subtitle: VerseFit.note(for: verse.text).map { "\($0) · \(verse.text)" } ?? verse.text
-      )
-    }
-  }
 }
 
 struct VerseWidgetIntent: WidgetConfigurationIntent {
   static let title: LocalizedStringResource = "Verse"
-  static let description = IntentDescription("Show the “Worth returning to” verse from your Home screen, or pin one of your saved verses. Highlight a verse in Selah to add it to the list.")
+  static let description = IntentDescription("Show the verse from your Selah Home screen, the Verse of the Day, or one you choose in the Bible reader.")
 
   @Parameter(title: "Verse")
   var verse: VerseChoice?
@@ -154,9 +150,8 @@ struct VerseWidgetIntent: WidgetConfigurationIntent {
 
 // MARK: - Timeline
 
-/// One verse a widget may show.
+/// The verse a widget shows.
 struct ShownVerse {
-  let label: String
   let text: String
   let reference: String
   let link: String?
@@ -164,18 +159,14 @@ struct ShownVerse {
 
 struct VerseEntry: TimelineEntry {
   let date: Date
-  /// The day's verse first, then short stand-ins. Each widget size shows the
-  /// first one within its length limit that fits whole.
-  let verses: [ShownVerse]
-  /// The reader's pinned verse, shown instead wherever it's within the limit.
-  var pinned: ShownVerse? = nil
+  /// nil: set to Chosen in Selah, but nothing chosen yet for this placement.
+  let verse: ShownVerse?
 
-  static let sample = VerseEntry(date: Date(), verses: [ShownVerse(
-    label: "WORTH RETURNING TO",
+  static let sample = VerseEntry(date: Date(), verse: ShownVerse(
     text: "Thy word is a lamp unto my feet, and a light unto my path.",
     reference: "Psalms 119:105",
     link: nil
-  )])
+  ))
 }
 
 struct VerseProvider: AppIntentTimelineProvider {
@@ -184,54 +175,52 @@ struct VerseProvider: AppIntentTimelineProvider {
   }
 
   func snapshot(for configuration: VerseWidgetIntent, in context: Context) async -> VerseEntry {
-    timeline(for: configuration).entries.first ?? .sample
+    timeline(for: configuration, family: context.family).entries.first ?? .sample
   }
 
   func timeline(for configuration: VerseWidgetIntent, in context: Context) async -> Timeline<VerseEntry> {
-    timeline(for: configuration)
+    timeline(for: configuration, family: context.family)
   }
 
-  private func timeline(for configuration: VerseWidgetIntent) -> Timeline<VerseEntry> {
+  private func timeline(for configuration: VerseWidgetIntent, family: WidgetFamily) -> Timeline<VerseEntry> {
     let now = Date()
     guard let snapshot = SnapshotStore.load() else {
       return Timeline(entries: [.sample], policy: .after(DaySchedule.refreshDate(after: [(Date, Int)](), now: now)))
     }
+    let choice = configuration.verse?.id ?? VerseChoice.daily.id
 
-    // A pinned verse stays until the reader changes it (if the save it pointed
-    // at is gone — unhighlighted — it's simply the day's verse again). The day's
-    // verses still ride along, for a size the pinned one is too long for.
-    var pinned: ShownVerse?
-    if let choice = configuration.verse, choice.id != VerseChoice.dailyID,
-       let saved = snapshot.saved.first(where: { $0.id == choice.id }) {
-      pinned = ShownVerse(label: "YOUR VERSE", text: saved.text, reference: saved.reference, link: saved.link)
+    // Chosen in the app: one verse per placement, until the reader sets
+    // another (the app reloads every timeline when it does).
+    if choice == VerseChoice.chosen.id {
+      let pick = family == .accessoryRectangular ? snapshot.chosen?.lock : snapshot.chosen?.home
+      let verse = pick.map { ShownVerse(text: $0.text, reference: $0.reference, link: $0.link) }
+      return Timeline(entries: [VerseEntry(date: now, verse: verse)], policy: .never)
     }
 
-    // One entry per day, switching at local midnight.
-    let short = snapshot.short ?? []
+    // Pinned under the old picker: that save, while it's still saved.
+    if !VerseChoice.options.contains(where: { $0.id == choice }),
+       let saved = snapshot.saved.first(where: { $0.id == choice }) {
+      let verse = ShownVerse(text: saved.text, reference: saved.reference, link: saved.link)
+      return Timeline(entries: [VerseEntry(date: now, verse: verse)], policy: .never)
+    }
+
+    // Day by day, switching at local midnight. Verse of the Day takes Home's
+    // verse on any day whose text the app couldn't fetch (or for a snapshot
+    // from an app build that doesn't write it) — same day, never a day early.
+    var days = snapshot.days
+    if choice == VerseChoice.votd.id, let votd = snapshot.votd, !votd.isEmpty {
+      let byDate = Dictionary(votd.map { ($0.date, $0) }, uniquingKeysWith: { first, _ in first })
+      days = days.isEmpty ? votd : days.map { byDate[$0.date] ?? $0 }
+    }
     func entry(_ day: DailyVerse, at date: Date) -> VerseEntry {
-      let verse = ShownVerse(label: day.label, text: day.text, reference: day.reference, link: day.link)
-      return VerseEntry(date: date, verses: [verse] + standIns(short, for: day), pinned: pinned)
+      VerseEntry(date: date, verse: ShownVerse(text: day.text, reference: day.reference, link: day.link))
     }
-    let (current, upcoming) = DaySchedule.split(snapshot.days, key: { $0.date }, now: now)
+    let (current, upcoming) = DaySchedule.split(days, key: { $0.date }, now: now)
     guard let current else {
-      var sample = VerseEntry.sample
-      sample.pinned = pinned
-      return Timeline(entries: [sample], policy: .after(DaySchedule.refreshDate(after: upcoming, now: now)))
+      return Timeline(entries: [.sample], policy: .after(DaySchedule.refreshDate(after: upcoming, now: now)))
     }
     let entries = [entry(current, at: now)] + upcoming.map { entry($0.1, at: $0.0) }
     return Timeline(entries: entries, policy: .after(DaySchedule.refreshDate(after: upcoming, now: now)))
-  }
-
-  /// The stand-ins in a different order each day (so a long-verse day doesn't
-  /// always get the same one), minus the day's own verse.
-  private func standIns(_ short: [ShortVerse], for day: DailyVerse) -> [ShownVerse] {
-    let pool = short.filter { $0.reference != day.reference }
-    guard !pool.isEmpty else { return [] }
-    let dayNumber = Int((DayKey.start(of: day.date)?.timeIntervalSince1970 ?? 0) / 86_400)
-    let offset = ((dayNumber % pool.count) + pool.count) % pool.count
-    return (pool[offset...] + pool[..<offset]).map {
-      ShownVerse(label: $0.label, text: $0.text, reference: $0.reference, link: $0.link)
-    }
   }
 }
 
@@ -244,33 +233,6 @@ struct VerseWidgetView: View {
 
   private var fit: VerseFit { VerseFit(family) }
 
-  /// The verses this size may show, in order: the pinned verse if it's within
-  /// the limit, else the day's verse and its stand-ins that are.
-  private var candidates: [ShownVerse] {
-    if let pinned = entry.pinned, fit.fits(pinned.text) { return [pinned] }
-    return entry.verses.filter { fit.fits($0.text) }
-  }
-
-  /// Every (verse, size) pairing in order: the first verse at each of this
-  /// size's type sizes, then the next. ViewThatFits takes the first that fits.
-  private struct Option: Identifiable {
-    let id: Int
-    let verse: ShownVerse
-    let size: CGFloat
-  }
-
-  private var options: [Option] {
-    var out: [Option] = []
-    for verse in candidates {
-      for size in fit.sizes(for: verse.text) { out.append(Option(id: out.count, verse: verse, size: size)) }
-    }
-    return out
-  }
-
-  /// Shown only if nothing fits whole (a phone smaller than the limits were
-  /// measured on): the first candidate a little smaller, reference kept.
-  private var lastResort: ShownVerse? { candidates.first ?? entry.pinned ?? entry.verses.first }
-
   var body: some View {
     switch family {
     case .accessoryRectangular:
@@ -282,57 +244,75 @@ struct VerseWidgetView: View {
     }
   }
 
-  // Home: the verse centered in Newsreader, its reference underneath.
-  private var home: some View {
+  // Home: the verse centered in Newsreader, its reference underneath — whole
+  // at the largest size that fits (ViewThatFits takes the first), else trimmed
+  // with "…" at the floor.
+  @ViewBuilder private var home: some View {
     let size = HomeSize(family)
-    return HomePage(size: size) {
-      ViewThatFits(in: .vertical) {
-        ForEach(options) { option in
-          CenteredBlock(text: "“\(option.verse.text)”", caption: option.verse.reference, size: size,
-                        font: Serif.regular(option.size), fixed: true)
-            .widgetURL(tapURL(option.verse.link, source: "verse"))
-        }
-        if let verse = lastResort {
+    if let verse = entry.verse {
+      HomePage(size: size) {
+        ViewThatFits(in: .vertical) {
+          ForEach(fit.sizes(for: verse.text), id: \.self) { type in
+            CenteredBlock(text: "“\(verse.text)”", caption: verse.reference, size: size,
+                          font: Serif.regular(type), fixed: true)
+          }
           CenteredBlock(text: "“\(verse.text)”", caption: verse.reference, size: size,
-                        font: Serif.regular(fit.sizes.last ?? 14))
-            .widgetURL(tapURL(verse.link, source: "verse"))
+                        font: Serif.regular(fit.floor), trimmed: true)
         }
       }
+      .widgetURL(tapURL(verse.link, source: "verse"))
+    } else {
+      HomePage(size: size) {
+        CenteredBlock(text: "Choose a verse in the Bible: tap it, then More.", caption: "Chosen in Selah",
+                      size: size, font: Serif.regular(fit.sizes.first ?? 17))
+      }
+      .widgetURL(tapURL("bibleapp://widget/open", source: "verse"))
     }
   }
 
-  // Lock screen: the reference as a small-caps caption, then the verse whole.
-  private var lockScreen: some View {
-    ViewThatFits(in: .vertical) {
-      ForEach(options) { option in
-        lockVerse(option.verse, size: option.size)
-          .widgetURL(tapURL(option.verse.link, source: "verse"))
-      }
-      if let verse = lastResort {
-        lockVerse(verse, size: 12, shrinkToFit: true)
-          .widgetURL(tapURL(verse.link, source: "verse"))
+  // Lock screen: the reference as a small-caps caption, then the verse — whole
+  // at the largest size that fits; else, at the floor, the longest excerpt
+  // that fits (LockExcerpts), so it reads as a phrase rather than breaking off
+  // mid-word; else trimmed with "…".
+  @ViewBuilder private var lockScreen: some View {
+    Group {
+      if let verse = entry.verse {
+        ViewThatFits(in: .vertical) {
+          ForEach(fit.sizes, id: \.self) { type in
+            lockVerse(verse.reference, verse.text, size: type)
+          }
+          ForEach(LockExcerpts.of(verse.text), id: \.self) { excerpt in
+            lockVerse(verse.reference, excerpt, size: fit.floor)
+          }
+          lockVerse(verse.reference, verse.text, size: fit.floor, trimmed: true)
+        }
+        .widgetURL(tapURL(verse.link, source: "verse"))
+      } else {
+        lockVerse("Chosen in Selah", "Choose a verse in the Bible: tap it, then More.", size: 14, trimmed: true)
+          .widgetURL(tapURL("bibleapp://widget/open", source: "verse"))
       }
     }
     .padding(.horizontal, 2)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
   }
 
-  private func lockVerse(_ verse: ShownVerse, size: CGFloat, shrinkToFit: Bool = false) -> some View {
+  private func lockVerse(_ reference: String, _ text: String, size: CGFloat, trimmed: Bool = false) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(verse.reference.uppercased())
+      Text(reference.uppercased())
         .font(.system(size: 10.5, weight: .semibold))
         .tracking(0.9)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .widgetAccentable()
         .layoutPriority(1)
-      if shrinkToFit {
-        Text(verse.text)
+      if trimmed {
+        // Takes the height left under the reference and ends in "…".
+        Text(text)
           .font(Serif.regular(size))
           .lineSpacing(0.5)
-          .minimumScaleFactor(0.85)
+          .truncationMode(.tail)
       } else {
-        Text(verse.text)
+        Text(text)
           .font(Serif.regular(size))
           .lineSpacing(size >= 14 ? 1 : 0.5)
           .fixedSize(horizontal: false, vertical: true)
@@ -340,7 +320,7 @@ struct VerseWidgetView: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("\(verse.text) \(verse.reference)")
+    .accessibilityLabel("\(text) \(reference)")
   }
 }
 
@@ -350,7 +330,7 @@ struct VerseWidget: Widget {
       VerseWidgetView(entry: entry)
     }
     .configurationDisplayName("Verse")
-    .description("The “Worth returning to” verse from your Selah Home screen, or one you choose. Highlight a verse in Selah to add it to the list.")
+    .description("The verse from your Selah Home screen, the Verse of the Day, or one you choose in the Bible reader.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular])
     .contentMarginsDisabled()
   }

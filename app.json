@@ -2,7 +2,7 @@
   "expo": {
     "name": "Selah",
     "slug": "bibleapp",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "bibleapp",
@@ -12,7 +12,7 @@
       "icon": "./assets/images/AppIcon.icon",
       "supportsTablet": false,
       "bundleIdentifier": "com.selahbible.reader",
-      "buildNumber": "28",
+      "buildNumber": "29",
       "usesAppleSignIn": true,
       "appleTeamId": "7DU2H5L58U",
       "entitlements": {

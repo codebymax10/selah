@@ -9,10 +9,14 @@ struct WidgetSnapshot: Decodable {
   let v: Int
   let writtenAt: Double
   let days: [DailyVerse]
+  /// Verse of the Day, one per day ahead (optional: older app builds don't
+  /// write it).
+  let votd: [DailyVerse]?
+  /// Verses set from the Bible reader (More → Set as … widget).
+  let chosen: ChosenVerses?
+  /// Saved verses, kept only so a widget pinned to one under the old picker
+  /// keeps showing it.
   let saved: [SavedVerse]
-  /// Short stand-ins for days whose verse doesn't fit a widget (optional: older
-  /// app builds don't write it).
-  let short: [ShortVerse]?
   let journey: [JourneyEntry]
   let lastRead: LastRead?
 }
@@ -33,11 +37,15 @@ struct SavedVerse: Decodable {
   let link: String
 }
 
-struct ShortVerse: Decodable {
-  let label: String
+struct PlainVerse: Decodable {
   let text: String
   let reference: String
   let link: String
+}
+
+struct ChosenVerses: Decodable {
+  let lock: PlainVerse?
+  let home: PlainVerse?
 }
 
 struct JourneyCard: Decodable {

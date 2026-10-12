@@ -3,8 +3,11 @@
 // together and bump `v`). The widget can't run JS or read AsyncStorage, so the
 // app pre-renders everything a widget shows: the Home verse card's verse for
 // each of the next 30 days (so it keeps turning while the app stays closed),
-// today's journey card (plus the card it turns into at midnight), the reader's
-// saved verses for the lock-screen pin picker, and where they left off reading.
+// the Verse of the Day for the next two weeks, the verses the reader set from
+// the Bible reader (More → Set as Lock/Home Screen widget), today's journey
+// card (plus the card it turns into at midnight), the reader's saved verses
+// (only so a widget pinned to one before "Chosen in Selah" existed keeps it),
+// and where they left off reading.
 //
 // Pure — callers pass loaded data — so node's test runner can load it.
 import type { SavedHighlight } from '@/lib/useLibrary';
@@ -21,25 +24,25 @@ import {
 import {
   pickReturnVerse,
   returnVerseEyebrow,
-  STARTER_VERSES,
   verseReference,
   type ReturnVerse,
 } from '../notifications/dailyContent.ts';
 import { widgetLinks } from './widgetLinks.ts';
+import { bookName, verseOfTheDay, type VotdRef } from './verseOfTheDay.ts';
 import { verseForQuoting } from '../quoteVerse.ts';
 
 export const WIDGET_SNAPSHOT_VERSION = 1;
 /** Days of the Home verse baked ahead, so the widget keeps turning through an absence. */
 export const WIDGET_VERSE_DAYS = 30;
-/** Saved verses offered to the pin picker, newest first. */
+/** Days of the Verse of the Day baked ahead (each costs a chapter fetch). */
+export const WIDGET_VOTD_DAYS = 14;
+/** Saved verses kept for widgets pinned to one under the old picker, newest first. */
 const MAX_SAVED = 100;
-/** Longest verse (characters) any widget shows — the large widget's limit
- *  (VerseFit in VerseWidget.swift, keep equal to `large.maxChars`). Each size
- *  has its own lower limit there; this keeps longer verses out of the pin
- *  picker and the stand-ins list altogether. */
+/** Longest saved verse (characters) the old pin picker offered. */
 export const WIDGET_VERSE_MAX_CHARS = 220;
-/** The reader's own saves offered as stand-ins (the curated openers always follow). */
-const MAX_SHORT_SAVES = 16;
+/** A verse chosen in the reader can be a long range; the widget trims anything
+ *  past what fits, so there's no point carrying more than this. */
+const CHOSEN_MAX_CHARS = 600;
 
 export type WidgetVerse = {
   text: string;
@@ -51,14 +54,21 @@ export type WidgetVerse = {
 export type WidgetDailyVerse = WidgetVerse & {
   /** Local calendar day, YYYY-MM-DD. */
   date: string;
-  /** The Home card's eyebrow for this day. */
-  label: ReturnType<typeof returnVerseEyebrow>;
+  /** The Home card's eyebrow for this day (or VERSE OF THE DAY). */
+  label: ReturnType<typeof returnVerseEyebrow> | 'VERSE OF THE DAY';
 };
 
 export type WidgetSavedVerse = WidgetVerse & { id: string };
 
-/** A stand-in for a day whose verse is too long for a widget. */
-export type WidgetShortVerse = WidgetVerse & { label: WidgetDailyVerse['label'] };
+/** A verse the reader chose in the app, as the widget is handed it. */
+export type WidgetChosenInput = {
+  bookId: string;
+  bookName: string;
+  chapter: number;
+  verse: number;
+  verseEnd?: number;
+  text: string;
+};
 
 export type WidgetJourneyCard = {
   kind: 'active' | 'rest' | 'next' | 'invite';
@@ -87,13 +97,30 @@ export type WidgetSnapshot = {
   v: number;
   writtenAt: number;
   days: WidgetDailyVerse[];
+  /** Verse of the Day, one per day ahead (days whose text couldn't be fetched
+   *  are left out; the widget shows Home's verse on those days). */
+  votd: WidgetDailyVerse[];
+  /** Set from the Bible reader, for widgets on "Chosen in Selah". */
+  chosen: { lock?: WidgetVerse; home?: WidgetVerse };
   saved: WidgetSavedVerse[];
-  /** Short verses (the reader's saves first, then curated openers) a widget
-   *  rotates through on days when the day's verse doesn't fit it. */
-  short: WidgetShortVerse[];
   journey: WidgetJourneyEntry[];
   lastRead: { reference: string; short: string; link: string } | null;
 };
+
+/** Map key for a Verse of the Day's text. */
+export function votdKey(ref: VotdRef): string {
+  return `${ref.bookId} ${ref.chapter}:${ref.verse}`;
+}
+
+/** The Verse of the Day references the next snapshot needs, without repeats. */
+export function votdRefsAhead(now: Date): VotdRef[] {
+  const out = new Map<string, VotdRef>();
+  for (let i = 0; i < WIDGET_VOTD_DAYS; i++) {
+    const ref = verseOfTheDay(plusDays(now, i));
+    out.set(votdKey(ref), ref);
+  }
+  return [...out.values()];
+}
 
 export type JourneySuggestionSummary = { title: string; subtitle: string };
 
@@ -210,6 +237,9 @@ export function buildWidgetSnapshot(args: {
   hasHistory: boolean;
   suggestion: JourneySuggestionSummary | null;
   lastRead: { bookId: string; chapter: number } | null;
+  /** Verse of the Day texts in the reader's translation, keyed by votdKey. */
+  votdTexts?: ReadonlyMap<string, string>;
+  chosen?: { lock?: WidgetChosenInput; home?: WidgetChosenInput };
 }): WidgetSnapshot {
   const { now, highlights, firstNeed, starters, journey, hasHistory, suggestion, lastRead } = args;
   const today = plusDays(now, 0);
@@ -241,26 +271,29 @@ export function buildWidgetSnapshot(args: {
       link: widgetLinks.verse(h),
     }));
 
-  // Stand-ins for days whose verse is too long for a widget's size: the
-  // reader's own single-verse saves (newest first), then the curated openers —
-  // always included, so even the lock screen's short limit has some (Psalm
-  // 23:1 is ~45 characters in every translation).
-  const short: WidgetShortVerse[] = [];
-  const seen = new Set<string>();
-  const addShort = (v: ReturnVerse, label: WidgetShortVerse['label']) => {
-    const text = clean(v.verseText);
-    const reference = verseReference(v);
-    if (!text || text.length > WIDGET_VERSE_MAX_CHARS || seen.has(reference)) return;
-    seen.add(reference);
-    short.push({ label, text, reference, link: widgetLinks.verse(v) });
+  const votd: WidgetDailyVerse[] = [];
+  for (let i = 0; i < WIDGET_VOTD_DAYS; i++) {
+    const date = plusDays(today, i);
+    const ref = verseOfTheDay(date);
+    const text = args.votdTexts?.get(votdKey(ref));
+    if (!text?.trim()) continue;
+    votd.push({
+      date: localDateKey(date),
+      label: 'VERSE OF THE DAY',
+      text: clean(text),
+      reference: `${bookName(ref.bookId)} ${ref.chapter}:${ref.verse}`,
+      link: widgetLinks.verse(ref),
+    });
+  }
+
+  const chosenVerse = (v: WidgetChosenInput | undefined): WidgetVerse | undefined => {
+    const full = v ? clean(v.text) : '';
+    const text = full.length > CHOSEN_MAX_CHARS ? `${full.slice(0, CHOSEN_MAX_CHARS).trimEnd()}…` : full;
+    if (!v || !text) return undefined;
+    return { text, reference: verseReference({ ...v, verseText: v.text }), link: widgetLinks.verse(v) };
   };
-  [...highlights]
-    .filter(h => !(h.verseEnd && h.verseEnd > h.verse))
-    .sort((a, b) => b.savedAt - a.savedAt)
-    .slice(0, MAX_SHORT_SAVES)
-    .forEach(h => addShort(h, 'WORTH RETURNING TO'));
-  Object.values(starters ?? STARTER_VERSES).forEach(v =>
-    addShort(v, highlights.length === 0 ? 'A VERSE TO BEGIN WITH' : 'A VERSE FOR TODAY'));
+  const chosenLock = chosenVerse(args.chosen?.lock);
+  const chosenHome = chosenVerse(args.chosen?.home);
 
   // Today's card, plus the card a sealed day turns into at local midnight (the
   // Home card flips then too — see daySealedToday). A finished plan has no
@@ -281,8 +314,9 @@ export function buildWidgetSnapshot(args: {
     v: WIDGET_SNAPSHOT_VERSION,
     writtenAt: now.getTime(),
     days,
+    votd,
+    chosen: { ...(chosenLock ? { lock: chosenLock } : {}), ...(chosenHome ? { home: chosenHome } : {}) },
     saved,
-    short,
     journey: journeyEntries,
     lastRead: lastRead && book
       ? {
