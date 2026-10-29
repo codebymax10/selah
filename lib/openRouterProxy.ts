@@ -24,6 +24,7 @@ export type AiOperation =
   | 'bible_ask_full'
   | 'bible_ask_followup_full'
   | 'bible_explain'
+  | 'bible_explain_sections'
   | 'bible_devotional_explain'
   | 'bible_reflection_chat'
   | 'journey_reflect_question'
@@ -100,6 +101,13 @@ export type AiOperationPayloads = {
     translation: string;
     source?: ScriptureSourcePayload;
     readerName?: string | null;
+  };
+  bible_explain_sections: {
+    kind: 'chapter' | 'verse';
+    reference: string;
+    passageText: string;
+    translation: string;
+    source?: ScriptureSourcePayload;
   };
   bible_devotional_explain: AiOperationPayloads['bible_explain'];
   bible_reflection_chat: {
@@ -179,6 +187,7 @@ const OPERATION_FEATURE: Record<AiOperation, AiFeature> = {
   bible_ask_full: 'ask',
   bible_ask_followup_full: 'ask',
   bible_explain: 'explanation',
+  bible_explain_sections: 'explanation',
   bible_devotional_explain: 'journey_day',
   bible_reflection_chat: 'explanation',
   journey_reflect_question: 'journey_day',
@@ -254,6 +263,12 @@ function isAuthError(error: unknown): boolean {
 // Leave another 30s for Scripture resolution, auth, quota and transport.
 const INVOKE_TIMEOUT_MS = 120_000;
 
+// Development builds talk to a separate deployment of the same function, so a
+// prompt or operation change can be tried in the simulator before the live
+// function (the one every store build calls) changes. Release bundles always
+// have __DEV__ false, so no shipped build can reach the dev copy.
+const AI_FUNCTION = __DEV__ ? 'openrouter-chat-dev' : 'openrouter-chat';
+
 async function invokeOpenRouter(args: {
   body: Record<string, unknown>;
   headers: Record<string, string>;
@@ -264,7 +279,7 @@ async function invokeOpenRouter(args: {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const result = await supabase.functions.invoke<{ content?: string; error?: string }>(
-      'openrouter-chat',
+      AI_FUNCTION,
       { ...invokeArgs, signal: controller.signal },
     );
     // An aborted fetch surfaces as a FunctionsFetchError, indistinguishable from

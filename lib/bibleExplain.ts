@@ -4,8 +4,9 @@ import { callOpenRouterProxy, type ScriptureSourcePayload } from '@/lib/openRout
 
 type ExplainKind = 'chapter' | 'verse';
 
-// 'sections' → the labeled Meaning/Context/For today cards used by the Bible
-// reader. 'devotional' → one flowing block used by reading plans (journeys).
+// 'sections' → the labeled Context / What it means / For your life cards used
+// by the Bible reader. 'devotional' → one flowing block used by reading plans
+// (journeys).
 type ExplainStyle = 'sections' | 'devotional';
 
 type ExplainOptions = {
@@ -15,8 +16,6 @@ type ExplainOptions = {
   translation: Translation;
   source?: ScriptureSourcePayload;
   style?: ExplainStyle;
-  // Kept for existing explanation callers. Devotionals omit this unused field.
-  readerName?: string | null;
   // 'devotional' only: the day's place in the plan, supporting a distinct lesson.
   journey?: {
     title: string;
@@ -76,6 +75,26 @@ function parseReflectionTurn(content: string): ReflectionTurn {
   return { question, takeaway };
 }
 
+// One labeled part of a sectioned explanation, as the server renders it:
+// "Context: …", "What it means: …", "For your life: …" separated by blank lines.
+export type ExplanationSection = { label: string; text: string };
+
+const SECTION_LABELS = ['Context', 'What it means', 'For your life'];
+
+// Splits a sectioned explanation into its cards. Returns null for anything
+// else — explanations saved before sections existed stay one flowing block.
+export function parseExplanationSections(reading: string): ExplanationSection[] | null {
+  const paragraphs = reading.trim().split(/\n{2,}/);
+  if (paragraphs.length !== SECTION_LABELS.length) return null;
+  const sections: ExplanationSection[] = [];
+  for (const [index, paragraph] of paragraphs.entries()) {
+    const label = SECTION_LABELS[index];
+    if (!paragraph.startsWith(`${label}: `)) return null;
+    sections.push({ label, text: paragraph.slice(label.length + 2).trim() });
+  }
+  return sections;
+}
+
 export async function explainBiblePassage({
   kind,
   reference,
@@ -83,19 +102,17 @@ export async function explainBiblePassage({
   translation,
   source,
   style = 'sections',
-  readerName,
   journey,
 }: ExplainOptions): Promise<string> {
   const isDevotional = style === 'devotional';
   return callOpenRouterProxy(
-    isDevotional ? 'bible_devotional_explain' : 'bible_explain',
+    isDevotional ? 'bible_devotional_explain' : 'bible_explain_sections',
     {
       kind: kind === 'chapter' ? 'chapter' : 'verse',
       reference,
       passageText: truncatePassage(passageText),
       translation,
       source,
-      ...(!isDevotional ? { readerName } : {}),
       ...(isDevotional && journey
         ? {
             journeyTitle: journey.title,
