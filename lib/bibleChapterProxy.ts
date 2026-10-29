@@ -29,6 +29,27 @@ function isTransientFetchError(error: unknown): boolean {
   return typeof message === 'string' && /failed to send a request|network request failed/i.test(message);
 }
 
+// A 401 means the token was missing or no longer valid — the proactive check
+// above trusts the device clock and the stored expiry, so a skewed clock or a
+// stale stored session sends an expired token and every chapter fails. The
+// function answers 404/429 for its own refusals, so a 401 is always auth.
+function isAuthError(error: unknown): boolean {
+  const context = (error as { context?: unknown } | null)?.context;
+  return (context as { status?: unknown } | null)?.status === 401;
+}
+
+// One forced refresh shared by every chapter request that hit a 401 at once (a
+// chapter turn fans out into the chapter, its neighbours' prefetches and the
+// widget's Verse of the Day) — not one refresh each.
+let authRefresh: Promise<string | undefined> | null = null;
+function refreshAccessToken(): Promise<string | undefined> {
+  authRefresh ??= supabase.auth.refreshSession()
+    .then(({ data }) => data.session?.access_token)
+    .catch(() => undefined)
+    .finally(() => { authRefresh = null; });
+  return authRefresh;
+}
+
 // Bound every proxy round-trip: React Native's fetch has no default deadline,
 // so a connection that silently dies mid-request would otherwise leave the
 // reader's chapter spinner up forever — and, on the post-sign-in Home load,
@@ -93,14 +114,18 @@ export async function fetchProxyChapter(
   const accessToken = session?.access_token;
   if (!accessToken) throw new Error('Sign in to read this translation.');
 
-  const args = {
-    body: { translation, bookId, chapter, ...(options.prefetch ? { prefetch: true } : {}) },
-    headers: { Authorization: `Bearer ${accessToken}` },
-  };
-  let result = await invokeBibleChapter(args);
+  const body = { translation, bookId, chapter, ...(options.prefetch ? { prefetch: true } : {}) };
+  const argsFor = (token: string) => ({ body, headers: { Authorization: `Bearer ${token}` } });
+  let result = await invokeBibleChapter(argsFor(accessToken));
   if (result.error && !result.timedOut && isTransientFetchError(result.error)) {
     await new Promise(resolve => setTimeout(resolve, 400));
-    result = await invokeBibleChapter(args);
+    result = await invokeBibleChapter(argsFor(accessToken));
+  }
+  // Reactive backstop for a token the proactive refresh missed: refresh and
+  // retry once with the new one (as the AI proxy does).
+  if (result.error && !result.timedOut && isAuthError(result.error)) {
+    const freshToken = await refreshAccessToken();
+    if (freshToken) result = await invokeBibleChapter(argsFor(freshToken));
   }
   if (result.error) {
     const detail = await readInvokeError(result.error);
