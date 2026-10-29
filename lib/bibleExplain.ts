@@ -76,23 +76,34 @@ function parseReflectionTurn(content: string): ReflectionTurn {
 }
 
 // One labeled part of a sectioned explanation, as the server renders it:
-// "Context: …", "What it means: …", "For your life: …" separated by blank lines.
+// "Context: …", "What it means: …", "Worth knowing: …", "For your life: …"
+// separated by blank lines. "Worth knowing" is left out when there is no
+// certain detail to share.
 export type ExplanationSection = { label: string; text: string };
 
-const SECTION_LABELS = ['Context', 'What it means', 'For your life'];
+const SECTION_LABELS = [
+  { label: 'Context', optional: false },
+  { label: 'What it means', optional: false },
+  { label: 'Worth knowing', optional: true },
+  { label: 'For your life', optional: false },
+];
 
 // Splits a sectioned explanation into its cards. Returns null for anything
 // else — explanations saved before sections existed stay one flowing block.
 export function parseExplanationSections(reading: string): ExplanationSection[] | null {
   const paragraphs = reading.trim().split(/\n{2,}/);
-  if (paragraphs.length !== SECTION_LABELS.length) return null;
   const sections: ExplanationSection[] = [];
-  for (const [index, paragraph] of paragraphs.entries()) {
-    const label = SECTION_LABELS[index];
-    if (!paragraph.startsWith(`${label}: `)) return null;
-    sections.push({ label, text: paragraph.slice(label.length + 2).trim() });
+  let next = 0;
+  for (const { label, optional } of SECTION_LABELS) {
+    const paragraph = paragraphs[next];
+    if (paragraph?.startsWith(`${label}: `)) {
+      sections.push({ label, text: paragraph.slice(label.length + 2).trim() });
+      next += 1;
+    } else if (!optional) {
+      return null;
+    }
   }
-  return sections;
+  return next === paragraphs.length ? sections : null;
 }
 
 export async function explainBiblePassage({

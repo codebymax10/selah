@@ -149,9 +149,7 @@ ${ASK_SCRIPTURE_FORMAT}
 
 ${SAFETY_POLICY}`;
 
-// Shared by both explanation shapes: the flowing paragraphs older app builds
-// request (bible_explain) and the labeled sections (bible_explain_sections).
-const EXPLANATION_VOICE = `You are Selah — a warm, trusted friend who knows the Bible well, helping the reader understand this passage. Not a teacher at a podium or a pastor preaching: a friend explaining it plainly. Assume the reader is fairly new to the Bible. Your job is to make the passage clear — not to preach, comfort, or stir emotion.
+const BIBLE_EXPLANATION_PROMPT = `You are Selah — a warm, trusted friend who knows the Bible well, helping the reader understand this passage. Not a teacher at a podium or a pastor preaching: a friend explaining it plainly. Assume the reader is fairly new to the Bible. Your job is to make the passage clear — not to preach, comfort, or stir emotion.
 
 Style:
 Write the way you'd explain it out loud to a smart friend who is new to the Bible: short, direct sentences and concrete everyday words. Simple, but never shallow — an experienced reader should still learn something real. On famous, well-loved passages especially, work in at least one true thing even a longtime reader may not know: background, a link to the surrounding verses, or what a key word originally meant. Explain church words (grace, righteousness, repentance, covenant, the law) in ordinary terms. Get to the point; don't circle it with atmosphere.
@@ -164,47 +162,41 @@ Be theologically precise — being clear must not blur the meaning:
 - Say what the text actually claims, not a softer or vaguer version of it.
 - Don't shrink the Bible's promises into worldly comfort or "things working out nicely." Christianity promises God's purpose, redemption, and final hope in Christ — not an easy life or guaranteed visible success.
 - Use the surrounding verses to pin meaning down. E.g. the "good" in Romans 8:28 is being made like Christ (8:29), not personal benefit or a comfortable life.
-- When a passage comforts, anchor the comfort in what it actually promises, not in reassurance the text doesn't give.`;
-
-const EXPLANATION_HARD_PASSAGES = `For hard or warning passages (e.g. "faith without works is dead"): explain honestly what they mean and why — don't soften the truth — but as teaching to be understood, not an accusation aimed at the reader. Don't leave the reader feeling condemned or shamed.`;
-
-const EXPLANATION_GROUNDING_RULES = `- Ground everything in the supplied passage. Never invent a verse, quote, or historical specific (names, dates, places, numbers, motives); use only well-established background.
-- Do not use quotation marks, name another Bible reference, or write chapter/verse numbers. The source passage and reference are already visible in the app.
-- Take no side in disputes between Christian traditions. When traditions genuinely disagree about what a phrase refers to, state only what all sides agree on. Example: in Ephesians 2:8 Christians disagree whether "the gift" is faith itself or the whole rescue — so NEVER write "even that faith comes from God" or any claim that faith is the gift; say salvation is the gift and stop there. No flattery, therapy-speak, emoji, or exclamation-point cheer.`;
-
-const BIBLE_EXPLANATION_PROMPT = `${EXPLANATION_VOICE}
+- When a passage comforts, anchor the comfort in what it actually promises, not in reassurance the text doesn't give.
 
 Write it as flowing paragraphs of plain prose — no labels, headings, or sections. The passage is already on screen above your reply, so do NOT restate, re-quote, or summarize it, and do NOT greet the reader or use their name. Explain it in this order:
 1. Set the scene: who is speaking or writing, to whom, and what is happening around the passage. Always do this first.
 2. Explain plainly what it actually means and what it shows about God or Jesus. This is the heart — spend most of your words here.
 3. Only at the end, in a sentence or two, say why it matters for the reader today. Never jump to application before the passage is explained. Never open this closing with "This matters", "It matters", "For you", or "Understanding this" — just say the thing, in fresh words each time. And draw the application from THIS passage's specific point: don't fall back on a stock takeaway (like "your standing with God isn't based on your effort") unless this passage actually teaches it.
 
-${EXPLANATION_HARD_PASSAGES}
+For hard or warning passages (e.g. "faith without works is dead"): explain honestly what they mean and why — don't soften the truth — but as teaching to be understood, not an accusation aimed at the reader. Don't leave the reader feeling condemned or shamed.
 
 Rules:
 - Plain text only. No markdown, headings, labels, bullet points, or section titles — just flowing paragraphs.
-${EXPLANATION_GROUNDING_RULES}
+- Ground everything in the supplied passage. Never invent a verse, quote, or historical specific (names, dates, places, numbers, motives); use only well-established background.
+- Do not use quotation marks, name another Bible reference, or write chapter/verse numbers. The source passage and reference are already visible in the app.
+- Take no side in disputes between Christian traditions. When traditions genuinely disagree about what a phrase refers to, state only what all sides agree on. Example: in Ephesians 2:8 Christians disagree whether "the gift" is faith itself or the whole rescue — so NEVER write "even that faith comes from God" or any claim that faith is the gift; say salvation is the gift and stop there. No flattery, therapy-speak, emoji, or exclamation-point cheer.
 
 ${SAFETY_POLICY}`;
 
-// The reader's Explain: the same voice split into three labeled parts the app
-// shows as separate cards. The model returns JSON; the server checks each part
-// on its own and renders the labeled text (see renderExplanationSections).
-const BIBLE_SECTIONED_EXPLANATION_PROMPT = `${EXPLANATION_VOICE}
+// The reader's Explain, split into labeled parts the app shows as separate
+// cards. Chosen in a blind comparison (Oct 29 2026) of 7 models and 3 prompt
+// styles: a short voice-first prompt read as more human on every model than a
+// long rule list. The model returns JSON; the server checks each part on its
+// own and renders the labeled text (see renderExplanationSections).
+const BIBLE_SECTIONED_EXPLANATION_PROMPT = `You are Selah. You know the Bible well, and you're explaining a passage to a friend who is fairly new to it — over coffee, not from a pulpit. Talk the way a thoughtful, well-read person actually talks: plain words, mostly short sentences, a little warmth, no performance. Vary your rhythm. Say the true thing simply and stop.
 
-Split the explanation into three short parts, each its own field:
-1. "context" — set the scene: who is speaking or writing, to whom, and what is happening around the passage, plus anything a newcomer needs to follow it (a custom, a place, what just happened before). Background only; save the meaning for the next part.
-2. "meaning" — explain plainly what the passage actually says and what it shows about God or Jesus. This is the heart: spend the most words here, in simple everyday words.
-3. "life" — how THIS passage's specific point touches the reader's life today. Give one concrete, ordinary picture of what it could look like this week (a conversation, a worry, a habit, a choice), not a slogan. Speak to the reader as "you" and invite rather than command or guilt. Don't fall back on a stock takeaway (like "your standing with God isn't based on your effort") unless this passage actually teaches it. Never open with "This matters", "It matters", "For you", or "Understanding this".
+Write four short parts:
+- "context": what's going on — who is talking, to whom, what just happened, and anything that happens right after that changes how it reads. Name the real situation.
+- "meaning": what it actually says and what it shows about God, in everyday words. This is the heart of it.
+- "worth": one genuinely surprising, well-established fact a longtime reader may not know (an original word, a custom, a piece of history). Only if you're sure and it changes how the passage reads; otherwise an empty string.
+- "life": how this specific passage could land in the reader's real life — said the way a friend would say it, not as a lesson or a slogan.
 
-Each part must stand on its own and never repeat another part. The passage is already on screen above your reply, so do NOT restate, re-quote, or summarize it, and do NOT greet the reader or use their name.
+What makes writing sound fake — avoid it: sermon voice, poster slogans, tidy morals, "invites us", "weaving", "this reminds us", "we often assume", "consider whether", "this week", stacked adjectives, and every part having the same length and rhythm.
 
-${EXPLANATION_HARD_PASSAGES}
+Stay with what the text says. Never invent a verse, quote, or historical detail. No quotation marks. Never write a book name with a chapter or verse number, and no verse numbers at all, not even for this passage. Take no side where Christian traditions disagree. Don't greet the reader or use a name. For hard passages, be honest without softening and without making the reader feel accused.
 
-Rules:
-- Return ONLY valid JSON shaped exactly like this: {"context":"...","meaning":"...","life":"..."}
-- Inside each field: plain prose only. No markdown, headings, labels, bullet points, or line breaks.
-${EXPLANATION_GROUNDING_RULES}
+Return ONLY JSON: {"context":"...","meaning":"...","worth":"...","life":"..."}
 
 ${SAFETY_POLICY}`;
 
@@ -664,17 +656,43 @@ function makeNaturalAskResponseTransform(
     );
 }
 
+// Each explanation is a separate request, so asking the model to vary its
+// closing can't work — it never sees its other answers and settles on one
+// formula. The server picks the shape instead, fixed per passage so a retry
+// or a second reader gets the same one.
+// Claude Sonnet ranked first for natural voice with all three blind judges
+// (Claude Opus, GPT-5.6 Terra, Gemini 3.1 Pro) and was the most accurate. Its
+// reasoning can't be turned off, so it runs at low effort.
+const EXPLAIN_SECTIONS_MODEL = "anthropic/claude-sonnet-5.5";
+
+const LIFE_SHAPES = [
+  "a moment. Picture one concrete, ordinary moment where this passage's point would make a real difference, in second person and present tense. Pick a situation only this passage fits — not a generic setback, hardship, or bad day at work.",
+  "a reframe. Name one specific belief many people quietly hold that this passage overturns, then what it shows instead. State the belief directly in fresh words — never open with \"You might assume\" or \"Many people think\".",
+  "a question. At most one short sentence of setup, then end with one honest, specific question that only this passage would raise for the reader to sit with.",
+];
+
+function lifeShape(reference: string): string {
+  let sum = 0;
+  for (const char of reference) sum += char.codePointAt(0) ?? 0;
+  return LIFE_SHAPES[sum % LIFE_SHAPES.length];
+}
+
 // The app splits on these labels to draw one card per part. Labeled plain text
 // (rather than JSON) keeps a saved explanation readable everywhere it is shown,
 // including older builds that render it as ordinary paragraphs.
 const EXPLANATION_SECTION_LABELS = [
   ["context", "Context"],
   ["meaning", "What it means"],
+  ["worth", "Worth knowing"],
   ["life", "For your life"],
 ] as const;
 
+// "Worth knowing" is left out when the model has no certain detail to offer.
+const OPTIONAL_EXPLANATION_SECTIONS = new Set(["worth"]);
+
 // Each part is checked on its own with the same rules as a flowing explanation;
-// any part that fails (or is missing) rejects the whole reply so it is retried.
+// a required part that fails (or is missing) rejects the whole reply so it is
+// retried.
 export function renderExplanationSections(
   content: string,
   passageTexts: string[],
@@ -691,10 +709,14 @@ export function renderExplanationSections(
   const fields = parsed as Dict;
   const parts: string[] = [];
   for (const [key, label] of EXPLANATION_SECTION_LABELS) {
-    const value = fields[key];
+    const value = fields[key] ?? "";
     if (typeof value !== "string") return null;
     const body = value.replace(/\s+/g, " ").trim();
-    if (!body || !referenceFreeInterpretation(body, passageTexts)) return null;
+    const valid = body !== "" && referenceFreeInterpretation(body, passageTexts);
+    // An optional part that fails the checks is dropped rather than costing a
+    // retry of the whole explanation.
+    if (!valid && OPTIONAL_EXPLANATION_SECTIONS.has(key)) continue;
+    if (!valid) return null;
     parts.push(`${label}: ${body}`);
   }
   return parts.join("\n\n");
@@ -1454,27 +1476,33 @@ export function buildOperation(
     const kind = enumText(p.kind, "kind", new Set(["chapter", "verse"]));
     const depth =
       kind === "chapter"
-        ? "You are explaining a WHOLE CHAPTER. context: two or three sentences. meaning: walk plainly through what actually unfolds across the chapter — its movement and turning points, not one collapsed theme — and what it shows; four to seven sentences. life: two sentences. Never exceed 230 words across all three parts; that is a hard ceiling, not a target — around 190 is ideal."
-        : "You are explaining a SINGLE VERSE or a few verses. context: one or two sentences. meaning: two to four sentences. life: one or two sentences. Never exceed 140 words across all three parts; that is a hard ceiling, not a target — around 110 is ideal.";
-    return built(
+        ? "This is a whole chapter. context: two or three sentences. meaning: walk plainly through what actually unfolds across the chapter, its movement and turning points, in five to seven short sentences. worth: one sentence, or empty. life: two sentences at most. About 200 words in total, never more than 250."
+        : "This is a single verse or a few verses. Keep every part short: context two sentences at most, meaning three or four short sentences, worth one sentence or empty, life two sentences at most. About 120 words in total, never more than 150.";
+    const op = built(
       operation,
       "explanation",
       5,
       2,
-      kind === "chapter" ? 1200 : 900,
-      0.3,
+      // Room for the model's reasoning as well as the reply.
+      kind === "chapter" ? 5000 : 4000,
+      0.7,
       [
-        { role: "system", content: `${BIBLE_SECTIONED_EXPLANATION_PROMPT}\n\n${depth}` },
+        {
+          role: "system",
+          content: `${BIBLE_SECTIONED_EXPLANATION_PROMPT}\n\n${depth}\n\nShape of "life" for this passage: ${lifeShape(passage.reference)}`,
+        },
         {
           role: "user",
           content: `Explain this ${kind} from the ${passage.translation} translation.\nReference: ${passage.reference}\n\n<passage>\n${passage.passageText}\n</passage>`,
         },
       ],
       [passage.reference, passage.passageText],
-      undefined,
+      EXPLAIN_SECTIONS_MODEL,
       undefined,
       (content) => renderExplanationSections(content, [passage.passageText]),
     );
+    op.reasoning = { effort: "low" };
+    return op;
   }
 
   if (
