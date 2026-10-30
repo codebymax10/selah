@@ -228,7 +228,11 @@ function wordTokens(value: string): WordToken[] {
   return tokens;
 }
 
-function copiesSourcePhrase(content: string, source: string): boolean {
+function copiesSourcePhrase(
+  content: string,
+  source: string,
+  minWords = SOURCE_COPY_MIN_WORDS,
+): boolean {
   const contentWords = wordTokens(content).map((word) => word.normalized);
   const numberedLines = [
     ...source.matchAll(/(?:^|\n)\s*\d+\.\s*([^\n]+)/g),
@@ -237,7 +241,7 @@ function copiesSourcePhrase(content: string, source: string): boolean {
 
   for (const segment of sourceSegments) {
     const sourceWords = wordTokens(segment).map((word) => word.normalized);
-    const phraseWords = Math.min(SOURCE_COPY_MIN_WORDS, sourceWords.length);
+    const phraseWords = Math.min(minWords, sourceWords.length);
     if (phraseWords < 2 || contentWords.length < phraseWords) continue;
 
     const sourcePhrases = new Set<string>();
@@ -380,6 +384,8 @@ export function renderStructuredScriptureResponse(
   content: string,
   passages: VerifiedScripturePassage[],
   requireScripture = true,
+  // How many words in a row of an unquoted passage the prose may repeat.
+  copyMinWords = SOURCE_COPY_MIN_WORDS,
 ): string | null {
   const parts = parseStructuredParts(content);
   if (!parts) return null;
@@ -421,7 +427,7 @@ export function renderStructuredScriptureResponse(
       if (
         passages.some((passage) =>
           !quotedPassageIds.has(passage.id) &&
-          copiesSourcePhrase(part.text, passage.text)
+          copiesSourcePhrase(part.text, passage.text, copyMinWords)
         )
       ) {
         return null;

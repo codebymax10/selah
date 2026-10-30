@@ -691,6 +691,13 @@ function makeNaturalAskResponseTransform(
 // closing can't work — it never sees its other answers and settles on one
 // formula. The server picks the shape instead, fixed per passage so a retry
 // or a second reader gets the same one.
+// The chat talks about the one short passage on the reader's screen, and the
+// natural answer to a question about Romans 8:1 says "for those who belong to
+// Christ". With the default five-word limit that echo failed all three attempts
+// on short verses. Chat text can carry no quote marks or references, so a short
+// echo can't pose as a quotation; copying most of a verse is still rejected.
+const PASSAGE_CHAT_COPY_MIN_WORDS = 9;
+
 // Quick passage questions: Claude Haiku with the tuned prompt matched Sonnet
 // for natural voice at a fraction of the cost and time, and keeps Selah on
 // one model provider.
@@ -1912,6 +1919,7 @@ export function buildOperation(
             text: passage.passageText,
           }],
           false,
+          PASSAGE_CHAT_COPY_MIN_WORDS,
         ),
     );
     op.reasoning = { enabled: false };

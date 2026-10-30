@@ -39,3 +39,11 @@ test('a chat reply that only quoted the word it explains now passes the checks',
   const reply = JSON.stringify({ parts: [{ type: 'text', text: 'Here "world" means the whole human race, not just the good people.' }] });
   assert.equal(operation.transform(reply, { finalAttempt: true }), 'Here world means the whole human race, not just the good people.');
 });
+
+test('a chat reply may echo a short phrase of the passage but not copy most of it', () => {
+  const operation = buildOperation('bible_passage_chat', { ...payload, reference: 'Romans 8:1', passageText: '1. So now there is no condemnation for those who belong to Christ Jesus.' });
+  const echo = JSON.stringify({ parts: [{ type: 'text', text: 'Yes. The verdict is lifted for those who belong to Christ, however often you fall.' }] });
+  assert.equal(operation.transform(echo, { finalAttempt: true }), 'Yes. The verdict is lifted for those who belong to Christ, however often you fall.');
+  const copy = JSON.stringify({ parts: [{ type: 'text', text: 'It says there is no condemnation for those who belong to Christ Jesus.' }] });
+  assert.equal(operation.transform(copy, { finalAttempt: true }), null);
+});
