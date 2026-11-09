@@ -46,9 +46,9 @@ export type StarterJourney = {
   blurb: string;
   /** Ionicons name shown on the grid card. */
   icon: string;
-  /** 'book' = a whole book of the Bible read in order, one chapter a day, with
-   *  the chapter set right on the day's page between the guide's intro and
-   *  wrap-up (see constants/bookJourneys). Absent = a topical plan. */
+  /** 'book' = a whole book of the Bible read in order, one chapter a day: the
+   *  guide's intro, the chapter's READ row (the reader, with the marks on it),
+   *  then the guide's wrap-up (see constants/bookJourneys). Absent = topical. */
   format?: 'book';
   /** Book journeys: the seal's line on the day that finishes the book. */
   finishedLine?: string;
@@ -1110,8 +1110,9 @@ export const STARTER_JOURNEYS: StarterJourney[] = [...BOOK_JOURNEYS, ...TOPICAL_
 export const BOOK_STARTERS: StarterJourney[] = BOOK_JOURNEYS;
 export const TOPICAL_STARTERS: StarterJourney[] = TOPICAL_JOURNEYS;
 
-/** Whether a journey was built from a book starter (its days set the whole
- *  chapter on the page). A catalogue lookup, so Journey carries no new field. */
+/** Whether a journey was built from a book starter (one whole chapter a day,
+ *  framed by an intro and a wrap-up). A catalogue lookup, so Journey carries no
+ *  new field. */
 export function isBookJourney(journey: Pick<Journey, 'starterKey'> | null | undefined): boolean {
   if (!journey?.starterKey) return false;
   return STARTER_JOURNEYS.some(s => s.key === journey.starterKey && s.format === 'book');

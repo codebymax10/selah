@@ -585,7 +585,7 @@ export default function JourneyDayScreen() {
   // The day's passages, in READ-row order: its own first, then the readings.
   const dayPassages: JourneyReading[] = day
     ? [
-        { bookId: day.bookId, bookName: day.bookName, chapter: day.chapter, verseStart: day.verseStart, verseEnd: day.verseEnd, note: 'Today’s passage', ...(day.marks ? { marks: day.marks } : {}) },
+        { bookId: day.bookId, bookName: day.bookName, chapter: day.chapter, verseStart: day.verseStart, verseEnd: day.verseEnd, note: bookDay ? 'Read the chapter' : 'Today’s passage', ...(day.marks ? { marks: day.marks } : {}) },
         ...(day.readings ?? []),
       ]
     : [];
@@ -796,17 +796,15 @@ export default function JourneyDayScreen() {
           <WrapText text={day.theme} style={[styles.theme, { color: p.bone }]} />
 
           {bookDay ? (
-            <>
-              <BookDayReading day={day} translation={translation} scheme={scheme} p={p} />
-              {/* A book day's extra passages, if the guide added any. */}
-              {(day.readings?.length ?? 0) > 0 && (
-                <DaySection p={p} label="GO DEEPER">
-                  <View style={styles.passageList}>
-                    {(day.readings ?? []).map((passage, i, all) => renderPassageRow(passage, i === all.length - 1))}
-                  </View>
-                </DaySection>
-              )}
-            </>
+            <BookDayReading day={day} p={p}>
+              {/* The chapter itself: opens in the Bible reader with the guide's
+                  marks on it, and Done there ticks it. */}
+              <DaySection p={p} label="TODAY’S CHAPTER">
+                <View style={styles.passageList}>
+                  {dayPassages.map((passage, i) => renderPassageRow(passage, i === dayPassages.length - 1))}
+                </View>
+              </DaySection>
+            </BookDayReading>
           ) : (
           <>
           {/* ── The devotional comes first, followed by its Scripture readings. ── */}

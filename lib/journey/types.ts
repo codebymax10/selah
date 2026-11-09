@@ -73,7 +73,7 @@ export type JourneyDay = {
   recap?: string;
   /** Book journeys only: the guide's few sentences BEFORE the chapter — who,
    *  where, what to watch for. On a book day `explanation` is the guide's
-   *  wrap-up AFTER the chapter, and the chapter itself is set on the page. */
+   *  wrap-up, shown below the chapter's READ row. */
   intro?: string;
   /** Extra passages behind the chapter (hand-picked on starters). */
   readings?: JourneyReading[];

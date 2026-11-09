@@ -2,8 +2,9 @@ import type { StarterJourney } from '@/constants/StarterJourneys';
 import { MARK_JOURNEY } from '@/constants/bookJourneys/mark';
 
 // Book journeys: one book of the Bible read in order, one whole chapter a day,
-// with Selah as the guide. The chapter itself is set on the day's page; the
-// authored text frames it.
+// with Selah as the guide. The day shows the intro, then the chapter's READ row
+// (it opens in the Bible reader with the marks on it; Done ticks it), then the
+// wrap-up.
 //
 // Per day (all plain text, no markdown):
 // - theme: a short title for the day (2-6 words).

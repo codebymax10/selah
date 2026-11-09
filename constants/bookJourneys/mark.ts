@@ -1,9 +1,9 @@
 import type { StarterJourney } from '@/constants/StarterJourneys';
 
 // The Gospel of Mark, one chapter a day. Each day: a recap of yesterday (from
-// Day 2), the guide's intro, the whole chapter on the page with a few marks on
-// it, then the guide's wrap-up in `explanation`, which ends where the story
-// leaves off. See constants/bookJourneys/index.ts for the voice rules.
+// Day 2), the guide's intro, the chapter's READ row (the reader shows a few
+// marks on it), then the guide's wrap-up in `explanation`, which ends where the
+// story leaves off. See constants/bookJourneys/index.ts for the voice rules.
 export const MARK_JOURNEY: StarterJourney = {
   key: 'book-mark',
   format: 'book',
