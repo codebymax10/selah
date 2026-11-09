@@ -7,13 +7,13 @@ type Answers = { reason: JoinReason; experience: ExperienceLevel; needs: Current
 export function recommendFirstReading({ reason, experience, needs }: Answers) {
   // `why` opens the reveal paragraph: one sentence that points back at THEIR
   // answer, so the pick reads as chosen for them, not a default.
-  let key = 'who-is-jesus';
+  let key = 'book-mark';
   let why =
     experience === 'new'
-      ? 'Because you are just starting, your first reading begins with Jesus himself: who he is and what it means to follow him.'
+      ? 'Because you are just starting, you begin with Mark, the shortest account of Jesus’ life, one chapter a day with a guide beside you.'
       : experience === 'some'
-        ? 'Because you know some of the stories, your first reading goes back to the person at the center of them.'
-        : 'Because you want the meaning behind what you know, your first reading returns to Jesus himself and what it means to follow him.';
+        ? 'Because you know some of the stories, you read them as one story: the Gospel of Mark, start to finish, one chapter a day.'
+        : 'Because you want the meaning behind what you know, you read Mark from start to finish, with the background that makes each chapter come alive.';
   if (needs.includes('prayer')) {
     key = 'learning-to-pray';
     why = 'Because you asked for help with prayer, your first reading begins with how Jesus teaches us to approach God.';

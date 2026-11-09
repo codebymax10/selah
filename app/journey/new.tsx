@@ -17,7 +17,7 @@ import { useSafeInsets } from '@/lib/useSafeInsets';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import WrapText from '@/components/WrapText';
-import { STARTER_JOURNEYS, type StarterJourney } from '@/constants/StarterJourneys';
+import { BOOK_STARTERS, STARTER_JOURNEYS, TOPICAL_STARTERS, type StarterJourney } from '@/constants/StarterJourneys';
 import { useJourney } from '@/lib/useJourney';
 import { useAuth } from '@/lib/AuthContext';
 import { type Journey } from '@/lib/journey/types';
@@ -25,8 +25,9 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Choose your path — a fine-press catalogue of reading journeys, in the same warm
-// paper and gilt as the reading screen. A featured path, the rest grouped beneath it, a
-// card that opens the custom composer, and the journeys you've already finished.
+// paper and gilt as the reading screen. The book journeys lead (Mark featured,
+// the other books grouped beneath it), then the short topical plans with the
+// custom composer as their last row, then the journeys you've already finished.
 // ─────────────────────────────────────────────────────────────────────────────
 const PAL = {
   light: {
@@ -200,17 +201,26 @@ export default function NewJourneyScreen() {
         {/* Masthead */}
         <WrapText text={'What do you want\nto walk through?'} style={[styles.heading, { color: C.ink }]} />
 
-        {/* The featured path */}
+        {/* Books — read one in order, a chapter a day. The first is featured. */}
+        <SectionLabel label="READ A BOOK" first />
         <HeroStarterCard
-          starter={STARTER_JOURNEYS[0]}
-          onPress={() => onPickStarter(STARTER_JOURNEYS[0].key)}
+          starter={BOOK_STARTERS[0]}
+          onPress={() => onPickStarter(BOOK_STARTERS[0].key)}
         />
+        {BOOK_STARTERS.length > 1 && (
+          <View style={[styles.groupCard, styles.groupAfterHero, { backgroundColor: C.card, borderColor: C.cardBorder, shadowColor: C.shadow }]}>
+            <View style={[styles.cardTopEdge, { backgroundColor: C.cardTopEdge }]} pointerEvents="none" />
+            {BOOK_STARTERS.slice(1).map((s, i) => (
+              <StarterRow key={s.key} starter={s} first={i === 0} onPress={() => onPickStarter(s.key)} />
+            ))}
+          </View>
+        )}
 
-        {/* The rest, grouped — with "shape your own" as the final row */}
-        <SectionLabel label="MORE PATHS" />
+        {/* The short topical plans, with "shape your own" as the final row */}
+        <SectionLabel label="SHORT PLANS" />
         <View style={[styles.groupCard, { backgroundColor: C.card, borderColor: C.cardBorder, shadowColor: C.shadow }]}>
           <View style={[styles.cardTopEdge, { backgroundColor: C.cardTopEdge }]} pointerEvents="none" />
-          {STARTER_JOURNEYS.slice(1).map((s, i) => (
+          {TOPICAL_STARTERS.map((s, i) => (
             <StarterRow key={s.key} starter={s} first={i === 0} onPress={() => onPickStarter(s.key)} />
           ))}
           <CustomPathRow onPress={onCustom} />
@@ -250,7 +260,7 @@ function HeroStarterCard({ starter, onPress }: { starter: StarterJourney; onPres
       <WrapText text={starter.title} style={[styles.heroTitle, { color: C.ink }]} />
       <WrapText text={starter.subtitle} style={[styles.heroSubtitle, { color: C.ink3 }]} />
       <View style={styles.heroFooter}>
-        <Text style={[styles.heroMeta, { color: C.gilt }]}>{starter.days.length} DAYS</Text>
+        <Text style={[styles.heroMeta, { color: C.gilt }]}>{dayCountLabel(starter)}</Text>
         <View style={[styles.heroCta, { backgroundColor: C.ctaFill, borderColor: C.ctaBorder }]}>
           <Text style={[styles.heroCtaText, { color: C.accent }]}>Begin</Text>
           <Ionicons name="arrow-forward" size={14} color={C.accent} />
@@ -278,7 +288,7 @@ function StarterRow({ starter, first, onPress }: { starter: StarterJourney; firs
         <Text style={[styles.rowTitle, { color: C.ink }]} numberOfLines={1}>{starter.title}</Text>
         <Text style={[styles.rowBlurb, { color: C.ink3 }]} numberOfLines={1}>{starter.blurb}</Text>
       </View>
-      <Text style={[styles.rowMeta, { color: C.gilt }]}>{starter.days.length} DAYS</Text>
+      <Text style={[styles.rowMeta, { color: C.gilt }]}>{dayCountLabel(starter)}</Text>
     </Pressable>
   );
 }
@@ -328,10 +338,15 @@ function FinishedRow({ journey, first, onPress }: { journey: Journey; first: boo
   );
 }
 
-function SectionLabel({ label }: { label: string }) {
+// A book reads one chapter a day, so its length is its chapters.
+function dayCountLabel(starter: StarterJourney): string {
+  return starter.format === 'book' ? `${starter.days.length} CHAPTERS` : `${starter.days.length} DAYS`;
+}
+
+function SectionLabel({ label, first = false }: { label: string; first?: boolean }) {
   const C = usePal();
   return (
-    <View style={styles.sectionLabelRow}>
+    <View style={[styles.sectionLabelRow, first && styles.sectionLabelFirst]}>
       <View style={[styles.tick, { backgroundColor: C.gilt }]} />
       <Text style={[styles.sectionLabel, { color: C.gilt }]}>{label}</Text>
     </View>
@@ -355,6 +370,7 @@ const styles = StyleSheet.create({
 
   // Section label (left-aligned eyebrow)
   sectionLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 32, marginBottom: 14 },
+  sectionLabelFirst: { marginTop: 0 },
   tick: { width: 16, height: 1.5, borderRadius: 1 },
   sectionLabel: { fontFamily: 'Newsreader_500Medium', fontSize: 10.5, letterSpacing: 2.4 },
 
@@ -381,6 +397,7 @@ const styles = StyleSheet.create({
     borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 18,
     shadowOpacity: 0.07, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 2,
   },
+  groupAfterHero: { marginTop: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14 },
   rowTitle: { fontFamily: 'Newsreader_500Medium', fontSize: 17, lineHeight: 22, includeFontPadding: false },
   rowBlurb: { fontFamily: 'Newsreader_400Regular', fontSize: 13, lineHeight: 17, marginTop: 2 },

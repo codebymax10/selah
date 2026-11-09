@@ -68,6 +68,13 @@ export type JourneyDay = {
   pause?: string;
   /** The plan's marks on the day's own passage (see JourneyMark). */
   marks?: JourneyMark[];
+  /** Book journeys only (one whole chapter a day, read in order): a one-line
+   *  "previously" that picks up yesterday's thread, absent on Day 1. */
+  recap?: string;
+  /** Book journeys only: the guide's few sentences BEFORE the chapter — who,
+   *  where, what to watch for. On a book day `explanation` is the guide's
+   *  wrap-up AFTER the chapter, and the chapter itself is set on the page. */
+  intro?: string;
   /** Extra passages behind the chapter (hand-picked on starters). */
   readings?: JourneyReading[];
   /** passageReadKey() of every passage the reader has finished in the sheet. */

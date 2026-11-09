@@ -48,7 +48,7 @@ function fixture() {
 test('explicit answers select a bundled first reading without inferring a personal struggle', () => {
   const f = fixture();
   const { recommendFirstReading } = f.h.load('lib/firstReadingRecommendation.ts');
-  assert.equal(recommendFirstReading(profile).starter.key, 'who-is-jesus');
+  assert.equal(recommendFirstReading(profile).starter.key, 'book-mark');
   assert.equal(recommendFirstReading({ ...profile, needs: ['prayer'] }).starter.key, 'learning-to-pray');
   assert.equal(recommendFirstReading({ ...profile, experience: 'some' }).starter.key, 'start-at-beginning');
   assert.equal(recommendFirstReading({ ...profile, reason: 'guidance' }).starter.key, 'living-it-out');

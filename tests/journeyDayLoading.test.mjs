@@ -42,6 +42,8 @@ function fixture({ authored = false } = {}) {
     '@/lib/firstReading': { useFirstReading: () => ({ firstReading: null }), writeFirstReading: async () => {} },
     '@/lib/useJourneyPosition': { useJourneyPosition: () => ({}) },
     '@/components/SelahSpinner': 'Spinner', '@/components/WrapText': 'WrapText',
+    '@/components/journey/BookDayReading': 'BookDayReading',
+    '@/constants/StarterJourneys': { isBookJourney: () => false, bookFinishedLine: () => null },
     '@/modules/liquid-glass': { NativeTabBar: { setVisible: noop } },
     '@/lib/useJourney': { useJourney: () => ({ active, history: [], loading: false,
       markDayComplete: noop, setDayExplanation: save, markDayPassageRead: noop }) },

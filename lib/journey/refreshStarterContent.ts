@@ -13,7 +13,9 @@ import type { Journey, JourneyDay, JourneyState } from './types';
 // interacted with it, preserve that edition so responses and progress never
 // become attached to different Scripture.
 
-const AUTHORED_KEYS = ['theme', 'hook', 'explanation'] as const;
+const AUTHORED_KEYS = ['theme', 'hook', 'explanation', 'recap', 'intro'] as const;
+// Optional authored text: removing it from the catalogue removes the saved copy.
+const OPTIONAL_KEYS: ReadonlySet<string> = new Set(['hook', 'recap', 'intro']);
 
 export function refreshStarterJourney(journey: Journey): Journey {
   if (!journey.starterKey || (journey.starterRefreshVersion ?? 0) >= STARTER_CONTENT_VERSION) return journey;
@@ -55,10 +57,11 @@ export function refreshStarterJourney(journey: Journey): Journey {
     for (const key of AUTHORED_KEYS) {
       const value = s[key];
       if (value == null) {
-        // A hook is optional; removing it from the catalogue must also remove
-        // the saved teaser. Themes and bundled devotionals remain required.
-        if (key === 'hook' && key in next) {
-          delete next.hook;
+        // Hooks and a book day's recap/intro are optional; removing one from
+        // the catalogue must also remove the saved copy. Themes and bundled
+        // devotionals remain required.
+        if (OPTIONAL_KEYS.has(key) && key in next) {
+          delete next[key];
           changed = true;
         }
         continue;

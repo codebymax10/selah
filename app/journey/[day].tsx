@@ -43,6 +43,8 @@ import { dayReference, passageReadKey, type Journey, type JourneyDay, type Journ
 import { consumeJourneyReadingResult, setJourneyReading } from '@/lib/journeyReading';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { GuestLimitError, type ScriptureSourcePayload } from '@/lib/openRouterProxy';
+import BookDayReading from '@/components/journey/BookDayReading';
+import { bookFinishedLine, isBookJourney } from '@/constants/StarterJourneys';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // By Lamplight.
@@ -164,6 +166,17 @@ const palette: Record<'light' | 'dark', Pal> = {
 
 type Verse = { verse: number; text: string };
 
+// The day picker's rows as [from, to) index pairs: one row for a short plan,
+// rows of PICKER_ROW for a long one (a book read a chapter a day).
+const PICKER_ONE_ROW_MAX = 10;
+const PICKER_ROW = 8;
+function pickerRows(count: number): [number, number][] {
+  if (count <= PICKER_ONE_ROW_MAX) return [[0, count]];
+  const rows: [number, number][] = [];
+  for (let from = 0; from < count; from += PICKER_ROW) rows.push([from, Math.min(count, from + PICKER_ROW)]);
+  return rows;
+}
+
 // Line-1 room for the overlaid drop cap comes from real Newsreader glyph metrics
 // (lib/dropCapReserve) — NOT from a runtime onLayout measurement, which on this
 // RN New-Arch build mis-measures custom-font text and made the cap jump around
@@ -203,6 +216,10 @@ export default function JourneyDayScreen() {
 
   const journey = sealedJourney ?? active;
   const day: JourneyDay | undefined = journey?.days[dayIndex];
+  // A book journey (one chapter a day, in order) sets the chapter on the page
+  // between the guide's intro and wrap-up; topical plans keep the devotional +
+  // passage rows below.
+  const bookDay = isBookJourney(journey);
   const isFirstReadingDay = firstReading?.phase === 'reading' && firstReading.journeyId === journey?.id && dayIndex === 0;
   useEffect(() => {
     if (!authHandoff || journeyLoading) return;
@@ -574,6 +591,40 @@ export default function JourneyDayScreen() {
     : [];
   const readDone = day?.readDone ?? [];
 
+  // One READ row: a ring that fills gilt once read, the reference, its note.
+  // Opens the passage in the Bible reader; Done there ticks it.
+  function renderPassageRow(passage: JourneyReading, last: boolean) {
+    const key = passageReadKey(passage);
+    const done = readDone.includes(key);
+    return (
+      <Pressable
+        key={key}
+        onPress={() => openInReader(passage)}
+        style={({ pressed }) => [
+          styles.passageRow,
+          !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: p.giltLine },
+          { opacity: pressed ? 0.6 : 1 },
+        ]}
+      >
+        <View
+          style={[
+            styles.readRing,
+            { borderColor: done ? p.gilt : p.giltSoft, backgroundColor: done ? p.gilt : 'transparent' },
+          ]}
+        >
+          {done ? <Feather name="check" size={11} color={p.bgFlat} /> : null}
+        </View>
+        <View style={styles.passageMeta}>
+          <Text style={[styles.passageRef, { color: p.bone }]}>{dayReference(passage)}</Text>
+          {passage.note ? (
+            <WrapText text={passage.note} style={[styles.passageNote, { color: p.bone3 }]} />
+          ) : null}
+        </View>
+        <Ionicons name="chevron-forward" size={16} color={p.bone4} />
+      </Pressable>
+    );
+  }
+
   function startDifferentJourney() {
     Haptics.selectionAsync();
     Alert.alert(
@@ -744,6 +795,20 @@ export default function JourneyDayScreen() {
           {/* ── The lit opening ── */}
           <WrapText text={day.theme} style={[styles.theme, { color: p.bone }]} />
 
+          {bookDay ? (
+            <>
+              <BookDayReading day={day} translation={translation} scheme={scheme} p={p} />
+              {/* A book day's extra passages, if the guide added any. */}
+              {(day.readings?.length ?? 0) > 0 && (
+                <DaySection p={p} label="GO DEEPER">
+                  <View style={styles.passageList}>
+                    {(day.readings ?? []).map((passage, i, all) => renderPassageRow(passage, i === all.length - 1))}
+                  </View>
+                </DaySection>
+              )}
+            </>
+          ) : (
+          <>
           {/* ── The devotional comes first, followed by its Scripture readings. ── */}
           <View style={styles.chapter}>
             <ExplanationBlock
@@ -769,40 +834,11 @@ export default function JourneyDayScreen() {
               Done there ticks its row — by the reader's own hand, never by scrolling. ── */}
           <DaySection p={p} label="THE PASSAGES">
             <View style={styles.passageList}>
-              {dayPassages.map((passage, i) => {
-                const key = passageReadKey(passage);
-                const done = readDone.includes(key);
-                const last = i === dayPassages.length - 1;
-                return (
-                  <Pressable
-                    key={key}
-                    onPress={() => openInReader(passage)}
-                    style={({ pressed }) => [
-                      styles.passageRow,
-                      !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: p.giltLine },
-                      { opacity: pressed ? 0.6 : 1 },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.readRing,
-                        { borderColor: done ? p.gilt : p.giltSoft, backgroundColor: done ? p.gilt : 'transparent' },
-                      ]}
-                    >
-                      {done ? <Feather name="check" size={11} color={p.bgFlat} /> : null}
-                    </View>
-                    <View style={styles.passageMeta}>
-                      <Text style={[styles.passageRef, { color: p.bone }]}>{dayReference(passage)}</Text>
-                      {passage.note ? (
-                        <WrapText text={passage.note} style={[styles.passageNote, { color: p.bone3 }]} />
-                      ) : null}
-                    </View>
-                    <Ionicons name="chevron-forward" size={16} color={p.bone4} />
-                  </Pressable>
-                );
-              })}
+              {dayPassages.map((passage, i) => renderPassageRow(passage, i === dayPassages.length - 1))}
             </View>
           </DaySection>
+          </>
+          )}
 
           {/* ── Close the day: a gilt-hairline pill echoing the day index. ── */}
           <Pressable
@@ -842,40 +878,48 @@ export default function JourneyDayScreen() {
         ]}
       >
         <WrapText text={journey.title} style={[styles.menuTitle, { color: p.bone }]} maxLines={2} />
-        <View style={styles.daysRow}>
-          <View style={[styles.measureRule, { backgroundColor: p.giltLine }]} pointerEvents="none" />
-          {journey.days.map((d, i) => {
-            const isCurrent = i === dayIndex;
-            const sealed = d.completed;
-            return (
-              <Pressable key={d.index} onPress={() => goToDay(i)} style={styles.dayCell} hitSlop={6}>
-                <View style={styles.dayNumWrap}>
-                  <Text
+        {/* Up to 10 days sit on one rule; a book journey's 16-28 wrap onto rows
+            of 8, each its own rule, every cell the same width. */}
+        {pickerRows(journey.days.length).map(([from, to], row) => (
+          <View
+            key={from}
+            style={[styles.daysRow, row > 0 && styles.daysRowNext, journey.days.length > PICKER_ONE_ROW_MAX && { width: `${((to - from) / PICKER_ROW) * 100}%` }]}
+          >
+            <View style={[styles.measureRule, { backgroundColor: p.giltLine }]} pointerEvents="none" />
+            {journey.days.slice(from, to).map((d, j) => {
+              const i = from + j;
+              const isCurrent = i === dayIndex;
+              const sealed = d.completed;
+              return (
+                <Pressable key={d.index} onPress={() => goToDay(i)} style={styles.dayCell} hitSlop={6}>
+                  <View style={styles.dayNumWrap}>
+                    <Text
+                      style={[
+                        isCurrent ? styles.dayNumCurrent : styles.dayNum,
+                        {
+                          color: isCurrent ? p.gilt : sealed ? p.giltDim : p.bone3,
+                          opacity: isCurrent ? 1 : sealed ? 0.95 : 0.85,
+                        },
+                      ]}
+                    >
+                      {i + 1}
+                    </Text>
+                  </View>
+                  <View
                     style={[
-                      isCurrent ? styles.dayNumCurrent : styles.dayNum,
-                      {
-                        color: isCurrent ? p.gilt : sealed ? p.giltDim : p.bone3,
-                        opacity: isCurrent ? 1 : sealed ? 0.95 : 0.85,
-                      },
+                      styles.node,
+                      isCurrent
+                        ? { backgroundColor: p.gilt, borderColor: p.gilt, transform: [{ scale: 1.5 }] }
+                        : sealed
+                          ? { backgroundColor: p.giltDim, borderColor: p.giltDim }
+                          : { backgroundColor: p.card, borderColor: p.giltSoft },
                     ]}
-                  >
-                    {i + 1}
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.node,
-                    isCurrent
-                      ? { backgroundColor: p.gilt, borderColor: p.gilt, transform: [{ scale: 1.5 }] }
-                      : sealed
-                        ? { backgroundColor: p.giltDim, borderColor: p.giltDim }
-                        : { backgroundColor: p.card, borderColor: p.giltSoft },
-                  ]}
-                />
-              </Pressable>
-            );
-          })}
-        </View>
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
       </Animated.View>
 
       {/* The completion seal — a warm field of light with a solid terracotta
@@ -904,7 +948,7 @@ export default function JourneyDayScreen() {
             </View>
             <Animated.View style={[styles.celTextWrap, sealTextStyle]}>
               <Text style={[styles.celTitle, { color: p.bone, textAlign: 'center' }]}>
-                {completingJourney ? 'Journey complete' : 'Day complete'}
+                {completingJourney ? bookFinishedLine(journey) ?? 'Journey complete' : 'Day complete'}
               </Text>
               <Text style={[styles.celMeta, { color: p.gilt }]} numberOfLines={1}>
                 {completingJourney ? journey.title.toUpperCase() : `DAY ${dayIndex + 1} OF ${journey.days.length}`}
@@ -1025,6 +1069,7 @@ const styles = StyleSheet.create({
 
   // The measure — serif day numerals pinned to a fine rule, each over a node.
   daysRow: { flexDirection: 'row', alignItems: 'flex-start', position: 'relative' },
+  daysRowNext: { marginTop: 12 },
   // the continuous rule runs through every node's center (node center ≈ 37.5px)
   measureRule: { position: 'absolute', left: 4, right: 4, top: 37, height: StyleSheet.hairlineWidth },
   dayCell: { flex: 1, alignItems: 'center' },
