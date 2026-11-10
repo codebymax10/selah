@@ -753,30 +753,46 @@ export default function JourneyDayScreen() {
             <Feather name="chevron-left" size={25} color={p.gilt} />
           </Pressable>
 
-          <Pressable
-            onPress={toggleDayMenu}
-            hitSlop={10}
-            style={({ pressed }) => [
-              styles.dayButton,
-              { borderColor: p.giltSoft, backgroundColor: p.field, opacity: pressed ? 0.62 : 1 },
-            ]}
-          >
-            <Text style={[styles.dayButtonText, { color: p.gilt }]}>
-              {`DAY ${dayIndex + 1} OF ${journey.days.length}`}
-            </Text>
-            {day.completed && <Feather name="check" size={12} color={p.gilt} />}
-            <Animated.View style={dayChevronStyle}>
-              <Feather name="chevron-down" size={13} color={p.gilt} />
-            </Animated.View>
-          </Pressable>
+          {/* A book day just names the day: the reading path is how a reader
+              moves between days and changes journey, so there's no picker and
+              no menu here. Short plans have no path and keep both. */}
+          {bookDay ? (
+            <View style={[styles.dayButton, { borderColor: p.giltSoft, backgroundColor: p.field }]}>
+              <Text style={[styles.dayButtonText, { color: p.gilt }]}>
+                {`DAY ${dayIndex + 1} OF ${journey.days.length}`}
+              </Text>
+              {day.completed && <Feather name="check" size={12} color={p.gilt} />}
+            </View>
+          ) : (
+            <Pressable
+              onPress={toggleDayMenu}
+              hitSlop={10}
+              style={({ pressed }) => [
+                styles.dayButton,
+                { borderColor: p.giltSoft, backgroundColor: p.field, opacity: pressed ? 0.62 : 1 },
+              ]}
+            >
+              <Text style={[styles.dayButtonText, { color: p.gilt }]}>
+                {`DAY ${dayIndex + 1} OF ${journey.days.length}`}
+              </Text>
+              {day.completed && <Feather name="check" size={12} color={p.gilt} />}
+              <Animated.View style={dayChevronStyle}>
+                <Feather name="chevron-down" size={13} color={p.gilt} />
+              </Animated.View>
+            </Pressable>
+          )}
 
-          <Pressable
-            onPress={startDifferentJourney}
-            hitSlop={14}
-            style={({ pressed }) => [styles.chromeBtn, styles.chromeBtnEnd, { opacity: pressed ? 0.4 : 1 }]}
-          >
-            <Feather name="more-horizontal" size={20} color={p.gilt} />
-          </Pressable>
+          {bookDay ? (
+            <View style={[styles.chromeBtn, styles.chromeBtnEnd]} />
+          ) : (
+            <Pressable
+              onPress={startDifferentJourney}
+              hitSlop={14}
+              style={({ pressed }) => [styles.chromeBtn, styles.chromeBtnEnd, { opacity: pressed ? 0.4 : 1 }]}
+            >
+              <Feather name="more-horizontal" size={20} color={p.gilt} />
+            </Pressable>
+          )}
         </View>
       </View>
 
