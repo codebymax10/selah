@@ -7,7 +7,7 @@ import test from 'node:test';
 import './helpers/aliasHooks.mjs';
 
 globalThis.__DEV__ = false;
-const { STARTER_JOURNEYS, buildJourneyFromStarter } = await import('../constants/StarterJourneys.ts');
+const { STARTER_CONTENT_VERSION, STARTER_JOURNEYS, buildJourneyFromStarter } = await import('../constants/StarterJourneys.ts');
 const { refreshStarterContent, refreshStarterJourney } = await import('../lib/journey/refreshStarterContent.ts');
 const { mergeJourneyStates } = await import('../lib/journeySyncHelpers.ts');
 
@@ -63,11 +63,11 @@ test('custom journeys and reshaped starters are left alone', () => {
 
   const reshaped = stale();
   reshaped.days = reshaped.days.slice(0, 5);
-  assert.deepEqual(refreshStarterJourney(reshaped), { ...reshaped, starterRefreshVersion: 1 });
+  assert.deepEqual(refreshStarterJourney(reshaped), { ...reshaped, starterRefreshVersion: STARTER_CONTENT_VERSION });
 
   const moved = stale();
   moved.days[2] = { ...moved.days[2], chapter: 9 };
-  assert.deepEqual(refreshStarterJourney(moved), { ...moved, starterRefreshVersion: 1 });
+  assert.deepEqual(refreshStarterJourney(moved), { ...moved, starterRefreshVersion: STARTER_CONTENT_VERSION });
 });
 
 test('an untouched previous reading path receives the complete new edition', () => {
@@ -115,12 +115,12 @@ test('every kind of reader activity preserves a previous reading path', () => {
     const journey = legacyJourney();
     journey.days[0].chapter = 3;
     Object.assign(journey.days[1], activity);
-    assert.deepEqual(refreshStarterJourney(journey), { ...journey, starterRefreshVersion: 1 });
+    assert.deepEqual(refreshStarterJourney(journey), { ...journey, starterRefreshVersion: STARTER_CONTENT_VERSION });
   }
   const finished = legacyJourney();
   finished.days[0].chapter = 3;
   finished.completedAt = 100;
-  assert.deepEqual(refreshStarterJourney(finished), { ...finished, starterRefreshVersion: 1 });
+  assert.deepEqual(refreshStarterJourney(finished), { ...finished, starterRefreshVersion: STARTER_CONTENT_VERSION });
 });
 
 test('title-only editorial changes are refreshed and then stable', () => {

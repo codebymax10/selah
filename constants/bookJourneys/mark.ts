@@ -14,47 +14,50 @@ export const MARK_JOURNEY: StarterJourney = {
   finishedLine: 'You read Mark',
   days: [
     {
-      theme: 'Right Away',
-      hook: 'Why Mark skips the Christmas story and starts at a sprint',
+      theme: 'The Heavens Torn Open',
+      hook: 'The sky tears open over the Jordan, and Jesus touches a man no one would go near',
       bookId: 'mark', bookName: 'Mark', chapter: 1, verseStart: 1,
-      intro: `Mark is the shortest of the four accounts of Jesus’ life, and probably the first one written. Early Christian writers said Mark wrote down what Peter remembered, and Peter is one of the fishermen you’re about to meet.
+      intro: `Mark is the shortest account of Jesus’ life, and probably the first one written. The early church said Mark set down what Peter preached, and you meet Peter here, still called Simon, casting a net into the Sea of Galilee.
 
-It moves fast. No Christmas story, no family tree. Watch for Mark’s favorite word, the Greek for immediately. He uses it more than forty times, and your translation might say at once, right away or instantly.`,
+There is no birth story. Mark opens with Isaiah’s promise of a voice in the wilderness, clearing a road for the Lord. In Isaiah the one on that road is God himself, coming home to his people, and Mark puts Jesus on it.`,
       marks: [
-        { verse: 10, phrase: 'splitting apart|torn open|opened', note: 'Mark’s word is torn. He uses it once more, near the end of the book' },
-        { verse: 17, phrase: 'fish for people|fishers of men', note: 'They had nets in their hands. He calls them in the language of the job they already had' },
-        { verse: 41, phrase: 'touched him|touched the man', note: 'Touching a leper made you unclean too. Here it works the other way round' },
-        { verse: 45, phrase: 'couldn’t publicly enter|could no longer enter|could no more openly enter', note: 'Now Jesus is the one kept outside town, where the leper used to live' },
+        { verse: 6, phrase: 'leather belt|girdle of a skin', note: 'Elijah the prophet dressed like this, and the Old Testament ends with God’s promise to send Elijah back' },
+        { verse: 10, phrase: 'splitting apart|torn open|opened', note: 'Mark uses this word only once more, when the temple curtain rips in two as Jesus dies' },
+        { verse: 15, phrase: 'Kingdom of God', note: 'The kingdom of God means God himself ruling as king. The prophets promised it, and Jesus says it is near' },
+        { verse: 17, phrase: 'Come, follow me|Come ye after me', note: 'Students usually asked to follow a rabbi, but Jesus picks these men himself, in the middle of a working day' },
+        { verse: 32, phrase: 'after sunset|when the sun did set', note: 'The Sabbath ended at sunset. Carrying the sick counted as work, so the town waited until it was over' },
       ],
-      explanation: `That was the first few weeks of Jesus’ work, and Mark tells it in a rush. A wild man in the desert. A voice from heaven. Four fishermen walking off the job. Then one long day in Capernaum, where Jesus teaches without quoting anyone, gives orders to an evil spirit, and has the whole town at the door by sunset.
+      explanation: `Centuries earlier, Isaiah had prayed that God would tear open the heavens and come down. Matthew and Luke say the sky opened at Jesus’ baptism, but Mark’s word means torn, the same picture as that old prayer. God has come down, and the voice from heaven calls Jesus his dearly loved Son.
 
-Look at the last scene again. A man with leprosy had to live outside town and shout a warning so nobody came near him. Jesus touches him anyway, and he’s clean. But by the end of the chapter the crowds are so big that Jesus can’t walk into a town anymore. The man gets his life back, and Jesus ends up in the lonely places where the man used to be. Mark doesn’t explain it. He just lets you notice the swap. It won’t be the last one.
+In the last scene a man with leprosy kneels in front of him. The law made people like him live outside town and shout a warning so nobody came near. He has no doubt that Jesus can heal him, only whether Jesus wants to, and plenty of people feel that way about God. Jesus answers with his hand before his words, and the touch that should have made Jesus unclean makes the man clean.
 
-So far everyone wants something from Jesus, and he keeps giving it. What you haven’t met yet is anyone who’s angry about it. That changes tomorrow, in a crowded house in Capernaum, when four friends dig through a roof.`,
+Jesus told the man to keep quiet, but he spreads the news everywhere, and Jesus can no longer go openly into a town, so he stays out in the countryside where the leper used to live. Mark shows a trade like this again at the end, when the prisoner Barabbas goes free and Jesus is led out to be crucified.
+
+When Jesus comes back to Capernaum, the house fills to the door and four men dig through the roof to reach him. For the first time, someone in the room is offended by what he says.`,
     },
     {
-      theme: 'Who Does He Think He Is?',
-      hook: 'The four arguments that turned the religious leaders against Jesus',
+      theme: 'Who Can Forgive Sins?',
+      hook: 'A man is lowered through a roof, and Jesus forgives his sins before he heals him',
       bookId: 'mark', bookName: 'Mark', chapter: 2, verseStart: 1,
-      recap: 'Yesterday, Jesus touched a man with leprosy and got so famous he couldn’t walk into a town.',
-      intro: `So far everybody loves him. Today the religious teachers turn up, and over four short scenes they go from uneasy to openly hostile.
+      recap: 'Yesterday Jesus touched a man with leprosy, and the crowds grew so large he had to stay out in the countryside.',
+      intro: `Jesus is back home in Capernaum, probably in Peter’s house. This time teachers of the law are in the crowd (the King James calls them scribes). They were the Scripture experts of their day, and many were Pharisees, a devout movement that tried to keep God’s law in every part of life.
 
-Each scene is an argument, and in each one Jesus says something about himself that no ordinary teacher would dare to say. Keep an eye on who asks the questions, and on who ends up eating dinner with him.`,
+In each of the chapter’s four scenes somebody objects to what Jesus or his followers are doing, and each time Jesus answers by saying who he is.`,
       marks: [
-        { verse: 4, phrase: 'dug a hole through the roof|made an opening in the roof|uncovered the roof', note: 'Roofs were beams, branches and packed mud. They really did dig through it while he was talking' },
-        { verse: 7, phrase: 'Only God can forgive sins|forgive sins but God', note: 'They’re right about that. Which is exactly why what Jesus just said is so shocking' },
-        { verse: 14, phrase: 'tax collector’s booth|receipt of custom', note: 'Levi collected tolls for Herod’s government. To his neighbors he was a collaborator and a cheat' },
-        { verse: 27, phrase: 'Sabbath was made', note: 'The day of rest was meant as a gift. It had become a way to measure who was good enough' },
+        { verse: 4, phrase: 'dug a hole through the roof|made an opening in the roof|uncovered the roof', note: 'Roofs were wooden beams covered with branches and packed mud. They dug through while Jesus was still teaching below' },
+        { verse: 7, phrase: 'blasphemy|blaspheming|blasphemies', note: 'Blasphemy meant insulting God, and the law punished it by death. It is the charge that condemns Jesus at his trial' },
+        { verse: 14, phrase: 'tax collector’s booth|receipt of custom', note: 'Levi collected tolls for Herod Antipas, who ruled Galilee for Rome. Most Jews saw men like him as traitors and cheats' },
+        { verse: 23, phrase: 'heads of grain|ears of corn', note: 'Moses’ law let anyone pick grain by hand from a neighbor’s field. On the Sabbath it counted as harvesting' },
       ],
-      explanation: `The teachers in that house weren’t being petty. They knew their Bible. If someone wrongs you, you can forgive them. But only God can forgive a person’s sins against God. So when Jesus looks at a paralyzed stranger and says your sins are forgiven, they hear one of two things. Either he’s claiming to be God, or he’s insulting God. Mark wants you to feel that choice too. Then Jesus heals the man, so they can see he has the authority he claimed.
+      explanation: `The teachers had a point. You can forgive someone who wrongs you, but sin is a wrong against God, and only God can forgive it. When Jesus tells a paralyzed stranger his sins are forgiven, he is either speaking with God’s authority or insulting God, and they assume it’s an insult. Anyone can say sins are forgiven, since nobody can check, so Jesus does something they can check. The man picks up his mat and walks out.
 
-He calls himself the Son of Man. It’s his favorite name for himself, and he takes it from the prophet Daniel, who saw a figure that God hands all authority to. It sounds modest. It isn’t.
+Jesus calls himself the Son of Man. It can mean simply a human being, but the prophet Daniel saw one like a son of man receive authority over every nation. Daniel saw it in heaven, and Jesus claims that authority on earth.
 
-Then he eats with tax collectors, lets his friends skip a religious fast, and lets them pick grain on the day of rest. Every time, he’s doing what only God should be able to do: deciding what God’s rules are for.
+At Levi’s house he eats with tax collectors and known sinners, and sharing a meal meant accepting someone. He tells his critics that doctors are for the sick, and he came to call sinners.
 
-If you’ve ever assumed you’d have to clean up before Jesus would want you at his table, notice who was already sitting there.
+Asked about fasting, he calls himself the bridegroom, and in the prophets Israel’s bridegroom is God. A day will come, he says, when the groom is taken away, the first hint in Mark that he will die. And after reminding them the Sabbath was made for people, he says the Son of Man is Lord even of the Sabbath, the day God called his own.
 
-Tomorrow it’s the day of rest again. There’s a man with a crippled hand in the synagogue, and Jesus’ critics are watching to see what he’ll do.`,
+Chapter three opens on another Sabbath, in a synagogue where a man has a shriveled hand, and before that day is over the Pharisees are plotting with Herod’s supporters to kill Jesus.`,
     },
   ],
 };

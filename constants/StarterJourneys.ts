@@ -4,7 +4,7 @@ import type { OnboardingProfile } from '@/lib/useOnboardingProfile';
 import { BOOK_JOURNEYS } from '@/constants/bookJourneys/index';
 
 // Bump whenever authored starter content changes; saved plans are checked once per version.
-export const STARTER_CONTENT_VERSION = 1;
+export const STARTER_CONTENT_VERSION = 2;
 
 // A single pre-authored day. Mirrors the readable fields of JourneyDay plus the
 // hand-written teaching content; runtime fields (index/completed/reflection) are
