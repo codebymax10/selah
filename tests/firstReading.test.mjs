@@ -45,14 +45,20 @@ function fixture() {
   };
 }
 
-test('explicit answers select a bundled first reading without inferring a personal struggle', () => {
+test('every reader starts on the reading path at Mark; only the why follows their answers', () => {
   const f = fixture();
   const { recommendFirstReading } = f.h.load('lib/firstReadingRecommendation.ts');
-  assert.equal(recommendFirstReading(profile).starter.key, 'book-mark');
-  assert.equal(recommendFirstReading({ ...profile, needs: ['prayer'] }).starter.key, 'learning-to-pray');
-  assert.equal(recommendFirstReading({ ...profile, experience: 'some' }).starter.key, 'start-at-beginning');
-  assert.equal(recommendFirstReading({ ...profile, reason: 'guidance' }).starter.key, 'living-it-out');
-  assert.equal(recommendFirstReading({ ...profile, reason: 'closer', experience: 'regularly' }).starter.key, 'gods-love');
+  const answers = [
+    profile,
+    { ...profile, needs: ['prayer'] },
+    { ...profile, experience: 'some' },
+    { ...profile, reason: 'guidance' },
+    { ...profile, reason: 'closer', experience: 'regularly' },
+  ];
+  for (const a of answers) assert.equal(recommendFirstReading(a).starter.key, 'book-mark');
+  const whys = ['new', 'some', 'regularly'].map(experience => recommendFirstReading({ ...profile, experience }).why);
+  assert.equal(new Set(whys).size, 3);
+  assert.ok(whys.every(w => w.startsWith('Because you')));
 });
 
 test('gate keeps authentication first and opens the saved reading without a Home detour', () => {
