@@ -16,7 +16,7 @@ test('a new reader starts at Mark 1, with the rest of the road ahead', () => {
   assert.equal(view.restingUntilTomorrow, false);
   assert.equal(node(view, 'mark:1').state, 'current');
   assert.equal(node(view, 'mark:2').state, 'locked');
-  assert.equal(node(view, 'mark:part:0').reached, true);
+  assert.equal(node(view, 'mark:part:0'), undefined);
   assert.equal(node(view, 'mark:4:quiz').state, 'locked');
   assert.equal(node(view, 'mark:milestone').state, 'locked');
   assert.equal(view.sections[0].state, 'current');

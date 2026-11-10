@@ -104,7 +104,6 @@ type Pal = {
   openFill: readonly [string, string];
   openShadowOpacity: number;
   roadAhead: string;
-  partRuleOn: string;
   lampGrad: readonly [string, string, string];
   lampSheen: string;
   lampSheenClear: string;
@@ -164,7 +163,6 @@ const palette: Record<'light' | 'dark', Pal> = {
     openFill: ['#FFFDF8', '#F9F0E1'],
     openShadowOpacity: 0.10,
     roadAhead: 'rgba(158, 98, 42, 0.45)',
-    partRuleOn: 'rgba(168, 102, 42, 0.45)',
     lampGrad: ['#D98B56', '#C2703F', '#A85A30'],
     lampSheen: 'rgba(255, 236, 214, 0.20)',
     lampSheenClear: 'rgba(255, 236, 214, 0)',
@@ -226,7 +224,6 @@ const palette: Record<'light' | 'dark', Pal> = {
     openFill: ['#23201C', '#1A1816'],
     openShadowOpacity: 0.40,
     roadAhead: 'rgba(232, 191, 130, 0.26)',
-    partRuleOn: 'rgba(232, 191, 130, 0.45)',
     lampGrad: ['#ECA86F', '#D98D55', '#C7773F'],
     lampSheen: 'rgba(255, 236, 214, 0.26)',
     lampSheenClear: 'rgba(255, 236, 214, 0)',
@@ -263,15 +260,12 @@ const CURRENT = 80;
 const HALO = 100; // the static ring around the lamp; the road stops at it
 const SPECIAL = 38; // the lozenge's side; it stands ~54 tall when turned
 const SPECIAL_H = 54;
-const PART_H = 48;
+const PART_H = 28; // one line of caps; the road breaks ±20pt around it
 const MILESTONE = 88;
 const MILESTONE_INSET = 5;
 const LABEL_H = 26; // room under a diamond or milestone for its one line
 const GAP = 30; // clear space between neighbouring stops
 const SEGMENT_TOP = 40;
-// A book that opens on a part sign sets it closer under the title page, so
-// no loose stub of road hangs between the subtitle and the sign.
-const FIRST_PART_TOP = 20;
 const SEGMENT_BOTTOM = 24;
 const PLATE_TOP = 32; // air above each title page; the road runs through it
 // Where the road's tail ends inside the next title page: on its ornament's
@@ -286,6 +280,7 @@ const CARD_AIR_BELOW = 36; // the card's pointer + clean air down to the lamp
 const CALLOUT_GUESS = 230; // today's card height until it is measured
 const GLOW_R = 200;
 const TODAY_AT = 0.58; // where today's lamp sits in the viewport, top to bottom
+const TOP_FIT = 0.8; // a lamp this high on the opening screen opens at the top
 const POINTER = 16; // today's card pointer, a turned square centred on its edge
 const POINTER_BOX = 24; // the clip it hangs in (its turned width is ~22.6)
 const MILESTONE_GLOW_R = 120;
@@ -328,7 +323,7 @@ function layoutSection(
   view.nodes.forEach((node, i) => {
     const h = nodeHeight(node);
     if (i === 0) {
-      y = (node.kind === 'part' ? FIRST_PART_TOP : SEGMENT_TOP) + h / 2;
+      y = SEGMENT_TOP + h / 2;
     } else {
       const prev = placed[i - 1];
       y += prev.h / 2 + (hasLabel(prev.node) ? LABEL_H : 0) + GAP + h / 2;
@@ -396,13 +391,14 @@ export default function ReadingPathScreen() {
   const calloutRoom = calloutH ?? CALLOUT_GUESS;
 
   const road: ReadingPathView = useMemo(() => buildReadingPath(active, history), [active, history]);
-  // Each run of road (a book without parts, or one part) bulges the other way
-  // from the run before it, across book boundaries too.
+  // Each run of road (a book's opening stretch, or one later part) bulges the
+  // other way from the run before it, across book boundaries too. A book's
+  // first stretch has no sign (its title page names it), so it is the 1.
   const layouts = useMemo(() => {
     let runs = 0;
     return road.sections.map(s => {
       const startDir = runs % 2 === 0 ? 1 : -1;
-      runs += Math.max(1, s.nodes.filter(n => n.kind === 'part').length);
+      runs += 1 + s.nodes.filter(n => n.kind === 'part').length;
       return layoutSection(s, width, calloutRoom, startDir);
     });
   }, [road, width, calloutRoom]);
@@ -443,6 +439,11 @@ export default function ReadingPathScreen() {
   // Wait for the saved journey too: on a cold start the road first renders with
   // no plan loaded (today = Mark 1), and jumping then would strand the reader
   // at the top once the real plan arrives.
+  // When today's lamp already sits within the top 80% of the opening screen
+  // (Days 1–2), stay at the top: the reader sees the book's title page and
+  // today together. Later days scroll so the lamp sits at TODAY_AT.
+  const todayOffset = (absY: number) =>
+    absY <= viewportH * TOP_FIT ? 0 : Math.max(0, absY - viewportH * TODAY_AT);
   if (
     !didInitialScroll.current &&
     !loading &&
@@ -451,7 +452,7 @@ export default function ReadingPathScreen() {
     measured >= road.sections.length
   ) {
     didInitialScroll.current = true;
-    const target = Math.max(0, currentAbsY - viewportH * TODAY_AT);
+    const target = todayOffset(currentAbsY);
     requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: target, animated: false }));
   }
 
@@ -477,7 +478,7 @@ export default function ReadingPathScreen() {
   function jumpToToday() {
     if (currentAbsY == null) return;
     Haptics.selectionAsync();
-    scrollRef.current?.scrollTo({ y: Math.max(0, currentAbsY - viewportH * TODAY_AT), animated: true });
+    scrollRef.current?.scrollTo({ y: todayOffset(currentAbsY), animated: true });
   }
 
   function leave() {
@@ -627,7 +628,7 @@ export default function ReadingPathScreen() {
               measured from the same origin (the top of the road). */}
           {road.sections.flatMap((s, i) => [
             <View key={`${s.section.key}:plate`} onLayout={onHeaderLayout(s.section.key)}>
-              <BookPlate view={s} p={p} />
+              <BookPlate view={s} p={p} first={i === 0} />
             </View>,
             <View key={`${s.section.key}:road`} onLayout={onSegmentLayout(s.section.key)}>
               <Segment
@@ -788,26 +789,25 @@ export default function ReadingPathScreen() {
 // ── A book's opening: a title page printed straight on the paper, no box
 // (only today's card stands high). The road arrives at the ornament's lozenge,
 // filled once the book is reached, then breaks for the type. ──────────────
-function BookPlate({ view, p }: { view: PathSectionView; p: Pal }) {
-  const { section, state, chaptersDone, chapterCount } = view;
-  const written = section.starterKey != null;
-  const eyebrow = state === 'done'
-    ? 'FINISHED'
-    : state === 'current'
-      ? `${chaptersDone} OF ${chapterCount} CHAPTERS READ`
-      : written
-        ? `${chapterCount} CHAPTERS`
-        : `COMING UP · ${chapterCount} CHAPTERS`;
+function BookPlate({ view, p, first }: { view: PathSectionView; p: Pal; first: boolean }) {
+  const { section, state } = view;
   const reached = state === 'done' || state === 'current';
   return (
     <View style={styles.plateZone}>
-      <View style={styles.plateOrn}>
-        <View style={[styles.plateOrnRule, { backgroundColor: p.giltSoft }]} />
-        <View style={[styles.plateOrnLozenge, { borderColor: p.gilt }, reached && { backgroundColor: p.gilt }]} />
-        <View style={[styles.plateOrnRule, { backgroundColor: p.giltSoft }]} />
-      </View>
-      <Text style={[styles.eyebrow, styles.plateEyebrow, { color: p.gilt }]} numberOfLines={1}>{eyebrow}</Text>
-      <WrapText text={section.title} style={[styles.plateTitle, { color: p.ink }]} maxLines={2} />
+      {/* The first book opens under the top bar with nothing to land on it;
+          every later title page keeps the ornament the road arrives at. */}
+      {!first && (
+        <View style={styles.plateOrn}>
+          <View style={[styles.plateOrnRule, { backgroundColor: p.giltSoft }]} />
+          <View style={[styles.plateOrnLozenge, { borderColor: p.gilt }, reached && { backgroundColor: p.gilt }]} />
+          <View style={[styles.plateOrnRule, { backgroundColor: p.giltSoft }]} />
+        </View>
+      )}
+      <WrapText
+        text={section.title}
+        style={[styles.plateTitle, { color: p.ink }, first && { marginTop: 0 }]}
+        maxLines={2}
+      />
       <WrapText text={section.subtitle} style={[styles.plateSubtitle, { color: p.ink3 }]} maxLines={2} />
     </View>
   );
@@ -869,12 +869,7 @@ function Segment({
   const gaps: { x: number; y: number; w: number; h: number }[] = [];
   placed.forEach((pl, i) => {
     if (pl.node.kind === 'part') {
-      if (i === 0) {
-        // A book that opens on a part: the road starts below the sign.
-        gaps.push({ x: center - 20, y: 0, w: 40, h: pl.y + PART_H / 2 + 6 });
-      } else {
-        gaps.push({ x: center - 20, y: pl.y - PART_H / 2 - 6, w: 40, h: PART_H + 12 });
-      }
+      gaps.push({ x: center - 20, y: pl.y - PART_H / 2 - 6, w: 40, h: PART_H + 12 });
     } else if (pl.node.kind === 'quiz' || pl.node.kind === 'detour') {
       // From the diamond's centre: its rounded tip sits above SPECIAL_H / 2,
       // and its hole (or its opaque fill, once done) covers the road inside.
@@ -1037,20 +1032,13 @@ function RoadStop({
 }) {
   const { node, x, y } = placed;
 
-  // A station sign: it never dims. Only the stops and the road carry state.
+  // A station sign: one line of gilt caps, like a milestone's label. It never
+  // dims; only the stops and the road carry state.
   if (node.kind === 'part') {
     return (
       <View style={[styles.partRow, { top: y - PART_H / 2, height: PART_H }]} pointerEvents="none">
-        <View style={styles.partLine}>
-          <View style={[styles.partRule, { backgroundColor: p.partRuleOn }]} />
-          <Text style={[styles.eyebrow, { color: p.gilt }]}>PART {node.number}</Text>
-          <View style={[styles.partRule, { backgroundColor: p.partRuleOn }]} />
-        </View>
-        <Text
-          style={[styles.partTitle, { color: p.ink2, maxWidth: width - 64 }]}
-          numberOfLines={1}
-        >
-          {node.title}
+        <Text style={[styles.eyebrow, { color: p.gilt, maxWidth: width - 64 }]} numberOfLines={1}>
+          {node.title.toUpperCase()}
         </Text>
       </View>
     );
@@ -1499,14 +1487,13 @@ const styles = StyleSheet.create({
   plateOrn: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 14 },
   plateOrnRule: { width: 48, height: StyleSheet.hairlineWidth },
   plateOrnLozenge: { width: 8, height: 8, borderWidth: 1, transform: [{ rotate: '45deg' }] },
-  plateEyebrow: { marginTop: 16 },
   plateTitle: {
     fontFamily: 'Newsreader_300Light',
     fontSize: 34,
     lineHeight: 40,
     letterSpacing: -0.6,
     textAlign: 'center',
-    marginTop: 8,
+    marginTop: 14,
     alignSelf: 'stretch',
   },
   plateSubtitle: {
@@ -1523,16 +1510,6 @@ const styles = StyleSheet.create({
 
   // Part headings: a station sign the road passes through
   partRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
-  partLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  partRule: { width: 22, height: StyleSheet.hairlineWidth },
-  partTitle: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 17,
-    lineHeight: 22,
-    marginTop: 4,
-    textAlign: 'center',
-    includeFontPadding: false,
-  },
 
   // Seals
   seal: {

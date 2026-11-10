@@ -96,7 +96,8 @@ export function buildReadingPath(active: Journey | null, history: Journey[], now
     const isCurrentSection = current?.sectionKey === section.key;
     chapters.forEach(({ chapter, dayIndex, done, theme, hook }) => {
       const partIndex = section.parts.findIndex(p => p.fromChapter === chapter);
-      if (partIndex >= 0 && section.parts.length > 1) {
+      // The book's title page names its first stretch; signs mark later turns.
+      if (partIndex > 0) {
         nodes.push({
           kind: 'part',
           key: `${section.key}:part:${partIndex}`,
