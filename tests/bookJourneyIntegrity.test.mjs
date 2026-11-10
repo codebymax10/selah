@@ -49,8 +49,8 @@ test('every book day carries its guide text in shape', () => {
       assert.ok(d.hook && d.hook.length >= 10 && d.hook.length <= 90 && !NO_QUOTES_OR_REFS.test(d.hook), `${at} hook`);
       if (i === 0) assert.equal(d.recap, undefined, `${at} has no yesterday`);
       else assert.ok(d.recap && d.recap.length >= 10 && d.recap.length <= 160, `${at} recap`);
-      assert.ok(d.intro && words(d.intro) >= 30 && words(d.intro) <= 130, `${at} intro is ${words(d.intro ?? '')} words`);
-      assert.ok(d.explanation && words(d.explanation) >= 140 && words(d.explanation) <= 250, `${at} wrap-up is ${words(d.explanation ?? '')} words`);
+      assert.ok(d.intro && words(d.intro) >= 30 && words(d.intro) <= 100, `${at} intro is ${words(d.intro ?? '')} words`);
+      assert.ok(d.explanation && words(d.explanation) >= 90 && words(d.explanation) <= 170, `${at} wrap-up is ${words(d.explanation ?? '')} words`);
       assert.ok(!/\btry (this|it)\b|\btoday,? (try|ask|take)\b/i.test(d.explanation), `${at} wrap-up ends in homework`);
       const marks = d.marks ?? [];
       assert.ok(marks.length >= 2 && marks.length <= 5, `${at} has ${marks.length} marks`);

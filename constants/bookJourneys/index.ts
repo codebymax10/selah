@@ -11,25 +11,31 @@ import { MARK_JOURNEY } from '@/constants/bookJourneys/mark';
 // - hook: 10-90 chars, no quotation marks, no n:n references. A concrete scene
 //   from THIS chapter (Home card + morning notification).
 // - recap (Day 2 on): one plain sentence about what happened yesterday.
-// - intro: 40-120 words. Day 1 welcomes the reader to the plan: what the book
-//   is, who wrote it, why it's a good one to read, how the days work. Later
-//   days start like a friend picking up again ("Welcome back") and give the
-//   one or two bits of background the chapter needs (who these people are,
-//   where we are). Never a summary of what happens.
+// - intro: 40-90 words. Day 1 welcomes the reader to the journey: what the
+//   book is, who wrote it, how the days work. Later days pick up like a
+//   friend (vary the greeting, or skip it) and give the one or two bits of
+//   background the chapter needs (who these people are, where we are). Never
+//   a summary of what happens.
 // - marks: 2-5 per chapter. `phrase` is a short exact phrase from the verse;
 //   list each translation's wording with "|" (NLT first, then NIV, then KJV),
 //   checked against all three texts. `note`: one line, up to 120 chars, no
 //   quotes or n:n references. One simple fact a beginner couldn't know,
 //   explained in everyday words (say who Elijah was, what the Sabbath is).
-// - explanation (the wrap-up): 150-250 words, blank-line paragraphs. Talk
-//   with the reader about what they just read: what happened in plain words,
-//   the moment you'd slow down on and why it matters, then a short warm send-
-//   off toward tomorrow's chapter. No homework, no "try this today".
+// - explanation (the wrap-up): 100-150 words, blank-line paragraphs. NEVER
+//   retell the chapter; they read it a minute ago. Do three things: (1) the
+//   one thing they'd probably miss, background or an insight that makes the
+//   chapter click; (2) the road's thread when it shows up (the secret, Peter,
+//   "who is this?"); (3) one closing line about tomorrow. No homework, no
+//   "what about you", no life lesson.
 //
-// Voice: a warm friend who knows the Bible well, guiding someone who has
-// never read it. First person is good ("I", "we", "the part I love most").
-// Simple words, short paragraphs, and enough explanation that a total
-// beginner always knows what's going on. Personal and kind, never preachy.
+// Voice (approved Nov 10): an older mentor who is also a good teacher,
+// reading the Bible with you. Smooth, flowing, full sentences that are a
+// pleasure to read; calm and kind; always clear about what happened and why
+// it matters. "I" and "we" are fine ("the moment worth slowing down on").
+// REJECTED: choppy dramatic one-liners ("Well." "Not yet."), clever writerly
+// lines, rhetorical-question chains, made-up personal memories, stock church
+// words (encounter, lean in, unpack, season, "a powerful reminder"), and any
+// wrap-up that summarises the chapter. Personal and kind, never preachy.
 // Accurate and fair to the Jewish setting (the Pharisees were devout people,
 // not villains). Skip scholarly references a beginner can't follow (other
 // Gospels' wording, obscure prophets); mention an Old Testament link only if

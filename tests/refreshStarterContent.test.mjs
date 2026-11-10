@@ -183,3 +183,25 @@ test('merging an unstamped old device invalidates the refresh stamp', () => {
   assert.deepEqual(checked.active.days[0].reflection.answers, ['mine']);
   assert.equal(refreshStarterContent(checked), checked);
 });
+
+test('a book plan started before more days were written gains the new days, keeping progress', () => {
+  const mark = STARTER_JOURNEYS.find(s => s.key === 'book-mark');
+  const journey = buildJourneyFromStarter('book-mark', 'NLT', null);
+  delete journey.starterRefreshVersion;
+  journey.days = journey.days.slice(0, 2);
+  journey.days[0] = { ...journey.days[0], completed: true, completedAt: 1000, explanation: 'old text' };
+  const fresh = refreshStarterJourney(journey);
+  assert.equal(fresh.days.length, mark.days.length);
+  assert.equal(fresh.days[0].completed, true);
+  assert.equal(fresh.days[0].completedAt, 1000);
+  assert.equal(fresh.days[0].explanation, mark.days[0].explanation);
+  fresh.days.slice(2).forEach((day, k) => {
+    assert.equal(day.index, k + 2);
+    assert.equal(day.completed, false);
+    assert.equal(day.chapter, mark.days[k + 2].chapter);
+    assert.deepEqual(day.marks, mark.days[k + 2].marks);
+  });
+  // A finished plan stays as it was read.
+  const finished = { ...journey, completedAt: 2000 };
+  assert.equal(refreshStarterJourney(finished).days.length, 2);
+});

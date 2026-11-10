@@ -21,7 +21,13 @@ export function refreshStarterJourney(journey: Journey): Journey {
   if (!journey.starterKey || (journey.starterRefreshVersion ?? 0) >= STARTER_CONTENT_VERSION) return journey;
   const checked = { ...journey, starterRefreshVersion: STARTER_CONTENT_VERSION };
   const starter = STARTER_JOURNEYS.find(s => s.key === journey.starterKey);
-  if (!starter || starter.days.length !== journey.days.length) return checked;
+  if (!starter) return checked;
+  // A book journey is written in instalments: when the catalogue gains days,
+  // an unfinished plan whose days match the catalogue's first ones gains the
+  // new days too, so a reader mid-book never hits a dead end.
+  const grows = starter.format === 'book' && journey.completedAt == null &&
+    starter.days.length > journey.days.length;
+  if (starter.days.length !== journey.days.length && !grows) return checked;
   const samePassages = journey.days.every((day, i) => {
     const s = starter.days[i];
     return s.bookId === day.bookId && s.chapter === day.chapter &&
@@ -91,12 +97,28 @@ export function refreshStarterJourney(journey: Journey): Journey {
     }
     return changed ? next : day;
   });
-  if (!changed) return checked;
+  const added: JourneyDay[] = starter.days.slice(journey.days.length).map((d, k) => ({
+    theme: d.theme,
+    hook: d.hook,
+    bookId: d.bookId,
+    bookName: d.bookName,
+    chapter: d.chapter,
+    verseStart: d.verseStart,
+    verseEnd: d.verseEnd,
+    explanation: d.explanation,
+    ...(d.recap ? { recap: d.recap } : {}),
+    ...(d.intro ? { intro: d.intro } : {}),
+    ...(d.marks ? { marks: d.marks.map(m => ({ ...m })) } : {}),
+    ...(d.readings ? { readings: d.readings.map(r => ({ ...r })) } : {}),
+    index: journey.days.length + k,
+    completed: false,
+  }));
+  if (!changed && added.length === 0) return checked;
   return {
     ...checked,
     title: starter.title,
     subtitle: starter.subtitle,
-    days,
+    days: added.length ? [...days, ...added] : days,
   };
 }
 
