@@ -25,10 +25,6 @@ export default function BookDayReading({
 }) {
   return (
     <View>
-      {day.recap ? (
-        <WrapText text={day.recap} style={[styles.recap, { color: p.bone3 }]} />
-      ) : null}
-
       {day.intro ? (
         <WrapText text={day.intro} style={[styles.prose, { color: p.bone }]} />
       ) : null}
@@ -47,14 +43,6 @@ export default function BookDayReading({
 }
 
 const styles = StyleSheet.create({
-  recap: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 15.5,
-    lineHeight: 23,
-    textAlign: 'center',
-    marginTop: 14,
-    marginHorizontal: 8,
-  },
   prose: { fontFamily: 'Newsreader_400Regular', fontSize: 17.5, lineHeight: 29, marginTop: 22 },
   wrapUp: { marginTop: 0 },
   section: { marginTop: 30 },

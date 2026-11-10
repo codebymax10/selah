@@ -47,8 +47,7 @@ test('every book day carries its guide text in shape', () => {
       const at = `${s.key} day ${i + 1}`;
       assert.ok(d.theme && words(d.theme) <= 7, `${at} theme`);
       assert.ok(d.hook && d.hook.length >= 10 && d.hook.length <= 90 && !NO_QUOTES_OR_REFS.test(d.hook), `${at} hook`);
-      if (i === 0) assert.equal(d.recap, undefined, `${at} has no yesterday`);
-      else assert.ok(d.recap && d.recap.length >= 10 && d.recap.length <= 160, `${at} recap`);
+      assert.equal(d.recap, undefined, `${at} has no recap line (removed Nov 10; the intro picks up yesterday)`);
       assert.ok(d.intro && words(d.intro) >= 30 && words(d.intro) <= 100, `${at} intro is ${words(d.intro ?? '')} words`);
       assert.ok(d.explanation && words(d.explanation) >= 90 && words(d.explanation) <= 170, `${at} wrap-up is ${words(d.explanation ?? '')} words`);
       assert.ok(!/\btry (this|it)\b|\btoday,? (try|ask|take)\b/i.test(d.explanation), `${at} wrap-up ends in homework`);
@@ -65,13 +64,12 @@ test('every book day carries its guide text in shape', () => {
   }
 });
 
-test('a book journey builds with its intro and recap, and is recognised as a book', () => {
+test('a book journey builds with its intro, and is recognised as a book', () => {
   const journey = buildJourneyFromStarter('book-mark', 'nlt', null);
   assert.equal(isBookJourney(journey), true);
   assert.equal(bookFinishedLine(journey), 'You read Mark');
   assert.equal(journey.days[0].intro, BOOK_STARTERS[0].days[0].intro);
-  assert.equal(journey.days[0].recap, undefined);
-  if (journey.days.length > 1) assert.equal(journey.days[1].recap, BOOK_STARTERS[0].days[1].recap);
+  assert.ok(journey.days.every(d => d.recap == null));
   const topical = buildJourneyFromStarter('who-is-jesus', 'nlt', null);
   assert.equal(isBookJourney(topical), false);
   assert.equal(bookFinishedLine(topical), null);

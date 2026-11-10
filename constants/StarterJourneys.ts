@@ -4,7 +4,7 @@ import type { OnboardingProfile } from '@/lib/useOnboardingProfile';
 import { BOOK_JOURNEYS } from '@/constants/bookJourneys/index';
 
 // Bump whenever authored starter content changes; saved plans are checked once per version.
-export const STARTER_CONTENT_VERSION = 5;
+export const STARTER_CONTENT_VERSION = 6;
 
 // A single pre-authored day. Mirrors the readable fields of JourneyDay plus the
 // hand-written teaching content; runtime fields (index/completed/reflection) are
@@ -1240,7 +1240,6 @@ if (__DEV__) {
           throw new Error(`StarterJourneys: book journey "${s.key}" day ${i + 1} must be the whole of chapter ${i + 1}.`);
         }
         if (!d.intro || d.intro.trim().length < 40) throw new Error(`StarterJourneys: "${s.key}" day ${i + 1} is missing its intro.`);
-        if (i > 0 && (!d.recap || d.recap.trim().length < 10)) throw new Error(`StarterJourneys: "${s.key}" day ${i + 1} is missing its recap.`);
         if (!d.hook) throw new Error(`StarterJourneys: "${s.key}" day ${i + 1} is missing its hook.`);
       });
       if (!s.finishedLine) throw new Error(`StarterJourneys: book journey "${s.key}" needs a finishedLine.`);

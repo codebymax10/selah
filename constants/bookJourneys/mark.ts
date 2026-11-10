@@ -1,7 +1,7 @@
 import type { StarterJourney } from '@/constants/StarterJourneys';
 
 // The Gospel of Mark, one chapter a day: the first book of the road (see
-// ROAD.md). Each day: a recap of yesterday (from Day 2), the guide's intro, the
+// ROAD.md). Each day: the guide's intro (from Day 2 it picks up yesterday), the
 // chapter's READ row (the reader shows a few marks on it), then the guide's
 // wrap-up in `explanation`. The wrap-up never retells the chapter: it adds the
 // one thing a reader would miss, follows the thread, and points to tomorrow.
@@ -39,7 +39,6 @@ Tomorrow Jesus slips back into Capernaum, and the crowds find him there too.`,
       theme: 'Who Can Forgive Sins?',
       hook: 'Four men dig through a roof to bring a paralyzed man to Jesus',
       bookId: 'mark', bookName: 'Mark', chapter: 2, verseStart: 1,
-      recap: 'Yesterday Jesus healed a man with leprosy, and the news spread so fast he couldn’t go into towns openly anymore.',
       intro: `Welcome back. Jesus has returned to Capernaum, the fishing town where Simon lives, and the house he’s in is soon packed.
 
 Today you’ll meet two groups who appear often in Mark: the teachers of religious law, who were experts in the Scriptures, and the Pharisees, devout Jews who tried to obey God in every part of daily life. They aren’t villains. They take God seriously, which is exactly why Jesus surprises them.`,
@@ -59,7 +58,6 @@ Tomorrow it’s the Sabbath again, and this time they’re watching to see what 
       theme: 'Out of His Mind?',
       hook: 'Jesus heals a man’s hand on the Sabbath, and his enemies start planning to kill him',
       bookId: 'mark', bookName: 'Mark', chapter: 3, verseStart: 1,
-      recap: 'Yesterday Jesus forgave a paralyzed man’s sins, ate with tax collectors, and called himself Lord of the Sabbath.',
       intro: `Good to see you again. Yesterday ended with an argument about the Sabbath, and today begins with another one, in a synagogue, with Jesus’ critics watching closely.
 
 Teachers had worked out careful rules about what counted as work on the Sabbath, including when you were allowed to heal someone. Later in the chapter Jesus chooses twelve men to be his closest followers, and you’ll hear what his own family thinks of him.`,
@@ -79,7 +77,6 @@ Tomorrow he sits in a boat and teaches the crowd in stories, and that evening a 
       theme: 'Even the Wind Obeys',
       hook: 'Jesus sleeps through a storm that terrifies his followers, then speaks to the wind',
       bookId: 'mark', bookName: 'Mark', chapter: 4, verseStart: 1,
-      recap: 'Yesterday Jesus chose twelve followers, and his own family thought he had lost his mind.',
       intro: `Today Jesus teaches by the lake, and the crowd is so large that he gets into a boat and speaks to them from the water.
 
 He teaches mostly in parables, short stories drawn from everyday life, many of them about farming. Even Jesus’ closest followers have to ask what they mean, so don’t worry if they take a moment to land. The chapter ends that evening, out on the lake.`,

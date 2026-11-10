@@ -10,7 +10,6 @@ import { MARK_JOURNEY } from '@/constants/bookJourneys/mark';
 // - theme: a short, plain title for the day (2-6 words).
 // - hook: 10-90 chars, no quotation marks, no n:n references. A concrete scene
 //   from THIS chapter (Home card + morning notification).
-// - recap (Day 2 on): one plain sentence about what happened yesterday.
 // - intro: 40-90 words. Day 1 welcomes the reader to the journey: what the
 //   book is, who wrote it, how the days work. Later days pick up like a
 //   friend (vary the greeting, or skip it) and give the one or two bits of
