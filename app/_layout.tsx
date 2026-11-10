@@ -447,6 +447,7 @@ const SCREEN_NAMES: Record<string, string> = {
   '/journey/new': 'Journey Chooser',
   '/journey/custom': 'Journey Custom',
   '/journey/read': 'Journey Reading',
+  '/journey/path': 'Journey Path',
 };
 
 function screenNameFor(pathname: string): string {

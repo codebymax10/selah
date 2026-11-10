@@ -39,7 +39,7 @@ import { useGate } from '@/lib/GateContext';
 import { scheduleUserDataSync } from '@/lib/userDataSync';
 import { primeJourneySnapshot, useJourney } from '@/lib/useJourney';
 import { openFirstReading, useFirstReading } from '@/lib/firstReading';
-import { STARTER_JOURNEYS, suggestNextJourney, type NextJourneySuggestion } from '@/constants/StarterJourneys';
+import { STARTER_JOURNEYS, isBookJourney, suggestNextJourney, type NextJourneySuggestion } from '@/constants/StarterJourneys';
 import { prefetchChapters } from '@/lib/bibleApi';
 import JourneyCard from '@/components/JourneyCard';
 import FeelingCard from '@/components/FeelingCard';
@@ -370,6 +370,11 @@ export default function HomeScreen() {
     router.navigate('/(tabs)/account');
   }
 
+  function openPath() {
+    if (!claimNavigation()) return;
+    router.push('/journey/path');
+  }
+
   function openJourneyDay(dayIndex: number) {
     if (!claimNavigation()) return;
     router.push(`/journey/${dayIndex}`);
@@ -516,6 +521,7 @@ export default function HomeScreen() {
             onContinue={openJourneyDay}
             onOpenCreate={() => { router.push('/journey/new'); }}
             onBeginSuggested={beginSuggested}
+            onOpenPath={isBookJourney(journey) ? openPath : undefined}
           />
         </Animated.View>
 

@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import './helpers/aliasHooks.mjs';
+
+globalThis.__DEV__ = false;
+const { buildJourneyFromStarter } = await import('../constants/StarterJourneys.ts');
+const { READING_PATH } = await import('../constants/bookJourneys/path.ts');
+const { buildReadingPath } = await import('../lib/journey/readingPath.ts');
+
+const node = (view, key) => view.sections.flatMap(s => s.nodes).find(n => n.key === key);
+
+test('a new reader starts at Mark 1, with the rest of the road ahead', () => {
+  const view = buildReadingPath(null, []);
+  assert.equal(view.currentKey, 'mark:1');
+  assert.equal(view.restingUntilTomorrow, false);
+  assert.equal(node(view, 'mark:1').state, 'current');
+  assert.equal(node(view, 'mark:2').state, 'locked');
+  assert.equal(node(view, 'mark:part:0').reached, true);
+  assert.equal(node(view, 'mark:4:quiz').state, 'locked');
+  assert.equal(node(view, 'mark:milestone').state, 'locked');
+  assert.equal(view.sections[0].state, 'current');
+  assert.equal(view.sections[1].state, 'upcoming');
+});
+
+test('the active book journey drives the road', () => {
+  const journey = buildJourneyFromStarter('book-mark', 'nlt', null);
+  journey.days[0] = { ...journey.days[0], completed: true, completedAt: Date.now() - 3 * 86400000 };
+  const view = buildReadingPath(journey, []);
+  assert.equal(node(view, 'mark:1').state, 'done');
+  assert.equal(view.currentKey, 'mark:2');
+  assert.equal(node(view, 'mark:2').dayIndex, 1);
+  assert.equal(view.sections[0].chaptersDone, 1);
+  assert.equal(view.sections[0].isActive, true);
+});
+
+test('a chapter read today rests the road until tomorrow', () => {
+  const journey = buildJourneyFromStarter('book-mark', 'nlt', null);
+  journey.days[0] = { ...journey.days[0], completed: true, completedAt: Date.now() };
+  const view = buildReadingPath(journey, []);
+  assert.equal(view.restingUntilTomorrow, true);
+  assert.equal(view.currentKey, 'mark:2');
+});
+
+test('special stops light up once the road passes them', () => {
+  const journey = buildJourneyFromStarter('book-mark', 'nlt', null);
+  // Pretend the guide covers the whole book and the first five days are read.
+  const full = { ...journey, days: Array.from({ length: 16 }, (_, i) => ({ ...journey.days[0], index: i, chapter: i + 1, completed: i < 5, completedAt: i < 5 ? 1 : undefined })) };
+  const view = buildReadingPath(full, []);
+  assert.equal(view.currentKey, 'mark:6');
+  assert.equal(node(view, 'mark:4:quiz').state, 'done');
+  assert.equal(node(view, 'mark:part:1').reached, true);
+  assert.equal(node(view, 'mark:8:detour').state, 'locked');
+});
+
+test('every section of the road is well formed', () => {
+  for (const s of READING_PATH) {
+    assert.ok(s.lastChapter >= s.firstChapter, s.key);
+    if (s.parts.length) assert.equal(s.parts[0].fromChapter, s.firstChapter, `${s.key} first part`);
+    for (const sp of s.specials) {
+      assert.ok(sp.afterChapter >= s.firstChapter && sp.afterChapter < s.lastChapter, `${s.key} special after ${sp.afterChapter}`);
+    }
+  }
+  const view = buildReadingPath(null, []);
+  const keys = view.sections.flatMap(s => s.nodes.map(n => n.key));
+  assert.equal(new Set(keys).size, keys.length, 'stop keys are unique');
+});

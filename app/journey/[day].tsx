@@ -918,6 +918,22 @@ export default function JourneyDayScreen() {
             })}
           </View>
         ))}
+        {bookDay ? (
+          <Pressable
+            onPress={() => {
+              closeDayMenu();
+              if (!claimNavigation()) return;
+              router.push('/journey/path');
+            }}
+            hitSlop={8}
+            style={({ pressed }) => [styles.menuPathLink, { opacity: pressed ? 0.5 : 1 }]}
+          >
+            <Text style={[styles.menuPathText, { color: p.gilt }]}>
+              SEE THE WHOLE PATH
+              <Text style={styles.menuPathArrow}>{' →'}</Text>
+            </Text>
+          </Pressable>
+        ) : null}
       </Animated.View>
 
       {/* The completion seal — a warm field of light with a solid terracotta
@@ -1063,6 +1079,9 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 14 },
     elevation: 12,
   },
+  menuPathLink: { marginTop: 20, alignItems: 'center' },
+  menuPathText: { fontFamily: 'Newsreader_500Medium', fontSize: 10.5, letterSpacing: 2.6, includeFontPadding: false },
+  menuPathArrow: { fontFamily: 'Newsreader_400Regular', fontSize: 12, letterSpacing: 0 },
   menuTitle: { fontFamily: 'Newsreader_500Medium', fontSize: 17, lineHeight: 23, letterSpacing: -0.1, textAlign: 'center', includeFontPadding: false, marginBottom: 20 },
 
   // The measure — serif day numerals pinned to a fine rule, each over a node.

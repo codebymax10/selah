@@ -87,6 +87,8 @@ type Props = {
   onContinue: (dayIndex: number) => void;
   onOpenCreate: () => void;
   onBeginSuggested?: (suggestion: NextJourneySuggestion) => void;
+  /** Book journeys sit on the reading path; this opens the whole road. */
+  onOpenPath?: () => void;
 };
 
 export default function JourneyCard({
@@ -97,6 +99,7 @@ export default function JourneyCard({
   onContinue,
   onOpenCreate,
   onBeginSuggested,
+  onOpenPath,
 }: Props) {
   const C = usePal();
   const showInvite = !active;
@@ -127,9 +130,9 @@ export default function JourneyCard({
           <BusyBody label="Your journey" />
         ) : active ? (
           sealed ? (
-            <RestBody journey={active} onReadAhead={onContinue} />
+            <RestBody journey={active} onReadAhead={onContinue} onOpenPath={onOpenPath} />
           ) : (
-            <ActiveBody journey={active} onContinue={onContinue} />
+            <ActiveBody journey={active} onContinue={onContinue} onOpenPath={onOpenPath} />
           )
         ) : showNext ? (
           <NextBody
@@ -193,9 +196,11 @@ function Ornament() {
 function ActiveBody({
   journey,
   onContinue,
+  onOpenPath,
 }: {
   journey: Journey;
   onContinue: (dayIndex: number) => void;
+  onOpenPath?: () => void;
 }) {
   const C = usePal();
   const total = journey.days.length;
@@ -221,7 +226,22 @@ function ActiveBody({
         label={dayLabel}
         onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onContinue(idx); }}
       />
+      {onOpenPath ? <PathLink onPress={onOpenPath} /> : null}
     </>
+  );
+}
+
+// The quiet way onto the whole road, under a book journey's action.
+function PathLink({ onPress, tight }: { onPress: () => void; tight?: boolean }) {
+  const C = usePal();
+  return (
+    <Pressable
+      onPress={() => { Haptics.selectionAsync(); onPress(); }}
+      hitSlop={10}
+      style={({ pressed }) => [styles.altLink, tight && styles.altLinkTight, { opacity: pressed ? 0.5 : 1 }]}
+    >
+      <Text style={[styles.altLinkText, { color: C.gilt }]}>See your whole path</Text>
+    </Pressable>
   );
 }
 
@@ -234,9 +254,11 @@ function ActiveBody({
 function RestBody({
   journey,
   onReadAhead,
+  onOpenPath,
 }: {
   journey: Journey;
   onReadAhead: (dayIndex: number) => void;
+  onOpenPath?: () => void;
 }) {
   const C = usePal();
   const total = journey.days.length;
@@ -274,6 +296,7 @@ function RestBody({
           <Text style={styles.eyebrowArrow}>{' →'}</Text>
         </Text>
       </Pressable>
+      {onOpenPath ? <PathLink onPress={onOpenPath} tight /> : null}
     </>
   );
 }
@@ -529,6 +552,8 @@ const styles = StyleSheet.create({
   },
   // The quiet way out of the suggested plan — a gilt text line under the CTA.
   altLink: { marginTop: 18, alignItems: 'center' },
+  // Under the rest state's READ AHEAD, whose own bottom padding already spaces it.
+  altLinkTight: { marginTop: -4 },
   altLinkText: {
     fontFamily: 'Newsreader_500Medium',
     fontSize: 14.5,
