@@ -15,6 +15,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import Svg, { Circle, Defs, G, Mask, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import Animated, {
@@ -69,6 +70,9 @@ type Pal = {
   /** The background's last stop, for the scrim under the Today pill. */
   bgEnd: string;
   bgEndClear: string;
+  /** The top bar's colour where it fades into the page. */
+  barFade: string;
+  barFadeClear: string;
   cardEdge: string;
   cardFrame: string;
   cardSheen: string;
@@ -132,8 +136,10 @@ const palette: Record<'light' | 'dark', Pal> = {
     bg: ['#FCF7EF', '#F7EDDC', '#F1E3CE'],
     bgFlat: '#FBF5EC',
     bgFlatClear: 'rgba(251, 245, 236, 0)',
-    bgEnd: '#F1E3CE',
-    bgEndClear: 'rgba(241, 227, 206, 0)',
+    bgEnd: '#FAE1C6',
+    bgEndClear: 'rgba(250, 225, 198, 0)',
+    barFade: 'rgba(251, 237, 214, 0.94)',
+    barFadeClear: 'rgba(251, 237, 214, 0)',
     cardEdge: 'rgba(120, 80, 40, 0.17)',
     cardFrame: 'rgba(168, 133, 74, 0.50)',
     cardSheen: 'rgba(255, 255, 255, 0.6)',
@@ -195,6 +201,8 @@ const palette: Record<'light' | 'dark', Pal> = {
     bgFlatClear: 'rgba(21, 19, 18, 0)',
     bgEnd: '#111010',
     bgEndClear: 'rgba(17, 16, 16, 0)',
+    barFade: '#151312',
+    barFadeClear: 'rgba(21, 19, 18, 0)',
     cardEdge: 'rgba(0, 0, 0, 0.55)',
     cardFrame: 'rgba(224, 186, 128, 0.45)',
     cardSheen: 'rgba(255, 255, 255, 0.06)',
@@ -382,6 +390,10 @@ export type ReadingPathHome = {
   /** Shown above the road when the active plan is not on it. */
   header?: React.ReactNode;
 };
+
+// Home's watercolour parchment (light mode), the page the road is drawn on.
+const PARCHMENT = require('../../assets/images/home-parchment-bg.png');
+const PARCHMENT_WASH = 'rgba(252, 247, 240, 0.22)';
 
 // Room for the floating tab bar when the path is a tab.
 const TAB_CLEAR = 74;
@@ -662,10 +674,19 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
     Haptics.selectionAsync();
   }
 
+  const backdrop = scheme === 'dark' ? (
+    <LinearGradient colors={p.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
+  ) : (
+    <>
+      <Image source={PARCHMENT} contentFit="cover" style={StyleSheet.absoluteFillObject} transition={0} />
+      <View style={[StyleSheet.absoluteFillObject, { backgroundColor: PARCHMENT_WASH }]} />
+    </>
+  );
+
   return (
     <View style={[styles.root, { backgroundColor: p.bgFlat }]}>
       <StatusBar style={p.statusBar} />
-      <LinearGradient colors={p.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
+      {backdrop}
 
       <ScrollView
         ref={scrollRef}
@@ -725,10 +746,15 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
           the ⋯ menu. Solid through the bar, then a fade the road dissolves
           into. */}
       <View style={[styles.topBar, { height: topBarH + 32 }]} pointerEvents="box-none">
+        {/* The page itself, repainted under the bar (full-screen size, clipped
+            to the bar) so there's no flat band over the parchment… */}
+        <View style={[styles.barPage, { height: topBarH }]} pointerEvents="none">
+          <View style={{ height: viewportH }}>{backdrop}</View>
+        </View>
+        {/* …then a short fade the road dissolves into. */}
         <LinearGradient
-          colors={[p.bgFlat, p.bgFlat, p.bgFlatClear]}
-          locations={[0, topBarH / (topBarH + 32), 1]}
-          style={StyleSheet.absoluteFill}
+          colors={[p.barFade, p.barFadeClear]}
+          style={[styles.barFade, { top: topBarH }]}
           pointerEvents="none"
         />
         <View style={[styles.topRow, { marginTop: insets.top }]} pointerEvents="box-none">
@@ -1540,6 +1566,8 @@ const styles = StyleSheet.create({
 
   // Top bar
   topBar: { position: 'absolute', top: 0, left: 0, right: 0 },
+  barPage: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
+  barFade: { position: 'absolute', left: 0, right: 0, height: 32 },
   topRow: { height: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },
   chromeBtn: { width: 44, height: 44, alignItems: 'flex-start', justifyContent: 'center' },
   chromeBtnEnd: { alignItems: 'flex-end' },
