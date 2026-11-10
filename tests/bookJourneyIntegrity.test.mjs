@@ -14,6 +14,7 @@ const VERSE_COUNTS = {
   mark: [45, 28, 35, 41, 43, 56, 37, 38, 50, 52, 33, 44, 37, 72, 47, 20],
   john: [51, 25, 36, 54, 47, 71, 53, 59, 41, 42, 57, 50, 38, 31, 27, 33, 26, 40, 42, 31, 25],
   acts: [26, 47, 26, 37, 42, 15, 60, 40, 43, 48, 30, 25, 52, 28, 41, 40, 34, 28, 41, 38, 40, 30, 35, 27, 27, 32, 44, 31],
+  philippians: [30, 30, 21, 23],
 };
 // Verses NIV and NLT omit from the main text; a mark there would never show.
 const OMITTED = new Set([

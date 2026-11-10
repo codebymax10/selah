@@ -28,13 +28,13 @@ Second thread: **Peter.** He is called, denies Jesus, is named by the angel (Mar
 | Who Is This Man? | 1–4 | healings, a roof dug through, a plot to kill him (3:6), his family says he's mad (3:21), the storm (4:41) |
 | More Than They Bargained For | 5–8 | demons and pigs, a dead girl wakes, John beheaded, 5,000 fed, walking on water, Peter's answer (8:29) |
 | The Way Down | 9–10 | light on the mountain, two more warnings of his death (the first is 8:31), blind Bartimaeus |
-| The City | 11–13 | a colt (not "a donkey"; all three translations say colt), tables overturned, trick questions, the widow's coins, the Temple will fall |
+| The City | 11–13 | a colt (NIV and KJV; NLT says a young donkey), tables overturned, trick questions, the widow's coins, the Temple will fall |
 | Three Days | 14–16 | the supper, the kiss, the rooster, the cross, the empty tomb, the silence |
 
 - **Quiz after Mark 2: Snapshot.**
 - **Detour after Mark 4: Jonah 1–2, "The other sleeper in a storm."** A storm, a sleeping man, a terrified crew, then sudden calm. Mark 4:41 uses the same Greek words as Jonah 1:10 ("they were terribly afraid"). Jonah gets out of the fish on the same day (2:10).
 - **Quiz after Mark 6: Power match.** This lands on day 7, the one-week mark.
-- **Quiz after Mark 8: Rumour mill.**
+- **Quiz after Mark 8: Rumor mill.**
 - **Detour after Mark 9: 1 Kings 19:1–18, "Elijah's worst day."** Elijah has just appeared beside Jesus (9:4). Moses and Elijah are the two people who met God on that mountain (Exod 33:21–23; 1 Kgs 19:8–12). "Elijah" in 9:13 means John the Baptist. Some read 9:13's "as it is written" as Jezebel hunting Elijah (19:2, 10); present that as one interpretation. Elijah is burnt out and asks to die, and God gives him sleep, food and a whisper.
 - **Detour after Mark 11: Matthew 6:5–15, "The prayer he taught them."** Mark 11:25 ("when you stand praying… your Father in heaven") is the only place Mark uses that phrase, and it echoes the Lord's Prayer. Mark itself has no Lord's Prayer.
 - **Quiz after Mark 12: Find the third door.**
@@ -55,7 +55,7 @@ Second thread: **Peter.** He is called, denies Jesus, is named by the angel (Mar
 | Storm and Rome | 27–28 | shipwreck, snakebite, Rome |
 
 - **Quiz after Acts 5: Old Peter or new Peter?**
-- **Detour after Acts 8: Isaiah 52:13–53:12, "What the traveller was reading."** Acts 8:32–33 quotes Isaiah 53:7–8. It quotes the Greek Old Testament, so it won't match the reader's Isaiah 53:8 word for word; one guide note covers that. Leave the reader holding 8:34, and say fairly that Jewish readers answer that question differently.
+- **Detour after Acts 8: Isaiah 52:13–53:12, "What the traveler was reading."** Acts 8:32–33 quotes Isaiah 53:7–8. It quotes the Greek Old Testament, so it won't match the reader's Isaiah 53:8 word for word; one guide note covers that. Leave the reader holding 8:34, and say fairly that Jewish readers answer that question differently.
 - **Quiz after Acts 12: Group chat.**
 - **Guide note at Acts 16:** "Remember this jail. At the very end of the journey you'll read the letter Paul later wrote to these people."
 - **Detour after Acts 17: Genesis 1:1–2:3, "Where Paul began."** Talking to people with no Bible (like our reader), Paul starts at creation: "God who made the world… from one man he made all the nations" (17:24, 26). It's an allusion, not a quote.
@@ -88,7 +88,7 @@ They must be fun, never homework.
 |---|---|---|---|
 | Mark 2 | Snapshot | 5 one-tap scene questions on Mark 1–2 | Everyone gets 5/5, the first win |
 | Mark 6 | Power match | Drag each miracle onto what Jesus overpowered: wind, evil, sickness, death, hunger | Every box fills up, nothing is off limits |
-| Mark 8 | Rumour mill | Speech bubbles, tap who's talking: his family (3:21), the teachers (3:22), a demon (5:7), his hometown (6:3), Herod (6:16), the crowds (8:28) | Peter finally gets it right (8:29), and Jesus says "don't tell anyone" (8:30) |
+| Mark 8 | Rumor mill | Speech bubbles, tap who's talking: his family (3:21), the teachers (3:22), a demon (5:7), his hometown (6:3), Herod (6:16), the crowds (8:28) | Peter finally gets it right (8:29), and Jesus says "don't tell anyone" (8:30) |
 | Mark 12 | Find the third door | A trap question (authority 11:28, taxes 12:14, the seven-times widow 12:23): try yes, try no, both lose | Jesus finds the way out nobody saw. One question (12:28, 12:34) is sincere; spot it |
 | Acts 5 | Old Peter or new Peter? | Swipe each moment: asleep in the garden (Mark 14:37), the denial (14:71), standing up to the council (Acts 4:13, 4:20, 5:29) | The coward and the fearless preacher are the same man |
 | Acts 12 | Group chat | Lines rewritten as texts; guess the sender, then see the real verse after each | "I'm at the door, why won't anyone open??" It's Peter, and Rhoda is too excited (12:13–16) |
@@ -126,7 +126,7 @@ These are on top of the voice rules in `index.ts`.
 - **Mark 14 (72 verses) stays one day.** Keep it to a short intro and 2 notes. Acts 7 (60 verses) is the same: "the whole Old Testament in one speech", three names only, landing on Saul holding the coats.
 - **Get the facts right:**
   - "two more warnings" of his death in Mark 9–10;
-  - "colt", not "donkey";
+  - Mark 11:2 is a colt in NIV and KJV and a young donkey in NLT, so the guide says colt;
   - Jonah's motive is in 4:2: he feared God would spare Nineveh;
   - calling John Mark (Acts 15:39) the gospel's author is tradition;
   - the Lystra gods are Jupiter and Mercurius in KJV;

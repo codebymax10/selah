@@ -1,5 +1,7 @@
 import type { StarterJourney } from '@/constants/StarterJourneys';
+import { ACTS_JOURNEY } from '@/constants/bookJourneys/acts';
 import { MARK_JOURNEY } from '@/constants/bookJourneys/mark';
+import { PHILIPPIANS_JOURNEY } from '@/constants/bookJourneys/philippians';
 
 // Book journeys: one book of the Bible read in order, one whole chapter a day,
 // with Selah as the guide. The day shows the intro, then the chapter's READ row
@@ -41,4 +43,5 @@ import { MARK_JOURNEY } from '@/constants/bookJourneys/mark';
 // you explain it in a sentence. Never invent a detail; say "probably" where
 // scholars do. Vary the wording day to day, especially the openings and the
 // send-offs, so 60 days don't read like a template.
-export const BOOK_JOURNEYS: StarterJourney[] = [MARK_JOURNEY];
+// A book joins the catalogue once its first day is written.
+export const BOOK_JOURNEYS: StarterJourney[] = [MARK_JOURNEY, ACTS_JOURNEY, PHILIPPIANS_JOURNEY].filter(j => j.days.length > 0);

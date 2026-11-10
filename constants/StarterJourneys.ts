@@ -4,7 +4,7 @@ import type { OnboardingProfile } from '@/lib/useOnboardingProfile';
 import { BOOK_JOURNEYS } from '@/constants/bookJourneys/index';
 
 // Bump whenever authored starter content changes; saved plans are checked once per version.
-export const STARTER_CONTENT_VERSION = 6;
+export const STARTER_CONTENT_VERSION = 7;
 
 // A single pre-authored day. Mirrors the readable fields of JourneyDay plus the
 // hand-written teaching content; runtime fields (index/completed/reflection) are
@@ -1187,7 +1187,10 @@ export function buildJourneyFromStarter(
 // custom path. Deliberately dumb — no model call, instant and offline, and the
 // sequencing stays a human content decision.
 const NEXT_STARTER: Record<string, string[]> = {
-  'book-mark': ['living-it-out', 'gods-love'],
+  // The road: Mark, then Acts, then Philippians (constants/bookJourneys/ROAD.md).
+  'book-mark': ['book-acts', 'living-it-out', 'gods-love'],
+  'book-acts': ['book-philippians', 'living-it-out'],
+  'book-philippians': ['living-it-out', 'gods-love'],
   'who-is-jesus': ['book-mark', 'living-it-out', 'gods-love'],
   'start-at-beginning': ['book-mark', 'who-is-jesus', 'living-it-out'],
   'gods-love': ['book-mark', 'living-it-out', 'learning-to-pray'],

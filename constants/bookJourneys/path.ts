@@ -60,7 +60,7 @@ export const READING_PATH: PathSection[] = [
       { kind: 'quiz', afterChapter: 2, covers: 'Mark 1–2', title: 'Snapshot' },
       { kind: 'detour', afterChapter: 4, ref: 'Jonah 1–2', title: 'The other sleeper in a storm' },
       { kind: 'quiz', afterChapter: 6, covers: 'Mark 1–6', title: 'Power match' },
-      { kind: 'quiz', afterChapter: 8, covers: 'Mark 1–8', title: 'Rumour mill' },
+      { kind: 'quiz', afterChapter: 8, covers: 'Mark 1–8', title: 'Rumor mill' },
       { kind: 'detour', afterChapter: 9, ref: '1 Kings 19', title: 'Elijah’s worst day' },
       { kind: 'detour', afterChapter: 11, ref: 'Matthew 6', title: 'The prayer he taught them' },
       { kind: 'quiz', afterChapter: 12, covers: 'Mark 11–12', title: 'Find the third door' },
@@ -73,7 +73,7 @@ export const READING_PATH: PathSection[] = [
   },
   {
     key: 'acts',
-    starterKey: null,
+    starterKey: 'book-acts',
     bookName: 'Acts',
     title: 'The Book of Acts',
     subtitle: 'His scared friends carry the story all the way to Rome',
@@ -90,7 +90,7 @@ export const READING_PATH: PathSection[] = [
     ],
     specials: [
       { kind: 'quiz', afterChapter: 5, covers: 'Mark and Acts 1–5', title: 'Old Peter or new Peter?' },
-      { kind: 'detour', afterChapter: 8, ref: 'Isaiah 53', title: 'What the traveller was reading' },
+      { kind: 'detour', afterChapter: 8, ref: 'Isaiah 53', title: 'What the traveler was reading' },
       { kind: 'quiz', afterChapter: 12, covers: 'Acts 6–12', title: 'Group chat' },
       { kind: 'detour', afterChapter: 17, ref: 'Genesis 1', title: 'Where Paul began' },
       { kind: 'quiz', afterChapter: 20, covers: 'Acts 13–20', title: 'Postcards' },
@@ -104,7 +104,7 @@ export const READING_PATH: PathSection[] = [
   },
   {
     key: 'philippians',
-    starterKey: null,
+    starterKey: 'book-philippians',
     bookName: 'Philippians',
     title: 'Philippians',
     subtitle: 'A letter from prison, and the secret of joy',

@@ -1,4 +1,6 @@
 import type { StarterJourney } from '@/constants/StarterJourneys';
+import { MARK_5_10 } from '@/constants/bookJourneys/days/mark-05-10';
+import { MARK_11_16 } from '@/constants/bookJourneys/days/mark-11-16';
 
 // The Gospel of Mark, one chapter a day: the first book of the road (see
 // ROAD.md). Each day: the guide's intro (from Day 2 it picks up yesterday), the
@@ -81,16 +83,18 @@ Tomorrow he sits in a boat and teaches the crowd in stories, and that evening a 
 
 He teaches mostly in parables, short stories drawn from everyday life, many of them about farming. Even Jesus’ closest followers have to ask what they mean, so don’t worry if they take a moment to land. The chapter ends that evening, out on the lake.`,
       marks: [
-        { verse: 3, phrase: 'farmer went out|sower to sow', note: 'Farmers scattered seed by hand across the whole field and ploughed it in afterwards, so seed landed everywhere' },
+        { verse: 3, phrase: 'farmer went out|sower to sow', note: 'Farmers scattered seed by hand across the whole field and plowed it in afterwards, so seed landed everywhere' },
         { verse: 11, phrase: 'secret of the kingdom|mystery of the kingdom', note: 'Notice the word secret. Jesus explains things to his friends that the crowd doesn’t hear yet. It fits the pattern' },
-        { verse: 38, phrase: 'cushion|pillow', note: 'Small details like this cushion may come from Peter, who was in the boat that night' },
+        { verse: 38, phrase: 'cushion|pillow', note: 'Small details like this cushion may come from Peter, who was probably in the boat that night' },
         { verse: 41, phrase: 'Who is this|What manner of man', note: 'This is the big question of Mark’s first half. Keep it in mind; Peter will finally answer it in chapter eight' },
       ],
       explanation: `If the parable of the soils felt a little obvious, it helps to know what Jesus was facing. Crowds followed him everywhere, yet his own family thought he was mad and the experts said he was working for the devil. The parable is his answer to why the same message gets such different reactions: the seed is the same, but the soil isn’t.
 
-In the storm, the detail worth noticing is when the disciples are most afraid. It isn’t during the storm, it’s afterwards, once the sea goes still. In the Old Testament, calming the sea is something only God does, and they’ve just watched Jesus do it.
+In the storm, the detail worth noticing is when the disciples are most afraid. They’re frightened during the storm, but terrified once the sea goes still. In the Old Testament, calming the sea is something only God does, and they’ve just watched Jesus do it.
 
 Tomorrow there’s a detour to an old story about another man asleep in a storm.`,
     },
+    ...MARK_5_10,
+    ...MARK_11_16,
   ],
 };
