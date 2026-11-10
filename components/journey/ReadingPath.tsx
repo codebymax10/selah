@@ -294,7 +294,12 @@ const POINTER_BOX = 24; // the clip it hangs in (its turned width is ~22.6)
 const MILESTONE_GLOW_R = 120;
 
 type Placed = { node: PathNode; x: number; y: number; h: number };
-type SegmentLayout = { placed: Placed[]; height: number };
+type SegmentLayout = {
+  placed: Placed[];
+  height: number;
+  /** How many bends this book's road made (to alternate the next book's). */
+  bends: number;
+};
 
 function nodeHeight(node: PathNode): number {
   switch (node.kind) {
@@ -321,13 +326,6 @@ function layoutSection(
   const amp = Math.min(80, width * 0.2);
   const placed: Placed[] = [];
   let y = 0;
-  // The sway restarts on the centre line at every part, so the first stop
-  // under a heading sits straight below it: 0, +57, +80, +57, 0, −57… It
-  // restarts at today's stop too, so the lamp sits on the centre axis under
-  // its card. The first bulge alternates across the whole road (startDir),
-  // so consecutive runs never lean the same way.
-  let step = 0;
-  let dir: number = startDir;
   view.nodes.forEach((node, i) => {
     const h = nodeHeight(node);
     if (i === 0) {
@@ -339,23 +337,44 @@ function layoutSection(
     if (node.kind === 'chapter' && node.state === 'current') {
       y += calloutH + CARD_AIR_ABOVE + CARD_AIR_BELOW - GAP;
     }
-    if (node.kind === 'chapter' && node.state === 'current') step = 0;
-    let x = center;
-    if (node.kind === 'part') {
-      step = 0;
-      dir = node.number % 2 === 1 ? startDir : -startDir;
-    } else if (node.kind === 'chapter' || node.kind === 'quiz' || node.kind === 'detour') {
-      // A quiz or detour that closes a part sits on the centre line, so it,
-      // its label, the next part's sign and that part's first stop stack on
-      // one axis and the road reads straight through the breaks.
-      const closesPart = (node.kind === 'quiz' || node.kind === 'detour') && view.nodes[i + 1]?.kind === 'part';
-      x = closesPart ? center : center + dir * amp * Math.sin((step * Math.PI) / 4);
-      step++;
-    }
-    placed.push({ node, x, y, h });
+    placed.push({ node, x: center, y, h });
   });
+
+  // Each stretch of road between two fixed points — a book's title page, a
+  // part sign, today's lamp, the milestone — is one smooth bend: its first
+  // and last stops sit on the centre line, the stops between swing out along
+  // half a sine. Short stretches bend less, so no leg is ever steep. Bends
+  // alternate sides down the whole road (startDir carries across books).
+  const isStop = (n: PathNode) => n.kind === 'chapter' || n.kind === 'quiz' || n.kind === 'detour';
+  const stretches: number[][] = [];
+  let run: number[] = [];
+  view.nodes.forEach((node, i) => {
+    if (!isStop(node)) {
+      if (run.length) stretches.push(run);
+      run = [];
+      return;
+    }
+    run.push(i);
+    if (node.kind === 'chapter' && node.state === 'current') {
+      stretches.push(run);
+      run = [i];
+    }
+  });
+  if (run.length) stretches.push(run);
+  let dir: number = startDir;
+  let bends = 0;
+  for (const stretch of stretches) {
+    const n = stretch.length - 1;
+    if (n <= 0) continue;
+    const bend = amp * Math.min(1, n / 4);
+    stretch.forEach((idx, k) => {
+      placed[idx].x = center + dir * bend * Math.sin((Math.PI * k) / n);
+    });
+    dir = -dir;
+    bends++;
+  }
   const last = placed[placed.length - 1];
-  return { placed, height: last.y + last.h / 2 + LABEL_H + SEGMENT_BOTTOM };
+  return { placed, height: last.y + last.h / 2 + LABEL_H + SEGMENT_BOTTOM, bends };
 }
 
 function isReached(node: PathNode): boolean {
@@ -430,11 +449,11 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   // other way from the run before it, across book boundaries too. A book's
   // first stretch has no sign (its title page names it), so it is the 1.
   const layouts = useMemo(() => {
-    let runs = 0;
+    let bends = 0;
     return road.sections.map(s => {
-      const startDir = runs % 2 === 0 ? 1 : -1;
-      runs += 1 + s.nodes.filter(n => n.kind === 'part').length;
-      return layoutSection(s, width, calloutRoom, startDir);
+      const layout = layoutSection(s, width, calloutRoom, bends % 2 === 0 ? 1 : -1);
+      bends += layout.bends;
+      return layout;
     });
   }, [road, width, calloutRoom]);
 
