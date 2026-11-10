@@ -808,7 +808,7 @@ function BookPlate({ view, p, first }: { view: PathSectionView; p: Pal; first: b
         style={[styles.plateTitle, { color: p.ink }, first && { marginTop: 0 }]}
         maxLines={2}
       />
-      <WrapText text={section.subtitle} style={[styles.plateSubtitle, { color: p.ink3 }]} maxLines={2} />
+      <WrapText text={section.subtitle} style={[styles.plateSubtitle, { color: p.ink2 }]} maxLines={2} />
     </View>
   );
 }
@@ -1470,7 +1470,7 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   overviewTitle: { fontFamily: 'Newsreader_500Medium', fontSize: 18, textAlign: 'center', includeFontPadding: false },
-  overviewMeta: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 14, textAlign: 'center', marginTop: 4, includeFontPadding: false },
+  overviewMeta: { fontFamily: 'Newsreader_400Regular', fontSize: 14.5, textAlign: 'center', marginTop: 4, includeFontPadding: false },
   overviewList: { marginTop: 14 },
   overviewRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingVertical: 10 },
   overviewMark: { width: 8, height: 8, borderWidth: 1, transform: [{ rotate: '45deg' }], marginLeft: 2 },
@@ -1497,8 +1497,8 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   plateSubtitle: {
-    fontFamily: 'Newsreader_400Regular_Italic',
-    fontSize: 16,
+    fontFamily: 'Newsreader_400Regular',
+    fontSize: 16.5,
     lineHeight: 23,
     textAlign: 'center',
     marginTop: 6,
