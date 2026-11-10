@@ -345,7 +345,11 @@ function layoutSection(
       step = 0;
       dir = node.number % 2 === 1 ? startDir : -startDir;
     } else if (node.kind === 'chapter' || node.kind === 'quiz' || node.kind === 'detour') {
-      x = center + dir * amp * Math.sin((step * Math.PI) / 4);
+      // A quiz or detour that closes a part sits on the centre line, so it,
+      // its label, the next part's sign and that part's first stop stack on
+      // one axis and the road reads straight through the breaks.
+      const closesPart = (node.kind === 'quiz' || node.kind === 'detour') && view.nodes[i + 1]?.kind === 'part';
+      x = closesPart ? center : center + dir * amp * Math.sin((step * Math.PI) / 4);
       step++;
     }
     placed.push({ node, x, y, h });
@@ -993,8 +997,7 @@ function Segment({
 
   // The road breaks wherever text sits on it: through each part heading,
   // under each diamond's label, and in the clean air between today's card
-  // and the lamp. A label straight above a part heading shares one gap with
-  // it, so no loose stub of road is left between the two.
+  // and the lamp.
   const gaps: { x: number; y: number; w: number; h: number }[] = [];
   placed.forEach((pl, i) => {
     if (pl.node.kind === 'part') {
@@ -1002,15 +1005,11 @@ function Segment({
     } else if (pl.node.kind === 'quiz' || pl.node.kind === 'detour') {
       // From the diamond's centre: its rounded tip sits above SPECIAL_H / 2,
       // and its hole (or its opaque fill, once done) covers the road inside.
-      const top = pl.y;
-      const next = placed[i + 1];
-      if (next?.node.kind === 'part') {
-        const lo = Math.min(pl.x, center) - 24;
-        gaps.push({ x: lo, y: top, w: Math.max(pl.x, center) + 24 - lo, h: next.y - PART_H / 2 - 6 - top });
-      } else {
-        // The label sits 6 under the tip; the road comes back ~8 below it.
-        gaps.push({ x: pl.x - 24, y: top, w: 48, h: SPECIAL_H / 2 + 6 + LABEL_H });
-      }
+      // The label sits 6 under the tip; the road comes back ~8 below it. A
+      // stop that closes a part sits on the centre line (see layoutSection),
+      // so the short run between its label and the next sign lines up with
+      // the road below the sign and reads as one road.
+      gaps.push({ x: pl.x - 24, y: pl.y, w: 48, h: SPECIAL_H / 2 + 6 + LABEL_H });
     }
   });
   if (current) {
