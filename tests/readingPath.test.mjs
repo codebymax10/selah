@@ -17,7 +17,7 @@ test('a new reader starts at Mark 1, with the rest of the road ahead', () => {
   assert.equal(node(view, 'mark:1').state, 'current');
   assert.equal(node(view, 'mark:2').state, 'locked');
   assert.equal(node(view, 'mark:part:0'), undefined);
-  assert.equal(node(view, 'mark:4:quiz').state, 'locked');
+  assert.equal(node(view, 'mark:2:quiz').state, 'locked');
   assert.equal(node(view, 'mark:milestone').state, 'locked');
   assert.equal(view.sections[0].state, 'current');
   assert.equal(view.sections[1].state, 'upcoming');
@@ -48,9 +48,11 @@ test('special stops light up once the road passes them', () => {
   const full = { ...journey, days: Array.from({ length: 16 }, (_, i) => ({ ...journey.days[0], index: i, chapter: i + 1, completed: i < 5, completedAt: i < 5 ? 1 : undefined })) };
   const view = buildReadingPath(full, []);
   assert.equal(view.currentKey, 'mark:6');
-  assert.equal(node(view, 'mark:4:quiz').state, 'done');
+  assert.equal(node(view, 'mark:2:quiz').state, 'done');
+  assert.equal(node(view, 'mark:4:detour').state, 'done');
   assert.equal(node(view, 'mark:part:1').reached, true);
-  assert.equal(node(view, 'mark:8:detour').state, 'locked');
+  assert.equal(node(view, 'mark:6:quiz').state, 'locked');
+  assert.equal(node(view, 'mark:9:detour').state, 'locked');
 });
 
 test('every section of the road is well formed', () => {
@@ -64,4 +66,14 @@ test('every section of the road is well formed', () => {
   const view = buildReadingPath(null, []);
   const keys = view.sections.flatMap(s => s.nodes.map(n => n.key));
   assert.equal(new Set(keys).size, keys.length, 'stop keys are unique');
+});
+
+test('the road is Mark, then Acts, then Philippians: 48 chapters, 9 detours, 8 quizzes', () => {
+  assert.deepEqual(READING_PATH.map(s => s.key), ['mark', 'acts', 'philippians']);
+  const specials = READING_PATH.flatMap(s => s.specials);
+  assert.equal(READING_PATH.reduce((n, s) => n + s.lastChapter - s.firstChapter + 1, 0), 48);
+  assert.equal(specials.filter(s => s.kind === 'detour').length, 9);
+  assert.equal(specials.filter(s => s.kind === 'quiz').length, 8);
+  // Nothing interrupts the climax: no quiz from Mark 14 on.
+  assert.ok(!specials.some(s => s.kind === 'quiz' && READING_PATH[0].specials.includes(s) && s.afterChapter >= 14));
 });

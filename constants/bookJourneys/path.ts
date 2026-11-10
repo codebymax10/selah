@@ -1,10 +1,15 @@
-// The reading path: one road through whole books, a chapter a day, instead of
-// a shelf of plans to choose from. Each section is a book (Acts is split into
-// a Peter half and a Paul half with a short letter between them, so the long
-// book never feels endless). A section is broken into short parts, and every
-// few chapters a special stop keeps the road interesting:
-// - quiz: three quick questions on what was just read
-// - detour: a short connected reading from elsewhere in the Bible
+// The reading path: the one road every reader travels, a chapter a day,
+// instead of a shelf of plans to choose from. The road is "The Secret Gets
+// Out": Mark, then Acts, then Philippians. The brief for writing it (the
+// storyline, why each stop is where it is, quiz rules, notes per passage) is
+// in ROAD.md next to this file; keep the two in step.
+//
+// A section is a book, broken into short parts. Between chapters, special
+// stops keep the road interesting:
+// - quiz: a 90-second game on what was just read, played right after the
+//   chapter, never failed (see ROAD.md for each one's mechanic)
+// - detour: one connected reading from elsewhere in the Bible, placed the day
+//   after the passage that points to it
 // The end of every section is a milestone.
 //
 // `starterKey` links a section to its book journey in StarterJourneys; null
@@ -12,7 +17,7 @@
 // coming up.
 
 export type PathSpecial =
-  | { kind: 'quiz'; afterChapter: number; covers: string }
+  | { kind: 'quiz'; afterChapter: number; covers: string; title: string }
   | { kind: 'detour'; afterChapter: number; ref: string; title: string };
 
 export type PathSection = {
@@ -46,53 +51,55 @@ export const READING_PATH: PathSection[] = [
     lastChapter: 16,
     parts: [
       { fromChapter: 1, title: 'Who Is This Man?' },
-      { fromChapter: 5, title: 'Who Do You Say I Am?' },
-      { fromChapter: 9, title: 'The Road to Jerusalem' },
-      { fromChapter: 13, title: 'The Cross and the Empty Tomb' },
+      { fromChapter: 5, title: 'More Than They Bargained For' },
+      { fromChapter: 9, title: 'The Way Down' },
+      { fromChapter: 11, title: 'The City' },
+      { fromChapter: 14, title: 'Three Days' },
     ],
     specials: [
-      { kind: 'quiz', afterChapter: 4, covers: 'Mark 1–4' },
-      { kind: 'detour', afterChapter: 8, ref: 'Isaiah 53', title: 'The servant who suffers' },
-      { kind: 'quiz', afterChapter: 12, covers: 'Mark 5–12' },
-      { kind: 'detour', afterChapter: 14, ref: 'Psalm 22', title: 'The cry from the cross' },
+      { kind: 'quiz', afterChapter: 2, covers: 'Mark 1–2', title: 'Snapshot' },
+      { kind: 'detour', afterChapter: 4, ref: 'Jonah 1–2', title: 'The other sleeper in a storm' },
+      { kind: 'quiz', afterChapter: 6, covers: 'Mark 1–6', title: 'Power match' },
+      { kind: 'quiz', afterChapter: 8, covers: 'Mark 1–8', title: 'Rumour mill' },
+      { kind: 'detour', afterChapter: 9, ref: '1 Kings 19', title: 'Elijah’s worst day' },
+      { kind: 'detour', afterChapter: 11, ref: 'Matthew 6', title: 'The prayer he taught them' },
+      { kind: 'quiz', afterChapter: 12, covers: 'Mark 11–12', title: 'Find the third door' },
+      { kind: 'detour', afterChapter: 13, ref: 'Exodus 12', title: 'The night of the lamb' },
+      { kind: 'detour', afterChapter: 15, ref: 'Psalm 22', title: 'Saturday' },
     ],
     milestone: 'You read Mark',
     goal: 'Finish Mark',
     initial: 'M',
   },
   {
-    key: 'james',
-    starterKey: null,
-    bookName: 'James',
-    title: 'The Letter of James',
-    subtitle: 'Faith that shows up in everyday life',
-    firstChapter: 1,
-    lastChapter: 5,
-    parts: [],
-    specials: [],
-    milestone: 'You read James',
-    goal: 'Finish James',
-    initial: 'J',
-  },
-  {
-    key: 'acts-1',
+    key: 'acts',
     starterKey: null,
     bookName: 'Acts',
-    title: 'Acts 1–12',
-    subtitle: 'The church is born in Jerusalem',
+    title: 'The Book of Acts',
+    subtitle: 'His scared friends carry the story all the way to Rome',
     firstChapter: 1,
-    lastChapter: 12,
+    lastChapter: 28,
     parts: [
-      { fromChapter: 1, title: 'Wind and Fire' },
-      { fromChapter: 6, title: 'Out from Jerusalem' },
-      { fromChapter: 9, title: 'Saul Meets Jesus' },
+      { fromChapter: 1, title: 'Fire' },
+      { fromChapter: 6, title: 'Scattered' },
+      { fromChapter: 10, title: 'Doors Open' },
+      { fromChapter: 13, title: 'Across the Sea' },
+      { fromChapter: 17, title: 'City to City' },
+      { fromChapter: 21, title: 'On Trial' },
+      { fromChapter: 27, title: 'Storm and Rome' },
     ],
     specials: [
-      { kind: 'detour', afterChapter: 2, ref: 'Joel 2', title: 'The promise Peter quoted' },
-      { kind: 'quiz', afterChapter: 8, covers: 'Acts 1–8' },
+      { kind: 'quiz', afterChapter: 5, covers: 'Mark and Acts 1–5', title: 'Old Peter or new Peter?' },
+      { kind: 'detour', afterChapter: 8, ref: 'Isaiah 53', title: 'What the traveller was reading' },
+      { kind: 'quiz', afterChapter: 12, covers: 'Acts 6–12', title: 'Group chat' },
+      { kind: 'detour', afterChapter: 17, ref: 'Genesis 1', title: 'Where Paul began' },
+      { kind: 'quiz', afterChapter: 20, covers: 'Acts 13–20', title: 'Postcards' },
+      { kind: 'detour', afterChapter: 22, ref: '1 Timothy 1', title: 'The worst of them all' },
+      { kind: 'quiz', afterChapter: 26, covers: 'Acts 21–26', title: 'Courtroom' },
+      { kind: 'detour', afterChapter: 27, ref: 'Romans 8', title: 'A letter waiting in Rome' },
     ],
-    milestone: 'Halfway through Acts',
-    goal: 'Halfway through Acts',
+    milestone: 'You read Acts',
+    goal: 'Finish Acts',
     initial: 'A',
   },
   {
@@ -100,62 +107,13 @@ export const READING_PATH: PathSection[] = [
     starterKey: null,
     bookName: 'Philippians',
     title: 'Philippians',
-    subtitle: 'Joy, written from a prison cell',
+    subtitle: 'A letter from prison, and the secret of joy',
     firstChapter: 1,
     lastChapter: 4,
     parts: [],
     specials: [],
-    milestone: 'You read Philippians',
-    goal: 'Finish Philippians',
+    milestone: 'Journey complete',
+    goal: 'Finish the journey',
     initial: 'P',
-  },
-  {
-    key: 'acts-2',
-    starterKey: null,
-    bookName: 'Acts',
-    title: 'Acts 13–28',
-    subtitle: 'Paul carries the message all the way to Rome',
-    firstChapter: 13,
-    lastChapter: 28,
-    parts: [
-      { fromChapter: 13, title: 'The First Journey' },
-      { fromChapter: 17, title: 'Athens and Ephesus' },
-      { fromChapter: 21, title: 'Arrested' },
-      { fromChapter: 25, title: 'Shipwreck and Rome' },
-    ],
-    specials: [
-      { kind: 'quiz', afterChapter: 16, covers: 'Acts 13–16' },
-      { kind: 'detour', afterChapter: 22, ref: 'Galatians 1', title: 'Paul tells his own story' },
-      { kind: 'quiz', afterChapter: 24, covers: 'Acts 17–24' },
-      { kind: 'detour', afterChapter: 26, ref: 'Psalm 107', title: 'Sailors in the storm' },
-    ],
-    milestone: 'You read Acts',
-    goal: 'Finish Acts',
-    initial: 'A',
-  },
-  {
-    key: 'john',
-    starterKey: null,
-    bookName: 'John',
-    title: 'The Gospel of John',
-    subtitle: 'Who Jesus is, told by one of his closest friends',
-    firstChapter: 1,
-    lastChapter: 21,
-    parts: [
-      { fromChapter: 1, title: 'The Word Becomes Flesh' },
-      { fromChapter: 5, title: 'Signs and Arguments' },
-      { fromChapter: 9, title: 'The Good Shepherd' },
-      { fromChapter: 13, title: 'The Last Night' },
-      { fromChapter: 18, title: 'The Cross and the Garden' },
-    ],
-    specials: [
-      { kind: 'detour', afterChapter: 1, ref: 'Genesis 1', title: 'In the beginning' },
-      { kind: 'quiz', afterChapter: 6, covers: 'John 1–6' },
-      { kind: 'detour', afterChapter: 10, ref: 'Ezekiel 34', title: 'God the shepherd' },
-      { kind: 'quiz', afterChapter: 15, covers: 'John 7–15' },
-    ],
-    milestone: 'You read John',
-    goal: 'Finish John',
-    initial: 'J',
   },
 ];
