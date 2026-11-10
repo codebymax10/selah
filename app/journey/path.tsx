@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  ActionSheetIOS,
   Alert,
   Platform,
   Pressable,
@@ -87,6 +88,10 @@ type Pal = {
   ink3: string;
   gilt: string;
   giltSoft: string;
+  /** The top bar's "Your journey" pill fill. */
+  pill: string;
+  /** Hairline rules inside the overview card. */
+  giltLineFaint: string;
   doneGrad: readonly [string, string, string];
   doneInk: string;
   doneRing: string;
@@ -147,6 +152,8 @@ const palette: Record<'light' | 'dark', Pal> = {
     ink3: '#8A7156',
     gilt: Colors.light.journeyGilt,
     giltSoft: 'rgba(168, 102, 42, 0.42)',
+    pill: 'rgba(168, 102, 42, 0.07)',
+    giltLineFaint: 'rgba(168, 102, 42, 0.16)',
     doneGrad: ['#D2A465', '#B77F41', '#9C652A'],
     doneInk: '#FFF7EE',
     doneRing: 'rgba(255, 247, 238, 0.42)',
@@ -207,6 +214,8 @@ const palette: Record<'light' | 'dark', Pal> = {
     ink3: '#C2BAAA',
     gilt: Colors.dark.journeyGilt,
     giltSoft: 'rgba(224, 178, 110, 0.42)',
+    pill: 'rgba(242, 235, 221, 0.06)',
+    giltLineFaint: 'rgba(224, 178, 110, 0.14)',
     doneGrad: ['#CBA36C', '#AE8650', '#93703F'],
     doneInk: '#1D1206',
     doneRing: 'rgba(255, 247, 238, 0.4)',
@@ -370,7 +379,7 @@ export default function ReadingPathScreen() {
   const insets = useSafeInsets();
   const router = useRouter();
   const { width, height: viewportH } = useWindowDimensions();
-  const { active, history, startStarter, loading } = useJourney();
+  const { active, history, startStarter, loading, discardActive } = useJourney();
 
   useFocusEffect(
     useCallback(() => {
@@ -402,7 +411,7 @@ export default function ReadingPathScreen() {
   // stop is on screen, and the one-time jump to today on open.
   const scrollRef = useRef<ScrollView>(null);
   const segmentTops = useRef<Record<string, number>>({});
-  const plateBottoms = useRef<Record<string, number>>({});
+  const plateTops = useRef<Record<string, number>>({});
   const [measured, setMeasured] = useState(0);
   const didInitialScroll = useRef(false);
   const [scrollY, setScrollY] = useState(0);
@@ -426,7 +435,7 @@ export default function ReadingPathScreen() {
     if (first) setMeasured(m => m + 1);
   };
   const onHeaderLayout = (key: string) => (e: LayoutChangeEvent) => {
-    plateBottoms.current[key] = roadTop + e.nativeEvent.layout.y + e.nativeEvent.layout.height;
+    plateTops.current[key] = roadTop + e.nativeEvent.layout.y;
   };
 
   // Jump to today's stop once everything above it has a position and today's
@@ -457,32 +466,6 @@ export default function ReadingPathScreen() {
     setScrollY(e.nativeEvent.contentOffset.y);
   };
 
-  // The book and part under the top bar. A plate or part sign names the bar
-  // only once it has slid under the bar, so the bar never repeats a sign
-  // that is still on screen just below it.
-  const probe = scrollY + topBarH + 4;
-  let barSection = road.sections[Math.max(0, currentSectionIndex)];
-  let barPart: string | null = null;
-  road.sections.forEach((s, i) => {
-    const bottom = plateBottoms.current[s.section.key];
-    if (bottom != null && bottom <= probe) {
-      barSection = s;
-      barPart = null;
-      const segTop = segmentTops.current[s.section.key];
-      if (segTop != null) {
-        for (const pl of layouts[i].placed) {
-          if (pl.node.kind === 'part' && segTop + pl.y + PART_H / 2 <= probe + 8) barPart = pl.node.title;
-        }
-      }
-    }
-  });
-
-  // Until the first book's plate has gone under the bar, the bar names the
-  // whole road instead of repeating the plate.
-  const firstPlateBottom = plateBottoms.current[road.sections[0]?.section.key ?? ''];
-  const overview = firstPlateBottom == null || firstPlateBottom > probe;
-  const roadNames = Array.from(new Set(road.sections.map(s => s.section.bookName))).join(' · ');
-
   const jumpDir: 'up' | 'down' | null = currentAbsY == null
     ? null
     : currentAbsY < scrollY + topBarH
@@ -500,6 +483,80 @@ export default function ReadingPathScreen() {
   function leave() {
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)');
+  }
+
+  // ── "Your journey": a card that drops from the top bar with every book on
+  // the road and how far along each one is; a book jumps the road to it.
+  const [overviewOpen, setOverviewOpen] = useState(false);
+  const menu = useSharedValue(0);
+  const overviewCardStyle = useAnimatedStyle(() => ({
+    opacity: menu.value,
+    transform: [{ translateY: (1 - menu.value) * -10 }],
+  }));
+  const overviewBackdropStyle = useAnimatedStyle(() => ({ opacity: menu.value }));
+  const pillChevronStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${menu.value * 180}deg` }] }));
+  function setOverview(open: boolean) {
+    setOverviewOpen(open);
+    menu.value = withTiming(open ? 1 : 0, { duration: open ? 220 : 160, easing: Easing.out(Easing.quad) });
+  }
+  function toggleOverview() {
+    Haptics.selectionAsync();
+    setOverview(!overviewOpen);
+  }
+  function jumpToBook(key: string) {
+    setOverview(false);
+    const top = plateTops.current[key];
+    if (top == null) return;
+    Haptics.selectionAsync();
+    scrollRef.current?.scrollTo({ y: Math.max(0, top - topBarH + 8), animated: true });
+  }
+  const chaptersRead = road.sections.reduce((n, s) => n + s.chaptersDone, 0);
+  const chaptersTotal = road.sections.reduce((n, s) => n + s.chapterCount, 0);
+
+  // ── The ⋯ menu: browse the short plans, or leave the journey.
+  const activeOnRoad = road.sections.find(s => s.isActive) ?? null;
+  function confirmLeave() {
+    if (!activeOnRoad) return;
+    Alert.alert(
+      'Leave the journey?',
+      `Your progress in ${activeOnRoad.section.bookName} will be lost.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Leave',
+          style: 'destructive',
+          onPress: () => {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+            discardActive();
+          },
+        },
+      ],
+    );
+  }
+  function openMore() {
+    Haptics.selectionAsync();
+    if (overviewOpen) setOverview(false);
+    const browse = () => router.push('/journey/new');
+    if (Platform.OS === 'ios') {
+      const options = activeOnRoad ? ['Short plans', 'Leave this journey', 'Cancel'] : ['Short plans', 'Cancel'];
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options,
+          cancelButtonIndex: options.length - 1,
+          destructiveButtonIndex: activeOnRoad ? 1 : undefined,
+        },
+        index => {
+          if (index === 0) browse();
+          else if (activeOnRoad && index === 1) confirmLeave();
+        },
+      );
+      return;
+    }
+    Alert.alert('Your journey', undefined, [
+      { text: 'Short plans', onPress: browse },
+      ...(activeOnRoad ? [{ text: 'Leave this journey', style: 'destructive' as const, onPress: confirmLeave }] : []),
+      { text: 'Cancel', style: 'cancel' as const },
+    ]);
   }
 
   // ── Stops
@@ -609,8 +666,9 @@ export default function ReadingPathScreen() {
         </Animated.View>
       )}
 
-      {/* The top bar: back, and the book and part you're looking at. Solid
-          through the bar, then a fade the signs dissolve into. */}
+      {/* The top bar: back, the "Your journey" pill (drops the overview), and
+          the ⋯ menu. Solid through the bar, then a fade the road dissolves
+          into. */}
       <View style={[styles.topBar, { height: topBarH + 32 }]} pointerEvents="box-none">
         <LinearGradient
           colors={[p.bgFlat, p.bgFlat, p.bgFlatClear]}
@@ -619,20 +677,90 @@ export default function ReadingPathScreen() {
           pointerEvents="none"
         />
         <View style={[styles.topRow, { marginTop: insets.top }]} pointerEvents="box-none">
-          <Pressable onPress={leave} hitSlop={12} style={({ pressed }) => [styles.back, { opacity: pressed ? 0.5 : 1 }]}>
+          <Pressable onPress={leave} hitSlop={12} style={({ pressed }) => [styles.chromeBtn, { opacity: pressed ? 0.5 : 1 }]}>
             <Ionicons name="chevron-back" size={26} color={p.gilt} />
           </Pressable>
-          <View style={styles.topTitles} pointerEvents="none">
-            <Text style={[styles.eyebrow, { color: p.gilt }]} numberOfLines={1}>
-              {overview ? 'YOUR JOURNEY' : barSection.section.title.toUpperCase()}
-            </Text>
-            <Text style={[styles.topPart, { color: p.ink2 }]} numberOfLines={1}>
-              {overview ? roadNames : barPart ?? barSection.section.subtitle}
-            </Text>
-          </View>
-          <View style={styles.back} />
+          <Pressable
+            onPress={toggleOverview}
+            hitSlop={10}
+            style={({ pressed }) => [styles.journeyPill, { borderColor: p.giltSoft, backgroundColor: p.pill, opacity: pressed ? 0.62 : 1 }]}
+          >
+            <Text style={[styles.journeyPillText, { color: p.gilt }]}>YOUR JOURNEY</Text>
+            <Animated.View style={pillChevronStyle}>
+              <Ionicons name="chevron-down" size={13} color={p.gilt} />
+            </Animated.View>
+          </Pressable>
+          <Pressable onPress={openMore} hitSlop={12} style={({ pressed }) => [styles.chromeBtn, styles.chromeBtnEnd, { opacity: pressed ? 0.5 : 1 }]}>
+            <Ionicons name="ellipsis-horizontal" size={21} color={p.gilt} />
+          </Pressable>
         </View>
       </View>
+
+      {/* The journey overview: every book on the road, with progress. */}
+      <Animated.View
+        pointerEvents={overviewOpen ? 'auto' : 'none'}
+        style={[styles.overviewBackdrop, overviewBackdropStyle]}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setOverview(false)} />
+      </Animated.View>
+      <Animated.View
+        pointerEvents={overviewOpen ? 'auto' : 'none'}
+        style={[
+          styles.overviewCard,
+          { top: topBarH + 2, backgroundColor: p.cardBase, borderColor: p.giltSoft, shadowColor: p.shadow },
+          overviewCardStyle,
+        ]}
+      >
+        <Text style={[styles.overviewTitle, { color: p.ink }]}>Your journey</Text>
+        <Text style={[styles.overviewMeta, { color: p.ink3 }]}>
+          {`${chaptersRead} of ${chaptersTotal} chapters read`}
+        </Text>
+        <View style={styles.overviewList}>
+          {road.sections.map((s, i) => {
+            const lit = s.state !== 'upcoming';
+            const count = s.state === 'done'
+              ? 'Finished'
+              : s.state === 'current'
+                ? `${s.chaptersDone} of ${s.chapterCount}`
+                : `${s.chapterCount} chapters`;
+            return (
+              <Pressable
+                key={s.section.key}
+                onPress={() => jumpToBook(s.section.key)}
+                style={({ pressed }) => [
+                  styles.overviewRow,
+                  i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.giltLineFaint },
+                  { opacity: pressed ? 0.55 : 1 },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.overviewMark,
+                    { borderColor: lit ? p.gilt : p.giltSoft },
+                    s.state === 'done' && { backgroundColor: p.gilt },
+                  ]}
+                />
+                <View style={styles.overviewText}>
+                  <Text style={[styles.overviewBook, { color: lit ? p.ink : p.ink2 }]} numberOfLines={1}>
+                    {s.section.title}
+                  </Text>
+                  {s.state === 'current' ? (
+                    <View style={[styles.overviewTrack, { backgroundColor: p.giltLineFaint }]}>
+                      <View
+                        style={[
+                          styles.overviewFill,
+                          { backgroundColor: p.gilt, width: `${Math.max(4, (s.chaptersDone / s.chapterCount) * 100)}%` },
+                        ]}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={[styles.overviewCount, { color: s.state === 'current' ? p.gilt : p.ink3 }]}>{count}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Animated.View>
 
       {/* Back to today: always at the bottom, pointing the way today went. */}
       {jumpDir && (
@@ -1321,10 +1449,48 @@ const styles = StyleSheet.create({
 
   // Top bar
   topBar: { position: 'absolute', top: 0, left: 0, right: 0 },
-  topRow: { height: 58, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  topTitles: { flex: 1, alignItems: 'center' },
-  topPart: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 15, marginTop: 3, includeFontPadding: false },
+  topRow: { height: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },
+  chromeBtn: { width: 44, height: 44, alignItems: 'flex-start', justifyContent: 'center' },
+  chromeBtnEnd: { alignItems: 'flex-end' },
+  // the same slim gilt-hairline pill as the day screen's DAY n OF m button
+  journeyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    height: 32,
+    paddingLeft: 16,
+    paddingRight: 13,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  journeyPillText: { fontFamily: 'Newsreader_500Medium', fontSize: 11, letterSpacing: 1.8, includeFontPadding: false },
+
+  // The journey overview card + its backdrop
+  overviewBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(20, 13, 6, 0.22)' },
+  overviewCard: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 8,
+    shadowOpacity: 0.2,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 14 },
+    elevation: 12,
+  },
+  overviewTitle: { fontFamily: 'Newsreader_500Medium', fontSize: 18, textAlign: 'center', includeFontPadding: false },
+  overviewMeta: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 14, textAlign: 'center', marginTop: 4, includeFontPadding: false },
+  overviewList: { marginTop: 14 },
+  overviewRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingVertical: 10 },
+  overviewMark: { width: 8, height: 8, borderWidth: 1, transform: [{ rotate: '45deg' }], marginLeft: 2 },
+  overviewText: { flex: 1 },
+  overviewBook: { fontFamily: 'Newsreader_400Regular', fontSize: 16.5, includeFontPadding: false },
+  overviewTrack: { height: 2, borderRadius: 1, marginTop: 8, overflow: 'hidden' },
+  overviewFill: { height: 2, borderRadius: 1 },
+  overviewCount: { fontFamily: 'Newsreader_500Medium', fontSize: 13, includeFontPadding: false },
 
   // Book title page: printed on the paper, no box. The road's tail ends on
   // the lozenge's top tip (PLATE_TOP + 7 − 4√2 ≈ PLATE_TOP + 1.3), and the

@@ -124,7 +124,7 @@ export const READING_PATH: PathSection[] = [
       { fromChapter: 25, title: 'Shipwreck and Rome' },
     ],
     specials: [
-      { kind: 'quiz', afterChapter: 16, covers: 'Acts 9–16' },
+      { kind: 'quiz', afterChapter: 16, covers: 'Acts 13–16' },
       { kind: 'detour', afterChapter: 22, ref: 'Galatians 1', title: 'Paul tells his own story' },
       { kind: 'quiz', afterChapter: 24, covers: 'Acts 17–24' },
       { kind: 'detour', afterChapter: 26, ref: 'Psalm 107', title: 'Sailors in the storm' },
