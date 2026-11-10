@@ -45,6 +45,7 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 import { GuestLimitError, type ScriptureSourcePayload } from '@/lib/openRouterProxy';
 import BookDayReading from '@/components/journey/BookDayReading';
 import { bookFinishedLine, isBookJourney } from '@/constants/StarterJourneys';
+import { HOME_IS_PATH } from '@/constants/featureFlags';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // By Lamplight.
@@ -923,7 +924,9 @@ export default function JourneyDayScreen() {
             onPress={() => {
               closeDayMenu();
               if (!claimNavigation()) return;
-              router.push('/journey/path');
+              // With the path as Home, go back to the tab instead of stacking a copy.
+              if (HOME_IS_PATH) router.dismissTo('/(tabs)');
+              else router.push('/journey/path');
             }}
             hitSlop={8}
             style={({ pressed }) => [styles.menuPathLink, { opacity: pressed ? 0.5 : 1 }]}

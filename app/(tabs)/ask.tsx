@@ -30,6 +30,9 @@ import { useTranslation } from '@/lib/useTranslation';
 import { useLibrary } from '@/lib/useLibrary';
 import { useLastRead } from '@/lib/useLastRead';
 import { clearVerseTarget, setVerseTarget } from '@/lib/verseTarget';
+import FeelingCard, { FEELING_CARD_COLORS } from '@/components/FeelingCard';
+import type { FeelingPassage } from '@/lib/feelingVerses';
+import { HOME_IS_PATH } from '@/constants/featureFlags';
 import { askBibleFollowUp, askBibleQuestion, type AskAnswerResult, type AskPassage } from '@/lib/bibleAsk';
 import { parseScriptureRefs, type ScriptureRef } from '@/lib/scriptureRefs';
 import { useAskHistory, type AskFollowUp, type AskHistoryItem } from '@/lib/useAskHistory';
@@ -307,6 +310,12 @@ export default function AskScreen() {
     () => SUGGESTIONS_BY_NEED[profile?.needs?.[0] ?? 'other'] ?? DEFAULT_SUGGESTIONS,
     [profile],
   );
+
+  function openFeelingPassage(passage: FeelingPassage) {
+    setVerseTarget(passage.verse, passage.verseEnd);
+    setLastRead({ bookId: passage.bookId, chapter: passage.chapter });
+    router.navigate('/(tabs)/bible');
+  }
 
   function openPassage(passage: AskPassage) {
     // Book/chapter only — verse-level detail stays out of analytics.
@@ -798,6 +807,14 @@ export default function AskScreen() {
               </View>
             )}
 
+            {/* How are you today? — a feeling, one fitting verse, and the way
+                into it. Lived on Home before Home became the reading path. */}
+            {!loading && HOME_IS_PATH && (
+              <View style={styles.feelingBlock}>
+                <FeelingCard colors={FEELING_CARD_COLORS[scheme]} onReadInFull={openFeelingPassage} />
+              </View>
+            )}
+
             {items.length > 0 && (
               <View style={styles.recentBlock}>
                 <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Recent questions</Text>
@@ -1131,6 +1148,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontFamily: 'SourceSerif4_400Regular',
   },
+  feelingBlock: { marginTop: 22 },
   suggestChips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

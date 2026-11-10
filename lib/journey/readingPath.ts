@@ -52,7 +52,18 @@ function journeyFor(section: PathSection, active: Journey | null, history: Journ
   return { journey: history.find(j => j.starterKey === section.starterKey) ?? null, isActive: false };
 }
 
-export function buildReadingPath(active: Journey | null, history: Journey[], now: Date = new Date()): ReadingPathView {
+export type ReadingPathOptions = {
+  /** The reader is on a plan that isn't on the road (a short or custom plan):
+   *  show progress but no current stop, so the road never offers to replace it. */
+  quiet?: boolean;
+};
+
+export function buildReadingPath(
+  active: Journey | null,
+  history: Journey[],
+  now: Date = new Date(),
+  options: ReadingPathOptions = {},
+): ReadingPathView {
   // First pass: chapter completion per section, and which chapter is current.
   const prepared = READING_PATH.map(section => {
     const { journey, isActive } = journeyFor(section, active, history);
@@ -75,11 +86,13 @@ export function buildReadingPath(active: Journey | null, history: Journey[], now
 
   let current: { sectionKey: string; chapter: number } | null = null;
   const activeSection = prepared.find(s => s.isActive);
-  if (activeSection) {
+  if (options.quiet) {
+    // No current stop at all.
+  } else if (activeSection) {
     const next = activeSection.chapters.find(c => !c.done);
     if (next) current = { sectionKey: activeSection.section.key, chapter: next.chapter };
   }
-  if (!current) {
+  if (!current && !options.quiet) {
     for (const s of prepared) {
       const next = s.chapters.find(c => !c.done);
       if (next) { current = { sectionKey: s.section.key, chapter: next.chapter }; break; }

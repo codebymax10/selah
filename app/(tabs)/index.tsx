@@ -56,6 +56,8 @@ import WrapText from '@/components/WrapText';
 import StatusBarShield from '@/components/StatusBarShield';
 import { quoteVerse } from '@/lib/quoteVerse';
 import { claimNavigation } from '@/lib/navigationGuard';
+import { HOME_IS_PATH } from '@/constants/featureFlags';
+import PathHome from '@/components/home/PathHome';
 
 const BACKGROUND_TEXTURE = require('../../assets/images/home-parchment-bg.png');
 const EASE = Easing.out(Easing.cubic);
@@ -167,7 +169,13 @@ const palette = {
 // reads as jank rather than ceremony.
 let entrancePlayed = false;
 
+// Home is the reading path (constants/featureFlags HOME_IS_PATH); the
+// card-based Home below stays one switch away.
 export default function HomeScreen() {
+  return HOME_IS_PATH ? <PathHome /> : <ClassicHome />;
+}
+
+function ClassicHome() {
   const scheme = useColorScheme() ?? 'light';
   const p = palette[scheme];
   const insets = useSafeInsets();

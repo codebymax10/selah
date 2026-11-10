@@ -35,6 +35,41 @@ export type FeelingCardColors = {
   rowFillPressed: string;
 };
 
+// Home's palette for this card, for screens that don't carry Home's palette
+// (the Ask tab shows the card too).
+export const FEELING_CARD_COLORS: Record<'light' | 'dark', FeelingCardColors> = {
+  light: {
+    card: 'rgba(255, 251, 244, 0.62)',
+    cardBorder: 'rgba(74, 52, 32, 0.09)',
+    shadow: '#3A2716',
+    ink: '#33241A',
+    ink2: '#5A4B3B',
+    ink3: '#83715F',
+    ink4: '#A99888',
+    accent: '#B5622E',
+    accentTint: 'rgba(181, 98, 46, 0.10)',
+    accentBorder: 'rgba(181, 98, 46, 0.30)',
+    divider: 'rgba(74, 52, 32, 0.09)',
+    rowFill: 'rgba(255, 251, 244, 0.62)',
+    rowFillPressed: 'rgba(244, 235, 222, 0.74)',
+  },
+  dark: {
+    card: 'rgba(255, 255, 255, 0.09)',
+    cardBorder: 'rgba(255, 255, 255, 0.17)',
+    shadow: '#000000',
+    ink: '#F6F4F0',
+    ink2: '#E6E3DD',
+    ink3: '#C9C5BD',
+    ink4: '#A8A49C',
+    accent: '#E0A672',
+    accentTint: 'rgba(255, 255, 255, 0.07)',
+    accentBorder: 'rgba(216, 155, 102, 0.38)',
+    divider: 'rgba(255, 255, 255, 0.14)',
+    rowFill: 'rgba(255, 255, 255, 0.09)',
+    rowFillPressed: 'rgba(255, 255, 255, 0.17)',
+  },
+};
+
 type Props = {
   colors: FeelingCardColors;
   // Reuses Home's openPlace → sets the verse target, marks last-read, and jumps
