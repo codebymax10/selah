@@ -4,7 +4,6 @@ import {
   Alert,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   useColorScheme,
@@ -23,7 +22,9 @@ import Animated, {
   Easing,
   FadeIn,
   FadeOut,
+  useAnimatedRef,
   useAnimatedStyle,
+  useScrollOffset,
   useSharedValue,
   withRepeat,
   withTiming,
@@ -418,6 +419,9 @@ export type ReadingPathHome = {
 const PARCHMENT = require('../../assets/images/home-parchment-bg.png');
 const PARCHMENT_WASH = 'rgba(252, 247, 240, 0.22)';
 
+// How much taller than the screen the drifting page is (see the parallax).
+const PARALLAX_EXTRA = 0.5;
+
 // Room for the floating tab bar when the path is a tab.
 const TAB_CLEAR = 74;
 
@@ -459,7 +463,9 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
 
   // ── Scroll tracking: which book/part is under the top bar, whether today's
   // stop is on screen, and the one-time jump to today on open.
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const scrollOffset = useScrollOffset(scrollRef);
+  const [contentH, setContentH] = useState(0);
   const segmentTops = useRef<Record<string, number>>({});
   const plateTops = useRef<Record<string, number>>({});
   const [measured, setMeasured] = useState(0);
@@ -697,13 +703,28 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
     Haptics.selectionAsync();
   }
 
-  const backdrop = scheme === 'dark' ? (
-    <LinearGradient colors={p.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
-  ) : (
-    <>
-      <Image source={PARCHMENT} contentFit="cover" style={StyleSheet.absoluteFillObject} transition={0} />
-      <View style={[StyleSheet.absoluteFillObject, { backgroundColor: PARCHMENT_WASH }]} />
-    </>
+  // The page drifts behind the road: a slow parallax, so the road reads as
+  // drawn on a sheet above it. The page is PARALLAX_EXTRA taller than the
+  // screen and travels that extra over the whole road (pace clamped so it
+  // never crawls or races), pinned at the top during overscroll. The bar
+  // repaints the same element, so its strip of page always matches.
+  const parallaxPx = viewportH * PARALLAX_EXTRA;
+  const maxScroll = Math.max(1, contentH - viewportH);
+  const parallaxPace = Math.min(0.16, Math.max(0.05, parallaxPx / maxScroll));
+  const pageStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -Math.min(parallaxPx, Math.max(0, scrollOffset.value * parallaxPace)) }],
+  }));
+  const backdrop = (
+    <Animated.View style={[styles.page, { height: viewportH + parallaxPx }, pageStyle]} pointerEvents="none">
+      {scheme === 'dark' ? (
+        <LinearGradient colors={p.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
+      ) : (
+        <>
+          <Image source={PARCHMENT} contentFit="cover" style={StyleSheet.absoluteFillObject} transition={0} />
+          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: PARCHMENT_WASH }]} />
+        </>
+      )}
+    </Animated.View>
   );
 
   return (
@@ -711,8 +732,9 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
       <StatusBar style={p.statusBar} />
       {backdrop}
 
-      <ScrollView
+      <Animated.ScrollView
         ref={scrollRef}
+        onContentSizeChange={(_, h) => setContentH(h)}
         onScroll={onScroll}
         onScrollEndDrag={onScrollRest}
         onMomentumScrollEnd={onScrollRest}
@@ -745,7 +767,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
           ])}
           <Text style={[styles.roadEnd, { color: p.ink3 }]}>More of the road is being written.</Text>
         </Animated.View>
-      </ScrollView>
+      </Animated.ScrollView>
 
       {/* A short fade under the home indicator always; the tall one, so the
           Today pill sits on clean paper, only while the pill shows. */}
@@ -1584,6 +1606,7 @@ const styles = StyleSheet.create({
 
   // Top bar
   topBar: { position: 'absolute', top: 0, left: 0, right: 0 },
+  page: { position: 'absolute', top: 0, left: 0, right: 0 },
   barPage: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
   barFade: { position: 'absolute', left: 0, right: 0, height: 32 },
   topRow: { height: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },
