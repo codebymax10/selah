@@ -25,7 +25,6 @@ export type AiOperation =
   | 'bible_ask_followup_full'
   | 'bible_explain'
   | 'bible_devotional_explain'
-  | 'bible_reflection_chat'
   | 'journey_reflect_question'
   | 'journey_reflect_close'
   | 'bible_passage_chat'
@@ -102,15 +101,6 @@ export type AiOperationPayloads = {
     readerName?: string | null;
   };
   bible_devotional_explain: AiOperationPayloads['bible_explain'];
-  bible_reflection_chat: {
-    reference: string;
-    passageText: string;
-    translation: string;
-    readerName?: string | null;
-    stage: 'open' | 'continue' | 'close';
-    exchanges: { question: string; answer: string }[];
-    source?: ScriptureSourcePayload;
-  };
   journey_reflect_question: {
     reference: string;
     passageText: string;
@@ -180,7 +170,6 @@ const OPERATION_FEATURE: Record<AiOperation, AiFeature> = {
   bible_ask_followup_full: 'ask',
   bible_explain: 'explanation',
   bible_devotional_explain: 'journey_day',
-  bible_reflection_chat: 'explanation',
   journey_reflect_question: 'journey_day',
   journey_reflect_close: 'journey_day',
   bible_passage_chat: 'ask',

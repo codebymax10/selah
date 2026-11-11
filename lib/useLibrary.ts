@@ -169,11 +169,6 @@ export function useLibrary() {
     });
   }, [persist]);
 
-  const saveReflection = useCallback((r: Omit<SavedReflection, 'id' | 'savedAt'>) => {
-    const id = `reflection-${r.bookId}-${r.chapter}-${Date.now()}`;
-    persist({ reflections: [...store.getSnapshot().reflections, { ...r, id, savedAt: Date.now() }] });
-  }, [persist]);
-
   const updateReflection = useCallback((id: string, answers: string[]) => {
     persist({
       reflections: store.getSnapshot().reflections.map(x => x.id === id ? { ...x, answers, savedAt: Date.now() } : x),
@@ -226,7 +221,6 @@ export function useLibrary() {
     saveNote,
     deleteNote,
     updateNote,
-    saveReflection,
     updateReflection,
     deleteReflection,
     saveInsight,

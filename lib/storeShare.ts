@@ -8,9 +8,16 @@ export type ConfiguredStoreUrls = {
   android?: string;
 };
 
+// The live store listings. Public, so they ship as defaults; the env vars only
+// override them (e.g. for a test listing).
+const DEFAULT_STORE_URLS: Required<ConfiguredStoreUrls> = {
+  ios: 'https://apps.apple.com/app/selah-bible-app-for-beginners/id6782827758',
+  android: `https://play.google.com/store/apps/details?id=${ANDROID_PACKAGE}`,
+};
+
 const configuredStoreUrls: ConfiguredStoreUrls = {
-  ios: process.env.EXPO_PUBLIC_IOS_APP_STORE_URL,
-  android: process.env.EXPO_PUBLIC_ANDROID_PLAY_STORE_URL,
+  ios: process.env.EXPO_PUBLIC_IOS_APP_STORE_URL?.trim() || DEFAULT_STORE_URLS.ios,
+  android: process.env.EXPO_PUBLIC_ANDROID_PLAY_STORE_URL?.trim() || DEFAULT_STORE_URLS.android,
 };
 
 function isValidIosStoreUrl(url: URL): boolean {
@@ -57,6 +64,10 @@ export function getStoreSharePayload(
   const url = getStoreShareUrl(platform, urls);
   if (!url) return { message: SHARE_MESSAGE };
 
+  // iOS shares `url` as its own item (a link preview), so repeating it in the
+  // message would show the link twice. Android ignores `url`, so the link has
+  // to ride in the message there.
+  if (platform === 'ios') return { message: SHARE_MESSAGE, url };
   return {
     message: `${SHARE_MESSAGE} ${url}`,
     url,
