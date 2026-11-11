@@ -35,6 +35,7 @@ type EventProps = {
   // Bible reader AI
   explain_opened: { kind: string; translation: string };
   explain_saved: { kind: string; translation: string };
+  passage_chat_opened: { translation: string };
 
   // Reading + library. chapter_read = the chapter stayed open ≥30s with the
   // reader focused — "actually read", not a bounce. Deliberately no book or

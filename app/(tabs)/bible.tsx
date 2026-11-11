@@ -1229,6 +1229,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   const tabBarWasShown = useRef(false);
   const customizeTabBarWasShown = useRef(false);
   const aiTabBarWasShown = useRef(false);
+  const chatTabBarWasShown = useRef(false);
   const aiRequestId = useRef(0);
   // Monotonic id for the chapter loader. Bumped before every fetch and re-read
   // after it resolves so a response for a book/chapter/translation the reader
@@ -1378,6 +1379,10 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
 
   const [aiVisible, setAiVisible] = useState(false);
   const [aiRequest, setAiRequest] = useState<AiExplainRequest | null>(null);
+  // The verse popup's Chat: the same sheet in chat-only mode, about the
+  // selected verses. Nothing is generated up front, so there is no loading state.
+  const [chatRequest, setChatRequest] = useState<AiExplainRequest | null>(null);
+  const [chatVisible, setChatVisible] = useState(false);
   const [aiText, setAiText] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   // The finished explanation waits here while the progress ring sweeps closed;
@@ -1748,7 +1753,6 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
         passageText: request.passageText,
         translation,
         source: request.source,
-        readerName,
       });
       if (aiRequestId.current === requestId) {
         // Held back until the ring sweeps shut; its onDone reveals the text.
@@ -1811,6 +1815,31 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     const restoreTabBar = tabBarWasShown.current || tabBarShown.current;
     closePopup(false);
     startAiExplanation(request, restoreTabBar);
+  }
+
+  function chatAboutSelectedVerses() {
+    const request = buildSelectedAiRequest();
+    if (!request) return;
+    const restoreTabBar = tabBarWasShown.current || tabBarShown.current;
+    closePopup(false);
+    // Same guard as Explain: never open this sheet and the account pop-up in
+    // the same tick (the iOS freeze). Passage chat draws on the Ask allowance.
+    if (guestFeatureExhausted('ask')) {
+      if (restoreTabBar) setTabBarVisible(true, true);
+      showAccountUpsell('ask');
+      return;
+    }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    chatTabBarWasShown.current = restoreTabBar;
+    if (restoreTabBar) setTabBarVisible(false, true);
+    track('passage_chat_opened', { translation });
+    setChatRequest(request);
+    setChatVisible(true);
+  }
+
+  function closeChatModal() {
+    setChatVisible(false);
+    if (chatTabBarWasShown.current) setTabBarVisible(true, true);
   }
 
   function explainChapter() {
@@ -2457,6 +2486,13 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
             <Text style={[styles.popupActionLabel, { color: colors.text }]}>Explain</Text>
           </Pressable>
           <Pressable
+            onPress={chatAboutSelectedVerses}
+            style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Ionicons name="chatbubble-ellipses-outline" size={21} color={colors.accent} />
+            <Text style={[styles.popupActionLabel, { color: colors.text }]}>Chat</Text>
+          </Pressable>
+          <Pressable
             onPress={() => {
               const sel = [...selectedVersesRef.current].sort((a, b) => a - b);
               openNoteForSelection(sel);
@@ -2638,6 +2674,24 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
         source={aiRequest?.source}
         readerName={readerName}
         onChatUpdate={handleAiChatUpdate}
+      />
+
+      {/* ── Passage chat modal ── */}
+      <ExplanationSheet
+        mode="chat"
+        visible={chatVisible}
+        onClose={closeChatModal}
+        colors={colors}
+        kind="verse"
+        reference={chatRequest?.reference ?? ''}
+        preview={chatRequest?.preview ?? ''}
+        reading=""
+        saved={false}
+        onToggleSave={() => {}}
+        passageText={chatRequest?.passageText ?? ''}
+        translation={translation}
+        source={chatRequest?.source}
+        readerName={readerName}
       />
 
       {/* ── Book picker modal ── */}
@@ -3236,7 +3290,7 @@ const styles = StyleSheet.create({
   popupAction: {
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 16,
+    paddingHorizontal: 10,
     paddingVertical: 2,
   },
   popupActionLabel: {

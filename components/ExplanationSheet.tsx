@@ -27,22 +27,33 @@ import SelahSpinner from '@/components/SelahSpinner';
 import { AccountUpsellModal } from '@/components/AccountUpsellModal';
 import type { Colors } from '@/constants/Colors';
 import type { Translation } from '@/constants/BibleBooks';
-import { chatAboutBiblePassage, type BibleChatMessage } from '@/lib/bibleExplain';
+import { chatAboutBiblePassage, parseExplanationSections, type BibleChatMessage } from '@/lib/bibleExplain';
 import type { ScriptureSourcePayload } from '@/lib/openRouterProxy';
 
 type SheetColors = (typeof Colors)[keyof typeof Colors];
 
 const IS_ANDROID = Platform.OS === 'android';
 
+// Tappable first questions for the reader's Chat, so an empty chat never asks
+// the reader to come up with something cold.
+const CHAT_STARTERS = [
+  'What was going on when this was written?',
+  'What does this mean in simple words?',
+  'How could I live this out this week?',
+];
+
 // The AI explanation screen — one component so the Bible reader (live
 // generation) and the Library (a saved explanation) present the exact same
-// sheet: header with save bookmark + close, hero card, the warm reading, and
-// the Ask-anything follow-up chat. The chat is owned here; loading/error state
-// belongs to the caller (the Library never loads, so it just omits them).
+// sheet: header with save bookmark + close, hero card, the reading (one card
+// per section), and the Ask-anything follow-up chat. The chat is owned here;
+// loading/error state belongs to the caller (the Library never loads, so it
+// just omits them). In 'chat' mode the sheet is only the hero card and the
+// chat, open from the start — the reader's Chat action.
 export type ExplanationSheetProps = {
   visible: boolean;
   onClose: () => void;
   colors: SheetColors;
+  mode?: 'explain' | 'chat';
   kind: 'chapter' | 'verse';
   reference: string;
   preview: string;
@@ -58,7 +69,7 @@ export type ExplanationSheetProps = {
   onRetry?: () => void;
   saved: boolean;
   onToggleSave: () => void;
-  // Context sent with each Ask-anything follow-up.
+  // Context sent with each chat message.
   passageText: string;
   translation: Translation;
   source?: ScriptureSourcePayload;
@@ -75,6 +86,7 @@ export default function ExplanationSheet({
   visible,
   onClose,
   colors,
+  mode = 'explain',
   kind,
   reference,
   preview,
@@ -148,6 +160,8 @@ export default function ExplanationSheet({
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const chatRequestId = useRef(0);
+  const chatOnly = mode === 'chat';
+  const sections = reading ? parseExplanationSections(reading) : null;
 
   // Read through refs so the reset effect and the async send see the latest
   // props without retriggering on every render's fresh identities.
@@ -168,8 +182,8 @@ export default function ExplanationSheet({
     setChatError(null);
   }, [visible, reference, reading]);
 
-  async function sendChatQuestion() {
-    const question = chatInput.trim();
+  async function sendChatQuestion(text = chatInput) {
+    const question = text.trim();
     if (!question || chatLoading) return;
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -231,7 +245,7 @@ export default function ExplanationSheet({
         <View style={[styles.header, { borderBottomColor: colors.tabBarBorder }]}>
           {/* Save lives top-left, mirroring the close checkmark; the slot
               stays an empty spacer until there's an explanation to save. */}
-          {reading ? (
+          {reading && !chatOnly ? (
             <Pressable
               onPress={onToggleSave}
               hitSlop={10}
@@ -243,7 +257,9 @@ export default function ExplanationSheet({
           ) : (
             <View style={styles.headerBtn} />
           )}
-          <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>Explanation</Text>
+          <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
+            {chatOnly ? 'Chat' : 'Explanation'}
+          </Text>
           <Pressable
             onPress={close}
             hitSlop={10}
@@ -299,18 +315,30 @@ export default function ExplanationSheet({
                 </Pressable>
               )}
             </View>
-          ) : reading ? (
+          ) : reading || chatOnly ? (
             <View style={styles.sections}>
-              <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
-                {reading.split(/\n{2,}/).filter(Boolean).map((para, index) => (
-                  <WrapText
-                    key={index}
-                    text={para.trim()}
-                    style={[styles.sectionText, { color: colors.text }, index > 0 && styles.readingSpacer]}
-                  />
-                ))}
-              </View>
-              {!chatOpen && (
+              {chatOnly ? null : sections ? (
+                sections.map(section => (
+                  <View
+                    key={section.label}
+                    style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}
+                  >
+                    <Text style={[styles.sectionLabel, { color: colors.accent }]}>{section.label}</Text>
+                    <WrapText text={section.text} style={[styles.sectionText, { color: colors.text }]} />
+                  </View>
+                ))
+              ) : (
+                <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
+                  {reading.split(/\n{2,}/).filter(Boolean).map((para, index) => (
+                    <WrapText
+                      key={index}
+                      text={para.trim()}
+                      style={[styles.sectionText, { color: colors.text }, index > 0 && styles.readingSpacer]}
+                    />
+                  ))}
+                </View>
+              )}
+              {!chatOpen && !chatOnly && (
                 <Pressable
                   onPress={() => setChatOpen(true)}
                   style={({ pressed }) => [
@@ -323,14 +351,35 @@ export default function ExplanationSheet({
                 </Pressable>
               )}
 
-              {chatOpen && (
+              {(chatOpen || chatOnly) && (
                 <View style={[styles.chatBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
                   <Text style={[styles.chatTitle, { color: colors.text }]}>Ask anything</Text>
 
                   {chatMessages.length === 0 ? (
-                    <Text style={[styles.chatHint, { color: colors.textSecondary }]}>
-                      Ask a follow-up about the passage, the context, or how it applies.
-                    </Text>
+                    chatOnly ? (
+                      <View style={styles.starters}>
+                        <Text style={[styles.chatHint, { color: colors.textSecondary }]}>
+                          Ask about what it means, the background, or how it fits your life.
+                        </Text>
+                        {CHAT_STARTERS.map(starter => (
+                          <Pressable
+                            key={starter}
+                            onPress={() => sendChatQuestion(starter)}
+                            disabled={chatLoading}
+                            style={({ pressed }) => [
+                              styles.starter,
+                              { backgroundColor: colors.accentSubtle, opacity: chatLoading ? 0.4 : pressed ? 0.6 : 1 },
+                            ]}
+                          >
+                            <Text style={[styles.starterText, { color: colors.accent }]}>{starter}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    ) : (
+                      <Text style={[styles.chatHint, { color: colors.textSecondary }]}>
+                        Ask a follow-up about the passage, the context, or how it applies.
+                      </Text>
+                    )
                   ) : (
                     <View style={styles.chatMessages}>
                       {chatMessages.map((message, index) => {
@@ -364,7 +413,7 @@ export default function ExplanationSheet({
                   <View style={[styles.chatInputRow, { borderColor: colors.tabBarBorder }]}>
                     <TextInput
                       style={[styles.chatInput, { color: colors.text }]}
-                      placeholder="Ask a follow-up..."
+                      placeholder={chatOnly ? 'Ask a question...' : 'Ask a follow-up...'}
                       placeholderTextColor={colors.textSecondary}
                       selectionColor={colors.accent}
                       value={chatInput}
@@ -373,7 +422,7 @@ export default function ExplanationSheet({
                       multiline
                     />
                     <Pressable
-                      onPress={sendChatQuestion}
+                      onPress={() => sendChatQuestion()}
                       disabled={!chatInput.trim() || chatLoading}
                       style={({ pressed }) => [
                         styles.chatSend,
@@ -512,6 +561,12 @@ const styles = StyleSheet.create({
     padding: 18,
     gap: 8,
   },
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
+  },
   sectionText: {
     fontSize: 17,
     lineHeight: 27,
@@ -551,6 +606,21 @@ const styles = StyleSheet.create({
   },
   chatMessages: {
     gap: 10,
+  },
+  starters: {
+    gap: 8,
+    alignItems: 'flex-start',
+  },
+  starter: {
+    borderRadius: 16,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    maxWidth: '100%',
+  },
+  starterText: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: '600',
   },
   chatBubble: {
     maxWidth: '88%',

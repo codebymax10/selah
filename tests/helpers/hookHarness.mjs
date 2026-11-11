@@ -5,6 +5,8 @@ import ts from 'typescript';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+// Metro's build flag. Modules load as a release bundle would see them.
+globalThis.__DEV__ ??= false;
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 export function deferred() {
   let resolve, reject;

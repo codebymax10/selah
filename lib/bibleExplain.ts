@@ -4,8 +4,9 @@ import { callOpenRouterProxy, type ScriptureSourcePayload } from '@/lib/openRout
 
 type ExplainKind = 'chapter' | 'verse';
 
-// 'sections' → the labeled Meaning/Context/For today cards used by the Bible
-// reader. 'devotional' → one flowing block used by reading plans (journeys).
+// 'sections' → the labeled Context / What it means / For your life cards used
+// by the Bible reader. 'devotional' → one flowing block used by reading plans
+// (journeys).
 type ExplainStyle = 'sections' | 'devotional';
 
 type ExplainOptions = {
@@ -15,8 +16,6 @@ type ExplainOptions = {
   translation: Translation;
   source?: ScriptureSourcePayload;
   style?: ExplainStyle;
-  // Kept for existing explanation callers. Devotionals omit this unused field.
-  readerName?: string | null;
   // 'devotional' only: the day's place in the plan, supporting a distinct lesson.
   journey?: {
     title: string;
@@ -49,6 +48,37 @@ export function readerLine(name?: string | null): string {
   return trimmed ? `\n\nReader's first name: ${trimmed}` : '';
 }
 
+// One labeled part of a sectioned explanation, as the server renders it:
+// "Context: …", "What it means: …", "Worth knowing: …", "For your life: …"
+// separated by blank lines. "Worth knowing" is left out when there is no
+// certain detail to share.
+export type ExplanationSection = { label: string; text: string };
+
+const SECTION_LABELS = [
+  { label: 'Context', optional: false },
+  { label: 'What it means', optional: false },
+  { label: 'Worth knowing', optional: true },
+  { label: 'For your life', optional: false },
+];
+
+// Splits a sectioned explanation into its cards. Returns null for anything
+// else — explanations saved before sections existed stay one flowing block.
+export function parseExplanationSections(reading: string): ExplanationSection[] | null {
+  const paragraphs = reading.trim().split(/\n{2,}/);
+  const sections: ExplanationSection[] = [];
+  let next = 0;
+  for (const { label, optional } of SECTION_LABELS) {
+    const paragraph = paragraphs[next];
+    if (paragraph?.startsWith(`${label}: `)) {
+      sections.push({ label, text: paragraph.slice(label.length + 2).trim() });
+      next += 1;
+    } else if (!optional) {
+      return null;
+    }
+  }
+  return next === paragraphs.length ? sections : null;
+}
+
 export async function explainBiblePassage({
   kind,
   reference,
@@ -56,19 +86,17 @@ export async function explainBiblePassage({
   translation,
   source,
   style = 'sections',
-  readerName,
   journey,
 }: ExplainOptions): Promise<string> {
   const isDevotional = style === 'devotional';
   return callOpenRouterProxy(
-    isDevotional ? 'bible_devotional_explain' : 'bible_explain',
+    isDevotional ? 'bible_devotional_explain' : 'bible_explain_sections',
     {
       kind: kind === 'chapter' ? 'chapter' : 'verse',
       reference,
       passageText: truncatePassage(passageText),
       translation,
       source,
-      ...(!isDevotional ? { readerName } : {}),
       ...(isDevotional && journey
         ? {
             journeyTitle: journey.title,
