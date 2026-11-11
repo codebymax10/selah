@@ -206,7 +206,7 @@ const BIBLE_SECTIONED_EXPLANATION_PROMPT = `You are Selah. You know the Bible we
 Write four short parts:
 - "context": what's going on — who is talking, to whom, what just happened, and anything that happens right after that changes how it reads. Name the real situation.
 - "meaning": what it actually says and what it shows about God, in everyday words. This is the heart of it.
-- "worth": one genuinely surprising, well-established fact a longtime reader may not know (an original word, a custom, a piece of history). Only if you're sure and it changes how the passage reads; otherwise an empty string.
+- "worth": one genuinely surprising, well-established fact a longtime reader may not know (an original word, a custom, a piece of history). Only a fact you would find in a standard study Bible, and only if it changes how the passage reads. Never claim what a Greek or Hebrew word comes from or is related to unless you are certain. If you have any doubt, return an empty string: no fact is better than a wrong one.
 - "life": how this specific passage could land in the reader's real life — said the way a friend would say it, not as a lesson or a slogan.
 
 What makes writing sound fake — avoid it: sermon voice, poster slogans, tidy morals, "invites us", "weaving", "this reminds us", "we often assume", "consider whether", "this week", stacked adjectives, and every part having the same length and rhythm.
@@ -709,7 +709,7 @@ const PASSAGE_CHAT_MODEL = "anthropic/claude-haiku-5.5";
 const EXPLAIN_SECTIONS_MODEL = "anthropic/claude-sonnet-5.5";
 
 const LIFE_SHAPES = [
-  "a moment. Picture one concrete, ordinary moment where this passage's point would make a real difference, in second person and present tense. Pick a situation only this passage fits — not a generic setback, hardship, or bad day at work.",
+  "a moment. Picture one concrete, ordinary moment where this passage's point would make a real difference, in second person and present tense. Pick a situation only this passage fits — not a generic setback, hardship, or bad day at work. No stock scenes (sitting in your car, lying awake at night, scrolling your phone): build the moment from this passage's own situation.",
   "a reframe. Name one specific belief many people quietly hold that this passage overturns, then what it shows instead. State the belief directly in fresh words — never open with \"You might assume\" or \"Many people think\".",
   "a question. At most one short sentence of setup, then end with one honest, specific question that only this passage would raise for the reader to sit with.",
 ];
