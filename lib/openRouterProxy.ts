@@ -30,9 +30,7 @@ export type AiOperation =
   | 'journey_reflect_close'
   | 'bible_passage_chat'
   | 'journey_generate'
-  | 'journey_revise'
-  | 'quick_prayer'
-  | 'quick_devotional';
+  | 'journey_revise';
 
 type ReaderProfilePayload = {
   name: string;
@@ -156,18 +154,6 @@ export type AiOperationPayloads = {
     };
     translation: string;
   };
-  quick_prayer: {
-    heart: string;
-    passageText?: string;
-    source?: ScriptureSourcePayload;
-    translation?: string;
-  };
-  quick_devotional: {
-    verseText: string;
-    reference: string;
-    source?: ScriptureSourcePayload;
-    translation?: string;
-  };
 };
 
 const OPERATION_FEATURE: Record<AiOperation, AiFeature> = {
@@ -184,8 +170,6 @@ const OPERATION_FEATURE: Record<AiOperation, AiFeature> = {
   bible_passage_chat: 'ask',
   journey_generate: 'journey',
   journey_revise: 'journey',
-  quick_prayer: 'extra',
-  quick_devotional: 'extra',
 };
 
 

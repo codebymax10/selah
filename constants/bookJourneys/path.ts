@@ -4,7 +4,7 @@
 // storyline, why each stop is where it is, quiz rules, notes per passage) is
 // in ROAD.md next to this file; keep the two in step.
 //
-// A section is a book, broken into short parts. Between chapters, special
+// A section is a book, a chapter a day. Between chapters, special
 // stops keep the road interesting:
 // - quiz: a 90-second game on what was just read, played right after the
 //   chapter, never failed (see ROAD.md for each one's mechanic)
@@ -29,8 +29,6 @@ export type PathSection = {
   subtitle: string;
   firstChapter: number;
   lastChapter: number;
-  /** Where each part begins; the first part starts at firstChapter. */
-  parts: { fromChapter: number; title: string }[];
   specials: PathSpecial[];
   /** The milestone's line once the section is finished. */
   milestone: string;
@@ -49,13 +47,6 @@ export const READING_PATH: PathSection[] = [
     subtitle: 'The whole story of Jesus, start to finish',
     firstChapter: 1,
     lastChapter: 16,
-    parts: [
-      { fromChapter: 1, title: 'Who Is This Man?' },
-      { fromChapter: 5, title: 'More Than They Bargained For' },
-      { fromChapter: 9, title: 'The Way Down' },
-      { fromChapter: 11, title: 'The City' },
-      { fromChapter: 14, title: 'Three Days' },
-    ],
     specials: [
       { kind: 'quiz', afterChapter: 2, covers: 'Mark 1–2', title: 'Snapshot' },
       { kind: 'detour', afterChapter: 4, ref: 'Jonah 1–2', title: 'The other sleeper in a storm' },
@@ -79,15 +70,6 @@ export const READING_PATH: PathSection[] = [
     subtitle: 'His scared friends carry the story all the way to Rome',
     firstChapter: 1,
     lastChapter: 28,
-    parts: [
-      { fromChapter: 1, title: 'Fire' },
-      { fromChapter: 6, title: 'Scattered' },
-      { fromChapter: 10, title: 'Doors Open' },
-      { fromChapter: 13, title: 'Across the Sea' },
-      { fromChapter: 17, title: 'City to City' },
-      { fromChapter: 21, title: 'On Trial' },
-      { fromChapter: 27, title: 'Storm and Rome' },
-    ],
     specials: [
       { kind: 'quiz', afterChapter: 5, covers: 'Mark and Acts 1–5', title: 'Old Peter or new Peter?' },
       { kind: 'detour', afterChapter: 8, ref: 'Isaiah 53', title: 'What the traveler was reading' },
@@ -110,7 +92,6 @@ export const READING_PATH: PathSection[] = [
     subtitle: 'A letter from prison, and the secret of joy',
     firstChapter: 1,
     lastChapter: 4,
-    parts: [],
     specials: [],
     milestone: 'Journey complete',
     goal: 'Finish the journey',

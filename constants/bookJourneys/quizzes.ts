@@ -74,7 +74,7 @@ export const QUIZZES: Record<string, QuizContent> = {
     key: 'mark:6:quiz',
     title: 'Power match',
     mechanic: 'drag each miracle onto what Jesus overpowered',
-    intro: 'Six chapters in, and Mark has packed in a lot of miracles. Drag each one onto the thing Jesus overpowered: wind, evil, sickness, death or hunger.',
+    intro: 'Six chapters in, and Mark has packed in a lot of miracles. Match each one to the thing Jesus overpowered: wind, evil, sickness, death or hunger.',
     cards: [
       {
         prompt: 'A storm is swamping the boat, and Jesus is asleep. He wakes up and speaks to it.',
@@ -214,7 +214,7 @@ export const QUIZZES: Record<string, QuizContent> = {
     key: 'acts:5:quiz',
     title: 'Old Peter or new Peter?',
     mechanic: 'swipe old or new',
-    intro: 'In Mark, Peter let Jesus down. In Acts, he’s the one speaking up. Swipe each moment: is this the old Peter or the new one?',
+    intro: 'In Mark, Peter let Jesus down. In Acts, he’s the one speaking up. Sort each moment: is this the old Peter or the new one?',
     cards: [
       {
         prompt: 'Jesus asks him to stay awake and keep watch while he prays. He falls asleep.',

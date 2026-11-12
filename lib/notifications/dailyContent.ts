@@ -42,10 +42,9 @@ export type ReturnVerse = {
 // curated verse keyed to why they came (their first onboarding need), so there
 // is always something to sit with — and a natural first verse to highlight,
 // which then replaces it with the real thing. The bundled text is KJV (public
-// domain, always available offline); surfaces that can fetch swap in the
-// reader's translation — the Home card via usePassageText, the notification
-// scheduler via applyStarterTexts. SINGLE verses only: the Home card shows the
-// quote in full (no "…"), so a multi-verse passage would dominate the card.
+// domain, always available offline); the notification scheduler swaps in the
+// reader's translation via applyStarterTexts. SINGLE verses only, so the quote
+// fits a notification or widget in full.
 export const STARTER_VERSES: Record<CurrentNeed, ReturnVerse> = {
   explanations: {
     bookId: 'psalms', bookName: 'Psalms', chapter: 119, verse: 105,

@@ -10,9 +10,11 @@ import { daySealedToday, type Journey } from '@/lib/journey/types';
 // passed them. Pure: no React, no storage.
 
 export type StopState = 'done' | 'current' | 'locked';
+/** A quiz or detour: locked until the road reaches it, then open until the
+ *  reader plays it (or marks the detour done). */
+export type SpecialState = 'locked' | 'open' | 'done';
 
 export type PathNode =
-  | { kind: 'part'; key: string; number: number; title: string; reached: boolean }
   | {
       kind: 'chapter';
       key: string;
@@ -24,8 +26,10 @@ export type PathNode =
       hook: string | null;
       state: StopState;
     }
-  | { kind: 'quiz'; key: string; label: string; detail: string; state: StopState }
-  | { kind: 'detour'; key: string; label: string; detail: string; state: StopState }
+  // A diamond's caption is `label  ·  detail`: "Quick quiz · Mark 1–2",
+  // "Detour · Jonah 1–2". The stop's own title is kept for its screen.
+  | { kind: 'quiz'; key: string; label: string; detail: string; title: string; state: SpecialState }
+  | { kind: 'detour'; key: string; label: string; detail: string; title: string; state: SpecialState }
   | { kind: 'milestone'; key: string; title: string; initial: string; state: StopState };
 
 export type PathSectionView = {
@@ -56,6 +60,8 @@ export type ReadingPathOptions = {
   /** The reader is on a plan that isn't on the road (a short or custom plan):
    *  show progress but no current stop, so the road never offers to replace it. */
   quiet?: boolean;
+  /** Quizzes and detours the reader has finished (stop key → when). */
+  stopsDone?: Readonly<Record<string, number>>;
 };
 
 export function buildReadingPath(
@@ -108,17 +114,6 @@ export function buildReadingPath(
     const nodes: PathNode[] = [];
     const isCurrentSection = current?.sectionKey === section.key;
     chapters.forEach(({ chapter, dayIndex, done, theme, hook }) => {
-      const partIndex = section.parts.findIndex(p => p.fromChapter === chapter);
-      // The book's title page names its first stretch; signs mark later turns.
-      if (partIndex > 0) {
-        nodes.push({
-          kind: 'part',
-          key: `${section.key}:part:${partIndex}`,
-          number: partIndex + 1,
-          title: section.parts[partIndex].title,
-          reached: false,
-        });
-      }
       const isCurrent = isCurrentSection && current!.chapter === chapter;
       const key = `${section.key}:${chapter}`;
       if (isCurrent) currentKey = key;
@@ -128,8 +123,8 @@ export function buildReadingPath(
       });
       for (const special of section.specials.filter(s => s.afterChapter === chapter)) {
         nodes.push(special.kind === 'quiz'
-          ? { kind: 'quiz', key: `${key}:quiz`, label: 'Quick quiz', detail: special.covers, state: 'locked' }
-          : { kind: 'detour', key: `${key}:detour`, label: `Detour · ${special.ref}`, detail: special.title, state: 'locked' });
+          ? { kind: 'quiz', key: `${key}:quiz`, label: 'Quick quiz', detail: special.covers, title: special.title, state: 'locked' }
+          : { kind: 'detour', key: `${key}:detour`, label: 'Detour', detail: special.ref, title: special.title, state: 'locked' });
       }
     });
     const chaptersDone = chapters.filter(c => c.done).length;
@@ -151,8 +146,10 @@ export function buildReadingPath(
     };
   });
 
-  // A part heading or special stop counts as passed once any later chapter on
-  // the road is done or current. Walk the whole road backwards.
+  // A special stop opens once any later chapter on the road is done or
+  // current (its chapter is read), and is done once played. Walk the whole
+  // road backwards.
+  const stopsDone = options.stopsDone ?? {};
   let laterReached = false;
   for (let s = sections.length - 1; s >= 0; s--) {
     const nodes = sections[s].nodes;
@@ -160,10 +157,8 @@ export function buildReadingPath(
       const node = nodes[n];
       if (node.kind === 'chapter') {
         if (node.state !== 'locked') laterReached = true;
-      } else if (node.kind === 'part') {
-        node.reached = laterReached;
       } else if (node.kind === 'quiz' || node.kind === 'detour') {
-        node.state = laterReached ? 'done' : 'locked';
+        node.state = !laterReached ? 'locked' : stopsDone[node.key] ? 'done' : 'open';
       }
     }
   }

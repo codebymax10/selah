@@ -45,7 +45,9 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 import { GuestLimitError, type ScriptureSourcePayload } from '@/lib/openRouterProxy';
 import BookDayReading from '@/components/journey/BookDayReading';
 import { bookFinishedLine, isBookJourney } from '@/constants/StarterJourneys';
-import { HOME_IS_PATH } from '@/constants/featureFlags';
+import { DETOURS } from '@/constants/bookJourneys/detours';
+import type { DetourContent } from '@/constants/bookJourneys/specials';
+import { useRoadStops, type RoadStops } from '@/lib/journey/roadStops';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // By Lamplight.
@@ -75,6 +77,33 @@ function completedLabel(completedAt?: number): string {
   return `COMPLETED · ${when
     .toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
     .toUpperCase()}`;
+}
+
+// A detour from the reading path (/journey/detour?key=mark:4:detour) opens on
+// this same screen as a book day: its intro, its READ rows (Jonah 1, Jonah 2),
+// its wrap-up. Only where it is kept differs: its ticks and its Done live in
+// the road-stops store, never on the journey, so it never costs a reading day.
+function detourAsDay(detour: DetourContent, stops: RoadStops): JourneyDay {
+  const [first, ...rest] = detour.passages;
+  const marksFor = (chapter: number) =>
+    detour.marks.filter(m => m.chapter === chapter).map(({ verse, phrase, note }) => ({ verse, phrase, note }));
+  return {
+    index: 0,
+    theme: detour.title,
+    bookId: first.bookId,
+    bookName: first.bookName,
+    chapter: first.chapter,
+    verseStart: first.verseStart,
+    verseEnd: first.verseEnd,
+    completed: stops.done[detour.key] != null,
+    completedAt: stops.done[detour.key],
+    hook: detour.hook,
+    intro: detour.intro,
+    explanation: detour.explanation,
+    marks: marksFor(first.chapter),
+    readings: rest.map(r => ({ ...r, marks: marksFor(r.chapter) })),
+    readDone: stops.read[detour.key] ?? [],
+  };
 }
 
 // The day index: every day is a serif numeral you can read and tap. The current
@@ -195,7 +224,10 @@ export default function JourneyDayScreen() {
     else router.replace('/(tabs)');
   }
   const triggerNotificationPrime = useNotificationPrime();
-  const params = useLocalSearchParams<{ day: string }>();
+  const params = useLocalSearchParams<{ day: string; key?: string }>();
+  const detourKey = params.day === 'detour' && params.key ? params.key : null;
+  const detour = detourKey ? DETOURS[detourKey] ?? null : null;
+  const { stops: roadStops, markDone: markStopDone, markPassageRead: markStopPassageRead } = useRoadStops();
   // The day thread switches days IN PLACE — the content updates on this same
   // page rather than pushing a new screen. The route param only decides which
   // day we open on.
@@ -216,11 +248,12 @@ export default function JourneyDayScreen() {
   const [translation] = useTranslation();
 
   const journey = sealedJourney ?? active;
-  const day: JourneyDay | undefined = journey?.days[dayIndex];
+  const detourDay = useMemo(() => (detour ? detourAsDay(detour, roadStops) : null), [detour, roadStops]);
+  const day: JourneyDay | undefined = detourKey ? detourDay ?? undefined : journey?.days[dayIndex];
   // A book journey (one chapter a day, in order) sets the chapter on the page
   // between the guide's intro and wrap-up; topical plans keep the devotional +
-  // passage rows below.
-  const bookDay = isBookJourney(journey);
+  // passage rows below. A detour reads like a book day.
+  const bookDay = detourKey != null || isBookJourney(journey);
   const isFirstReadingDay = firstReading?.phase === 'reading' && firstReading.journeyId === journey?.id && dayIndex === 0;
   useEffect(() => {
     if (!authHandoff || journeyLoading) return;
@@ -322,10 +355,14 @@ export default function JourneyDayScreen() {
       if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
       // Back from the reader with a finished passage: tick its row.
       const result = consumeJourneyReadingResult();
+      if (result && detourKey && result.journeyId === `detour:${detourKey}`) {
+        void markStopPassageRead(detourKey, result.passageKey).catch(() => {});
+        return;
+      }
       if (result && result.journeyId === journey?.id && result.dayIndex === dayIndex && markDayPassageRead(result)) {
         track('journey_passage_read', { day_index: dayIndex, extra: !!day && result.passageKey !== passageReadKey(day) });
       }
-    }, [day, journey?.id, dayIndex, markDayPassageRead]),
+    }, [day, journey?.id, dayIndex, markDayPassageRead, detourKey, markStopPassageRead]),
   );
 
   // The page settles in: a gentle one-pass rise. Replays per day so moving along
@@ -528,7 +565,10 @@ export default function JourneyDayScreen() {
   }, [passageText, day, explaining, explainError, runExplain]);
 
   const mainRef = useRef<ScrollView>(null);
-  const readingPosition = useJourneyPosition(journey ? `${journey.id}:day:${dayIndex}` : null, mainRef);
+  const readingPosition = useJourneyPosition(
+    detourKey ? `detour:${detourKey}` : journey ? `${journey.id}:day:${dayIndex}` : null,
+    mainRef,
+  );
   function goToDay(i: number) {
     closeDayMenu();
     if (i === dayIndex) return;
@@ -577,16 +617,18 @@ export default function JourneyDayScreen() {
   // day stays mounted and the return is a plain pop — never a replace to the
   // `(tabs)` route, which rebuilt the tab navigator and re-mounted the day.
   function openInReader(passage: JourneyReading) {
-    if (!journey || !claimNavigation()) return;
+    if ((!journey && !detourKey) || !claimNavigation()) return;
     Haptics.selectionAsync();
-    setJourneyReading({ journeyId: journey.id, dayIndex, passage });
+    setJourneyReading(detourKey
+      ? { journeyId: `detour:${detourKey}`, dayIndex: 0, passage }
+      : { journeyId: journey!.id, dayIndex, passage });
     router.push('/journey/read');
   }
 
   // The day's passages, in READ-row order: its own first, then the readings.
   const dayPassages: JourneyReading[] = day
     ? [
-        { bookId: day.bookId, bookName: day.bookName, chapter: day.chapter, verseStart: day.verseStart, verseEnd: day.verseEnd, note: bookDay ? 'Read the chapter' : 'Today’s passage', ...(day.marks ? { marks: day.marks } : {}) },
+        { bookId: day.bookId, bookName: day.bookName, chapter: day.chapter, verseStart: day.verseStart, verseEnd: day.verseEnd, ...(detourKey ? {} : { note: bookDay ? 'Read the chapter' : 'Today’s passage' }), ...(day.marks ? { marks: day.marks } : {}) },
         ...(day.readings ?? []),
       ]
     : [];
@@ -638,7 +680,33 @@ export default function JourneyDayScreen() {
     );
   }
 
+  // A detour's Done: kept in the road-stops store, then the same seal, then
+  // back to the path it was opened from.
+  function completeDetour() {
+    if (!day || !detourKey || completing) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (day.completed) {
+      leaveReading();
+      return;
+    }
+    setCompleting(true);
+    void markStopDone(detourKey).catch(() => {});
+    track('road_detour_completed', { stop_key: detourKey });
+    scrimV.value = withTiming(1, { duration: 240, easing: EASE });
+    glowV.value = withTiming(1, { duration: 760, easing: Easing.out(Easing.cubic) });
+    sealV.value = withDelay(90, withSpring(1, { damping: 11, stiffness: 150, mass: 0.55 }));
+    ring1V.value = withDelay(200, withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) }));
+    ring2V.value = withDelay(360, withTiming(1, { duration: 1050, easing: Easing.out(Easing.cubic) }));
+    sealTextV.value = withDelay(340, withTiming(1, { duration: 460, easing: EASE }));
+    sealTimers.current.push(setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid), 130));
+    sealTimers.current.push(setTimeout(() => router.dismissTo('/(tabs)'), 1600));
+  }
+
   function complete() {
+    if (detourKey) {
+      completeDetour();
+      return;
+    }
     if (!day || !journey || completing) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     // Already sealed — slip back without a second celebration.
@@ -711,7 +779,7 @@ export default function JourneyDayScreen() {
     <LinearGradient colors={p.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFillObject} />
   );
 
-  if (journeyLoading && !journey) {
+  if (journeyLoading && !journey && !detourKey) {
     return (
       <View style={[styles.root, styles.center, { backgroundColor: p.bgFlat }]}>
         <StatusBar style={p.statusBar} />
@@ -721,7 +789,7 @@ export default function JourneyDayScreen() {
     );
   }
 
-  if (!journey || !day) {
+  if ((!journey && !detourKey) || !day) {
     return (
       <View style={[styles.root, styles.center, { backgroundColor: p.bgFlat }]}>
         <StatusBar style={p.statusBar} />
@@ -759,7 +827,7 @@ export default function JourneyDayScreen() {
           {bookDay ? (
             <View style={[styles.dayButton, { borderColor: p.giltSoft, backgroundColor: p.field }]}>
               <Text style={[styles.dayButtonText, { color: p.gilt }]}>
-                {`DAY ${dayIndex + 1} OF ${journey.days.length}`}
+                {detourKey ? 'DETOUR' : `DAY ${dayIndex + 1} OF ${journey!.days.length}`}
               </Text>
               {day.completed && <Feather name="check" size={12} color={p.gilt} />}
             </View>
@@ -773,7 +841,7 @@ export default function JourneyDayScreen() {
               ]}
             >
               <Text style={[styles.dayButtonText, { color: p.gilt }]}>
-                {`DAY ${dayIndex + 1} OF ${journey.days.length}`}
+                {`DAY ${dayIndex + 1} OF ${journey!.days.length}`}
               </Text>
               {day.completed && <Feather name="check" size={12} color={p.gilt} />}
               <Animated.View style={dayChevronStyle}>
@@ -816,7 +884,7 @@ export default function JourneyDayScreen() {
             <BookDayReading day={day} p={p}>
               {/* The chapter itself: opens in the Bible reader with the guide's
                   marks on it, and Done there ticks it. */}
-              <DaySection p={p} label="TODAY’S CHAPTER">
+              <DaySection p={p} label={detourKey ? (dayPassages.length > 1 ? 'THE PASSAGES' : 'THE PASSAGE') : 'TODAY’S CHAPTER'}>
                 <View style={styles.passageList}>
                   {dayPassages.map((passage, i) => renderPassageRow(passage, i === dayPassages.length - 1))}
                 </View>
@@ -866,7 +934,9 @@ export default function JourneyDayScreen() {
           >
             <Ionicons name="checkmark" size={15} color={p.gilt} />
             <Text style={[styles.completeText, { color: p.gilt }]}>
-              {day.completed ? completedLabel(day.completedAt) : isFirstReadingDay ? 'FINISH TODAY' : 'MARK DAY COMPLETE'}
+              {day.completed
+                ? completedLabel(day.completedAt)
+                : detourKey ? 'BACK TO THE ROAD' : isFirstReadingDay ? 'FINISH TODAY' : 'MARK DAY COMPLETE'}
             </Text>
           </Pressable>
         </Animated.View>
@@ -878,6 +948,7 @@ export default function JourneyDayScreen() {
           with a bold node, sealed days keep a small filled node, unfinished
           days sit faint and open — by true completion, not position, so a
           read-ahead day shows sealed and skipped days stay open. */}
+      {journey && !detourKey ? (<>
       <Animated.View
         pointerEvents={dayMenuOpen ? 'auto' : 'none'}
         style={[styles.menuBackdrop, menuBackdropStyle]}
@@ -940,9 +1011,8 @@ export default function JourneyDayScreen() {
             onPress={() => {
               closeDayMenu();
               if (!claimNavigation()) return;
-              // With the path as Home, go back to the tab instead of stacking a copy.
-              if (HOME_IS_PATH) router.dismissTo('/(tabs)');
-              else router.push('/journey/path');
+              // The path is Home, so go back to the tab instead of stacking a copy.
+              router.dismissTo('/(tabs)');
             }}
             hitSlop={8}
             style={({ pressed }) => [styles.menuPathLink, { opacity: pressed ? 0.5 : 1 }]}
@@ -954,6 +1024,7 @@ export default function JourneyDayScreen() {
           </Pressable>
         ) : null}
       </Animated.View>
+      </>) : null}
 
       {/* The completion seal — a warm field of light with a solid terracotta
           seal lifted off the page: depth and saturation, not pale-on-pale. On
@@ -981,10 +1052,12 @@ export default function JourneyDayScreen() {
             </View>
             <Animated.View style={[styles.celTextWrap, sealTextStyle]}>
               <Text style={[styles.celTitle, { color: p.bone, textAlign: 'center' }]}>
-                {completingJourney ? bookFinishedLine(journey) ?? 'Journey complete' : 'Day complete'}
+                {detourKey ? 'Detour complete' : completingJourney ? bookFinishedLine(journey!) ?? 'Journey complete' : 'Day complete'}
               </Text>
               <Text style={[styles.celMeta, { color: p.gilt }]} numberOfLines={1}>
-                {completingJourney ? journey.title.toUpperCase() : `DAY ${dayIndex + 1} OF ${journey.days.length}`}
+                {detourKey
+                  ? 'BACK TO THE ROAD'
+                  : completingJourney ? journey!.title.toUpperCase() : `DAY ${dayIndex + 1} OF ${journey!.days.length}`}
               </Text>
             </Animated.View>
           </View>

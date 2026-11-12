@@ -75,6 +75,12 @@ type EventProps = {
   custom_journey_started: { day_count: number };
   journey_day_completed: { day_index: number; day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };
   journey_passage_read: { day_index: number; extra: boolean };
+  /** Reading-path special stops. stop_key is the road stop, e.g. 'mark:2:quiz' (book + chapter only). */
+  road_detour_completed: { stop_key: string };
+  road_quiz_started: { stop_key: string };
+  road_quiz_completed: { stop_key: string; replay: boolean };
+  /** Closed before the end; card_index is the card on screen (0 = intro). */
+  road_quiz_left: { stop_key: string; card_index: number };
   journey_completed: { day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };
   /** Reader pushed past the "sealed for today" rest state into the next day. */
   journey_read_ahead: { day_index: number; day_count: number };

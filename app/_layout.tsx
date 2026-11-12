@@ -216,6 +216,8 @@ function RootNavigator() {
           Done / exit. No slide either way — a quick fade reads as a page turn;
           a hard cut felt choppy. */}
       <Stack.Screen name="journey/read" options={{ animation: 'fade', animationDuration: 160 }} />
+      {/* A road quiz rises over the path like a game sheet and drops back. */}
+      <Stack.Screen name="journey/quiz" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen
         name="auth/callback"
         // The persistent React veil supplies the only fade. Animating this
@@ -448,6 +450,8 @@ const SCREEN_NAMES: Record<string, string> = {
   '/journey/custom': 'Journey Custom',
   '/journey/read': 'Journey Reading',
   '/journey/path': 'Journey Path',
+  '/journey/quiz': 'Journey Quiz',
+  '/journey/detour': 'Journey Detour',
 };
 
 function screenNameFor(pathname: string): string {

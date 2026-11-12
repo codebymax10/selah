@@ -45,11 +45,13 @@ function fixture(platform, passage = { bookId: 'john', chapter: 1, verseStart: 1
     setJourneyReadingSession: noop, setFocusRange: next => { range = next; },
     consumeVerseTarget: () => null, refreshLibrary: noop, withTiming: v => v,
     BackHandler: { addEventListener: () => ({ remove: noop }) }, hardwareBackRef: { current: () => false },
+    // The road (Home) re-centres on today a beat after focus.
+    asHome: true, centreRef: { current: noop }, setTimeout: () => 0, clearTimeout: noop,
   };
   scope.setTabBarVisible = compile(callback('app/(tabs)/bible.tsx', 'setTabBarVisible'), scope);
   return { view, scope, range: () => range, native: () => nativeVisible,
     focus: compile(callback('app/(tabs)/bible.tsx'), scope),
-    home: compile(callback('app/(tabs)/index.tsx'), scope), h };
+    home: compile(callback('components/journey/ReadingPath.tsx'), scope), h };
 }
 
 test('Android retains a usable tab bar when returning Home from a journey reader', () => {

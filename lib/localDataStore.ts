@@ -35,6 +35,7 @@ export type LocalDataArea =
   | 'onboardingProfile'
   | 'journey'
   | 'firstReading'
+  | 'roadStops'
   | 'widgetChoice';
 
 type Listener = () => void;

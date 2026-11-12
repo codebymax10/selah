@@ -16,7 +16,6 @@ test('a new reader starts at Mark 1, with the rest of the road ahead', () => {
   assert.equal(view.restingUntilTomorrow, false);
   assert.equal(node(view, 'mark:1').state, 'current');
   assert.equal(node(view, 'mark:2').state, 'locked');
-  assert.equal(node(view, 'mark:part:0'), undefined);
   assert.equal(node(view, 'mark:2:quiz').state, 'locked');
   assert.equal(node(view, 'mark:milestone').state, 'locked');
   assert.equal(view.sections[0].state, 'current');
@@ -48,17 +47,37 @@ test('special stops light up once the road passes them', () => {
   const full = { ...journey, days: Array.from({ length: 16 }, (_, i) => ({ ...journey.days[0], index: i, chapter: i + 1, completed: i < 5, completedAt: i < 5 ? 1 : undefined })) };
   const view = buildReadingPath(full, []);
   assert.equal(view.currentKey, 'mark:6');
-  assert.equal(node(view, 'mark:2:quiz').state, 'done');
-  assert.equal(node(view, 'mark:4:detour').state, 'done');
-  assert.equal(node(view, 'mark:part:1').reached, true);
+  assert.equal(node(view, 'mark:2:quiz').state, 'open');
+  assert.equal(node(view, 'mark:4:detour').state, 'open');
   assert.equal(node(view, 'mark:6:quiz').state, 'locked');
   assert.equal(node(view, 'mark:9:detour').state, 'locked');
+});
+
+test('a quiz or detour is done once played, but only once the road reaches it', () => {
+  const journey = buildJourneyFromStarter('book-mark', 'nlt', null);
+  const full = { ...journey, days: Array.from({ length: 16 }, (_, i) => ({ ...journey.days[0], index: i, chapter: i + 1, completed: i < 5, completedAt: i < 5 ? 1 : undefined })) };
+  const stopsDone = { 'mark:2:quiz': 1, 'mark:9:detour': 1 };
+  const view = buildReadingPath(full, [], new Date(), { stopsDone });
+  assert.equal(node(view, 'mark:2:quiz').state, 'done');
+  assert.equal(node(view, 'mark:4:detour').state, 'open');
+  assert.equal(node(view, 'mark:9:detour').state, 'locked');
+});
+
+test('quiz and detour stops share one caption shape: label, then the passage', () => {
+  const view = buildReadingPath(null, []);
+  const quiz = node(view, 'mark:2:quiz');
+  assert.equal(quiz.label, 'Quick quiz');
+  assert.equal(quiz.detail, 'Mark 1–2');
+  assert.equal(quiz.title, 'Snapshot');
+  const detour = node(view, 'mark:4:detour');
+  assert.equal(detour.label, 'Detour');
+  assert.equal(detour.detail, 'Jonah 1–2');
+  assert.equal(detour.title, 'The other sleeper in a storm');
 });
 
 test('every section of the road is well formed', () => {
   for (const s of READING_PATH) {
     assert.ok(s.lastChapter >= s.firstChapter, s.key);
-    if (s.parts.length) assert.equal(s.parts[0].fromChapter, s.firstChapter, `${s.key} first part`);
     for (const sp of s.specials) {
       assert.ok(sp.afterChapter >= s.firstChapter && sp.afterChapter < s.lastChapter, `${s.key} special after ${sp.afterChapter}`);
     }
