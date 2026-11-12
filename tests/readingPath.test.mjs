@@ -39,6 +39,36 @@ test('a chapter read today rests the road until tomorrow', () => {
   const view = buildReadingPath(journey, []);
   assert.equal(view.restingUntilTomorrow, true);
   assert.equal(view.currentKey, 'mark:2');
+  // The chapter just finished is marked as read today; nothing else is.
+  assert.equal(view.readTodayKey, 'mark:1');
+  assert.equal(node(view, 'mark:1').readToday, true);
+  assert.equal(node(view, 'mark:2').readToday, false);
+  // The light and today's card stay on the chapter just finished.
+  assert.equal(view.lampKey, 'mark:1');
+});
+
+test('a chapter read on an earlier day is not marked as read today', () => {
+  const journey = buildJourneyFromStarter('book-mark', 'nlt', null);
+  journey.days[0] = { ...journey.days[0], completed: true, completedAt: Date.now() - 3 * 86400000 };
+  const view = buildReadingPath(journey, []);
+  assert.equal(view.restingUntilTomorrow, false);
+  assert.equal(view.readTodayKey, null);
+  assert.equal(node(view, 'mark:1').readToday, false);
+  assert.equal(view.lampKey, 'mark:2');
+});
+
+test('reading ahead today marks the latest chapter finished', () => {
+  const journey = buildJourneyFromStarter('book-mark', 'nlt', null);
+  const now = Date.now();
+  journey.days[0] = { ...journey.days[0], completed: true, completedAt: now - 1 };
+  journey.days[1] = { ...journey.days[1], completed: true, completedAt: now };
+  const view = buildReadingPath(journey, []);
+  assert.equal(view.restingUntilTomorrow, true);
+  assert.equal(view.currentKey, 'mark:3');
+  assert.equal(view.readTodayKey, 'mark:2');
+  assert.equal(node(view, 'mark:1').readToday, false);
+  assert.equal(node(view, 'mark:2').readToday, true);
+  assert.equal(view.lampKey, 'mark:2');
 });
 
 test('special stops light up once the road passes them', () => {

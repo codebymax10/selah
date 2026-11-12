@@ -25,6 +25,10 @@ export type PathNode =
       theme: string | null;
       hook: string | null;
       state: StopState;
+      /** The latest chapter the reader finished today on the active plan. The
+       *  road marks it so a finished day reads as finished, not as one still
+       *  waiting to be read. */
+      readToday: boolean;
     }
   // A diamond's caption is `label  ·  detail`: "Quick quiz · Mark 1–2",
   // "Detour · Jonah 1–2". The stop's own title is kept for its screen.
@@ -48,6 +52,11 @@ export type ReadingPathView = {
   currentKey: string | null;
   /** Today's chapter is already read; the current stop opens tomorrow. */
   restingUntilTomorrow: boolean;
+  /** Key of the chapter the reader finished today (the one marked readToday). */
+  readTodayKey: string | null;
+  /** Where the light and today's card sit: today's chapter, or, once the day
+   *  is done, the chapter read today (so the card talks about what it points at). */
+  lampKey: string | null;
 };
 
 function journeyFor(section: PathSection, active: Journey | null, history: Journey[]): { journey: Journey | null; isActive: boolean } {
@@ -105,8 +114,17 @@ export function buildReadingPath(
     }
   }
 
-  const restingUntilTomorrow = !!(activeSection?.journey && current?.sectionKey === activeSection.section.key &&
-    daySealedToday(activeSection.journey, now));
+  // The chapter finished today on the active plan, if any. A book journey's
+  // day i is its section's chapter firstChapter + i.
+  let readTodayKey: string | null = null;
+  let restingUntilTomorrow = false;
+  if (activeSection?.journey) {
+    const { journey, section } = activeSection;
+    const sealed = daySealedToday(journey, now);
+    const at = sealed ? journey.days.indexOf(sealed) : -1;
+    if (at >= 0) readTodayKey = `${section.key}:${section.firstChapter + at}`;
+    restingUntilTomorrow = !!sealed && current?.sectionKey === section.key;
+  }
 
   // Second pass: lay out each section's stops in road order.
   let currentKey: string | null = null;
@@ -120,6 +138,7 @@ export function buildReadingPath(
       nodes.push({
         kind: 'chapter', key, chapter, label: `${section.bookName} ${chapter}`, dayIndex, theme, hook,
         state: isCurrent ? 'current' : done ? 'done' : 'locked',
+        readToday: key === readTodayKey && done,
       });
       for (const special of section.specials.filter(s => s.afterChapter === chapter)) {
         nodes.push(special.kind === 'quiz'
@@ -163,5 +182,6 @@ export function buildReadingPath(
     }
   }
 
-  return { sections, currentKey, restingUntilTomorrow };
+  const lampKey = restingUntilTomorrow && readTodayKey ? readTodayKey : currentKey;
+  return { sections, currentKey, restingUntilTomorrow, readTodayKey, lampKey };
 }

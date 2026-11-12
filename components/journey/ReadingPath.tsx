@@ -59,11 +59,14 @@ import {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The reading path: one road through whole books, a stop for every chapter.
-// Three materials for three states: the road ahead is ivory paper tokens with
-// a fine gilt rim on a dotted trail (raised just off the page), each chapter
-// read is struck in bronze, and today's stop is the lamp, a lit terracotta
-// seal in a pool of light (Psalm 119:105) on the centre axis, under the one
-// high surface on the screen, today's card. No text sits on the road:
+// Three materials for three states, all tokens with a little thickness (a
+// face on a darker edge, sinking onto it when pressed): the road ahead is
+// ivory paper with a gilt rim on a dotted trail, each chapter read is struck
+// in bronze, and today's stop is the lamp, a lit terracotta seal in a pool of
+// light (Psalm 119:105) on the centre axis, under the one high surface on the
+// screen, today's card. Once today's chapter is read the lamp goes out: that
+// chapter carries a small check, and tomorrow's stop waits unlit, ringed in
+// terracotta with a small moon, under a card that says so. No text sits on the road:
 // chapter numbers live in the seals, quiz and detour stops (lozenges) carry
 // a small two-line label beside them, and the road runs on unbroken through
 // every stop. Books open with a title page printed on the paper and end in a
@@ -83,17 +86,8 @@ type Pal = {
   barFade: string;
   barFadeClear: string;
   cardEdge: string;
-  cardFrame: string;
-  cardSheen: string;
-  cardSheenClear: string;
   cardHighlight: string;
-  cardShadowOpacity: number;
-  cardShadowRadius: number;
-  cardShadowY: number;
-  /** The lamp's warmth on the card's lower edge (it lights the card from below). */
-  cardFoot: string;
-  cardFootClear: string;
-  /** The card's bottom colour once the foot has warmed it; the pointer matches. */
+  /** The journey overview card's paper. */
   cardBase: string;
   plate: readonly [string, string, string];
   ink: string;
@@ -108,6 +102,10 @@ type Pal = {
   doneGrad: readonly [string, string, string];
   doneInk: string;
   doneRing: string;
+  /** Every stop is a token with a little thickness: the darker edge its face
+   *  sits on. One per material: bronze (read), ivory (ahead). */
+  doneEdge: string;
+  aheadEdge: string;
   /** A domed light across each struck seal, from the upper left. */
   sealSheen: string;
   sealSheenClear: string;
@@ -117,20 +115,13 @@ type Pal = {
   openFill: readonly [string, string];
   openShadowOpacity: number;
   roadAhead: string;
-  lampGrad: readonly [string, string, string];
-  lampSheen: string;
-  lampSheenClear: string;
-  lampHalo: string;
-  lampInk: string;
   lampShadow: string;
-  lampShadowOpacity: number;
-  lampShadowRadius: number;
-  lampShadowY: number;
   glow: readonly [GlowStop, GlowStop, GlowStop, GlowStop];
   /** The lamp's pool never breathes below this opacity. */
   glowMin: number;
+  /** Today's Continue button, its darker edge (like the quiz's buttons), and its type. */
   cta: string;
-  ctaPressed: string;
+  ctaEdge: string;
   onCta: string;
   accent: string;
   shadow: string;
@@ -152,15 +143,7 @@ const palette: Record<'light' | 'dark', Pal> = {
     barFade: 'rgba(251, 237, 214, 0.94)',
     barFadeClear: 'rgba(251, 237, 214, 0)',
     cardEdge: 'rgba(120, 80, 40, 0.17)',
-    cardFrame: 'rgba(168, 133, 74, 0.50)',
-    cardSheen: 'rgba(255, 255, 255, 0.6)',
-    cardSheenClear: 'rgba(255, 255, 255, 0)',
     cardHighlight: 'rgba(255, 255, 255, 0.9)',
-    cardShadowOpacity: 0.12,
-    cardShadowRadius: 30,
-    cardShadowY: 3,
-    cardFoot: 'rgba(255, 214, 170, 0.20)',
-    cardFootClear: 'rgba(255, 214, 170, 0)',
     cardBase: '#FBEDD9',
     plate: ['#FFFDF8', '#FCF6EC', '#FAF3E5'],
     ink: '#2A1B10',
@@ -170,25 +153,21 @@ const palette: Record<'light' | 'dark', Pal> = {
     giltSoft: 'rgba(168, 102, 42, 0.42)',
     pill: 'rgba(168, 102, 42, 0.07)',
     giltLineFaint: 'rgba(168, 102, 42, 0.16)',
-    doneGrad: ['#D2A465', '#B77F41', '#9C652A'],
+    doneGrad: ['#D6A868', '#BA8343', '#9E682C'],
     doneInk: '#FFF7EE',
     doneRing: 'rgba(255, 247, 238, 0.42)',
+    doneEdge: '#7E501F',
+    // A warm tan, a step darker than the parchment, so an ivory token reads
+    // as an object on cream instead of a faint outline.
+    aheadEdge: '#DCC5A1',
     sealSheen: 'rgba(255, 246, 232, 0.34)',
     sealSheenClear: 'rgba(255, 246, 232, 0)',
-    lockEdge: 'rgba(158, 98, 42, 0.62)',
-    lockedInk: '#6B533B',
-    openFill: ['#FFFDF8', '#F9F0E1'],
-    openShadowOpacity: 0.10,
-    roadAhead: 'rgba(158, 98, 42, 0.45)',
-    lampGrad: ['#D98B56', '#C2703F', '#A85A30'],
-    lampSheen: 'rgba(255, 236, 214, 0.20)',
-    lampSheenClear: 'rgba(255, 236, 214, 0)',
-    lampHalo: 'rgba(180, 108, 56, 0.30)',
-    lampInk: '#FFF7EE',
+    lockEdge: 'rgba(150, 92, 38, 0.58)',
+    lockedInk: '#664629',
+    openFill: ['#FFFEFA', '#F6EBD8'],
+    openShadowOpacity: 0.13,
+    roadAhead: 'rgba(158, 98, 42, 0.5)',
     lampShadow: '#C8662F',
-    lampShadowOpacity: 0.42,
-    lampShadowRadius: 22,
-    lampShadowY: 10,
     glow: [
       { color: '#FFFCF5', opacity: 1 },
       { color: '#FFF4E0', opacity: 1 },
@@ -197,7 +176,7 @@ const palette: Record<'light' | 'dark', Pal> = {
     ],
     glowMin: 0.85,
     cta: '#BC7148',
-    ctaPressed: '#A86138',
+    ctaEdge: '#94532E',
     onCta: '#FCF6EC',
     accent: '#B5622E',
     shadow: '#7A4E22',
@@ -216,15 +195,7 @@ const palette: Record<'light' | 'dark', Pal> = {
     barFade: '#151312',
     barFadeClear: 'rgba(21, 19, 18, 0)',
     cardEdge: 'rgba(0, 0, 0, 0.55)',
-    cardFrame: 'rgba(224, 186, 128, 0.45)',
-    cardSheen: 'rgba(255, 255, 255, 0.06)',
-    cardSheenClear: 'rgba(255, 255, 255, 0)',
     cardHighlight: 'rgba(255, 255, 255, 0.07)',
-    cardShadowOpacity: 0.5,
-    cardShadowRadius: 28,
-    cardShadowY: 16,
-    cardFoot: 'rgba(242, 166, 94, 0.07)',
-    cardFootClear: 'rgba(242, 166, 94, 0)',
     cardBase: '#2E2720',
     plate: ['#2A2825', '#242220', '#1F1D1B'],
     ink: '#F7F2E8',
@@ -237,22 +208,18 @@ const palette: Record<'light' | 'dark', Pal> = {
     doneGrad: ['#CBA36C', '#AE8650', '#93703F'],
     doneInk: '#1D1206',
     doneRing: 'rgba(255, 247, 238, 0.4)',
+    doneEdge: '#5A4222',
+    // Darker than the page: on near-black the edge reads as the token's
+    // underside rather than a lighter rim.
+    aheadEdge: '#0B0A09',
     sealSheen: 'rgba(255, 246, 232, 0.22)',
     sealSheenClear: 'rgba(255, 246, 232, 0)',
-    lockEdge: 'rgba(232, 191, 130, 0.32)',
-    lockedInk: '#A39A8C',
-    openFill: ['#23201C', '#1A1816'],
+    lockEdge: 'rgba(232, 191, 130, 0.36)',
+    lockedInk: '#B3A99A',
+    openFill: ['#27241F', '#1C1A17'],
     openShadowOpacity: 0.40,
-    roadAhead: 'rgba(232, 191, 130, 0.26)',
-    lampGrad: ['#ECA86F', '#D98D55', '#C7773F'],
-    lampSheen: 'rgba(255, 236, 214, 0.26)',
-    lampSheenClear: 'rgba(255, 236, 214, 0)',
-    lampHalo: 'rgba(232, 160, 100, 0.30)',
-    lampInk: '#1D1206',
+    roadAhead: 'rgba(232, 191, 130, 0.3)',
     lampShadow: '#E08A4A',
-    lampShadowOpacity: 0.32,
-    lampShadowRadius: 24,
-    lampShadowY: 4,
     glow: [
       { color: '#F2A65E', opacity: 0.16 },
       { color: '#F2A65E', opacity: 0.07 },
@@ -261,7 +228,7 @@ const palette: Record<'light' | 'dark', Pal> = {
     ],
     glowMin: 0.75,
     cta: '#EFE4D2',
-    ctaPressed: '#E0D2B9',
+    ctaEdge: '#B8AA92',
     onCta: '#2A1B10',
     accent: '#E0A672',
     shadow: '#000000',
@@ -276,16 +243,25 @@ const palette: Record<'light' | 'dark', Pal> = {
 const GLOW_OFFSETS = [0, 0.3, 0.62, 1] as const;
 
 // ── Road geometry ────────────────────────────────────────────────────────────
-const DOT = 50;
-const CURRENT = 80;
-const HALO = 100; // the static ring around the lamp; the road stops at it
-const SPECIAL = 38; // the lozenge's side; it stands ~54 tall when turned
-const SPECIAL_H = 54;
+const DOT = 54;
+// Today's stop is its card: the road comes down into the card's top edge and
+// leaves from its foot. Its one button is Continue.
+const CARD_AIR = 8; // extra air between today's card and the stops either side
+// A token's edge: its face sits this far above a darker rim, a coin's edge
+// rather than a key's, so the road stays calm (the chunky keys are the quiz's).
+const LIP = 1.5;
+const SPECIAL = 40; // the lozenge's side; it stands ~57 tall when turned
+const SPECIAL_H = 57;
+const SPECIAL_R = 5; // the lozenge's corner radius
 const MILESTONE = 88;
 const MILESTONE_INSET = 5;
 const LABEL_H = 26; // room under a milestone for its one line
 const SPECIAL_LABEL_GAP = 12; // between a diamond's tip and its label beside it
-const GAP = 30; // clear space between neighbouring stops
+const GAP = 28; // clear space between neighbouring stops
+// The road: solid gilt where it has been walked, a dotted trail ahead.
+const ROAD_W = 3;
+const TRAIL_W = 3.5;
+const TRAIL_DASH = '0.01 9';
 const LEGS_PER_BEND = 5; // how many legs of road one swing to the side spans
 const SEGMENT_TOP = 40;
 const SEGMENT_BOTTOM = 24;
@@ -297,13 +273,18 @@ const PLATE_TOP = 32; // air above each title page; the road runs through it
 // differently as the page scrolls; ending on the exact tip left a sliver of
 // paper between them.
 const PLATE_ROAD_END = PLATE_TOP + 2.5;
-const CARD_AIR_ABOVE = 28; // between today's card and the stop before it
-const CARD_AIR_BELOW = 36; // the card's pointer + a short run of road down to the lamp
-const CALLOUT_GUESS = 230; // today's card height until it is measured
+// A stop's card speaks from it like a bubble: a turned-square pointer whose
+// tip lands just short of the stop, so it reads as the stop's own label.
+const POINTER = 22; // the cards' pointer, a turned square centred on an edge
+const POINTER_BOX = 34; // the clip it hangs in (its turned width is ~31.1)
+const POINTER_HANG = POINTER / Math.SQRT2; // how far its tip hangs past the edge
+const CALLOUT_GUESS = 150; // today's card height until it is measured
+// Today's card is a stop, not a poster: narrower than the screen's measure so
+// the road around it stays the hero.
+function todayCardWidth(width: number): number {
+  return Math.min(300, width - 56);
+}
 const GLOW_R = 200;
-const TOP_FIT = 0.8; // a lamp this high on the opening screen opens at the top
-const POINTER = 16; // today's card pointer, a turned square centred on its edge
-const POINTER_BOX = 24; // the clip it hangs in (its turned width is ~22.6)
 const MILESTONE_GLOW_R = 120;
 
 type Placed = {
@@ -319,11 +300,14 @@ type SegmentLayout = {
   height: number;
   /** How many bends this book's road made (to alternate the next book's). */
   bends: number;
+  /** The foot of today's card, when today is in this book: the road leaves from it. */
+  lampFoot: number | null;
 };
 
-function nodeHeight(node: PathNode): number {
+function nodeHeight(node: PathNode, lampKey: string | null): number {
   switch (node.kind) {
-    case 'chapter': return node.state === 'current' ? CURRENT : DOT;
+    // Today's stop is placed at its card's top edge; the card hangs below.
+    case 'chapter': return node.key === lampKey ? 0 : DOT;
     case 'quiz':
     case 'detour': return SPECIAL_H;
     case 'milestone': return MILESTONE;
@@ -351,6 +335,7 @@ function layoutSection(
   width: number,
   calloutH: number,
   startDir: 1 | -1,
+  lampKey: string | null,
 ): SegmentLayout {
   const center = width / 2;
   const amp = Math.min(80, width * 0.2);
@@ -374,7 +359,7 @@ function layoutSection(
       run = [];
       return;
     }
-    if (node.kind === 'chapter' && node.state === 'current') {
+    if (node.key === lampKey) {
       if (run.length) stretches.push(run);
       run = [i];
       return;
@@ -402,24 +387,25 @@ function layoutSection(
     }
   }
 
+  // Today's stop is placed at its card's top edge; the card hangs calloutH below.
+  const below = (pl: Placed) => (pl.node.key === lampKey ? calloutH : pl.h / 2);
   const placed: Placed[] = [];
   let y = 0;
   view.nodes.forEach((node, i) => {
-    const h = nodeHeight(node);
+    const h = nodeHeight(node, lampKey);
     if (i === 0) {
       y = SEGMENT_TOP + h / 2;
     } else {
       const prev = placed[i - 1];
-      y += prev.h / 2 + (hasLabel(prev.node) ? LABEL_H : 0) + GAP + h / 2;
-    }
-    if (node.kind === 'chapter' && node.state === 'current') {
-      y += calloutH + CARD_AIR_ABOVE + CARD_AIR_BELOW - GAP;
+      const air = node.key === lampKey || prev.node.key === lampKey ? GAP + CARD_AIR : GAP;
+      y += below(prev) + (hasLabel(prev.node) ? LABEL_H : 0) + air + h / 2;
     }
     const side = node.kind === 'quiz' || node.kind === 'detour' ? labelSide(xs, i, center) : undefined;
     placed.push({ node, x: xs[i], y, h, side });
   });
   const last = placed[placed.length - 1];
-  return { placed, height: last.y + last.h / 2 + LABEL_H + SEGMENT_BOTTOM, bends };
+  const lamp = placed.find(pl => pl.node.key === lampKey);
+  return { placed, height: last.y + last.h / 2 + LABEL_H + SEGMENT_BOTTOM, bends, lampFoot: lamp ? lamp.y + calloutH : null };
 }
 
 function isReached(node: PathNode): boolean {
@@ -498,6 +484,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   const asHome = home != null;
   const tabClear = asHome ? TAB_CLEAR : 0;
 
+
   // Today's card is measured, not guessed: the road leaves exactly its height
   // (plus air) above the lamp. Null until the card has laid out once.
   const [calloutH, setCalloutH] = useState<number | null>(null);
@@ -505,6 +492,9 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
     setCalloutH(prev => (prev == null || Math.abs(prev - h) > 1 ? h : prev));
   }, []);
   const calloutRoom = calloutH ?? CALLOUT_GUESS;
+  // Today's card's top and foot (the stop is placed at its top edge).
+  const todayTop = (absY: number) => absY;
+  const todayBottom = (absY: number) => absY + calloutRoom;
 
   const quiet = asHome && home?.header != null;
   const road: ReadingPathView = useMemo(
@@ -516,7 +506,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   const layouts = useMemo(() => {
     let bends = 0;
     return road.sections.map(s => {
-      const layout = layoutSection(s, width, calloutRoom, bends % 2 === 0 ? 1 : -1);
+      const layout = layoutSection(s, width, calloutRoom, bends % 2 === 0 ? 1 : -1, road.lampKey);
       bends += layout.bends;
       return layout;
     });
@@ -569,9 +559,9 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
     autoScrolling.value = false;
   };
 
-  const currentSectionIndex = road.sections.findIndex(s => s.nodes.some(n => n.key === road.currentKey));
+  const currentSectionIndex = road.sections.findIndex(s => s.nodes.some(n => n.key === road.lampKey));
   const currentPlaced = currentSectionIndex >= 0
-    ? layouts[currentSectionIndex].placed.find(pl => pl.node.key === road.currentKey) ?? null
+    ? layouts[currentSectionIndex].placed.find(pl => pl.node.key === road.lampKey) ?? null
     : null;
   const currentSectionKey = currentSectionIndex >= 0 ? road.sections[currentSectionIndex].section.key : null;
   const currentAbsY = currentPlaced && currentSectionKey != null && segmentTops.current[currentSectionKey] != null
@@ -595,14 +585,14 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   // Wait for the saved journey too: on a cold start the road first renders with
   // no plan loaded (today = Mark 1), and jumping then would strand the reader
   // at the top once the real plan arrives.
-  // When today's lamp already sits within the top 80% of the opening screen
-  // (Days 1–2), stay at the top: the reader sees the book's title page and
-  // today together. Later days open on today's card, its top just under the
-  // bar, with the road coming down out of the fade into it.
+  // When today's card already fits on the opening screen (the first days),
+  // stay at the top: the reader sees the book's title page and today
+  // together. Later days open with today's card in the middle of the page
+  // between the bars: the road walked above it, the way ahead below.
   const todayOffset = (absY: number) =>
-    absY <= viewportH * TOP_FIT
+    todayBottom(absY) <= viewportH - insets.bottom - tabClear - 16
       ? 0
-      : Math.max(0, absY - CURRENT / 2 - CARD_AIR_BELOW - calloutRoom - (topBarH + 24));
+      : Math.max(0, (todayTop(absY) + todayBottom(absY)) / 2 - (topBarH + viewportH - insets.bottom - tabClear) / 2);
   if (
     !didInitialScroll.current &&
     !loading &&
@@ -611,7 +601,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
     measured >= road.sections.length
   ) {
     didInitialScroll.current = true;
-    lastCentredKey.current = road.currentKey;
+    lastCentredKey.current = road.lampKey;
     const target = todayOffset(currentAbsY);
     requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: target, animated: false }));
   }
@@ -620,8 +610,8 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   // the new today. Refs keep the focus callback reading current values.
   const centreRef = useRef<() => void>(() => {});
   centreRef.current = () => {
-    if (!didInitialScroll.current || currentAbsY == null || road.currentKey === lastCentredKey.current) return;
-    lastCentredKey.current = road.currentKey;
+    if (!didInitialScroll.current || currentAbsY == null || road.lampKey === lastCentredKey.current) return;
+    lastCentredKey.current = road.lampKey;
     scrollRef.current?.scrollTo({ y: todayOffset(currentAbsY), animated: true });
   };
   useFocusEffect(
@@ -640,7 +630,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   // there is a today, settled on it — two painted frames later.
   const readySent = useRef(false);
   const onReady = home?.onReady;
-  const settled = !loading && measured >= road.sections.length && (road.currentKey == null || didInitialScroll.current);
+  const settled = !loading && measured >= road.sections.length && (road.lampKey == null || didInitialScroll.current);
   useEffect(() => {
     if (!settled || readySent.current || !onReady) return;
     readySent.current = true;
@@ -677,9 +667,9 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   // below the visible page, up once the lamp's halo has gone under the top bar.
   const jumpDir: 'up' | 'down' | null = currentAbsY == null
     ? null
-    : currentAbsY + HALO / 2 < scrollY + topBarH
+    : todayBottom(currentAbsY) < scrollY + topBarH
       ? 'up'
-      : currentAbsY - CURRENT / 2 - CARD_AIR_BELOW - calloutRoom > scrollY + viewportH - tabClear - insets.bottom
+      : todayTop(currentAbsY) > scrollY + viewportH - tabClear - insets.bottom
         ? 'down'
         : null;
 
@@ -688,12 +678,12 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   function popBlocks() {
     const blocks: { left: number; right: number; top: number; bottom: number; today: boolean }[] = [];
     if (currentAbsY != null) {
-      const todayW = Math.min(326, width - 40);
+      const todayW = todayCardWidth(width);
       blocks.push({
         left: (width - todayW) / 2,
         right: (width + todayW) / 2,
-        top: currentAbsY - CURRENT / 2 - CARD_AIR_BELOW - calloutRoom,
-        bottom: currentAbsY + HALO / 2,
+        top: todayTop(currentAbsY),
+        bottom: todayBottom(currentAbsY),
         today: true,
       });
     }
@@ -754,8 +744,8 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
     };
     const pillAt = (sc: number) =>
       currentAbsY != null &&
-      (currentAbsY + HALO / 2 < sc + topBarH ||
-        currentAbsY - CURRENT / 2 - CARD_AIR_BELOW - calloutRoom > sc + viewportH - tabClear - insets.bottom);
+      (todayBottom(currentAbsY) < sc + topBarH ||
+        todayTop(currentAbsY) > sc + viewportH - tabClear - insets.bottom);
     const visTop = topBarH + 8;
     const visBottom = (sc: number) => viewportH - insets.bottom - tabClear - (pillAt(sc) ? 132 : 8);
     // The tapped stop always lands at the same height: the middle of the page
@@ -794,7 +784,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
       const segTop = segmentTops.current[sec.section.key];
       if (segTop == null) return;
       for (const pl of layouts[i].placed) {
-        if (pl.node.key === key || (pl.node.kind === 'chapter' && pl.node.state === 'current')) continue;
+        if (pl.node.key === key || pl.node.key === road.lampKey) continue;
         const e = stopExtent(pl, width);
         const top = segTop + e.top;
         const bottom = segTop + e.bottom;
@@ -1004,19 +994,8 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   }
 
   function pressStop(section: PathSectionView, node: PathNode) {
-    // Today's lamp opens the day (or starts the book), as it always has.
-    if (node.kind === 'chapter' && node.state === 'current') {
-      stopAutoScroll();
-      closePop();
-      if (node.dayIndex != null) {
-        if (section.isActive) openDay(node.dayIndex);
-        else begin(section);
-        return;
-      }
-      Haptics.selectionAsync();
-      return;
-    }
-    // Every other stop grows its small card; a second tap closes it.
+    // Every stop grows its small card (today's is its card, always open); a
+    // second tap closes it.
     if (pop?.key === node.key && !pop.closing) {
       closePop();
       return;
@@ -1465,25 +1444,37 @@ const Segment = memo(function Segment({
   // The road: solid gilt through the last stop reached, a dotted trail after
   // it (the way still to walk). It starts at the title page above, ends at the milestone, and below the
   // milestone's label a tail carries on into the next book's plate.
-  const lampAt = placed.findIndex(pl => pl.node.kind === 'chapter' && pl.node.state === 'current');
-  const points: RoadPoint[] = [
-    { x: center, y: 0, vertical: true },
-    ...placed.map((pl, i) => ({ x: pl.x, y: pl.y, vertical: lampAt >= 0 && (i === lampAt || i === lampAt - 1) })),
-  ];
+  const lampAt = placed.findIndex(pl => pl.node.key === road.lampKey);
+  // Today's chapter is read: the light stays on it (done), and tomorrow's
+  // stop waits on the road like any stop ahead.
+  const resting = road.restingUntilTomorrow && view.isActive;
+  const waiting = (node: PathNode) => resting && node.kind === 'chapter' && node.state === 'current';
+  // Today's card adds a second point, at its foot: the road goes in at the
+  // card's top edge and comes out at its foot, straight down (hidden under
+  // the card between).
+  const points: RoadPoint[] = [{ x: center, y: 0, vertical: true }];
+  const pointOf: number[] = [];
+  placed.forEach((pl, i) => {
+    pointOf[i] = points.length;
+    points.push({ x: pl.x, y: pl.y, vertical: lampAt >= 0 && (i === lampAt || i === lampAt - 1) });
+    if (i === lampAt && layout.lampFoot != null) points.push({ x: pl.x, y: layout.lampFoot, vertical: true });
+  });
   const legs = roadLegs(points);
   let lastLit = -1;
-  placed.forEach((pl, i) => { if (isReached(pl.node)) lastLit = i; });
+  placed.forEach((pl, i) => { if (isReached(pl.node) && !waiting(pl.node)) lastLit = i; });
   const end = placed[placed.length - 1];
   const milestoneDone = end.node.kind === 'milestone' && isReached(end.node);
   // The gilt gives way to the dotted trail at the last stop reached itself.
-  const litEnd = lastLit < 0 ? 0 : lastLit + 1;
+  const litEnd = lastLit < 0 ? 0 : pointOf[lastLit];
   const litPath = roadPath(points, legs, 0, litEnd);
   const aheadPath = roadPath(points, legs, litEnd, points.length - 1);
   // Clear of the milestone's label (it sits 12 under the medallion).
   const tailTop = end.y + end.h / 2 + LABEL_H + 8;
   const tailPath = tailTop < svgH ? `M ${center} ${tailTop} L ${center} ${svgH}` : '';
 
-  const current = placed.find(pl => pl.node.kind === 'chapter' && pl.node.state === 'current') ?? null;
+  const current = lampAt >= 0 ? placed[lampAt] : null;
+  // At rest today's card names tomorrow's chapter too (its title is the teaser).
+  const next = resting ? placed.find(pl => waiting(pl.node))?.node ?? null : null;
   const milestone = placed.find(pl => pl.node.kind === 'milestone' && pl.node.state === 'done') ?? null;
   const popped = pop ? placed.find(pl => pl.node.key === pop.key) ?? null : null;
   // What a closed chapter opens after: the chapter before it on the road.
@@ -1513,7 +1504,7 @@ const Segment = memo(function Segment({
   const holes = placed.filter(pl =>
     !coveredNow.includes(pl.node.key) &&
     (pl.node.kind === 'milestone' ||
-      (pl.node.kind === 'chapter' && pl.node.state === 'locked') ||
+      (pl.node.kind === 'chapter' && (pl.node.state === 'locked' || waiting(pl.node))) ||
       ((pl.node.kind === 'quiz' || pl.node.kind === 'detour') && pl.node.state !== 'done')),
   );
   const maskId = `road-${view.section.key}`;
@@ -1534,7 +1525,24 @@ const Segment = memo(function Segment({
           <GlowDisc r={MILESTONE_GLOW_R} p={p} id={`seal-glow-${view.section.key}`} />
         </View>
       )}
-      {current && <LampGlow x={current.x} y={current.y} p={p} id={`lamp-glow-${view.section.key}`} />}
+      {/* Today's light sits behind its card. At rest it is still and dimmer:
+          nothing is waiting to be read. */}
+      {current && layout.lampFoot != null && (resting ? (
+        <View
+          pointerEvents="none"
+          style={[styles.abs, {
+            left: current.x - GLOW_R,
+            top: (current.y + layout.lampFoot) / 2 - GLOW_R,
+            width: GLOW_R * 2,
+            height: GLOW_R * 2,
+            opacity: p.glowMin,
+          }]}
+        >
+          <GlowDisc r={GLOW_R} p={p} id={`lamp-glow-${view.section.key}`} />
+        </View>
+      ) : (
+        <LampGlow x={current.x} y={(current.y + layout.lampFoot) / 2 - 16} p={p} id={`lamp-glow-${view.section.key}`} />
+      ))}
 
       <Svg width={width} height={svgH} style={styles.roadSvg} pointerEvents="none">
         <Defs>
@@ -1551,7 +1559,7 @@ const Segment = memo(function Segment({
                   y={pl.y - SPECIAL / 2}
                   width={SPECIAL}
                   height={SPECIAL}
-                  rx={4}
+                  rx={SPECIAL_R}
                   transform={`rotate(45 ${pl.x} ${pl.y})`}
                   fill="#000000"
                 />
@@ -1559,22 +1567,21 @@ const Segment = memo(function Segment({
                 <Circle key={pl.node.key} cx={pl.x} cy={pl.y} r={pl.h / 2} fill="#000000" />
               ),
             )}
-            {current ? <Circle cx={current.x} cy={current.y} r={HALO / 2} fill="#000000" /> : null}
             {popped && pop?.ready ? <RingCutout placed={popped} /> : null}
           </Mask>
         </Defs>
         <G mask={`url(#${maskId})`}>
           {aheadPath ? (
-            <Path d={aheadPath} stroke={p.roadAhead} strokeWidth={3} strokeDasharray="0.01 8" strokeLinecap="round" fill="none" />
+            <Path d={aheadPath} stroke={p.roadAhead} strokeWidth={TRAIL_W} strokeDasharray={TRAIL_DASH} strokeLinecap="round" fill="none" />
           ) : null}
           {litPath ? (
-            <Path d={litPath} stroke={p.gilt} strokeWidth={2.5} strokeOpacity={0.85} strokeLinecap="round" fill="none" />
+            <Path d={litPath} stroke={p.gilt} strokeWidth={ROAD_W} strokeOpacity={0.9} strokeLinecap="round" fill="none" />
           ) : null}
           {tailPath ? (
             milestoneDone ? (
-              <Path d={tailPath} stroke={p.gilt} strokeWidth={2.5} strokeOpacity={0.85} strokeLinecap="round" fill="none" />
+              <Path d={tailPath} stroke={p.gilt} strokeWidth={ROAD_W} strokeOpacity={0.9} strokeLinecap="round" fill="none" />
             ) : (
-              <Path d={tailPath} stroke={p.roadAhead} strokeWidth={3} strokeDasharray="0.01 8" strokeLinecap="round" fill="none" />
+              <Path d={tailPath} stroke={p.roadAhead} strokeWidth={TRAIL_W} strokeDasharray={TRAIL_DASH} strokeLinecap="round" fill="none" />
             )
           ) : null}
         </G>
@@ -1583,7 +1590,7 @@ const Segment = memo(function Segment({
       {placed.map(pl => (
         pop?.ready && pop.hidden.includes(pl.node.key) ? (
           <FocusFade key={pl.node.key} focus={focus} style={StyleSheet.absoluteFill}>
-            <RoadStop placed={pl} width={width} p={p} onPress={() => onPressStop(pl.node)} />
+            <RoadStop placed={pl} width={width} p={p} onPress={() => onPressStop(pl.node)} lamp={pl === current} />
           </FocusFade>
         ) : (
           <RoadStop
@@ -1593,18 +1600,19 @@ const Segment = memo(function Segment({
             p={p}
             onPress={() => onPressStop(pl.node)}
             bare={pop?.ready === true && popped === pl}
+            lamp={pl === current}
           />
         )
       ))}
 
       {current && current.node.kind === 'chapter' && (
-        <Callout
+        <TodayCard
           placed={current}
           node={current.node}
+          next={next?.kind === 'chapter' ? next : null}
           view={view}
           width={width}
-          segmentHeight={height}
-          resting={road.restingUntilTomorrow && view.isActive}
+          resting={resting}
           p={p}
           onBegin={onBegin}
           onOpenDay={onOpenDay}
@@ -1681,6 +1689,7 @@ function RoadStop({
   p,
   onPress,
   bare = false,
+  lamp = false,
 }: {
   placed: Placed;
   width: number;
@@ -1688,45 +1697,54 @@ function RoadStop({
   onPress: () => void;
   /** A diamond without its caption (its card is open and names it). */
   bare?: boolean;
+  /** Where the light is: today's chapter, or the one read today. */
+  lamp?: boolean;
 }) {
   const { node, x, y } = placed;
 
   if (node.kind === 'milestone') {
     const done = node.state === 'done';
+    const inner = MILESTONE - MILESTONE_INSET * 2;
     return (
       <>
-        <Pressable
+        {/* Thin outer rule round a token: a thick-and-thin medallion. */}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.abs,
+            styles.milestoneRing,
+            { left: x - MILESTONE / 2, top: y - MILESTONE / 2 },
+            done ? { borderColor: p.gilt, opacity: 0.6 } : { borderColor: p.giltSoft },
+          ]}
+        />
+        <Token
+          x={x}
+          y={y}
+          size={inner}
+          lip={LIP}
+          edge={done ? p.doneEdge : p.aheadEdge}
+          edgeRim={done ? undefined : p.lockEdge}
+          shadowColor={p.shadow}
+          shadowOpacity={done ? 0.2 : p.openShadowOpacity}
           onPress={onPress}
-          style={[styles.abs, { left: x - MILESTONE / 2, top: y - MILESTONE / 2, width: MILESTONE, height: MILESTONE }]}
+          accessibilityLabel={done ? `${node.title}, finished` : node.title}
         >
-          <View
-            style={[styles.milestoneRing, done ? { borderColor: p.gilt, opacity: 0.6 } : { borderColor: p.giltSoft }]}
-          />
-          <View
-            style={[
-              styles.milestoneSeal,
-              done
-                ? { shadowColor: p.shadow, shadowOpacity: 0.18 }
-                : { backgroundColor: p.openFill[1], shadowColor: p.shadow, shadowOpacity: p.openShadowOpacity + 0.02 },
-            ]}
-          >
-            {done ? (
+          {done ? (
+            <View style={styles.sealClip}>
+              <LinearGradient colors={p.doneGrad} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+              <SealSheen color={p.sealSheen} clear={p.sealSheenClear} />
+              <View style={[styles.sealInnerRing, { borderColor: p.doneRing }]} />
+            </View>
+          ) : (
+            <>
               <View style={styles.sealClip}>
-                <LinearGradient colors={p.doneGrad} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-                <SealSheen color={p.sealSheen} clear={p.sealSheenClear} />
-                <View style={[styles.sealInnerRing, { borderColor: p.doneRing }]} />
+                <OpenPaper p={p} />
               </View>
-            ) : (
-              <>
-                <View style={styles.sealClip}>
-                  <OpenPaper p={p} />
-                </View>
-                <View style={[styles.openRim, { borderColor: p.lockEdge }]} />
-              </>
-            )}
-            <Text style={[styles.milestoneLetter, { color: done ? p.doneInk : p.gilt }]}>{node.initial}</Text>
-          </View>
-        </Pressable>
+              <View style={[styles.openRim, { borderColor: p.lockEdge }]} />
+            </>
+          )}
+          <Text style={[styles.milestoneLetter, { color: done ? p.doneInk : p.gilt }]}>{node.initial}</Text>
+        </Token>
         <Text
           style={[styles.eyebrow, styles.milestoneTitle, { top: y + MILESTONE / 2 + 12, color: p.gilt }]}
           numberOfLines={1}
@@ -1737,10 +1755,15 @@ function RoadStop({
     );
   }
 
-  if (node.kind === 'chapter') return <ChapterSeal node={node} x={x} y={y} p={p} onPress={onPress} />;
+  if (node.kind === 'chapter') {
+    // Today's stop is drawn by its card (the coin on its top edge).
+    if (lamp) return null;
+    return <ChapterSeal node={node} x={x} y={y} p={p} onPress={onPress} />;
+  }
 
   // Quiz and detour: a diamond with a small two-line label beside it, like a
-  // station name on a map: what it is, then the passage.
+  // station name on a map: what it is, then the passage. Upright type only
+  // (small italic is hard to read); the name a step darker once it's reached.
   const right = (placed.side ?? 'right') === 'right';
   const off = SPECIAL_H / 2 + SPECIAL_LABEL_GAP;
   const align = right ? 'left' : 'right';
@@ -1758,7 +1781,10 @@ function RoadStop({
           ]}
           pointerEvents="none"
         >
-          <Text style={[styles.specialLabelText, { color: p.ink2, textAlign: align }]} numberOfLines={1}>
+          <Text
+            style={[styles.specialLabelText, { color: node.state === 'locked' ? p.ink2 : p.ink, textAlign: align }]}
+            numberOfLines={1}
+          >
             {node.label}
           </Text>
           <Text style={[styles.specialDetail, { color: p.ink3, textAlign: align }]} numberOfLines={1}>
@@ -1767,6 +1793,85 @@ function RoadStop({
         </View>
       )}
     </>
+  );
+}
+
+// A round stop with a coin's thickness: its face sits LIP above a darker edge,
+// and sinks onto it (a touch smaller) while pressed. The shadow
+// is cast by the edge, the token's lowest layer. The face's children are its
+// fill and number, laid out in a size × size circle.
+function Token({
+  x,
+  y,
+  size,
+  lip,
+  edge,
+  edgeRim,
+  shadowColor,
+  shadowOpacity,
+  shadowRadius = 3,
+  shadowY = 2,
+  elevation = 2,
+  onPress,
+  accessibilityLabel,
+  children,
+}: {
+  x: number;
+  y: number;
+  size: number;
+  lip: number;
+  edge: string;
+  /** A hairline round the edge, so an ivory token's underside has a crisp line. */
+  edgeRim?: string;
+  shadowColor: string;
+  shadowOpacity: number;
+  shadowRadius?: number;
+  shadowY?: number;
+  elevation?: number;
+  onPress: () => void;
+  accessibilityLabel?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={[styles.abs, { left: x - size / 2, top: y - size / 2, width: size, height: size + lip }]}
+    >
+      {({ pressed }) => (
+        <>
+          <View
+            style={[
+              styles.tokenEdge,
+              {
+                top: lip,
+                width: size,
+                height: size,
+                backgroundColor: edge,
+                borderWidth: edgeRim ? 1 : 0,
+                borderColor: edgeRim,
+                shadowColor,
+                shadowOpacity,
+                shadowRadius,
+                shadowOffset: { width: 0, height: shadowY },
+                elevation,
+              },
+            ]}
+          />
+          {/* Same elevation as the edge, so Android keeps it drawn on top. */}
+          <View
+            style={[
+              styles.tokenFace,
+              { width: size, height: size, elevation, transform: [{ translateY: pressed ? lip : 0 }, { scale: pressed ? 0.96 : 1 }] },
+            ]}
+          >
+            {children}
+          </View>
+        </>
+      )}
+    </Pressable>
   );
 }
 
@@ -1783,26 +1888,19 @@ function ChapterSeal({
   p: Pal;
   onPress: () => void;
 }) {
-  if (node.state === 'current') return <LampSeal chapter={node.chapter} x={x} y={y} p={p} onPress={onPress} />;
   const done = node.state === 'done';
   return (
-    <Pressable
+    <Token
+      x={x}
+      y={y}
+      size={DOT}
+      lip={LIP}
+      edge={done ? p.doneEdge : p.aheadEdge}
+      edgeRim={done ? undefined : p.lockEdge}
+      shadowColor={p.shadow}
+      shadowOpacity={done ? 0.22 : p.openShadowOpacity}
       onPress={onPress}
-      hitSlop={6}
-      style={({ pressed }) => [
-        styles.abs,
-        styles.seal,
-        { left: x - DOT / 2, top: y - DOT / 2, width: DOT, height: DOT, transform: [{ scale: pressed ? 0.94 : 1 }] },
-        done
-          ? { shadowColor: p.shadow, shadowOpacity: 0.18 }
-          : {
-              backgroundColor: p.openFill[1],
-              shadowColor: p.shadow,
-              shadowOpacity: p.openShadowOpacity,
-              shadowRadius: 4,
-              shadowOffset: { width: 0, height: 2 },
-            },
-      ]}
+      accessibilityLabel={`${node.label}${done ? ', read' : ''}`}
     >
       {done ? (
         <View style={styles.sealClip}>
@@ -1818,15 +1916,8 @@ function ChapterSeal({
           <View style={[styles.openRim, { borderColor: p.lockEdge }]} />
         </>
       )}
-      <Text
-        style={[
-          styles.sealNumber,
-          done ? { fontFamily: 'Newsreader_500Medium', color: p.doneInk } : { fontFamily: 'Newsreader_400Regular', color: p.lockedInk },
-        ]}
-      >
-        {node.chapter}
-      </Text>
-    </Pressable>
+      <Text style={[styles.sealNumber, { color: done ? p.doneInk : p.lockedInk }]}>{node.chapter}</Text>
+    </Token>
   );
 }
 
@@ -1850,51 +1941,10 @@ function SealSheen({ color, clear }: { color: string; clear: string }) {
   );
 }
 
-// Today's stop: the lamp, a larger terracotta seal lit from the upper left,
-// with a warm bloom under it and one still halo ring around it. No inner
-// ring: the lamp is a light, not a coin.
-function LampSeal({ chapter, x, y, p, onPress }: { chapter: number; x: number; y: number; p: Pal; onPress: () => void }) {
-  return (
-    <>
-      <View
-        pointerEvents="none"
-        style={[styles.abs, styles.lampHalo, { left: x - HALO / 2, top: y - HALO / 2, borderColor: p.lampHalo }]}
-      />
-      <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [
-          styles.abs,
-          styles.seal,
-          styles.lampLift,
-          {
-            left: x - CURRENT / 2,
-            top: y - CURRENT / 2,
-            width: CURRENT,
-            height: CURRENT,
-            shadowColor: p.lampShadow,
-            shadowOpacity: p.lampShadowOpacity,
-            shadowRadius: p.lampShadowRadius,
-            shadowOffset: { width: 0, height: p.lampShadowY },
-            transform: [{ scale: pressed ? 0.95 : 1 }],
-          },
-        ]}
-      >
-        <View style={styles.sealClip}>
-          <LinearGradient
-            colors={p.lampGrad}
-            locations={[0, 0.5, 1]}
-            start={{ x: 0.25, y: 0 }}
-            end={{ x: 0.75, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-          <SealSheen color={p.lampSheen} clear={p.lampSheenClear} />
-        </View>
-        <Text style={[styles.lampNumber, { color: p.lampInk }]}>{chapter}</Text>
-      </Pressable>
-    </>
-  );
-}
-
+// A quiz or detour: the printer's lozenge, enlarged, with the same thickness
+// as the round stops (its edge is a second lozenge LIP below, so the lip shows
+// as a V under the bottom tip). The turned square's local diagonal runs screen
+// top to bottom, so its light falls from the top like the seals'.
 function SpecialDiamond({
   node,
   x,
@@ -1909,62 +1959,85 @@ function SpecialDiamond({
   onPress: () => void;
 }) {
   const done = node.state === 'done';
-  const ink = done ? p.doneInk : p.gilt;
+  const open = node.state === 'open';
+  // Ready to play: its glyph takes the accent, so it reads as waiting for you.
+  const ink = done ? p.doneInk : open ? p.accent : p.gilt;
+  // A turned square's shadow turns with it: this offset lands straight down.
+  const drop = 2 * Math.SQRT1_2;
   return (
     <Pressable
       onPress={onPress}
       hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={`${node.label}, ${node.detail}`}
       style={[styles.abs, styles.diamondBox, { left: x - SPECIAL_H / 2, top: y - SPECIAL_H / 2 }]}
     >
-      {done ? (
-        <View style={[styles.diamond, styles.diamondDone, { shadowColor: p.shadow }]}>
-          <View style={styles.diamondClip}>
-            <LinearGradient colors={p.doneGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-          </View>
-        </View>
-      ) : (
-        // The printer's lozenge, enlarged: raised paper under a gilt outline.
-        // The turned square's local diagonal runs screen top to bottom, so
-        // the light falls from the top like the seals'.
+      {({ pressed }) => (
         <>
           <View
             style={[
               styles.diamond,
               {
-                backgroundColor: p.openFill[1],
+                top: (SPECIAL_H - SPECIAL) / 2 + LIP,
+                backgroundColor: done ? p.doneEdge : p.aheadEdge,
+                borderWidth: done ? 0 : 1,
+                borderColor: p.lockEdge,
                 shadowColor: p.shadow,
-                shadowOpacity: p.openShadowOpacity,
-                shadowRadius: 4,
-                shadowOffset: { width: 1.4, height: 1.4 },
+                shadowOpacity: done ? 0.2 : p.openShadowOpacity,
+                shadowRadius: 3,
+                shadowOffset: { width: drop, height: drop },
+                elevation: 2,
               },
+            ]}
+          />
+          <View
+            style={[
+              styles.diamond,
+              { elevation: 2, transform: [{ translateY: pressed ? LIP : 0 }, { rotate: '45deg' }] },
             ]}
           >
             <View style={styles.diamondClip}>
-              <LinearGradient colors={p.openFill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+              <LinearGradient
+                colors={done ? p.doneGrad : p.openFill}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
             </View>
+            {/* Open (its chapter read, not yet played): a full gilt rim.
+                Locked: the fine rim of the road ahead. */}
+            {done ? null : (
+              <View
+                style={[
+                  styles.diamondRim,
+                  open ? { borderColor: p.gilt, borderWidth: 1.5 } : { borderColor: p.lockEdge, borderWidth: 1 },
+                ]}
+              />
+            )}
           </View>
-          {/* Open (its chapter read, not yet played): a full gilt rim, so it
-              reads as ready. Locked: the faint rim of the road ahead. */}
-          <View style={[styles.diamond, node.state === 'open' ? { borderColor: p.gilt, borderWidth: 1.5 } : { borderColor: p.lockEdge, borderWidth: 1 }]} />
+          <View style={[styles.diamondGlyph, { transform: [{ translateY: pressed ? LIP : 0 }] }]} pointerEvents="none">
+            {node.kind === 'quiz' ? (
+              <Text style={[styles.quizGlyph, { color: ink }]}>?</Text>
+            ) : (
+              <Ionicons name="trail-sign-outline" size={17} color={ink} />
+            )}
+          </View>
         </>
-      )}
-      {node.kind === 'quiz' ? (
-        <Text style={[styles.quizGlyph, { color: ink }]}>?</Text>
-      ) : (
-        <Ionicons name="trail-sign-outline" size={16} color={ink} />
       )}
     </Pressable>
   );
 }
 
-// ── Today's card: the one high surface, a small Home hero centred above
-// the lamp ───────────────────────────────────────────────────────────────────
-function Callout({
+// ── Today's card: today's stop itself, set on the road. It says what today
+// is (the chapter's title and its hook, the reason to read) and holds the one
+// button, Continue. Once the day is done it says so, names tomorrow, and
+// offers Read ahead. ─────────────────────────────────────────────────────────
+function TodayCard({
   placed,
   node,
+  next,
   view,
   width,
-  segmentHeight,
   resting,
   p,
   onBegin,
@@ -1973,100 +2046,75 @@ function Callout({
 }: {
   placed: Placed;
   node: Extract<PathNode, { kind: 'chapter' }>;
+  /** At rest: tomorrow's chapter, named as the teaser. */
+  next: Extract<PathNode, { kind: 'chapter' }> | null;
   view: PathSectionView;
   width: number;
-  segmentHeight: number;
   resting: boolean;
   p: Pal;
   onBegin: () => void;
   onOpenDay: (dayIndex: number) => void;
   onHeight: (h: number) => void;
 }) {
-  // 326 keeps a 262pt measure inside the 32pt padding.
-  const cardW = Math.min(326, width - 40);
-  const left = (width - cardW) / 2;
-  const bottom = segmentHeight - (placed.y - CURRENT / 2 - CARD_AIR_BELOW);
-  const pointerLeft = Math.min(Math.max(placed.x - left - POINTER_BOX / 2, 24), cardW - 24 - POINTER_BOX);
+  const cardW = todayCardWidth(width);
+  const left = placed.x - cardW / 2;
 
-  const written = node.dayIndex != null;
-  const chapterCaps = node.label.toUpperCase();
-  let eyebrow: string;
-  let title: string;
-  let sub: string | null = null;
-  let action: { label: string; onPress: () => void; quiet?: boolean } | null = null;
-
-  if (!written) {
+  const caps = node.label.toUpperCase();
+  const day = node.dayIndex;
+  let eyebrow = `TODAY · ${caps}`;
+  let title = node.theme ?? node.label;
+  let sub: string | null = node.hook;
+  let open: { label: string; onPress: () => void } | null = null;
+  let link: { label: string; onPress: () => void } | null = null;
+  if (day == null) {
     eyebrow = 'COMING SOON';
     title = node.label;
     sub = 'The guide for this chapter is still being written.';
   } else if (view.isActive && resting) {
-    eyebrow = `TOMORROW · ${chapterCaps}`;
-    title = node.theme ?? node.label;
-    sub = node.hook;
-    action = { label: 'Read ahead', onPress: () => onOpenDay(node.dayIndex!), quiet: true };
+    eyebrow = `${caps} · DONE`;
+    title = 'Until tomorrow';
+    sub = next ? `Next: ${next.theme ?? next.label}` : null;
+    if (next?.dayIndex != null) {
+      const ahead = next.dayIndex;
+      link = { label: 'Read ahead', onPress: () => onOpenDay(ahead) };
+    }
   } else if (view.isActive) {
-    eyebrow = `TODAY · ${chapterCaps}`;
-    title = node.theme ?? node.label;
-    sub = node.hook;
-    action = { label: view.chaptersDone > 0 ? 'Continue' : 'Begin', onPress: () => onOpenDay(node.dayIndex!) };
+    open = { label: view.chaptersDone > 0 ? 'Continue' : 'Begin', onPress: () => onOpenDay(day) };
   } else {
-    eyebrow = `START HERE · ${chapterCaps}`;
-    title = node.theme ?? node.label;
-    sub = node.hook;
-    action = { label: 'Begin', onPress: onBegin };
+    eyebrow = `START HERE · ${caps}`;
+    open = { label: 'Begin', onPress: onBegin };
   }
 
   return (
     <View
       onLayout={e => onHeight(e.nativeEvent.layout.height)}
-      style={[
-        styles.card,
-        {
-          left,
-          width: cardW,
-          bottom,
-          backgroundColor: p.cardBase,
-          shadowColor: p.shadow,
-          shadowOpacity: p.cardShadowOpacity,
-          shadowRadius: p.cardShadowRadius,
-          shadowOffset: { width: 0, height: p.cardShadowY },
-        },
-      ]}
+      style={[styles.todayCard, { left, width: cardW, top: placed.y, backgroundColor: p.plate[1], shadowColor: p.shadow }]}
     >
-      <View style={styles.cardClip}>
+      <View style={styles.popClip}>
         <LinearGradient colors={p.plate} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
-        <LinearGradient colors={[p.cardSheen, p.cardSheenClear]} style={styles.cardSheen} pointerEvents="none" />
-        <View style={[styles.cardHighlight, { backgroundColor: p.cardHighlight }]} pointerEvents="none" />
-        {/* The lamp below lights the card's lower edge. */}
-        <LinearGradient colors={[p.cardFootClear, p.cardFoot]} style={styles.cardFoot} pointerEvents="none" />
-        <View style={[styles.cardFrame, { borderColor: p.cardFrame }]} pointerEvents="none" />
-        <Text style={[styles.eyebrow, { color: p.gilt }]} numberOfLines={1}>{eyebrow}</Text>
-        <WrapText text={title} style={[styles.cardTitle, { color: p.ink }]} maxLines={2} />
-        {sub ? <WrapText text={sub} style={[styles.cardTeaser, { color: p.ink2 }]} maxLines={3} /> : null}
-        {action ? (
-          action.quiet ? (
-            <ActionLink label={action.label} onPress={action.onPress} p={p} style={styles.cardLink} />
-          ) : (
-            <Pressable
-              onPress={action.onPress}
-              style={({ pressed }) => [
-                styles.cta,
-                { backgroundColor: pressed ? p.ctaPressed : p.cta, shadowColor: p.lampShadow },
-              ]}
-            >
-              <Text style={[styles.ctaText, { color: p.onCta }]}>{action.label}</Text>
-              <Text style={[styles.ctaArrow, { color: p.onCta }]}>→</Text>
-            </Pressable>
-          )
+        <View style={[styles.popHighlight, { backgroundColor: p.cardHighlight }]} pointerEvents="none" />
+        <Text style={[styles.eyebrow, styles.popEyebrow, { color: p.gilt }]} numberOfLines={1}>{eyebrow}</Text>
+        <WrapText text={title} style={[styles.todayTitle, { color: p.ink }]} maxLines={2} />
+        {sub ? <WrapText text={sub} style={[styles.popTeaser, { color: p.ink2 }]} maxLines={3} /> : null}
+        {open ? (
+          // The quiz's tactile button, a size down: the face sits on a darker
+          // edge and sinks onto it when pressed.
+          <Pressable
+            onPress={open.onPress}
+            accessibilityRole="button"
+            style={[styles.ctaEdge, { backgroundColor: p.ctaEdge, shadowColor: p.lampShadow }]}
+          >
+            {({ pressed }) => (
+              <View style={[styles.cta, { backgroundColor: p.cta, transform: [{ translateY: pressed ? 3 : 0 }] }]}>
+                <Text style={[styles.ctaText, { color: p.onCta }]}>{open.label}</Text>
+                <Text style={[styles.ctaArrow, { color: p.onCta }]}>→</Text>
+              </View>
+            )}
+          </Pressable>
         ) : null}
+        {link ? <ActionLink label={link.label} onPress={link.onPress} p={p} style={styles.popLink} /> : null}
       </View>
-      {/* The edge is drawn over the content so the pointer, drawn after it,
-          can cover the stretch of edge it sits on. The pointer is clipped to
-          what hangs below the card, so it never cuts the inset frame. */}
-      <View style={[styles.cardEdge, { borderColor: p.cardEdge }]} pointerEvents="none" />
-      <View style={[styles.cardPointerClip, { left: pointerLeft }]} pointerEvents="none">
-        <View style={[styles.cardPointer, { backgroundColor: p.cardBase, borderColor: p.cardEdge }]} />
-      </View>
+      <View style={[styles.popEdge, { borderColor: p.cardEdge }]} pointerEvents="none" />
     </View>
   );
 }
@@ -2074,7 +2122,7 @@ function Callout({
 // ── A stop's small card: the Today card's paper, a size down and without the
 // inner frame, grown out of the stop it points at. ──────────────────────────
 // How far the pointer's tip hangs past the card's edge (POINTER / √2).
-const POP_HANG = POINTER / Math.SQRT2;
+const POP_HANG = POINTER_HANG;
 // A card's motion starts this long after the render that places it (two
 // frames), so the heavy frame that render causes lands before the motion.
 const POP_START_DELAY = 34;
@@ -2616,16 +2664,9 @@ const styles = StyleSheet.create({
   // The road
   roadSvg: { position: 'absolute', top: 0, left: 0 },
 
-
-  // Seals
-  seal: {
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
-  },
+  // Tokens: every round stop is a face on a darker edge (see Token).
+  tokenEdge: { position: 'absolute', left: 0, borderRadius: 999 },
+  tokenFace: { position: 'absolute', top: 0, left: 0, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   sealClip: { ...StyleSheet.absoluteFillObject, borderRadius: 999, overflow: 'hidden' },
   sealInnerRing: {
     position: 'absolute',
@@ -2637,137 +2678,106 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   // The road ahead: a paper token's fine gilt rim.
-  openRim: { ...StyleSheet.absoluteFillObject, borderRadius: 999, borderWidth: 1 },
-  sealNumber: { fontSize: 18, includeFontPadding: false, marginTop: -1 },
-  lampLift: { elevation: 6 }, // the bloom itself comes from the palette
-  lampHalo: { width: HALO, height: HALO, borderRadius: HALO / 2, borderWidth: 1 },
-  lampNumber: { fontFamily: 'Newsreader_500Medium', fontSize: 31, includeFontPadding: false, marginTop: -2 },
+  openRim: { ...StyleSheet.absoluteFillObject, borderRadius: 999, borderWidth: 1.25 },
+  sealNumber: { fontFamily: 'Newsreader_500Medium', fontSize: 19, includeFontPadding: false, marginTop: -1 },
+  // Tomorrow's stop at rest: a terracotta ring drawn over the paper's edge.
 
   // Specials
-  diamondBox: { width: SPECIAL_H, height: SPECIAL_H, alignItems: 'center', justifyContent: 'center' },
+  diamondBox: { width: SPECIAL_H, height: SPECIAL_H + LIP },
   diamond: {
     position: 'absolute',
     top: (SPECIAL_H - SPECIAL) / 2,
     left: (SPECIAL_H - SPECIAL) / 2,
     width: SPECIAL,
     height: SPECIAL,
-    borderRadius: 4,
+    borderRadius: SPECIAL_R,
     transform: [{ rotate: '45deg' }],
   },
-  diamondDone: {
-    shadowOpacity: 0.18,
-    shadowRadius: 6,
-    // The square is turned 45°, and so is its shadow: this lands straight down.
-    shadowOffset: { width: 2.1, height: 2.1 },
-    elevation: 2,
+  diamondClip: { ...StyleSheet.absoluteFillObject, borderRadius: SPECIAL_R, overflow: 'hidden' },
+  diamondRim: { ...StyleSheet.absoluteFillObject, borderRadius: SPECIAL_R },
+  // The glyph sits upright over the face (a square the size of the turned box).
+  diamondGlyph: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: SPECIAL_H,
+    height: SPECIAL_H,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 3,
   },
-  diamondClip: { ...StyleSheet.absoluteFillObject, borderRadius: 4, overflow: 'hidden' },
-  quizGlyph: { fontFamily: 'Newsreader_500Medium_Italic', fontSize: 19, includeFontPadding: false, marginTop: -1 },
+  quizGlyph: { fontFamily: 'Newsreader_500Medium_Italic', fontSize: 20, includeFontPadding: false, marginTop: -1 },
   specialLabel: { position: 'absolute', justifyContent: 'center' },
   specialLabelText: {
-    fontFamily: 'Newsreader_400Regular',
+    fontFamily: 'Newsreader_500Medium',
     fontSize: 15,
     lineHeight: 19,
     includeFontPadding: false,
   },
   specialDetail: {
-    fontFamily: 'Newsreader_400Regular_Italic',
+    fontFamily: 'Newsreader_400Regular',
     fontSize: 13.5,
-    lineHeight: 17,
+    lineHeight: 18,
+    letterSpacing: 0.1,
     includeFontPadding: false,
   },
 
   // Milestone
-  // Thin outer rule, thicker inner rim (the open seal's 1pt): a thick-and-thin.
-  milestoneRing: { ...StyleSheet.absoluteFillObject, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
-  milestoneSeal: {
-    position: 'absolute',
-    top: MILESTONE_INSET,
-    left: MILESTONE_INSET,
-    right: MILESTONE_INSET,
-    bottom: MILESTONE_INSET,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-  },
+  // Thin outer rule round the token's 1.25pt rim: a thick-and-thin.
+  milestoneRing: { width: MILESTONE, height: MILESTONE, borderRadius: MILESTONE / 2, borderWidth: StyleSheet.hairlineWidth },
   milestoneLetter: { fontFamily: 'Newsreader_300Light_Italic', fontSize: 32, includeFontPadding: false, marginTop: -2 },
   // Set in the eyebrow type (see the style it's paired with).
   milestoneTitle: { position: 'absolute', left: 16, right: 16 },
 
   // Today's card
   // Shadow radius and offset come from the palette.
-  card: { position: 'absolute', borderRadius: 22, elevation: 10 },
-  cardClip: {
-    borderRadius: 22,
-    overflow: 'hidden',
-    paddingTop: 32,
-    paddingHorizontal: 32,
-    paddingBottom: 36,
-    alignItems: 'center',
-  },
-  cardSheen: { position: 'absolute', top: 0, left: 0, right: 0, height: '40%' },
-  cardFoot: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '38%' },
-  // Inset with a margin, like a printed frame.
-  cardFrame: {
+  // Today's card: a stop card that stays open, a size up, lifted a little more.
+  todayCard: {
     position: 'absolute',
-    top: 12,
-    left: 12,
-    right: 12,
-    bottom: 12,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 18,
+    shadowOpacity: 0.1,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
   },
-  cardEdge: { ...StyleSheet.absoluteFillObject, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth },
-  cardHighlight: { position: 'absolute', top: 0, left: 22, right: 22, height: 1 },
-  cardTitle: {
-    fontFamily: 'Newsreader_300Light',
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: -0.4,
-    textAlign: 'center',
-    marginTop: 10,
-    alignSelf: 'stretch',
-  },
-  cardTeaser: {
-    fontFamily: 'Newsreader_400Regular',
-    fontSize: 15.5,
-    lineHeight: 22,
-    textAlign: 'center',
-    marginTop: 8,
-    alignSelf: 'stretch',
-  },
-  // Home's CtaButton, a size down for the smaller card.
-  // A compact pill, not a full-width slab: the lamp below stays the one
-  // terracotta object the eye lands on, and the card reads as its label.
-  cta: {
+  // The quiz's tactile button, a size down: a compact pill on its own darker
+  // edge, not a full-width slab. A warm light under it, not a brown shadow.
+  ctaEdge: {
     alignSelf: 'center',
+    borderRadius: 20,
+    paddingBottom: 3,
+    marginTop: 16,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 9,
+    elevation: 2,
+  },
+  cta: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 44,
-    paddingHorizontal: 28,
-    borderRadius: 22,
-    marginTop: 22,
-    // The lamp's own warm light under the button, not a brown drop shadow.
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 2,
+    height: 40,
+    paddingHorizontal: 26,
+    borderRadius: 20,
   },
   ctaText: { fontFamily: 'Newsreader_500Medium', fontSize: 15, letterSpacing: 0.2, includeFontPadding: false },
   ctaArrow: { fontFamily: 'Newsreader_400Regular', fontSize: 15, includeFontPadding: false },
-  // The quiet action's 32pt row stands 6.5 past its 19pt line each way:
-  // these margins keep the line where the old link sat.
-  cardLink: { marginTop: 18 - 6.5, marginBottom: -6.5 },
+  todayTitle: {
+    fontFamily: 'Newsreader_300Light',
+    fontSize: 22,
+    lineHeight: 27,
+    letterSpacing: -0.2,
+    textAlign: 'center',
+    marginTop: 8,
+    alignSelf: 'stretch',
+  },
   actionLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 32 },
   actionLinkText: { fontFamily: 'Newsreader_500Medium', fontSize: 15, lineHeight: 19, letterSpacing: 0.2, includeFontPadding: false },
   actionLinkArrow: { fontFamily: 'Newsreader_400Regular', fontSize: 15, lineHeight: 19, includeFontPadding: false },
   // Spans from 1pt above the card's bottom edge (to cover the edge's hairline)
-  // down past the pointer's tip, POINTER / √2 ≈ 11.3 below the edge.
-  cardPointerClip: { position: 'absolute', bottom: -12, width: POINTER_BOX, height: 13, overflow: 'hidden' },
+  // down past the pointer's tip, POINTER_HANG (≈ 15.6) below the edge.
+  cardPointerClip: { position: 'absolute', bottom: -(POINTER_HANG + 1), width: POINTER_BOX, height: POINTER_HANG + 2, overflow: 'hidden' },
   // Centred on the card's bottom edge (1pt down from the clip's top).
   cardPointer: {
     position: 'absolute',
@@ -2837,10 +2847,10 @@ const styles = StyleSheet.create({
   },
   // The pointer when the card opens below its stop: the same turned square,
   // centred on the card's top edge, its top-left corner pointing up.
-  popPointerUpClip: { position: 'absolute', top: -12, width: POINTER_BOX, height: 13, overflow: 'hidden' },
+  popPointerUpClip: { position: 'absolute', top: -(POINTER_HANG + 1), width: POINTER_BOX, height: POINTER_HANG + 2, overflow: 'hidden' },
   popPointerUp: {
     position: 'absolute',
-    top: 12 - POINTER / 2,
+    top: POINTER_HANG + 1 - POINTER / 2,
     left: (POINTER_BOX - POINTER) / 2,
     width: POINTER,
     height: POINTER,
