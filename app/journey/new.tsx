@@ -18,7 +18,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import WrapText from '@/components/WrapText';
 import { TOPICAL_STARTERS, isBookJourney, type StarterJourney } from '@/constants/StarterJourneys';
-import { READING_PATH, READING_PATH_PLAN } from '@/constants/bookJourneys/path';
+import { READING_PATH, READING_PATH_DAYS, READING_PATH_PLAN } from '@/constants/bookJourneys/path';
 import { useJourney } from '@/lib/useJourney';
 import { useAuth } from '@/lib/AuthContext';
 import { type Journey } from '@/lib/journey/types';
@@ -231,9 +231,9 @@ export default function NewJourneyScreen() {
         <SectionLabel label="MAIN PLAN" first />
         <HeroStarterCard
           icon="book-outline"
-          title={READING_PATH_PLAN.title}
+          title={READING_PATH_PLAN.cardTitle}
           subtitle={READING_PATH_PLAN.subtitle}
-          meta={roadProgress ?? `${roadChapters} CHAPTERS · ${roadBooks.length} BOOKS`}
+          meta={roadProgress ?? `${READING_PATH_DAYS} DAYS · ${roadBooks.length} BOOKS`}
           cta={roadProgress && roadProgress !== 'COMPLETED' ? 'Continue' : 'Begin'}
           onPress={() => onPickStarter(roadKey)}
         />

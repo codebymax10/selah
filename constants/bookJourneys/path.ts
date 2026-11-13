@@ -41,12 +41,6 @@ export type PathSection = {
   noun?: 'chapter' | 'day';
 };
 
-/** The whole road as one plan: the flagship card in the plans list. */
-export const READING_PATH_PLAN = {
-  title: 'The Secret Gets Out',
-  subtitle: 'Mark, Acts and Philippians, a chapter a day: the story of Jesus, how his scared friends carried it to Rome, and the secret of joy.',
-};
-
 export const READING_PATH: PathSection[] = [
   {
     key: 'mark',
@@ -107,3 +101,21 @@ export const READING_PATH: PathSection[] = [
     initial: 'P',
   },
 ];
+
+/** Reading days on the whole road: a chapter a day, plus a day per detour
+ *  (quizzes are played inside a chapter's day). */
+export const READING_PATH_DAYS = READING_PATH.reduce(
+  (n, sec) => n + (sec.lastChapter - sec.firstChapter + 1) + sec.specials.filter(sp => sp.kind === 'detour').length,
+  0,
+);
+
+/** The whole road as one plan: the flagship card in the plans list. The name
+ *  says plainly what it is; "The Secret Gets Out" (ROAD.md) is the story
+ *  thread inside it, not a name a new reader would understand. */
+const PLAN_TITLE_LINES = ['The Story of Jesus', `in ${READING_PATH_DAYS} Days`] as const;
+export const READING_PATH_PLAN = {
+  title: PLAN_TITLE_LINES.join(' '),
+  /** The big card's two lines, so "57 Days" never wraps onto a line alone. */
+  cardTitle: PLAN_TITLE_LINES.join('\n'),
+  subtitle: 'Mark, Acts and Philippians, a chapter a day: Jesus’ life, how his friends carried his story to Rome, and the secret of joy.',
+};
