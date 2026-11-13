@@ -130,6 +130,17 @@ export function refreshStarterContent(state: JourneyState): JourneyState {
     if (next !== journey) historyChanged = true;
     return next;
   });
-  if (active === state.active && !historyChanged) return state;
-  return { ...state, active, history: historyChanged ? history : state.history };
+  let pausedChanged = false;
+  const paused = state.paused?.map(journey => {
+    const next = refreshStarterJourney(journey);
+    if (next !== journey) pausedChanged = true;
+    return next;
+  });
+  if (active === state.active && !historyChanged && !pausedChanged) return state;
+  return {
+    ...state,
+    active,
+    history: historyChanged ? history : state.history,
+    ...(pausedChanged ? { paused } : {}),
+  };
 }

@@ -47,7 +47,8 @@ import { useRoadStops } from '@/lib/journey/roadStops';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import WrapText from '@/components/WrapText';
 import { Colors } from '@/constants/Colors';
-import { STARTER_JOURNEYS } from '@/constants/StarterJourneys';
+import { READING_PATH } from '@/constants/bookJourneys/path';
+import { isBookJourney } from '@/constants/StarterJourneys';
 import { setPersonProperties, track } from '@/lib/analytics';
 import { noteDayOpenSource } from '@/lib/journey/dayOpenSource';
 import { claimNavigation } from '@/lib/navigationGuard';
@@ -479,7 +480,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   const insets = useSafeInsets();
   const router = useRouter();
   const { width, height: viewportH } = useWindowDimensions();
-  const { active, history, startStarter, loading, discardActive } = useJourney();
+  const { active, history, paused, startStarter, loading, discardActive, switchToRoad } = useJourney();
   const { stops } = useRoadStops();
 
   const asHome = home != null;
@@ -499,8 +500,8 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
 
   const quiet = asHome && home?.header != null;
   const road: ReadingPathView = useMemo(
-    () => buildReadingPath(active, history, undefined, { quiet, stopsDone: stops.done }),
-    [active, history, quiet, stops.done],
+    () => buildReadingPath(active, history, undefined, { quiet, stopsDone: stops.done, paused }),
+    [active, history, quiet, stops.done, paused],
   );
   // Each run of road bulges the other way from the run before it, across
   // book boundaries too.
@@ -904,13 +905,32 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   const chaptersRead = road.sections.reduce((n, s) => n + s.chaptersDone, 0);
   const chaptersTotal = road.sections.reduce((n, s) => n + s.chapterCount, 0);
 
-  // ── The ⋯ menu: browse the short plans, or leave the journey.
+  // ── The ⋯ menu: browse the short plans, go back to the big road from a
+  // plan, or leave the journey.
+  const planMode = road.mode === 'plan';
   const activeOnRoad = road.sections.find(s => s.isActive) ?? null;
+  // Where "back" goes from a plan, by the same rule switchToRoad uses: the
+  // book paused most recently, or else the first book not yet finished.
+  const pausedBookKey = paused.find(j => isBookJourney(j))?.starterKey;
+  const backBook = planMode
+    ? READING_PATH.find(sec => sec.starterKey === pausedBookKey)
+      ?? READING_PATH.find(sec => !history.some(j => j.starterKey === sec.starterKey))
+      ?? READING_PATH[0]
+    : null;
+  const backLabel = backBook ? `Back to ${backBook.bookName}` : '';
+  function backToRoad() {
+    Haptics.selectionAsync();
+    closePop();
+    switchToRoad();
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }
   function confirmLeave() {
     if (!activeOnRoad) return;
     Alert.alert(
-      'Leave the journey?',
-      `Your progress in ${activeOnRoad.section.bookName} will be lost.`,
+      planMode ? 'Leave this plan?' : 'Leave the journey?',
+      planMode
+        ? `Your progress in ${activeOnRoad.section.title} will be lost.${backBook ? ` You’ll go back to ${backBook.bookName}.` : ''}`
+        : `Your progress in ${activeOnRoad.section.bookName} will be lost.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -928,24 +948,27 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
     Haptics.selectionAsync();
     if (overviewOpen) setOverview(false);
     const browse = () => router.push('/journey/new');
+    const leaveLabel = planMode ? 'Leave this plan' : 'Leave this journey';
+    const actions: { label: string; run: () => void; destructive?: boolean }[] = [
+      ...(planMode ? [{ label: backLabel, run: backToRoad }] : []),
+      { label: 'Short plans', run: browse },
+      ...(activeOnRoad ? [{ label: leaveLabel, run: confirmLeave, destructive: true }] : []),
+    ];
     if (Platform.OS === 'ios') {
-      const options = activeOnRoad ? ['Short plans', 'Leave this journey', 'Cancel'] : ['Short plans', 'Cancel'];
+      const options = [...actions.map(a => a.label), 'Cancel'];
+      const destructive = actions.findIndex(a => a.destructive);
       ActionSheetIOS.showActionSheetWithOptions(
         {
           options,
           cancelButtonIndex: options.length - 1,
-          destructiveButtonIndex: activeOnRoad ? 1 : undefined,
+          destructiveButtonIndex: destructive >= 0 ? destructive : undefined,
         },
-        index => {
-          if (index === 0) browse();
-          else if (activeOnRoad && index === 1) confirmLeave();
-        },
+        index => { actions[index]?.run(); },
       );
       return;
     }
     Alert.alert('Your journey', undefined, [
-      { text: 'Short plans', onPress: browse },
-      ...(activeOnRoad ? [{ text: 'Leave this journey', style: 'destructive' as const, onPress: confirmLeave }] : []),
+      ...actions.map(a => ({ text: a.label, onPress: a.run, ...(a.destructive ? { style: 'destructive' as const } : {}) })),
       { text: 'Cancel', style: 'cancel' as const },
     ]);
   }
@@ -971,30 +994,22 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
     const key = section.section.starterKey;
     if (!key) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const proceed = async () => {
+    // Starting a book never costs progress: the journey it replaces is
+    // paused, and a book paused earlier resumes where the reader left it.
+    void (async () => {
       try {
-        await startStarter(key);
-        const starter = STARTER_JOURNEYS.find(s => s.key === key);
-        track('journey_started', { starter_key: key, day_count: starter?.days.length ?? 0 });
-        setPersonProperties({ journey_key: key, journey_days_done: 0 });
+        const { journey, resumed } = await startStarter(key);
+        if (!resumed) {
+          track('journey_started', { starter_key: key, day_count: journey.days.length });
+          setPersonProperties({ journey_key: key, journey_days_done: 0 });
+        }
+        const next = journey.days.find(d => !d.completed)?.index ?? 0;
         noteDayOpenSource('path');
-        router.push('/journey/0');
+        router.push(`/journey/${next}`);
       } catch {
         Alert.alert('Could not start that journey', 'Please try again.');
       }
-    };
-    if (!active) {
-      proceed();
-      return;
-    }
-    Alert.alert(
-      `Start ${section.section.title}?`,
-      `This replaces "${active.title}." Your progress on it will be lost.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Start', onPress: proceed },
-      ],
-    );
+    })();
   }
 
   function pressStop(section: PathSectionView, node: PathNode) {
@@ -1103,7 +1118,9 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
                 </View>,
               ];
             })}
-            <Text style={[styles.roadEnd, { color: p.ink3 }]}>More of the road is being written.</Text>
+            <Text style={[styles.roadEnd, { color: p.ink3 }]}>
+              {planMode && backBook ? `Then back to ${backBook.bookName}.` : 'More of the road is being written.'}
+            </Text>
           </Pressable>
         </Animated.View>
       </Animated.ScrollView>
@@ -1213,7 +1230,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
       >
         <Text style={[styles.overviewTitle, { color: p.ink }]}>Your journey</Text>
         <Text style={[styles.overviewMeta, { color: p.ink3 }]}>
-          {`${chaptersRead} of ${chaptersTotal} chapters read`}
+          {`${chaptersRead} of ${chaptersTotal} ${planMode ? 'days' : 'chapters'} read`}
         </Text>
         <View style={styles.overviewList}>
           {road.sections.map((s, i) => {
@@ -1222,7 +1239,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
               ? 'Finished'
               : s.state === 'current'
                 ? `${s.chaptersDone} of ${s.chapterCount}`
-                : `${s.chapterCount} chapters`;
+                : `${s.chapterCount} ${s.section.noun === 'day' ? 'days' : 'chapters'}`;
             return (
               <Pressable
                 key={s.section.key}
@@ -1262,6 +1279,15 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
         </View>
         {home ? (
           <View style={[styles.overviewFooter, { borderTopColor: p.giltLineFaint }]}>
+            {planMode ? (
+              <Pressable
+                onPress={() => { setOverview(false); backToRoad(); }}
+                hitSlop={8}
+                style={({ pressed }) => [styles.overviewLink, { opacity: pressed ? 0.5 : 1 }]}
+              >
+                <Text style={[styles.overviewLinkText, { color: p.gilt }]}>{backLabel}</Text>
+              </Pressable>
+            ) : null}
             <Pressable
               onPress={() => { setOverview(false); router.push('/journey/new'); }}
               hitSlop={8}
@@ -1275,7 +1301,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
                 hitSlop={8}
                 style={({ pressed }) => [styles.overviewLink, { opacity: pressed ? 0.5 : 1 }]}
               >
-                <Text style={[styles.overviewLinkText, { color: p.ink3 }]}>Leave this journey</Text>
+                <Text style={[styles.overviewLinkText, { color: p.ink3 }]}>{planMode ? 'Leave this plan' : 'Leave this journey'}</Text>
               </Pressable>
             ) : null}
           </View>
@@ -2074,7 +2100,7 @@ function TodayCard({
   if (day == null) {
     eyebrow = 'COMING SOON';
     title = node.label;
-    sub = 'The guide for this chapter is still being written.';
+    sub = `The guide for this ${view.section.noun ?? 'chapter'} is still being written.`;
   } else if (view.isActive && resting) {
     eyebrow = `${caps} · DONE`;
     title = 'Until tomorrow';
@@ -2085,6 +2111,9 @@ function TodayCard({
     }
   } else if (view.isActive) {
     open = { label: view.chaptersDone > 0 ? 'Continue' : 'Begin', onPress: () => onOpenDay(day) };
+  } else if (view.chaptersDone > 0) {
+    // A book the reader paused for a short plan: pick it back up.
+    open = { label: 'Continue', onPress: onBegin };
   } else {
     eyebrow = `START HERE · ${caps}`;
     open = { label: 'Begin', onPress: onBegin };
@@ -2330,12 +2359,11 @@ function stopCardContent(
     }
     case 'milestone': {
       const done = node.state === 'done';
-      const book = view.section.bookName;
       return {
         eyebrow: 'MILESTONE',
-        title: done ? `You read ${book}` : `Finish ${book}`,
+        title: done ? view.section.milestone : view.section.goal,
         sub: null,
-        meta: `${view.chaptersDone} of ${view.chapterCount} chapters read`,
+        meta: `${view.chaptersDone} of ${view.chapterCount} ${view.section.noun === 'day' ? 'days' : 'chapters'} read`,
         action: null,
       };
     }

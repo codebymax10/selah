@@ -17,7 +17,7 @@ import { useSafeInsets } from '@/lib/useSafeInsets';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import WrapText from '@/components/WrapText';
-import { BOOK_STARTERS, STARTER_JOURNEYS, TOPICAL_STARTERS, type StarterJourney } from '@/constants/StarterJourneys';
+import { BOOK_STARTERS, TOPICAL_STARTERS, type StarterJourney } from '@/constants/StarterJourneys';
 import { useJourney } from '@/lib/useJourney';
 import { useAuth } from '@/lib/AuthContext';
 import { type Journey } from '@/lib/journey/types';
@@ -87,7 +87,7 @@ export default function NewJourneyScreen() {
   const scheme = useColorScheme() ?? 'light';
   const insets = useSafeInsets();
   const router = useRouter();
-  const { active, history, commit, startStarter } = useJourney();
+  const { active, history, paused, commit, startStarter, resume } = useJourney();
   const { isGuest } = useAuth();
 
   // A dedicated, immersive flow — hide the tab bar while choosing a path.
@@ -99,21 +99,20 @@ export default function NewJourneyScreen() {
     }, []),
   );
 
-  // Run `proceed` directly, or behind a replace-warning if a journey is active.
-  function withReplaceGuard(proceed: () => void) {
-    if (!active) {
-      proceed();
-      return;
-    }
-    Alert.alert(
-      'Start a different journey?',
-      `This replaces "${active.title}." Your progress on it will be lost.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Replace', style: 'destructive', onPress: proceed },
-      ],
-    );
+  // Switching never costs progress: the journey being replaced is paused and
+  // comes back with everything read when the reader picks it again, so no
+  // replace warning is needed.
+
+  // How far the reader is in a starter they've begun (reading now or paused).
+  function progressFor(starter: StarterJourney): string | null {
+    if (active?.starterKey === starter.key) return 'READING NOW';
+    const set = paused.find(j => j.starterKey === starter.key);
+    if (!set) return null;
+    const done = set.days.filter(d => d.completed).length;
+    return `${starter.format === 'book' ? 'CHAPTER' : 'DAY'} ${Math.min(done + 1, set.days.length)} OF ${set.days.length}`;
   }
+  // Paused plans you wrote yourself have no row of their own above.
+  const pausedCustom = paused.filter(j => !j.starterKey);
 
   // Open Day 1 of a freshly-started journey with Home directly beneath it. Plain
   // `replace` would only swap THIS chooser, leaving the screens we arrived
@@ -121,53 +120,57 @@ export default function NewJourneyScreen() {
   // this screen behind the custom composer — so the back chevron walks back
   // through those stale plan pages instead of returning Home. Pop the whole
   // journey flow back to the root (tabs) first, then push the day.
-  function openDayOne() {
+  function openDayOne(dayIndex = 0) {
     router.dismissAll();
-    router.push('/journey/0');
+    router.push(`/journey/${dayIndex}`);
   }
+  const nextDay = (journey: Journey) => journey.days.find(d => !d.completed)?.index ?? 0;
 
   function onPickStarter(key: string) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    withReplaceGuard(async () => {
+    void (async () => {
       try {
-        await startStarter(key);
-        const starter = STARTER_JOURNEYS.find(s => s.key === key);
-        track('journey_started', {
-          starter_key: key,
-          day_count: starter?.days.length ?? 0,
-        });
-        setPersonProperties({ journey_key: key, journey_days_done: 0 });
-        openDayOne();
+        const { journey, resumed } = await startStarter(key);
+        if (!resumed) {
+          track('journey_started', { starter_key: key, day_count: journey.days.length });
+          setPersonProperties({ journey_key: key, journey_days_done: 0 });
+        }
+        openDayOne(nextDay(journey));
       } catch {
         Alert.alert('Could not start that journey', 'Please try again.');
       }
-    });
+    })();
+  }
+
+  // Pick a paused plan back up where the reader left it.
+  function onResume(journey: Journey) {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (!resume(journey.id)) return;
+    openDayOne(nextDay(journey));
   }
 
   // Re-read a finished journey: a fresh, uncompleted copy becomes active.
   function onReadAgain(finished: Journey) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    withReplaceGuard(() => {
-      const now = Date.now();
-      const fresh: Journey = {
-        ...finished,
-        id: `journey-${now}-${Math.random().toString(36).slice(2, 7)}`,
-        createdAt: now,
+    const now = Date.now();
+    const fresh: Journey = {
+      ...finished,
+      id: `journey-${now}-${Math.random().toString(36).slice(2, 7)}`,
+      createdAt: now,
+      completedAt: undefined,
+      // Keep the authored text (and any generated explanation); drop every
+      // trace of the last run so ticks, answers and prayers start fresh.
+      days: finished.days.map(d => ({
+        ...d,
+        completed: false,
         completedAt: undefined,
-        // Keep the authored text (and any generated explanation); drop every
-        // trace of the last run so ticks, answers and prayers start fresh.
-        days: finished.days.map(d => ({
-          ...d,
-          completed: false,
-          completedAt: undefined,
-          readDone: undefined,
-          reflection: undefined,
-          prayer: undefined,
-        })),
-      };
-      commit(fresh);
-      openDayOne();
-    });
+        readDone: undefined,
+        reflection: undefined,
+        prayer: undefined,
+      })),
+    };
+    commit(fresh);
+    openDayOne();
   }
 
   // Open the custom composer. Guests go through too — the free-taste quota
@@ -206,13 +209,14 @@ export default function NewJourneyScreen() {
         <SectionLabel label="READ A BOOK" first />
         <HeroStarterCard
           starter={BOOK_STARTERS[0]}
+          progress={progressFor(BOOK_STARTERS[0])}
           onPress={() => onPickStarter(BOOK_STARTERS[0].key)}
         />
         {BOOK_STARTERS.length > 1 && (
           <View style={[styles.groupCard, styles.groupAfterHero, { backgroundColor: C.card, borderColor: C.cardBorder, shadowColor: C.shadow }]}>
             <View style={[styles.cardTopEdge, { backgroundColor: C.cardTopEdge }]} pointerEvents="none" />
             {BOOK_STARTERS.slice(1).map((s, i) => (
-              <StarterRow key={s.key} starter={s} first={i === 0} onPress={() => onPickStarter(s.key)} />
+              <StarterRow key={s.key} starter={s} progress={progressFor(s)} first={i === 0} onPress={() => onPickStarter(s.key)} />
             ))}
           </View>
         )}
@@ -222,10 +226,23 @@ export default function NewJourneyScreen() {
         <View style={[styles.groupCard, { backgroundColor: C.card, borderColor: C.cardBorder, shadowColor: C.shadow }]}>
           <View style={[styles.cardTopEdge, { backgroundColor: C.cardTopEdge }]} pointerEvents="none" />
           {TOPICAL_STARTERS.map((s, i) => (
-            <StarterRow key={s.key} starter={s} first={i === 0} onPress={() => onPickStarter(s.key)} />
+            <StarterRow key={s.key} starter={s} progress={progressFor(s)} first={i === 0} onPress={() => onPickStarter(s.key)} />
           ))}
           <CustomPathRow onPress={onCustom} />
         </View>
+
+        {/* Plans of your own you set aside, to pick back up */}
+        {pausedCustom.length > 0 && (
+          <>
+            <SectionLabel label="YOUR PLANS" />
+            <View style={[styles.groupCard, { backgroundColor: C.card, borderColor: C.cardBorder, shadowColor: C.shadow }]}>
+              <View style={[styles.cardTopEdge, { backgroundColor: C.cardTopEdge }]} pointerEvents="none" />
+              {pausedCustom.map((j, i) => (
+                <PausedRow key={j.id} journey={j} first={i === 0} onPress={() => onResume(j)} />
+              ))}
+            </View>
+          </>
+        )}
 
         {/* Completed */}
         {history.length > 0 && (
@@ -246,7 +263,7 @@ export default function NewJourneyScreen() {
 
 // The featured path — the screen's focal card: gilt mark, large serif title,
 // the full arc in a sentence, day count, and the one terracotta action.
-function HeroStarterCard({ starter, onPress }: { starter: StarterJourney; onPress: () => void }) {
+function HeroStarterCard({ starter, progress, onPress }: { starter: StarterJourney; progress: string | null; onPress: () => void }) {
   const C = usePal();
   return (
     <Pressable
@@ -261,9 +278,9 @@ function HeroStarterCard({ starter, onPress }: { starter: StarterJourney; onPres
       <WrapText text={starter.title} style={[styles.heroTitle, { color: C.ink }]} />
       <WrapText text={starter.subtitle} style={[styles.heroSubtitle, { color: C.ink3 }]} />
       <View style={styles.heroFooter}>
-        <Text style={[styles.heroMeta, { color: C.gilt }]}>{dayCountLabel(starter)}</Text>
+        <Text style={[styles.heroMeta, { color: C.gilt }]}>{progress ?? dayCountLabel(starter)}</Text>
         <View style={[styles.heroCta, { backgroundColor: C.ctaFill, borderColor: C.ctaBorder }]}>
-          <Text style={[styles.heroCtaText, { color: C.accent }]}>Begin</Text>
+          <Text style={[styles.heroCtaText, { color: C.accent }]}>{progress ? 'Continue' : 'Begin'}</Text>
           <Ionicons name="arrow-forward" size={14} color={C.accent} />
         </View>
       </View>
@@ -273,7 +290,7 @@ function HeroStarterCard({ starter, onPress }: { starter: StarterJourney; onPres
 
 // A secondary path — a compact two-line row inside the grouped "more paths"
 // card: title, a short description, and the day count.
-function StarterRow({ starter, first, onPress }: { starter: StarterJourney; first: boolean; onPress: () => void }) {
+function StarterRow({ starter, progress, first, onPress }: { starter: StarterJourney; progress: string | null; first: boolean; onPress: () => void }) {
   const C = usePal();
   return (
     <Pressable
@@ -289,7 +306,7 @@ function StarterRow({ starter, first, onPress }: { starter: StarterJourney; firs
         <Text style={[styles.rowTitle, { color: C.ink }]} numberOfLines={1}>{starter.title}</Text>
         <Text style={[styles.rowBlurb, { color: C.ink3 }]} numberOfLines={1}>{starter.blurb}</Text>
       </View>
-      <Text style={[styles.rowMeta, { color: C.gilt }]}>{dayCountLabel(starter)}</Text>
+      <Text style={[styles.rowMeta, { color: C.gilt }]}>{progress ?? dayCountLabel(starter)}</Text>
     </Pressable>
   );
 }
@@ -335,6 +352,29 @@ function FinishedRow({ journey, first, onPress }: { journey: Journey; first: boo
         <Text style={[styles.finishedMeta, { color: C.ink4 }]}>{journey.days.length} DAYS · COMPLETED</Text>
       </View>
       <Text style={[styles.readAgain, { color: C.gilt }]}>Read again</Text>
+    </Pressable>
+  );
+}
+
+// A plan of the reader's own, set aside: how far they got, and Continue.
+function PausedRow({ journey, first, onPress }: { journey: Journey; first: boolean; onPress: () => void }) {
+  const C = usePal();
+  const done = journey.days.filter(d => d.completed).length;
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        !first && { borderTopColor: C.hairline, borderTopWidth: StyleSheet.hairlineWidth },
+        { opacity: pressed ? 0.55 : 1 },
+      ]}
+    >
+      <Ionicons name="bookmark-outline" size={19} color={C.gilt} />
+      <View style={styles.flex}>
+        <Text style={[styles.rowTitle, { color: C.ink }]} numberOfLines={1}>{journey.title}</Text>
+        <Text style={[styles.finishedMeta, { color: C.ink4 }]}>{`DAY ${Math.min(done + 1, journey.days.length)} OF ${journey.days.length}`}</Text>
+      </View>
+      <Text style={[styles.readAgain, { color: C.gilt }]}>Continue</Text>
     </Pressable>
   );
 }

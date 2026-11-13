@@ -36,6 +36,9 @@ export type PathSection = {
   goal: string;
   /** The letter set in the milestone's seal. */
   initial: string;
+  /** What one stop is, for counts ("3 of 7 days"). Books read chapters; a
+   *  short or custom plan drawn as a road reads days. Defaults to chapter. */
+  noun?: 'chapter' | 'day';
 };
 
 export const READING_PATH: PathSection[] = [

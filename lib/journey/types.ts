@@ -119,6 +119,13 @@ export type JourneyState = {
   active: Journey | null;
   /** Completed journeys, newest first. */
   history: Journey[];
+  /**
+   * Journeys set aside unfinished when the reader switched to another one
+   * (Mark paused for a short plan, or the other way round), newest first.
+   * Picking one again resumes it with its progress. Omitted when empty, so a
+   * state without paused journeys has the same shape older builds wrote.
+   */
+  paused?: Journey[];
   /** Local mtime, used for last-write-wins against the synced copy. */
   updatedAt: number;
 };

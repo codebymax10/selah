@@ -106,15 +106,23 @@ type EventProps = {
   };
   journey_passage_read: { day_index: number; extra: boolean };
   /**
-   * A journey dropped before it was finished: 'left' = Leave this journey,
-   * 'replaced' = another journey started over it.
+   * A journey set aside before it was finished: 'left' = Leave this journey
+   * (its progress goes), 'paused' = the reader switched to another journey and
+   * this one waits to be resumed.
    */
   journey_left: {
     day_count: number;
     days_done: number;
     journey_type: 'starter' | 'custom';
     starter_key: string | null;
-    reason: 'left' | 'replaced';
+    reason: 'left' | 'paused';
+  };
+  /** A paused journey came back as the active one, with its progress. */
+  journey_resumed: {
+    day_count: number;
+    days_done: number;
+    journey_type: 'starter' | 'custom';
+    starter_key: string | null;
   };
   /** A stop on the reading path was tapped (its card opened). */
   road_stop_tapped: { kind: 'chapter' | 'quiz' | 'detour' | 'milestone'; state: 'done' | 'current' | 'locked' | 'open' };

@@ -717,7 +717,7 @@ export default function JourneyDayScreen() {
     Haptics.selectionAsync();
     Alert.alert(
       'Start a different journey?',
-      "You can pick a new path or shape your own. We'll confirm before replacing this one.",
+      'You can pick another plan or shape your own. This one is paused, not lost: pick it again to carry on where you left off.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Choose new', onPress: () => router.push('/journey/new') },

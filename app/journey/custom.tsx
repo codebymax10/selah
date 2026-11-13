@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   BackHandler,
   Keyboard,
   KeyboardAvoidingView,
@@ -110,7 +109,7 @@ export default function CustomJourneyScreen() {
   const scheme = useColorScheme() ?? 'light';
   const insets = useSafeInsets();
   const router = useRouter();
-  const { active, buildCustom, reviseCustom, commit } = useJourney();
+  const { buildCustom, reviseCustom, commit } = useJourney();
 
   const [focus, setFocus] = useState('');
   const [mode, setMode] = useState<Mode>({ kind: 'compose' });
@@ -142,21 +141,6 @@ export default function CustomJourneyScreen() {
       if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
     }, []),
   );
-
-  function withReplaceGuard(proceed: () => void) {
-    if (!active) {
-      proceed();
-      return;
-    }
-    Alert.alert(
-      'Start a different journey?',
-      `This replaces "${active.title}." Your progress on it will be lost.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Replace', style: 'destructive', onPress: proceed },
-      ],
-    );
-  }
 
   async function runGenerate(previousTitle?: string) {
     const text = focus.trim();
@@ -195,16 +179,15 @@ export default function CustomJourneyScreen() {
 
   function onBeginRevealed(journey: Journey) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    withReplaceGuard(() => {
-      commit(journey);
-      track('custom_journey_started', { day_count: journey.days.length });
-      setPersonProperties({ journey_key: 'custom', journey_days_done: 0 });
-      // Collapse the journey flow (this composer, the chooser behind it, and any
-      // open day behind "Start a different journey") back to the root before
-      // opening Day 1, so the back chevron returns Home — not a stale plan page.
-      router.dismissAll();
-      router.push('/journey/0');
-    });
+    // No warning needed: the journey this replaces is paused, not lost.
+    commit(journey);
+    track('custom_journey_started', { day_count: journey.days.length });
+    setPersonProperties({ journey_key: 'custom', journey_days_done: 0 });
+    // Collapse the journey flow (this composer, the chooser behind it, and any
+    // open day behind "Start a different journey") back to the root before
+    // opening Day 1, so the back chevron returns Home — not a stale plan page.
+    router.dismissAll();
+    router.push('/journey/0');
   }
 
   return (

@@ -1,6 +1,7 @@
 import { READING_PATH, type PathSection } from '@/constants/bookJourneys/path';
 import { STARTER_JOURNEYS } from '@/constants/StarterJourneys';
 import { daySealedToday, type Journey } from '@/lib/journey/types';
+import { isBookJourney } from '@/constants/StarterJourneys';
 
 // Where the reader stands on the reading path, derived from the journeys they
 // already have (the active plan and finished history), so the road needs no
@@ -47,6 +48,9 @@ export type PathSectionView = {
 };
 
 export type ReadingPathView = {
+  /** 'plan' = a short or custom plan drawn as its own road; 'road' = the big
+   *  road (Mark, Acts, Philippians). */
+  mode: 'road' | 'plan';
   sections: PathSectionView[];
   /** Key of the stop the reader is on, if any. */
   currentKey: string | null;
@@ -59,10 +63,41 @@ export type ReadingPathView = {
   lampKey: string | null;
 };
 
-function journeyFor(section: PathSection, active: Journey | null, history: Journey[]): { journey: Journey | null; isActive: boolean } {
+// The plan section's key: a short or custom plan drawn as its own road.
+export const PLAN_SECTION_KEY = 'plan';
+
+function journeyFor(
+  section: PathSection,
+  active: Journey | null,
+  history: Journey[],
+  paused: Journey[],
+): { journey: Journey | null; isActive: boolean } {
+  if (section.key === PLAN_SECTION_KEY) return { journey: active, isActive: true };
   if (!section.starterKey) return { journey: null, isActive: false };
   if (active?.starterKey === section.starterKey) return { journey: active, isActive: true };
-  return { journey: history.find(j => j.starterKey === section.starterKey) ?? null, isActive: false };
+  // A book set aside for a short plan still shows how far the reader got.
+  const set = paused.find(j => j.starterKey === section.starterKey)
+    ?? history.find(j => j.starterKey === section.starterKey);
+  return { journey: set ?? null, isActive: false };
+}
+
+/** A short or custom plan as a road of its own: a stop a day, no quizzes or
+ *  detours, a milestone at the end. */
+function planSection(plan: Journey): PathSection {
+  return {
+    key: PLAN_SECTION_KEY,
+    starterKey: plan.starterKey ?? null,
+    bookName: 'Day',
+    title: plan.title,
+    subtitle: plan.subtitle,
+    firstChapter: 1,
+    lastChapter: plan.days.length,
+    specials: [],
+    milestone: 'Plan complete',
+    goal: 'Finish the plan',
+    initial: (plan.title.trim().charAt(0) || 'S').toUpperCase(),
+    noun: 'day',
+  };
 }
 
 export type ReadingPathOptions = {
@@ -71,6 +106,9 @@ export type ReadingPathOptions = {
   quiet?: boolean;
   /** Quizzes and detours the reader has finished (stop key → when). */
   stopsDone?: Readonly<Record<string, number>>;
+  /** Journeys the reader paused (a book set aside for a short plan keeps its
+   *  progress on the road). */
+  paused?: Journey[];
 };
 
 export function buildReadingPath(
@@ -79,14 +117,20 @@ export function buildReadingPath(
   now: Date = new Date(),
   options: ReadingPathOptions = {},
 ): ReadingPathView {
+  // A short or custom plan replaces the big road with a road of its own.
+  const planMode = active != null && !isBookJourney(active);
+  const roadSections = planMode ? [planSection(active)] : READING_PATH;
+  const paused = options.paused ?? [];
+
   // First pass: chapter completion per section, and which chapter is current.
-  const prepared = READING_PATH.map(section => {
-    const { journey, isActive } = journeyFor(section, active, history);
+  const prepared = roadSections.map(section => {
+    const { journey, isActive } = journeyFor(section, active, history, paused);
     const starter = section.starterKey ? STARTER_JOURNEYS.find(s => s.key === section.starterKey) ?? null : null;
     const chapters: { chapter: number; dayIndex: number | null; done: boolean; theme: string | null; hook: string | null }[] = [];
     for (let c = section.firstChapter; c <= section.lastChapter; c++) {
       const i = c - section.firstChapter;
-      const authored = starter?.days[i] ?? null;
+      // A plan's stops read its own days (custom plans have no starter).
+      const authored = section.key === PLAN_SECTION_KEY ? journey?.days[i] ?? null : starter?.days[i] ?? null;
       const day = journey?.days[i] ?? null;
       chapters.push({
         chapter: c,
@@ -183,5 +227,5 @@ export function buildReadingPath(
   }
 
   const lampKey = restingUntilTomorrow && readTodayKey ? readTodayKey : currentKey;
-  return { sections, currentKey, restingUntilTomorrow, readTodayKey, lampKey };
+  return { mode: planMode ? 'plan' : 'road', sections, currentKey, restingUntilTomorrow, readTodayKey, lampKey };
 }
