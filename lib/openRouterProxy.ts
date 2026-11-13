@@ -238,9 +238,13 @@ const INVOKE_TIMEOUT_MS = 120_000;
 
 // Development builds talk to a separate deployment of the same function, so a
 // prompt or operation change can be tried in the simulator before the live
-// function (the one every store build calls) changes. Release bundles always
-// have __DEV__ false, so no shipped build can reach the dev copy.
-const AI_FUNCTION = __DEV__ ? 'openrouter-chat-dev' : 'openrouter-chat';
+// function (the one every store build calls) changes. So does a build made with
+// the `testflight` EAS profile (EXPO_PUBLIC_AI_FUNCTION=dev), so a release build
+// can be tried on a phone before the live function changes for everyone. The
+// `production` profile never sets it, so App Store builds call the live one.
+const AI_FUNCTION = __DEV__ || process.env.EXPO_PUBLIC_AI_FUNCTION === 'dev'
+  ? 'openrouter-chat-dev'
+  : 'openrouter-chat';
 
 async function invokeOpenRouter(args: {
   body: Record<string, unknown>;
