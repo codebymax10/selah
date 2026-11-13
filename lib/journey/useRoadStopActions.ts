@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useAuth } from '@/lib/AuthContext';
-import { markRoadStopDone, markRoadStopPassageRead } from '@/lib/journey/roadStops';
+import { setPersonProperties } from '@/lib/analytics';
+import { markRoadStopDone, markRoadStopPassageRead, readRoadStops } from '@/lib/journey/roadStops';
 import { scheduleUserDataSync } from '@/lib/userDataSync';
 
 // The reader's own road-stop edits (a quiz finished, a detour done, a detour
@@ -15,6 +16,10 @@ export function useRoadStopActions() {
   const markDone = useCallback(async (key: string) => {
     await markRoadStopDone(key);
     if (userId) scheduleUserDataSync(userId);
+    // Counted from the saved copy, not a screen's hook state, which can still
+    // be empty right after a cold open.
+    const saved = await readRoadStops();
+    setPersonProperties({ road_stops_done: Object.keys(saved.done).length });
   }, [userId]);
 
   const markPassageRead = useCallback(async (key: string, passageKey: string) => {

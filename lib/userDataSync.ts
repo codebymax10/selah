@@ -977,8 +977,9 @@ async function executePendingDelete(userId: string, deletion: PendingRemoteDelet
 // The road's quizzes and detours (lib/journey/roadStops.ts). Grow-only, so
 // pull → union into the device copy → send only what the server lacks. The
 // RPC unions on the server too, so two devices pushing at once can't drop
-// each other's stops. Runs beside the main pass and never fails it: a stop
-// that misses this pass goes up on the next one.
+// each other's stops. Runs beside the main pass so a failure here never stops
+// the library from syncing; it is raised once the main pass has committed,
+// which puts the whole pass on the normal backoff retry.
 async function syncRoadStops(userId: string) {
   const rows = await checkedQuery(
     'fetch road stops',
@@ -995,9 +996,10 @@ async function syncRoadStops(userId: string) {
 }
 
 async function syncUserDataInner(userId: string) {
-  const roadStopsPass = syncRoadStops(userId).catch(error => {
-    console.warn('[sync] road stops failed', error);
-  });
+  const roadStopsPass = syncRoadStops(userId).then(
+    () => null,
+    (error: unknown) => (error instanceof Error ? error : new Error(String(error))),
+  );
   const [
     storedProfile,
     storedLibrary,
@@ -1190,7 +1192,8 @@ async function syncUserDataInner(userId: string) {
     ),
   ]);
 
-  await roadStopsPass;
+  const roadStopsError = await roadStopsPass;
+  if (roadStopsError) throw roadStopsError;
   return !await hasPendingSyncWork(userId);
 }
 

@@ -30,7 +30,7 @@ import { useRoadStops } from '@/lib/journey/roadStops';
 import { useRoadStopActions } from '@/lib/journey/useRoadStopActions';
 import { useSafeInsets } from '@/lib/useSafeInsets';
 import { useTranslation } from '@/lib/useTranslation';
-import { setPersonProperties, track } from '@/lib/analytics';
+import { track } from '@/lib/analytics';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -301,7 +301,6 @@ export default function RoadQuizScreen() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     void markDone(key).catch(() => {});
     track('road_quiz_completed', { stop_key: key, replay: replay.current });
-    setPersonProperties({ road_stops_done: Object.keys({ ...stops.done, [key]: 1 }).length });
     setPhase({ kind: 'done' });
   }
 

@@ -48,7 +48,7 @@ import BookDayReading from '@/components/journey/BookDayReading';
 import { bookFinishedLine, isBookJourney } from '@/constants/StarterJourneys';
 import { DETOURS } from '@/constants/bookJourneys/detours';
 import type { DetourContent } from '@/constants/bookJourneys/specials';
-import { useRoadStops, type RoadStops } from '@/lib/journey/roadStops';
+import { readRoadStops, useRoadStops, type RoadStops } from '@/lib/journey/roadStops';
 import { useRoadStopActions } from '@/lib/journey/useRoadStopActions';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -269,7 +269,10 @@ export default function JourneyDayScreen() {
     if (detourKey) {
       if (lastOpened.current === detourKey || !detour) return;
       lastOpened.current = detourKey;
-      track('road_detour_opened', { stop_key: detourKey, completed: !!roadStops.done[detourKey] });
+      // From the saved copy: the hook state can still be empty on a cold open.
+      void readRoadStops()
+        .then(saved => track('road_detour_opened', { stop_key: detourKey, completed: !!saved.done[detourKey] }))
+        .catch(() => {});
       return;
     }
     if (!journey || !day) return;
@@ -734,7 +737,6 @@ export default function JourneyDayScreen() {
     setCompleting(true);
     void markStopDone(detourKey).catch(() => {});
     track('road_detour_completed', { stop_key: detourKey });
-    setPersonProperties({ road_stops_done: Object.keys({ ...roadStops.done, [detourKey]: 1 }).length });
     scrimV.value = withTiming(1, { duration: 240, easing: EASE });
     glowV.value = withTiming(1, { duration: 760, easing: Easing.out(Easing.cubic) });
     sealV.value = withDelay(90, withSpring(1, { damping: 11, stiffness: 150, mass: 0.55 }));
