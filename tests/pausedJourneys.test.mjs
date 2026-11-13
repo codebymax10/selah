@@ -143,7 +143,7 @@ function fixture() {
   };
 }
 
-test('starting a short plan from Mark pauses Mark; going back resumes it', async () => {
+test('starting a short plan from Mark pauses Mark; picking Mark again resumes it', async () => {
   const f = fixture();
   const m = read(f.build('book-mark', 'nlt', null), 3);
   await f.seed(state(m, 10));
@@ -154,8 +154,9 @@ test('starting a short plan from Mark pauses Mark; going back resumes it', async
   assert.equal(f.last().active.id, journey.id);
   assert.deepEqual(f.last().paused.map(j => j.id), [m.id]);
 
-  view.render().switchToRoad();
-  assert.equal(f.last().active.id, m.id, 'Mark is back');
+  const back = await view.render().startStarter('book-mark');
+  assert.equal(back.resumed, true, 'Mark comes back');
+  assert.equal(f.last().active.id, m.id);
   assert.equal(f.last().active.days.filter(d => d.completed).length, 3, 'with its progress');
   assert.deepEqual(f.last().paused.map(j => j.id), [journey.id], 'the plan waits, paused');
 
@@ -186,16 +187,5 @@ test('leaving a short plan drops it and resumes the paused book', async () => {
   view.result.discardActive();
   assert.equal(f.last().active.id, m.id);
   assert.equal('paused' in f.last(), false);
-  view.unmount();
-});
-
-test('switching back with no paused book opens the road at its start', async () => {
-  const f = fixture();
-  const p = f.build('gods-love', 'nlt', null);
-  await f.seed(state(p, 10));
-  const view = f.h.mount(f.module.useJourney); await flush();
-  view.result.switchToRoad();
-  assert.equal(f.last().active, null);
-  assert.deepEqual(f.last().paused.map(j => j.id), [p.id]);
   view.unmount();
 });

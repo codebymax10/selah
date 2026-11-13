@@ -258,24 +258,6 @@ export function useJourney() {
     return journey;
   }, [latestState, persist]);
 
-  /**
-   * Back to the big road from a short or custom plan: the plan pauses and the
-   * book the reader paused comes back, or the road opens where it starts.
-   */
-  const switchToRoad = useCallback(() => {
-    const current = latestState();
-    if (!current.active || isBookJourney(current.active)) return;
-    const book = pausedBook(current);
-    trackLeft(current.active, 'paused', book?.id);
-    if (book) {
-      trackResumed(book);
-      persist(activateJourney(current, book));
-      return;
-    }
-    persist({ active: null, paused: [current.active, ...pausedOf(current)] });
-    setPersonProperties({ journey_key: 'none', journey_days_done: 0 });
-  }, [latestState, persist]);
-
   // Build + commit in one step (kept for callers that don't need a preview).
   const generate = useCallback(async (opts?: { focus?: string; previousTitle?: string }) => {
     const journey = await buildCustom(opts);
@@ -397,7 +379,6 @@ export function useJourney() {
     regenerate,
     discardActive,
     resume,
-    switchToRoad,
     markDayComplete,
     setDayExplanation,
     setDayPrayer,

@@ -480,7 +480,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   const insets = useSafeInsets();
   const router = useRouter();
   const { width, height: viewportH } = useWindowDimensions();
-  const { active, history, paused, startStarter, loading, discardActive, switchToRoad } = useJourney();
+  const { active, history, paused, startStarter, loading, discardActive } = useJourney();
   const { stops } = useRoadStops();
 
   const asHome = home != null;
@@ -905,25 +905,19 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   const chaptersRead = road.sections.reduce((n, s) => n + s.chaptersDone, 0);
   const chaptersTotal = road.sections.reduce((n, s) => n + s.chapterCount, 0);
 
-  // ── The ⋯ menu: browse the short plans, go back to the big road from a
-  // plan, or leave the journey.
+  // ── The ⋯ menu: explore the other plans, or leave the journey. (Going back
+  // to the big road is the flagship card in that list.)
   const planMode = road.mode === 'plan';
   const activeOnRoad = road.sections.find(s => s.isActive) ?? null;
-  // Where "back" goes from a plan, by the same rule switchToRoad uses: the
-  // book paused most recently, or else the first book not yet finished.
+  // Where a plan hands back to when it's finished or left, by the same rule
+  // useJourney uses: the book paused most recently, or else the first book not
+  // yet finished.
   const pausedBookKey = paused.find(j => isBookJourney(j))?.starterKey;
   const backBook = planMode
     ? READING_PATH.find(sec => sec.starterKey === pausedBookKey)
       ?? READING_PATH.find(sec => !history.some(j => j.starterKey === sec.starterKey))
       ?? READING_PATH[0]
     : null;
-  const backLabel = backBook ? `Back to ${backBook.bookName}` : '';
-  function backToRoad() {
-    Haptics.selectionAsync();
-    closePop();
-    switchToRoad();
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }
   function confirmLeave() {
     if (!activeOnRoad) return;
     Alert.alert(
@@ -950,8 +944,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
     const browse = () => router.push('/journey/new');
     const leaveLabel = planMode ? 'Leave this plan' : 'Leave this journey';
     const actions: { label: string; run: () => void; destructive?: boolean }[] = [
-      ...(planMode ? [{ label: backLabel, run: backToRoad }] : []),
-      { label: 'Short plans', run: browse },
+      { label: 'Explore other plans', run: browse },
       ...(activeOnRoad ? [{ label: leaveLabel, run: confirmLeave, destructive: true }] : []),
     ];
     if (Platform.OS === 'ios') {
@@ -1279,21 +1272,12 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
         </View>
         {home ? (
           <View style={[styles.overviewFooter, { borderTopColor: p.giltLineFaint }]}>
-            {planMode ? (
-              <Pressable
-                onPress={() => { setOverview(false); backToRoad(); }}
-                hitSlop={8}
-                style={({ pressed }) => [styles.overviewLink, { opacity: pressed ? 0.5 : 1 }]}
-              >
-                <Text style={[styles.overviewLinkText, { color: p.gilt }]}>{backLabel}</Text>
-              </Pressable>
-            ) : null}
             <Pressable
               onPress={() => { setOverview(false); router.push('/journey/new'); }}
               hitSlop={8}
               style={({ pressed }) => [styles.overviewLink, { opacity: pressed ? 0.5 : 1 }]}
             >
-              <Text style={[styles.overviewLinkText, { color: p.gilt }]}>Short plans</Text>
+              <Text style={[styles.overviewLinkText, { color: p.gilt }]}>Explore other plans</Text>
             </Pressable>
             {activeOnRoad ? (
               <Pressable

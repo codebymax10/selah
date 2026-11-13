@@ -41,6 +41,12 @@ export type PathSection = {
   noun?: 'chapter' | 'day';
 };
 
+/** The whole road as one plan: the flagship card in the plans list. */
+export const READING_PATH_PLAN = {
+  title: 'The Secret Gets Out',
+  subtitle: 'Mark, Acts and Philippians, a chapter a day: the story of Jesus, how his scared friends carried it to Rome, and the secret of joy.',
+};
+
 export const READING_PATH: PathSection[] = [
   {
     key: 'mark',

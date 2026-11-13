@@ -17,7 +17,8 @@ import { useSafeInsets } from '@/lib/useSafeInsets';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import WrapText from '@/components/WrapText';
-import { BOOK_STARTERS, TOPICAL_STARTERS, type StarterJourney } from '@/constants/StarterJourneys';
+import { TOPICAL_STARTERS, isBookJourney, type StarterJourney } from '@/constants/StarterJourneys';
+import { READING_PATH, READING_PATH_PLAN } from '@/constants/bookJourneys/path';
 import { useJourney } from '@/lib/useJourney';
 import { useAuth } from '@/lib/AuthContext';
 import { type Journey } from '@/lib/journey/types';
@@ -25,9 +26,9 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Choose your path — a fine-press catalogue of reading journeys, in the same warm
-// paper and gilt as the reading screen. The book journeys lead (Mark featured,
-// the other books grouped beneath it), then the short topical plans with the
-// custom composer as their last row, then the journeys you've already finished.
+// paper and gilt as the reading screen. The flagship plan leads (the whole road,
+// Mark → Acts → Philippians, as one card), then the short topical plans with
+// the custom composer as their last row, then the journeys already finished.
 // ─────────────────────────────────────────────────────────────────────────────
 const PAL = {
   light: {
@@ -111,6 +112,27 @@ export default function NewJourneyScreen() {
     const done = set.days.filter(d => d.completed).length;
     return `${starter.format === 'book' ? 'CHAPTER' : 'DAY'} ${Math.min(done + 1, set.days.length)} OF ${set.days.length}`;
   }
+  // The flagship card is the whole road. Where it picks up: the book being
+  // read now, else the book set aside for a short plan, else the first book
+  // not yet finished (Mark for a new reader).
+  const roadBooks = READING_PATH.map(sec => sec.starterKey).filter((k): k is string => k != null);
+  const roadChapters = READING_PATH.reduce((n, sec) => n + sec.lastChapter - sec.firstChapter + 1, 0);
+  const roadKey = (isBookJourney(active) ? active?.starterKey : undefined)
+    ?? paused.find(j => isBookJourney(j))?.starterKey
+    ?? roadBooks.find(k => !history.some(j => j.starterKey === k))
+    ?? roadBooks[0];
+  const roadRead = roadBooks.reduce((n, key) => {
+    const copy = [active, ...paused, ...history].find(j => j?.starterKey === key);
+    return n + (copy ? copy.days.filter(d => d.completed).length : 0);
+  }, 0);
+  const roadProgress = isBookJourney(active)
+    ? 'READING NOW'
+    : roadRead >= roadChapters
+      ? 'COMPLETED'
+      : roadRead > 0
+        ? `CHAPTER ${roadRead + 1} OF ${roadChapters}`
+        : null;
+
   // Paused plans you wrote yourself have no row of their own above.
   const pausedCustom = paused.filter(j => !j.starterKey);
 
@@ -205,21 +227,16 @@ export default function NewJourneyScreen() {
         {/* Masthead */}
         <WrapText text={'What do you want\nto walk through?'} style={[styles.heading, { color: C.ink }]} />
 
-        {/* Books — read one in order, a chapter a day. The first is featured. */}
-        <SectionLabel label="READ A BOOK" first />
+        {/* The flagship: the whole road as one plan. */}
+        <SectionLabel label="MAIN PLAN" first />
         <HeroStarterCard
-          starter={BOOK_STARTERS[0]}
-          progress={progressFor(BOOK_STARTERS[0])}
-          onPress={() => onPickStarter(BOOK_STARTERS[0].key)}
+          icon="book-outline"
+          title={READING_PATH_PLAN.title}
+          subtitle={READING_PATH_PLAN.subtitle}
+          meta={roadProgress ?? `${roadChapters} CHAPTERS · ${roadBooks.length} BOOKS`}
+          cta={roadProgress && roadProgress !== 'COMPLETED' ? 'Continue' : 'Begin'}
+          onPress={() => onPickStarter(roadKey)}
         />
-        {BOOK_STARTERS.length > 1 && (
-          <View style={[styles.groupCard, styles.groupAfterHero, { backgroundColor: C.card, borderColor: C.cardBorder, shadowColor: C.shadow }]}>
-            <View style={[styles.cardTopEdge, { backgroundColor: C.cardTopEdge }]} pointerEvents="none" />
-            {BOOK_STARTERS.slice(1).map((s, i) => (
-              <StarterRow key={s.key} starter={s} progress={progressFor(s)} first={i === 0} onPress={() => onPickStarter(s.key)} />
-            ))}
-          </View>
-        )}
 
         {/* The short topical plans, with "shape your own" as the final row */}
         <SectionLabel label="SHORT PLANS" />
@@ -263,7 +280,14 @@ export default function NewJourneyScreen() {
 
 // The featured path — the screen's focal card: gilt mark, large serif title,
 // the full arc in a sentence, day count, and the one terracotta action.
-function HeroStarterCard({ starter, progress, onPress }: { starter: StarterJourney; progress: string | null; onPress: () => void }) {
+function HeroStarterCard({ icon, title, subtitle, meta, cta, onPress }: {
+  icon: string;
+  title: string;
+  subtitle: string;
+  meta: string;
+  cta: string;
+  onPress: () => void;
+}) {
   const C = usePal();
   return (
     <Pressable
@@ -274,13 +298,13 @@ function HeroStarterCard({ starter, progress, onPress }: { starter: StarterJourn
       ]}
     >
       <View style={[styles.cardTopEdge, { backgroundColor: C.cardTopEdge }]} pointerEvents="none" />
-      <Ionicons name={starter.icon as keyof typeof Ionicons.glyphMap} size={24} color={C.gilt} />
-      <WrapText text={starter.title} style={[styles.heroTitle, { color: C.ink }]} />
-      <WrapText text={starter.subtitle} style={[styles.heroSubtitle, { color: C.ink3 }]} />
+      <Ionicons name={icon as keyof typeof Ionicons.glyphMap} size={24} color={C.gilt} />
+      <WrapText text={title} style={[styles.heroTitle, { color: C.ink }]} />
+      <WrapText text={subtitle} style={[styles.heroSubtitle, { color: C.ink3 }]} />
       <View style={styles.heroFooter}>
-        <Text style={[styles.heroMeta, { color: C.gilt }]}>{progress ?? dayCountLabel(starter)}</Text>
+        <Text style={[styles.heroMeta, { color: C.gilt }]}>{meta}</Text>
         <View style={[styles.heroCta, { backgroundColor: C.ctaFill, borderColor: C.ctaBorder }]}>
-          <Text style={[styles.heroCtaText, { color: C.accent }]}>{progress ? 'Continue' : 'Begin'}</Text>
+          <Text style={[styles.heroCtaText, { color: C.accent }]}>{cta}</Text>
           <Ionicons name="arrow-forward" size={14} color={C.accent} />
         </View>
       </View>
