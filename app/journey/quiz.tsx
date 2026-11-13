@@ -26,10 +26,11 @@ import { READING_PATH } from '@/constants/bookJourneys/path';
 import { QUIZZES } from '@/constants/bookJourneys/quizzes';
 import type { QuizCard, QuizContent, VerseRef } from '@/constants/bookJourneys/specials';
 import { fetchPassageVerses, getCachedPassageVerses } from '@/lib/bibleApi';
-import { markRoadStopDone, useRoadStops } from '@/lib/journey/roadStops';
+import { useRoadStops } from '@/lib/journey/roadStops';
+import { useRoadStopActions } from '@/lib/journey/useRoadStopActions';
 import { useSafeInsets } from '@/lib/useSafeInsets';
 import { useTranslation } from '@/lib/useTranslation';
-import { track } from '@/lib/analytics';
+import { setPersonProperties, track } from '@/lib/analytics';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -179,6 +180,7 @@ export default function RoadQuizScreen() {
   const look = (key && LOOKS[key]) || DEFAULT_LOOK;
   const [translation] = useTranslation();
   const { stops } = useRoadStops();
+  const { markDone } = useRoadStopActions();
   // A replay is still a replay if the store lands after the first render.
   const replay = useRef(false);
   if (key && stops.done[key]) replay.current = true;
@@ -266,8 +268,13 @@ export default function RoadQuizScreen() {
   }
 
   function answer(card: QuizCard, i: number) {
-    if (picked != null) return;
+    if (picked != null || !key) return;
     setPicked(i);
+    track('road_quiz_answered', {
+      stop_key: key,
+      card_index: phase.kind === 'card' ? phase.index + 1 : 0,
+      correct: i === card.answer,
+    });
     if (i === card.answer) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     // The right box fills and the right city joins the route either way: a
@@ -292,8 +299,9 @@ export default function RoadQuizScreen() {
   function finish() {
     if (!key) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    void markRoadStopDone(key).catch(() => {});
+    void markDone(key).catch(() => {});
     track('road_quiz_completed', { stop_key: key, replay: replay.current });
+    setPersonProperties({ road_stops_done: Object.keys({ ...stops.done, [key]: 1 }).length });
     setPhase({ kind: 'done' });
   }
 

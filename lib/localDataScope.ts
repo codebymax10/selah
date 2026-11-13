@@ -37,6 +37,7 @@ export const ACCOUNT_SCOPED_STORAGE_KEYS = [
   'selah_journey_positions_v1',
   'selah_active_days_v1',
   'selah_widget_choice_v1',
+  'selah_road_stops_v1',
 ] as const;
 
 const LEGACY_LAST_BOOK_KEY = 'bible_last_book';

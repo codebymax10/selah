@@ -15,6 +15,7 @@ import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { useStreakDetails } from '@/lib/useStreak';
 import { useTranslation } from '@/lib/useTranslation';
 import { scheduleUserDataSync } from '@/lib/userDataSync';
+import { noteDayOpenSource } from '@/lib/journey/dayOpenSource';
 
 // Home as the reading path. The road is the screen; this wrapper carries the
 // jobs the card-based Home used to do: the streak (and its cloud sync), the way
@@ -67,6 +68,7 @@ export default function PathHome() {
 
   function openDay(dayIndex: number) {
     if (!claimNavigation()) return;
+    noteDayOpenSource('home_card');
     router.push(`/journey/${dayIndex}`);
   }
 

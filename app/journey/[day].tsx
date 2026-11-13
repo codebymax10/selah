@@ -3,7 +3,8 @@ import { useJourneyPosition } from '@/lib/useJourneyPosition';
 import { useAuth } from '@/lib/AuthContext';
 import { useNotificationPrime } from '@/lib/notifications/NotificationPrimeProvider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { track } from '@/lib/analytics';
+import { setPersonProperties, track } from '@/lib/analytics';
+import { takeDayOpenSource } from '@/lib/journey/dayOpenSource';
 import { Colors } from '@/constants/Colors';
 import {
   BackHandler,
@@ -48,6 +49,7 @@ import { bookFinishedLine, isBookJourney } from '@/constants/StarterJourneys';
 import { DETOURS } from '@/constants/bookJourneys/detours';
 import type { DetourContent } from '@/constants/bookJourneys/specials';
 import { useRoadStops, type RoadStops } from '@/lib/journey/roadStops';
+import { useRoadStopActions } from '@/lib/journey/useRoadStopActions';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // By Lamplight.
@@ -227,7 +229,8 @@ export default function JourneyDayScreen() {
   const params = useLocalSearchParams<{ day: string; key?: string }>();
   const detourKey = params.day === 'detour' && params.key ? params.key : null;
   const detour = detourKey ? DETOURS[detourKey] ?? null : null;
-  const { stops: roadStops, markDone: markStopDone, markPassageRead: markStopPassageRead } = useRoadStops();
+  const { stops: roadStops } = useRoadStops();
+  const { markDone: markStopDone, markPassageRead: markStopPassageRead } = useRoadStopActions();
   // The day thread switches days IN PLACE — the content updates on this same
   // page rather than pushing a new screen. The route param only decides which
   // day we open on.
@@ -255,6 +258,37 @@ export default function JourneyDayScreen() {
   // passage rows below. A detour reads like a book day.
   const bookDay = detourKey != null || isBookJourney(journey);
   const isFirstReadingDay = firstReading?.phase === 'reading' && firstReading.journeyId === journey?.id && dayIndex === 0;
+
+  // Analytics: one "opened" per day shown, and the clock for seconds_on_day.
+  // The source is 'picker' when the day picker switched days in place, else
+  // the hand-off the navigating screen noted (dayOpenSource.ts).
+  const pickerOpen = useRef(false);
+  const openedAt = useRef(Date.now());
+  const lastOpened = useRef<string | null>(null);
+  useEffect(() => {
+    if (detourKey) {
+      if (lastOpened.current === detourKey || !detour) return;
+      lastOpened.current = detourKey;
+      track('road_detour_opened', { stop_key: detourKey, completed: !!roadStops.done[detourKey] });
+      return;
+    }
+    if (!journey || !day) return;
+    const openKey = `${journey.id}:${dayIndex}`;
+    if (lastOpened.current === openKey) return;
+    lastOpened.current = openKey;
+    openedAt.current = Date.now();
+    track('journey_day_opened', {
+      day_index: dayIndex,
+      day_count: journey.days.length,
+      journey_type: journey.starterKey ? 'starter' : 'custom',
+      starter_key: journey.starterKey ?? null,
+      source: pickerOpen.current ? 'picker' : takeDayOpenSource(),
+      completed: day.completed,
+    });
+    pickerOpen.current = false;
+    // Only the ids decide a new open; the journey object changes on every save.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [journey?.id, dayIndex, detourKey, !!day]);
   useEffect(() => {
     if (!authHandoff || journeyLoading) return;
     let second: number | undefined;
@@ -574,6 +608,7 @@ export default function JourneyDayScreen() {
     if (i === dayIndex) return;
     Haptics.selectionAsync();
     // The position hook restores this day, or starts it at the top.
+    pickerOpen.current = true;
     setDayIndex(i);
   }
 
@@ -622,6 +657,13 @@ export default function JourneyDayScreen() {
     setJourneyReading(detourKey
       ? { journeyId: `detour:${detourKey}`, dayIndex: 0, passage }
       : { journeyId: journey!.id, dayIndex, passage });
+    if (!detourKey && day) {
+      track('journey_chapter_opened', {
+        day_index: dayIndex,
+        starter_key: journey!.starterKey ?? null,
+        extra: passageReadKey(passage) !== passageReadKey(day),
+      });
+    }
     router.push('/journey/read');
   }
 
@@ -692,6 +734,7 @@ export default function JourneyDayScreen() {
     setCompleting(true);
     void markStopDone(detourKey).catch(() => {});
     track('road_detour_completed', { stop_key: detourKey });
+    setPersonProperties({ road_stops_done: Object.keys({ ...roadStops.done, [detourKey]: 1 }).length });
     scrimV.value = withTiming(1, { duration: 240, easing: EASE });
     glowV.value = withTiming(1, { duration: 760, easing: Easing.out(Easing.cubic) });
     sealV.value = withDelay(90, withSpring(1, { damping: 11, stiffness: 150, mass: 0.55 }));
@@ -731,10 +774,22 @@ export default function JourneyDayScreen() {
       journey_type: (journey.starterKey ? 'starter' : 'custom') as 'starter' | 'custom',
       starter_key: journey.starterKey ?? null,
     };
-    track('journey_day_completed', { day_index: dayIndex, ...journeyProps });
+    track('journey_day_completed', {
+      day_index: dayIndex,
+      ...journeyProps,
+      seconds_on_day: Math.min(3600, Math.round((Date.now() - openedAt.current) / 1000)),
+      chapter_read: (day.readDone ?? []).includes(passageReadKey(day)),
+    });
     if (graduates) {
-      track('journey_completed', journeyProps);
+      track('journey_completed', {
+        ...journeyProps,
+        days_taken: Math.max(1, Math.ceil((Date.now() - journey.createdAt) / 86_400_000)),
+      });
     }
+    const daysDone = journey.days.filter(d => d.completed || d.index === dayIndex).length;
+    setPersonProperties(graduates
+      ? { journey_key: 'none', journey_days_done: 0, journeys_finished: history.length + 1 }
+      : { journey_key: journey.starterKey ?? 'custom', journey_days_done: daysDone, journeys_finished: history.length });
     setCompletingJourney(graduates);
     // Persist FIRST, ceremony second: leaving early, an app kill, or a crash
     // during the seal may skip the celebration but never the save. The frozen

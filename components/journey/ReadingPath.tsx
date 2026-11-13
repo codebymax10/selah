@@ -48,7 +48,8 @@ import { NativeTabBar } from '@/modules/liquid-glass';
 import WrapText from '@/components/WrapText';
 import { Colors } from '@/constants/Colors';
 import { STARTER_JOURNEYS } from '@/constants/StarterJourneys';
-import { track } from '@/lib/analytics';
+import { setPersonProperties, track } from '@/lib/analytics';
+import { noteDayOpenSource } from '@/lib/journey/dayOpenSource';
 import { claimNavigation } from '@/lib/navigationGuard';
 import {
   buildReadingPath,
@@ -962,6 +963,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   function openDay(dayIndex: number) {
     if (!claimNavigation()) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    noteDayOpenSource('path');
     router.push(`/journey/${dayIndex}`);
   }
 
@@ -974,6 +976,8 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
         await startStarter(key);
         const starter = STARTER_JOURNEYS.find(s => s.key === key);
         track('journey_started', { starter_key: key, day_count: starter?.days.length ?? 0 });
+        setPersonProperties({ journey_key: key, journey_days_done: 0 });
+        noteDayOpenSource('path');
         router.push('/journey/0');
       } catch {
         Alert.alert('Could not start that journey', 'Please try again.');
@@ -1002,6 +1006,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
     }
     stopAutoScroll();
     Haptics.selectionAsync();
+    track('road_stop_tapped', { kind: node.kind, state: node.state });
     // Swapping from an open card keeps the veil up (focus stays at 1).
     popSeq.current += 1;
     setPop({ id: popSeq.current, key: node.key, closing: false, below: null, ready: false, hidden: [] });

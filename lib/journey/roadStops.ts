@@ -1,48 +1,35 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { captureLocalDataOwner, getActiveLocalDataScope, scopedStorageKey } from '@/lib/localDataScope';
 import { trackLocalDataWrite } from '@/lib/localDataWrites';
 import { notifyLocalData, subscribeLocalData } from '@/lib/localDataStore';
+import {
+  EMPTY_ROAD_STOPS,
+  ROAD_STOPS_KEY,
+  mergeRoadStops,
+  normalizeRoadStops,
+  roadStopsEqual,
+  type RoadStops,
+} from '@/lib/journey/roadStopsMerge';
 
 // The road's special stops the reader has finished: a quiz played to its end,
 // a detour marked done, keyed by stop ('mark:2:quiz', 'mark:4:detour'), and the
-// detour passages ticked in the reader. Local to this device (per account
-// scope), like the first-reading state: a detour or quiz never costs a reading
-// day, so losing these on a reinstall only re-opens a game or a side reading.
+// detour passages ticked in the reader. Kept per account scope on the device and
+// mirrored to the `road_stops` table for accounts (lib/userDataSync.ts), so a
+// new phone or a reinstall keeps them. Merging is a union (roadStopsMerge.ts).
 
-export const ROAD_STOPS_KEY = 'selah_road_stops_v1';
+export { ROAD_STOPS_KEY, type RoadStops } from '@/lib/journey/roadStopsMerge';
 
-export type RoadStops = {
-  version: 1;
-  /** Stop key → when it was finished (ms). */
-  done: Record<string, number>;
-  /** Detour stop key → passageReadKey() of each passage ticked in the reader. */
-  read: Record<string, string[]>;
-};
-
-const EMPTY: RoadStops = { version: 1, done: {}, read: {} };
+const EMPTY = EMPTY_ROAD_STOPS;
 
 let snapshot: RoadStops | undefined;
 let snapshotScope = '';
-
-function normalize(value: unknown): RoadStops {
-  if (!value || typeof value !== 'object') return EMPTY;
-  const v = value as Partial<RoadStops>;
-  if (v.version !== 1) return EMPTY;
-  const done: Record<string, number> = {};
-  for (const [k, t] of Object.entries(v.done ?? {})) if (typeof t === 'number' && Number.isFinite(t)) done[k] = t;
-  const read: Record<string, string[]> = {};
-  for (const [k, list] of Object.entries(v.read ?? {})) {
-    if (Array.isArray(list)) read[k] = list.filter((x): x is string => typeof x === 'string');
-  }
-  return { version: 1, done, read };
-}
 
 export async function readRoadStops(): Promise<RoadStops> {
   const raw = await AsyncStorage.getItem(scopedStorageKey(ROAD_STOPS_KEY));
   if (!raw) return EMPTY;
   try {
-    return normalize(JSON.parse(raw));
+    return normalizeRoadStops(JSON.parse(raw));
   } catch {
     return EMPTY;
   }
@@ -54,8 +41,9 @@ let queue: Promise<unknown> = Promise.resolve();
 function update(change: (current: RoadStops) => RoadStops): Promise<void> {
   const owner = captureLocalDataOwner();
   const run = queue.then(async () => {
-    const next = change(await readRoadStops());
-    if (!owner()) return;
+    const current = await readRoadStops();
+    const next = change(current);
+    if (!owner() || next === current) return;
     const write = AsyncStorage.setItem(scopedStorageKey(ROAD_STOPS_KEY), JSON.stringify(next));
     trackLocalDataWrite(write);
     await write;
@@ -66,6 +54,20 @@ function update(change: (current: RoadStops) => RoadStops): Promise<void> {
   });
   queue = run.catch(() => {});
   return run;
+}
+
+/**
+ * Fold the account's synced copy into this device's, in the same write queue
+ * as the reader's own taps so neither can drop the other. Returns the merged
+ * copy (what the server should end up holding too).
+ */
+export async function mergeSyncedRoadStops(remote: RoadStops): Promise<RoadStops> {
+  let merged: RoadStops = EMPTY;
+  await update(current => {
+    merged = mergeRoadStops(current, remote);
+    return roadStopsEqual(merged, current) ? current : merged;
+  });
+  return merged;
 }
 
 export function markRoadStopDone(key: string): Promise<void> {
@@ -99,7 +101,6 @@ export function useRoadStops() {
     const unsubscribe = subscribeLocalData('roadStops', () => { void refresh().catch(() => {}); });
     return () => { mounted = false; unsubscribe(); };
   }, []);
-  const markDone = useCallback((key: string) => markRoadStopDone(key), []);
-  const markPassageRead = useCallback((key: string, passageKey: string) => markRoadStopPassageRead(key, passageKey), []);
-  return { stops: value, markDone, markPassageRead };
+  // Edits go through useRoadStopActions, which also syncs them.
+  return { stops: value };
 }

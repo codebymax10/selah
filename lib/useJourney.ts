@@ -26,6 +26,7 @@ import {
   type JourneyState,
 } from '@/lib/journey/types';
 import { useAuth } from '@/lib/AuthContext';
+import { setPersonProperties, track } from '@/lib/analytics';
 
 // Account-scope transitions prime this before screens mount, so Home's hero
 // card starts with its final state instead of briefly rendering the loading or
@@ -64,6 +65,19 @@ export async function saveDayExplanationDetached(
   snapshot = next;
   await (ctx.userId && ctx.isSignedIn ? persistJourneyChange(ctx.userId, next) : writeJourneyData(next, true));
   return true;
+}
+
+// A journey dropped unfinished (an active journey is never finished: the last
+// completed day moves it into history).
+function trackLeft(active: Journey | null, reason: 'left' | 'replaced', nextId?: string) {
+  if (!active || active.id === nextId) return;
+  track('journey_left', {
+    day_count: active.days.length,
+    days_done: active.days.filter(d => d.completed).length,
+    journey_type: active.starterKey ? 'starter' : 'custom',
+    starter_key: active.starterKey ?? null,
+    reason,
+  });
 }
 
 export function useJourney() {
@@ -187,6 +201,7 @@ export function useJourney() {
   // Make a journey the active one. Replaces any current journey (single-hero
   // model); an incomplete previous journey is dropped (not archived).
   const commit = useCallback((journey: Journey) => {
+    trackLeft(stateRef.current.active, 'replaced', journey.id);
     persist({ active: journey });
   }, [persist]);
 
@@ -195,6 +210,7 @@ export function useJourney() {
     const profile = await readOnboardingProfile();
     const translation = await readTranslationData();
     const journey = buildJourneyFromStarter(starterKey, translation, profile);
+    trackLeft(stateRef.current.active, 'replaced', journey.id);
     persist({ active: journey });
     return journey;
   }, [persist]);
@@ -213,6 +229,8 @@ export function useJourney() {
   }, [generate]);
 
   const discardActive = useCallback(() => {
+    trackLeft(stateRef.current.active, 'left');
+    setPersonProperties({ journey_key: 'none', journey_days_done: 0 });
     persist({ active: null });
   }, [persist]);
 

@@ -34,7 +34,7 @@ function fixture() {
       notifyLocalData() {}, subscribeLocalData: () => () => {},
     },
     '@/lib/journeySync': { persistJourneyChange: async (_id, next) => { state = next; } },
-    '@/lib/analytics': { track: (name, props) => events.push({ name, props }) },
+    '@/lib/analytics': { track: (name, props) => events.push({ name, props }), setPersonProperties: () => {} },
   });
   const module = h.load('lib/firstReading.ts');
   return { h, module, disk, events, state: () => state,

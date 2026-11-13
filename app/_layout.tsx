@@ -11,6 +11,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { PostHogProvider } from 'posthog-react-native';
 import { posthog } from '@/lib/posthog';
 import { track } from '@/lib/analytics';
+import { noteDayOpenSource } from '@/lib/journey/dayOpenSource';
 import * as Notifications from 'expo-notifications';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -317,6 +318,7 @@ function NotificationGate() {
       onboarded &&
       authed
     ) {
+      noteDayOpenSource('notification');
       router.push(route as never);
     }
     Notifications.clearLastNotificationResponseAsync().catch(() => {});
@@ -406,7 +408,10 @@ function WidgetGate() {
             const days = state.active?.days.length ?? 0;
             // navigate, not push: a tap while that day is already open
             // stays on it instead of stacking a duplicate.
-            if (target.day < days) router.navigate(`/journey/${target.day}`);
+            if (target.day < days) {
+              noteDayOpenSource('widget');
+              router.navigate(`/journey/${target.day}`);
+            }
             else router.navigate('/(tabs)');
           })
           .catch(() => router.navigate('/(tabs)'));

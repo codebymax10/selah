@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { track } from '@/lib/analytics';
+import { setPersonProperties, track } from '@/lib/analytics';
 import {
   Alert,
   Platform,
@@ -136,6 +136,7 @@ export default function NewJourneyScreen() {
           starter_key: key,
           day_count: starter?.days.length ?? 0,
         });
+        setPersonProperties({ journey_key: key, journey_days_done: 0 });
         openDayOne();
       } catch {
         Alert.alert('Could not start that journey', 'Please try again.');

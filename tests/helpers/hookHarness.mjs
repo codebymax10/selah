@@ -78,6 +78,8 @@ export function createHarness(extraMocks = {}) {
     },
     '@/lib/AuthContext': { useAuth: () => ({ user: { id: scope }, isSignedIn: false }) },
     '@/lib/userDataSync': new Proxy({}, { get: () => () => {} }),
+    // Analytics is fire-and-forget; tests that assert on events pass their own mock.
+    '@/lib/analytics': new Proxy({}, { get: () => () => {} }),
     ...extraMocks,
   };
   const loaded = new Map();

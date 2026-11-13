@@ -8,7 +8,7 @@ import { readOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { persistJourneyChange } from '@/lib/journeySync';
 import { currentDayIndex } from '@/lib/journey/types';
 import { nextJourneyUpdatedAt } from '@/lib/journeySyncHelpers';
-import { track } from '@/lib/analytics';
+import { setPersonProperties, track } from '@/lib/analytics';
 
 export const FIRST_READING_KEY = 'selah_first_reading_v1';
 export type FirstReading = {
@@ -113,6 +113,7 @@ export function openFirstReading(userId: string | null, signedIn: boolean, start
     await writeFirstReading({ ...selection, choice: 'read', phase: 'reading', journeyId: id });
     track('journey_started', { starter_key: selection.starterKey, day_count: journey.days.length });
     track('onboarding_reading_started', { starter_key: selection.starterKey });
+    setPersonProperties({ journey_key: selection.starterKey, journey_days_done: 0 });
     return '/journey/0';
   })().finally(() => running.delete(scope));
   running.set(scope, run);
