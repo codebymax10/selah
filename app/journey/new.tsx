@@ -136,17 +136,14 @@ export default function NewJourneyScreen() {
   // Paused plans you wrote yourself have no row of their own above.
   const pausedCustom = paused.filter(j => !j.starterKey);
 
-  // Open Day 1 of a freshly-started journey with Home directly beneath it. Plain
-  // `replace` would only swap THIS chooser, leaving the screens we arrived
-  // through on the stack — the open day behind "Start a different journey," and
-  // this screen behind the custom composer — so the back chevron walks back
-  // through those stale plan pages instead of returning Home. Pop the whole
-  // journey flow back to the root (tabs) first, then push the day.
-  function openDayOne(dayIndex = 0) {
+  // A picked plan opens on its road (Home), not straight into a day: pop the
+  // whole journey flow (an open day behind "Start a different journey," this
+  // chooser, the custom composer) back to the tabs and land on Home, where the
+  // new plan's road is already drawn with today's card on it.
+  function openRoad() {
     router.dismissAll();
-    router.push(`/journey/${dayIndex}`);
+    router.navigate('/(tabs)');
   }
-  const nextDay = (journey: Journey) => journey.days.find(d => !d.completed)?.index ?? 0;
 
   function onPickStarter(key: string) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -157,7 +154,7 @@ export default function NewJourneyScreen() {
           track('journey_started', { starter_key: key, day_count: journey.days.length });
           setPersonProperties({ journey_key: key, journey_days_done: 0 });
         }
-        openDayOne(nextDay(journey));
+        openRoad();
       } catch {
         Alert.alert('Could not start that journey', 'Please try again.');
       }
@@ -168,7 +165,7 @@ export default function NewJourneyScreen() {
   function onResume(journey: Journey) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (!resume(journey.id)) return;
-    openDayOne(nextDay(journey));
+    openRoad();
   }
 
   // Re-read a finished journey: a fresh, uncompleted copy becomes active.
@@ -192,7 +189,7 @@ export default function NewJourneyScreen() {
       })),
     };
     commit(fresh);
-    openDayOne();
+    openRoad();
   }
 
   // Open the custom composer. Guests go through too — the free-taste quota

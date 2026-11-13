@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActionSheetIOS,
   Alert,
   Platform,
   Pressable,
@@ -155,10 +154,12 @@ const palette: Record<'light' | 'dark', Pal> = {
     giltSoft: 'rgba(168, 102, 42, 0.42)',
     pill: 'rgba(168, 102, 42, 0.07)',
     giltLineFaint: 'rgba(168, 102, 42, 0.16)',
-    doneGrad: ['#D6A868', '#BA8343', '#9E682C'],
-    doneInk: '#FFF7EE',
-    doneRing: 'rgba(255, 247, 238, 0.42)',
-    doneEdge: '#7E501F',
+    // A read day is today's terracotta, quieter: paler and softer, so the
+    // one key still to press is the only full-strength one on the road.
+    doneGrad: ['#E9C3A6', '#DDA987', '#CD936E'],
+    doneInk: '#FFF9F2',
+    doneRing: 'rgba(255, 249, 242, 0.45)',
+    doneEdge: '#B57B58',
     // A warm tan, a step darker than the parchment, so an ivory token reads
     // as an object on cream instead of a faint outline.
     aheadEdge: '#DCC5A1',
@@ -207,10 +208,11 @@ const palette: Record<'light' | 'dark', Pal> = {
     giltSoft: 'rgba(224, 178, 110, 0.42)',
     pill: 'rgba(242, 235, 221, 0.06)',
     giltLineFaint: 'rgba(224, 178, 110, 0.14)',
-    doneGrad: ['#CBA36C', '#AE8650', '#93703F'],
+    // Today's bone, quieter (see light).
+    doneGrad: ['#A79D8D', '#958B7C', '#827869'],
     doneInk: '#1D1206',
-    doneRing: 'rgba(255, 247, 238, 0.4)',
-    doneEdge: '#5A4222',
+    doneRing: 'rgba(255, 247, 238, 0.3)',
+    doneEdge: '#4F483E',
     // Darker than the page: on near-black the edge reads as the token's
     // underside rather than a lighter rim.
     aheadEdge: '#0B0A09',
@@ -252,6 +254,8 @@ const CARD_AIR = 8; // extra air between today's card and the stops either side
 // A token's edge: its face sits this far above a darker rim, a coin's edge
 // rather than a key's, so the road stays calm (the chunky keys are the quiz's).
 const LIP = 1.5;
+// Today's round key in its card.
+const DAY_KEY = 74;
 const SPECIAL = 40; // the lozenge's side; it stands ~57 tall when turned
 const SPECIAL_H = 57;
 const SPECIAL_R = 5; // the lozenge's corner radius
@@ -480,7 +484,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   const insets = useSafeInsets();
   const router = useRouter();
   const { width, height: viewportH } = useWindowDimensions();
-  const { active, history, paused, startStarter, loading, discardActive } = useJourney();
+  const { active, history, paused, startStarter, loading } = useJourney();
   const { stops } = useRoadStops();
 
   const asHome = home != null;
@@ -905,10 +909,10 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   const chaptersRead = road.sections.reduce((n, s) => n + s.chaptersDone, 0);
   const chaptersTotal = road.sections.reduce((n, s) => n + s.chapterCount, 0);
 
-  // ── The ⋯ menu: explore the other plans, or leave the journey. (Going back
-  // to the big road is the flagship card in that list.)
+  // ── The ⋯ button: explore the other plans. There is no Leave: switching is
+  // picking another plan there (the one set aside is paused, never lost), and
+  // going back to the big road is the flagship card in that list.
   const planMode = road.mode === 'plan';
-  const activeOnRoad = road.sections.find(s => s.isActive) ?? null;
   // Where a plan hands back to when it's finished or left, by the same rule
   // useJourney uses: the book paused most recently, or else the first book not
   // yet finished.
@@ -918,52 +922,10 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
       ?? READING_PATH.find(sec => !history.some(j => j.starterKey === sec.starterKey))
       ?? READING_PATH[0]
     : null;
-  function confirmLeave() {
-    if (!activeOnRoad) return;
-    Alert.alert(
-      planMode ? 'Leave this plan?' : 'Leave the journey?',
-      planMode
-        ? `Your progress in ${activeOnRoad.section.title} will be lost.${backBook ? ` You’ll go back to ${backBook.bookName}.` : ''}`
-        : `Your progress in ${activeOnRoad.section.bookName} will be lost.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Leave',
-          style: 'destructive',
-          onPress: () => {
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-            discardActive();
-          },
-        },
-      ],
-    );
-  }
   function openMore() {
     Haptics.selectionAsync();
     if (overviewOpen) setOverview(false);
-    const browse = () => router.push('/journey/new');
-    const leaveLabel = planMode ? 'Leave this plan' : 'Leave this journey';
-    const actions: { label: string; run: () => void; destructive?: boolean }[] = [
-      { label: 'Explore other plans', run: browse },
-      ...(activeOnRoad ? [{ label: leaveLabel, run: confirmLeave, destructive: true }] : []),
-    ];
-    if (Platform.OS === 'ios') {
-      const options = [...actions.map(a => a.label), 'Cancel'];
-      const destructive = actions.findIndex(a => a.destructive);
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          options,
-          cancelButtonIndex: options.length - 1,
-          destructiveButtonIndex: destructive >= 0 ? destructive : undefined,
-        },
-        index => { actions[index]?.run(); },
-      );
-      return;
-    }
-    Alert.alert('Your journey', undefined, [
-      ...actions.map(a => ({ text: a.label, onPress: a.run, ...(a.destructive ? { style: 'destructive' as const } : {}) })),
-      { text: 'Cancel', style: 'cancel' as const },
-    ]);
+    router.push('/journey/new');
   }
 
   // ── Stops
@@ -1096,6 +1058,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
                     p={p}
                     road={road}
                     tailExtra={i < road.sections.length - 1 ? PLATE_ROAD_END : 0}
+                    first={i === 0}
                     onPressStop={segmentHandlers[s.section.key].onPressStop}
                     onBegin={segmentHandlers[s.section.key].onBegin}
                     onOpenDay={stableOpenDay}
@@ -1279,15 +1242,6 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
             >
               <Text style={[styles.overviewLinkText, { color: p.gilt }]}>Explore other plans</Text>
             </Pressable>
-            {activeOnRoad ? (
-              <Pressable
-                onPress={() => { setOverview(false); confirmLeave(); }}
-                hitSlop={8}
-                style={({ pressed }) => [styles.overviewLink, { opacity: pressed ? 0.5 : 1 }]}
-              >
-                <Text style={[styles.overviewLinkText, { color: p.ink3 }]}>{planMode ? 'Leave this plan' : 'Leave this journey'}</Text>
-              </Pressable>
-            ) : null}
           </View>
         ) : null}
       </Animated.View>
@@ -1416,6 +1370,7 @@ const Segment = memo(function Segment({
   p,
   road,
   tailExtra,
+  first,
   onPressStop,
   onBegin,
   onOpenDay,
@@ -1435,6 +1390,8 @@ const Segment = memo(function Segment({
   road: ReadingPathView;
   /** How far the road runs on past the segment, down to the next title page's lozenge. */
   tailExtra: number;
+  /** The first book: nothing above its title, so the road starts at its first stop. */
+  first: boolean;
   onPressStop: (node: PathNode) => void;
   onBegin: () => void;
   onOpenDay: (dayIndex: number) => void;
@@ -1467,11 +1424,14 @@ const Segment = memo(function Segment({
   // Today's card adds a second point, at its foot: the road goes in at the
   // card's top edge and comes out at its foot, straight down (hidden under
   // the card between).
-  const points: RoadPoint[] = [{ x: center, y: 0, vertical: true }];
+  const points: RoadPoint[] = first ? [] : [{ x: center, y: 0, vertical: true }];
   const pointOf: number[] = [];
   placed.forEach((pl, i) => {
     pointOf[i] = points.length;
-    points.push({ x: pl.x, y: pl.y, vertical: lampAt >= 0 && (i === lampAt || i === lampAt - 1) });
+    // The first book's road starting at today's card starts at its foot: a
+    // point at its top edge would show the road's round cap above the card.
+    const skipTop = first && i === 0 && i === lampAt && layout.lampFoot != null;
+    if (!skipTop) points.push({ x: pl.x, y: pl.y, vertical: lampAt >= 0 && (i === lampAt || i === lampAt - 1) });
     if (i === lampAt && layout.lampFoot != null) points.push({ x: pl.x, y: layout.lampFoot, vertical: true });
   });
   const legs = roadLegs(points);
@@ -2115,17 +2075,26 @@ function TodayCard({
         <WrapText text={title} style={[styles.todayTitle, { color: p.ink }]} maxLines={2} />
         {sub ? <WrapText text={sub} style={[styles.popTeaser, { color: p.ink2 }]} maxLines={3} /> : null}
         {open ? (
-          // The quiz's tactile button, a size down: the face sits on a darker
-          // edge and sinks onto it when pressed.
+          // Today's stop itself, lit: a big round tactile key with the
+          // chapter's number (like the stops on the road), domed, with a fine
+          // inner ring and a gilt halo. The face sinks onto its darker edge
+          // when pressed.
           <Pressable
             onPress={open.onPress}
             accessibilityRole="button"
-            style={[styles.ctaEdge, { backgroundColor: p.ctaEdge, shadowColor: p.lampShadow }]}
+            accessibilityLabel={`${open.label}, ${node.label}`}
+            style={styles.dayKeyWrap}
           >
             {({ pressed }) => (
-              <View style={[styles.cta, { backgroundColor: p.cta, transform: [{ translateY: pressed ? 3 : 0 }] }]}>
-                <Text style={[styles.ctaText, { color: p.onCta }]}>{open.label}</Text>
-                <Text style={[styles.ctaArrow, { color: p.onCta }]}>→</Text>
+              <View style={styles.dayKeyHalo}>
+                <View style={[styles.dayKeyHaloRing, { borderColor: p.gilt }]} pointerEvents="none" />
+                <View style={[styles.dayKeyEdge, { backgroundColor: p.ctaEdge, shadowColor: p.lampShadow }]}>
+                  <View style={[styles.dayKey, { backgroundColor: p.cta, transform: [{ translateY: pressed ? 4 : 0 }] }]}>
+                    <SealSheen color="rgba(255,255,255,0.30)" clear="rgba(255,255,255,0)" />
+                    <View style={styles.dayKeyRing} pointerEvents="none" />
+                    <Text style={[styles.dayKeyNumber, { color: p.onCta }]}>{node.chapter}</Text>
+                  </View>
+                </View>
               </View>
             )}
           </Pressable>
@@ -2757,29 +2726,50 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 8,
   },
-  // The quiz's tactile button, a size down: a compact pill on its own darker
-  // edge, not a full-width slab. A warm light under it, not a brown shadow.
-  ctaEdge: {
-    alignSelf: 'center',
-    borderRadius: 20,
-    paddingBottom: 3,
-    marginTop: 16,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
-    shadowRadius: 9,
-    elevation: 2,
-  },
-  cta: {
-    flexDirection: 'row',
+  // Today's round key: bigger than a road stop, lit in the accent, inside a
+  // fine gilt halo.
+  dayKeyWrap: { alignSelf: 'center', marginTop: 18, marginBottom: 2 },
+  dayKeyHalo: {
+    width: DAY_KEY + 18,
+    height: DAY_KEY + 18,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    height: 40,
-    paddingHorizontal: 26,
-    borderRadius: 20,
+    paddingBottom: 4,
   },
-  ctaText: { fontFamily: 'Newsreader_500Medium', fontSize: 15, letterSpacing: 0.2, includeFontPadding: false },
-  ctaArrow: { fontFamily: 'Newsreader_400Regular', fontSize: 15, includeFontPadding: false },
+  dayKeyHaloRing: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: (DAY_KEY + 18) / 2,
+    borderWidth: 1,
+    opacity: 0.4,
+  },
+  dayKeyEdge: {
+    width: DAY_KEY,
+    height: DAY_KEY + 4,
+    borderRadius: DAY_KEY / 2,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  dayKey: {
+    width: DAY_KEY,
+    height: DAY_KEY,
+    borderRadius: DAY_KEY / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  dayKeyRing: {
+    position: 'absolute',
+    top: 5,
+    left: 5,
+    right: 5,
+    bottom: 5,
+    borderRadius: (DAY_KEY - 10) / 2,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  dayKeyNumber: { fontFamily: 'Newsreader_500Medium', fontSize: 30, includeFontPadding: false, marginTop: -2 },
   todayTitle: {
     fontFamily: 'Newsreader_300Light',
     fontSize: 22,

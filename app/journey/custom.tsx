@@ -184,10 +184,10 @@ export default function CustomJourneyScreen() {
     track('custom_journey_started', { day_count: journey.days.length });
     setPersonProperties({ journey_key: 'custom', journey_days_done: 0 });
     // Collapse the journey flow (this composer, the chooser behind it, and any
-    // open day behind "Start a different journey") back to the root before
-    // opening Day 1, so the back chevron returns Home — not a stale plan page.
+    // open day behind "Start a different journey") and land on Home, where the
+    // new plan's road is drawn with Day 1's card on it.
     router.dismissAll();
-    router.push('/journey/0');
+    router.navigate('/(tabs)');
   }
 
   return (
