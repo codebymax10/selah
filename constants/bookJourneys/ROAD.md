@@ -31,7 +31,7 @@ Second thread: **Peter.** He is called, denies Jesus, is named by the angel (Mar
 | The City | 11–13 | a colt (NIV and KJV; NLT says a young donkey), tables overturned, trick questions, the widow's coins, the Temple will fall |
 | Three Days | 14–16 | the supper, the kiss, the rooster, the cross, the empty tomb, the silence |
 
-- **Quiz after Mark 2: Snapshot.**
+- **Quiz after Mark 1: Snapshot.** (Moved from after Mark 2 in Nov 2026 so Day 1 ends with a game; its two Mark 2 cards are parked in `quizzes.ts`.)
 - **Detour after Mark 4: Jonah 1–2, "The other sleeper in a storm."** A storm, a sleeping man, a terrified crew, then sudden calm. Mark 4:41 uses the same Greek words as Jonah 1:10 ("they were terribly afraid"). Jonah gets out of the fish on the same day (2:10).
 - **Quiz after Mark 6: Power match.** This lands on day 7, the one-week mark.
 - **Quiz after Mark 8: Rumor mill.**

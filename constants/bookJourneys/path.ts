@@ -39,6 +39,9 @@ export type PathSection = {
   /** What one stop is, for counts ("3 of 7 days"). Books read chapters; a
    *  short or custom plan drawn as a road reads days. Defaults to chapter. */
   noun?: 'chapter' | 'day';
+  /** The book's parts (ROAD.md), each ending on a chapter: finishing one is a
+   *  small milestone on the seal. The last part ends with the book itself. */
+  parts?: { title: string; lastChapter: number }[];
 };
 
 export const READING_PATH: PathSection[] = [
@@ -51,7 +54,7 @@ export const READING_PATH: PathSection[] = [
     firstChapter: 1,
     lastChapter: 16,
     specials: [
-      { kind: 'quiz', afterChapter: 2, covers: 'Mark 1–2', title: 'Snapshot' },
+      { kind: 'quiz', afterChapter: 1, covers: 'Mark 1', title: 'Snapshot' },
       { kind: 'detour', afterChapter: 4, ref: 'Jonah 1–2', title: 'The other sleeper in a storm' },
       { kind: 'quiz', afterChapter: 6, covers: 'Mark 1–6', title: 'Power match' },
       { kind: 'quiz', afterChapter: 8, covers: 'Mark 1–8', title: 'Rumor mill' },
@@ -60,6 +63,13 @@ export const READING_PATH: PathSection[] = [
       { kind: 'quiz', afterChapter: 12, covers: 'Mark 11–12', title: 'Find the third door' },
       { kind: 'detour', afterChapter: 13, ref: 'Exodus 12', title: 'The night of the lamb' },
       { kind: 'detour', afterChapter: 15, ref: 'Psalm 22', title: 'Saturday' },
+    ],
+    parts: [
+      { title: 'Who Is This Man?', lastChapter: 4 },
+      { title: 'More Than They Bargained For', lastChapter: 8 },
+      { title: 'The Way Down', lastChapter: 10 },
+      { title: 'The City', lastChapter: 13 },
+      { title: 'Three Days', lastChapter: 16 },
     ],
     milestone: 'You read Mark',
     goal: 'Finish Mark',
@@ -82,6 +92,15 @@ export const READING_PATH: PathSection[] = [
       { kind: 'detour', afterChapter: 22, ref: '1 Timothy 1', title: 'The worst of them all' },
       { kind: 'quiz', afterChapter: 26, covers: 'Acts 21–26', title: 'Courtroom' },
       { kind: 'detour', afterChapter: 27, ref: 'Romans 8', title: 'A letter waiting in Rome' },
+    ],
+    parts: [
+      { title: 'Fire', lastChapter: 5 },
+      { title: 'Scattered', lastChapter: 9 },
+      { title: 'Doors Open', lastChapter: 12 },
+      { title: 'Across the Sea', lastChapter: 16 },
+      { title: 'City to City', lastChapter: 20 },
+      { title: 'On Trial', lastChapter: 26 },
+      { title: 'Storm and Rome', lastChapter: 28 },
     ],
     milestone: 'You read Acts',
     goal: 'Finish Acts',

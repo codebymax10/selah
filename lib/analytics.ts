@@ -50,8 +50,10 @@ type EventProps = {
   appearance_changed: { appearance: 'light' | 'dark' | 'system' };
 
   // Notifications
-  notification_prime_shown: { moment: NotificationValueMoment };
-  notification_optin: { granted: boolean; source: 'pre_prime' | 'account' };
+  notification_prime_shown: { moment: NotificationValueMoment; reask?: boolean };
+  notification_optin: { granted: boolean; source: 'pre_prime' | 'account' | 'read_later' };
+  // "No time now? Remind me tonight" under Day 1 on Home.
+  read_later_set: { when: 'tonight' | 'tomorrow'; granted: boolean };
   notification_opened: { kind: string };
 
   // iOS widgets. `widget` is the widget kind tapped (verse, journey, ring, cross,

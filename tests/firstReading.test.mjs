@@ -74,7 +74,7 @@ test('gate keeps authentication first and opens the saved reading without a Home
 for (const signedIn of [false, true]) test(`first reading starts one real plan, preserving history and translation (signed in: ${signedIn})`, async () => {
   const f = fixture(); await f.seed(selection);
   const routes = await Promise.all([f.module.openFirstReading('a', signedIn), f.module.openFirstReading('a', signedIn)]);
-  assert.deepEqual(routes, ['/journey/0', '/journey/0']);
+  assert.deepEqual(routes, ['/(tabs)', '/(tabs)']);
   assert.equal(f.state().active.translation, 'nlt');
   assert.equal(f.state().active.days[0].completed, false);
   assert.ok(f.state().active.days[0].explanation.length > 100);
@@ -95,11 +95,12 @@ test('exploring stores the recommendation without creating or completing a plan;
   assert.ok(f.state().active);
 });
 
-test('returning accounts keep their existing journey and resume the next incomplete day', async () => {
+test('returning accounts keep their existing journey and land on its road', async () => {
   const f = fixture(); await f.seed(selection);
   const active = { id: 'existing', days: [{ completed: true }, { completed: false }] };
   f.setJourney({ version: 1, active, history: [], updatedAt: 9 });
-  assert.equal(await f.module.openFirstReading('a', true), '/journey/1');
+  assert.equal(await f.module.openFirstReading('a', true), '/(tabs)');
+  assert.equal(await f.module.openFirstReading('a', true, true), '/journey/1');
   assert.equal(f.state().active, active);
   assert.equal((await f.module.readFirstReading()).phase, 'finished');
 });
@@ -117,7 +118,7 @@ test('a retry after saving the plan but failing the handoff marker reuses the sa
   await assert.rejects(f.module.openFirstReading('a', false), /disk unavailable/);
   const id = f.state().active.id;
   f.fail(false);
-  assert.equal(await f.module.openFirstReading('a', false), '/journey/0');
+  assert.equal(await f.module.openFirstReading('a', false), '/(tabs)');
   assert.equal(f.state().active.id, id);
   assert.equal((await f.module.readFirstReading()).phase, 'reading');
 });

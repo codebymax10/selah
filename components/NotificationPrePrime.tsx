@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { track } from '@/lib/analytics';
 import { useNotificationPreference } from '@/lib/useNotificationPreference';
 import { requestNotificationPermission } from '@/lib/notifications/scheduler';
+import { markPrimePromptDeclined } from '@/lib/notifications/primePrompt';
 import WrapText from '@/components/WrapText';
 
 // Presented once by the app-wide host after a meaningful action.
@@ -47,11 +48,14 @@ const PAL: Record<'light' | 'dark', Pal> = {
   },
 };
 
-export default function NotificationPrePrime({ visible, onShow, onClose }: {
+export default function NotificationPrePrime({ visible, moment, onShow, onClose }: {
   visible: boolean;
+  /** Right after a sealed day the ask is about keeping the streak. */
+  moment?: string | null;
   onShow: () => void;
   onClose: () => void;
 }) {
+  const afterSeal = moment === 'journey_day_completed';
   const scheme = useColorScheme() ?? 'light';
   const c = PAL[scheme];
   const styles = STYLES[scheme];
@@ -60,7 +64,10 @@ export default function NotificationPrePrime({ visible, onShow, onClose }: {
   function close(enable: boolean) {
     Haptics.selectionAsync();
     onClose();
-    if (!enable) return;
+    if (!enable) {
+      void markPrimePromptDeclined();
+      return;
+    }
     requestNotificationPermission().then(granted => {
       track('notification_optin', { granted, source: 'pre_prime' });
       if (granted) setPreference('daily');
@@ -78,9 +85,11 @@ export default function NotificationPrePrime({ visible, onShow, onClose }: {
             <Ionicons name="sunny-outline" size={28} color={c.glowIcon} />
           </View>
 
-          <Text style={styles.title}>A verse each morning</Text>
+          <Text style={styles.title}>{afterSeal ? 'Keep your streak going' : 'A verse each morning'}</Text>
           <WrapText
-            text="A curated verse to sit with — sometimes one you’ve saved yourself — and a gentle nudge to stay with your reading plan."
+            text={afterSeal
+              ? 'Your next chapter each morning, and one gentle nudge in the evening if you haven’t read yet.'
+              : 'A curated verse to sit with — sometimes one you’ve saved yourself — and a gentle nudge to stay with your reading plan.'}
             style={styles.body}
           />
 
@@ -88,7 +97,7 @@ export default function NotificationPrePrime({ visible, onShow, onClose }: {
             style={({ pressed }) => [styles.primary, { opacity: pressed ? 0.9 : 1 }]}
             onPress={() => close(true)}
           >
-            <Text style={styles.primaryLabel}>Yes, each morning</Text>
+            <Text style={styles.primaryLabel}>{afterSeal ? 'Yes, remind me' : 'Yes, each morning'}</Text>
           </Pressable>
 
           <Pressable style={styles.secondary} onPress={() => close(false)} hitSlop={8}>

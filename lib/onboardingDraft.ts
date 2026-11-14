@@ -14,9 +14,14 @@ export const VALID_NEEDS: CurrentNeed[] = [
   'reading_path',
   'reflection',
   'prayer',
+  'consistency',
   'answers',
   'other',
 ];
+
+// Still valid in saved profiles but no longer offered: an in-progress draft
+// drops them, or they would count toward the three as an invisible choice.
+const RETIRED_NEEDS: CurrentNeed[] = ['reflection', 'prayer'];
 
 // Steps: 0 welcome · 1 reason · 2 needs · 3 name · 4 familiarity · 5 personalize · 6 ready
 const FIRST_ANSWER_STEP = 1;
@@ -41,7 +46,9 @@ export function normalizeOnboardingDraft(value: unknown): OnboardingDraft | null
   const d = value as Partial<OnboardingDraft>;
   if (d.version !== 1 || typeof d.step !== 'number' || !Number.isFinite(d.step)) return null;
   const needs = Array.isArray(d.needs)
-    ? d.needs.filter((n): n is CurrentNeed => VALID_NEEDS.includes(n as CurrentNeed)).slice(0, NEEDS_MAX)
+    ? d.needs
+        .filter((n): n is CurrentNeed => VALID_NEEDS.includes(n as CurrentNeed) && !RETIRED_NEEDS.includes(n as CurrentNeed))
+        .slice(0, NEEDS_MAX)
     : [];
   return {
     version: 1,

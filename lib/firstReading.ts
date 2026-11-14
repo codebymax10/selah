@@ -99,7 +99,7 @@ export function openFirstReading(userId: string | null, signedIn: boolean, start
     if (state.active) {
       const own = state.active.id === id || state.active.id === selection.journeyId;
       await writeFirstReading({ ...selection, phase: own ? 'reading' : 'finished', journeyId: own ? state.active.id : undefined });
-      return `/journey/${currentDayIndex(state.active)}`;
+      return start ? `/journey/${currentDayIndex(state.active)}` : '/(tabs)';
     }
     if (state.history.length || selection.phase === 'finished' || selection.phase === 'reading') {
       await writeFirstReading({ ...selection, phase: 'finished' });
@@ -114,7 +114,9 @@ export function openFirstReading(userId: string | null, signedIn: boolean, start
     track('journey_started', { starter_key: selection.starterKey, day_count: journey.days.length });
     track('onboarding_reading_started', { starter_key: selection.starterKey });
     setPersonProperties({ journey_key: selection.starterKey, journey_days_done: 0 });
-    return '/journey/0';
+    // Land on the road with Day 1 lit, not inside the reading: someone without
+    // seven minutes right now can leave with a reminder instead of nothing.
+    return start ? '/journey/0' : '/(tabs)';
   })().finally(() => running.delete(scope));
   running.set(scope, run);
   return run;

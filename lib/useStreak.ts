@@ -2,8 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import { scopedStorageKey, captureLocalDataOwner } from '@/lib/localDataScope';
+import { useJourney } from '@/lib/useJourney';
+import { useRoadStops } from '@/lib/journey/roadStops';
+import { computeStreak, dayKey, readingDayKeys, type Streak } from '@/lib/streak';
+import { OPENED_DAYS_KEY } from '@/lib/openedDays';
 
-const KEY = 'selah_active_days_v1';
+const KEY = OPENED_DAYS_KEY;
 const CAP = 400;
 let activeDaySnapshot: string[] | null = null;
 
@@ -13,13 +17,8 @@ export async function clearStreakData() {
   await AsyncStorage.removeItem(scopedStorageKey(KEY)).catch(() => {});
 }
 
-// Local-day key (YYYY-MM-DD). Exported so the streak detail UI can test whether
-// a given calendar day is in the active set.
-export function dayKey(d: Date): string {
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${m}-${day}`;
-}
+// Local-day key (YYYY-MM-DD), shared with lib/streak.ts.
+export { dayKey };
 
 async function readAndMarkActiveDay(today: string): Promise<string[]> {
   const storageKey = scopedStorageKey(KEY);
@@ -102,52 +101,17 @@ export function useCurrentDayKey(): string {
   return key;
 }
 
-// Consecutive active days ending today — or yesterday, so the streak doesn't
-// read as broken before the day's first visit.
-function computeStreak(days: Set<string>): number {
-  const cursor = new Date();
-  if (!days.has(dayKey(cursor))) cursor.setDate(cursor.getDate() - 1);
-  let streak = 0;
-  while (days.has(dayKey(cursor))) {
-    streak += 1;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  return streak;
-}
-
-// The longest consecutive run anywhere in the recorded history. Walks forward
-// only from each run's first day (the day before is absent), so the whole set
-// is scanned once. Noon avoids any DST midnight ambiguity.
-function computeLongest(days: Set<string>): number {
-  let longest = 0;
-  for (const key of days) {
-    const start = new Date(`${key}T12:00:00`);
-    const before = new Date(start);
-    before.setDate(before.getDate() - 1);
-    if (days.has(dayKey(before))) continue; // not the first day of its run
-    let run = 0;
-    const cursor = new Date(start);
-    while (days.has(dayKey(cursor))) {
-      run += 1;
-      cursor.setDate(cursor.getDate() + 1);
-    }
-    if (run > longest) longest = run;
-  }
-  return longest;
-}
-
-export type StreakDetails = {
-  current: number; // consecutive days ending today (or yesterday)
-  longest: number; // best run ever
-  total: number; // total distinct active days
-  activeDays: Set<string>; // every active day key, for the calendar strip
+export type StreakDetails = Streak & {
+  /** Days the reader read (the ledger's filled marks). */
+  readDays: Set<string>;
+  /** Days the app was opened: the old log, kept for days before the switch. */
+  openedDays: string[];
+  today: string;
 };
 
-// Marks today as active and returns the recorded active-day keys. Re-runs
-// whenever the live day key changes (warm resume or midnight rollover), so a
-// reader who shows up every day on a resident app still logs day 2, 3, 4… — not
-// only on the mount of a cold launch.
-function useActiveDayLog(): string[] {
+// Marks today as opened and returns the opened-day log. Re-runs whenever the
+// live day key changes (warm resume or midnight rollover).
+function useActiveDayLog(): { log: string[]; today: string } {
   const [logged, setLogged] = useState<string[]>(() => activeDaySnapshot ?? []);
   const today = useCurrentDayKey();
 
@@ -165,28 +129,23 @@ function useActiveDayLog(): string[] {
     };
   }, [today]);
 
-  return logged;
+  return { log: logged, today };
 }
 
-// The full streak picture: merges the active-day log with past activity
-// timestamps (saves, reflections, insights, asks) and derives every stat the
-// home pill and the detail modal need.
-export function useStreakDetails(activityTimestamps: number[]): StreakDetails {
-  const logged = useActiveDayLog();
+// The reading streak (lib/streak.ts): days a journey day was sealed or a road
+// quiz or detour finished, with one rest day a week.
+export function useStreakDetails(): StreakDetails {
+  const { log, today } = useActiveDayLog();
+  const { active, history, paused } = useJourney();
+  const { stops } = useRoadStops();
 
   return useMemo(() => {
-    const days = new Set(logged);
-    for (const ts of activityTimestamps) days.add(dayKey(new Date(ts)));
-    return {
-      current: computeStreak(days),
-      longest: computeLongest(days),
-      total: days.size,
-      activeDays: days,
-    };
-  }, [logged, activityTimestamps]);
+    const readDays = readingDayKeys({ journeys: [active, ...(history ?? []), ...(paused ?? [])], stopsDone: stops?.done, openedDays: log });
+    return { ...computeStreak(readDays, today), readDays, openedDays: log, today };
+  }, [active, history, paused, stops?.done, log, today]);
 }
 
 // Current streak in days only — the home pill's number.
-export function useStreak(activityTimestamps: number[]): number {
-  return useStreakDetails(activityTimestamps).current;
+export function useStreak(): number {
+  return useStreakDetails().current;
 }

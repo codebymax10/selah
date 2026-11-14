@@ -212,7 +212,7 @@ export function buildReadingPath(
   // A special stop opens once any later chapter on the road is done or
   // current (its chapter is read), and is done once played. Walk the whole
   // road backwards.
-  const stopsDone = options.stopsDone ?? {};
+  const stopsDone = withLegacyStopKeys(options.stopsDone ?? {});
   let laterReached = false;
   for (let s = sections.length - 1; s >= 0; s--) {
     const nodes = sections[s].nodes;
@@ -228,4 +228,19 @@ export function buildReadingPath(
 
   const lampKey = restingUntilTomorrow && readTodayKey ? readTodayKey : currentKey;
   return { mode: planMode ? 'plan' : 'road', sections, currentKey, restingUntilTomorrow, readTodayKey, lampKey };
+}
+
+// Stops that moved: the first quiz was after Mark 2 until Nov 2026, so a
+// reader who already played it there keeps it done on Day 1.
+const LEGACY_STOP_KEYS: Record<string, string> = { 'mark:1:quiz': 'mark:2:quiz' };
+
+function withLegacyStopKeys(done: Readonly<Record<string, number>>): Readonly<Record<string, number>> {
+  let out: Record<string, number> | null = null;
+  for (const [key, legacy] of Object.entries(LEGACY_STOP_KEYS)) {
+    if (done[key] == null && done[legacy] != null) {
+      out = out ?? { ...done };
+      out[key] = done[legacy];
+    }
+  }
+  return out ?? done;
 }

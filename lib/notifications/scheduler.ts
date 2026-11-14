@@ -30,6 +30,11 @@ import {
 } from '@/lib/notifications/dailyContent';
 import { dayOfYear, isVerseDay } from '@/lib/notifications/cadence';
 import { readFirstReading } from '@/lib/firstReading';
+import { readLaterContent, readReadLater } from '@/lib/notifications/readLaterStore';
+import { streakSaver } from '@/lib/notifications/streakSaver';
+import { readRoadStops } from '@/lib/journey/roadStops';
+import { readOpenedDays } from '@/lib/openedDays';
+import { readingDayKeys } from '@/lib/streak';
 
 const DAILY_WINDOW_DAYS = 14;
 const ANDROID_CHANNEL_ID = 'daily-verse';
@@ -210,6 +215,21 @@ async function runReschedule(): Promise<void> {
     const starters = await resolveStarterVerses(translation);
     const now = new Date();
     const firstReading = await readFirstReading();
+    // "Remind me tonight" from Day 1 on Home: one extra reminder, dropped once
+    // the day is read. Morning slots within 3 hours of it are skipped.
+    const readLaterSaved = await readReadLater();
+    const readLater = readLaterContent(readLaterSaved, journeyState.active, now);
+    const readLaterAt = readLaterSaved?.at ?? 0;
+    // The evening streak-saver: tonight if today isn't read, else tomorrow
+    // evening. Dropped when a "remind me tonight" reminder is close to it.
+    const [roadStops, openedDays] = await Promise.all([readRoadStops(), readOpenedDays()]);
+    const readDays = readingDayKeys({
+      journeys: [journeyState.active, ...journeyState.history, ...(journeyState.paused ?? [])],
+      stopsDone: roadStops.done,
+      openedDays,
+    });
+    const saver = streakSaver({ readDays, journey: journeyState.active, now });
+    const saverDue = saver && !(readLater && Math.abs(saver.at.getTime() - readLaterAt) < 3 * 60 * 60_000) ? saver : null;
 
     await Notifications.cancelAllScheduledNotificationsAsync();
 
@@ -232,6 +252,9 @@ async function runReschedule(): Promise<void> {
     for (const { fireDate, dayOffset } of slots) {
       if (fireDate.getTime() <= now.getTime()) continue; // can't schedule the past
       if (fireDate.getTime() < (firstReading?.reminderStartAt ?? 0)) continue;
+      if (readLater && Math.abs(fireDate.getTime() - readLaterAt) < 3 * 60 * 60_000) continue;
+      // An evening-rhythm reminder on the saver's evening: the saver replaces it.
+      if (saverDue && Math.abs(fireDate.getTime() - saverDue.at.getTime()) < 3 * 60 * 60_000) continue;
       const content = buildNotificationContent({
         journey: journeyState.active,
         highlights: library.highlights,
@@ -245,6 +268,8 @@ async function runReschedule(): Promise<void> {
         await scheduleOne(content, fireDate);
       }
     }
+    if (readLater) await scheduleOne(readLater, new Date(readLaterAt));
+    if (saverDue) await scheduleOne(saverDue.content, saverDue.at);
   } catch {
     // Swallow — scheduling is best-effort and must not surface to the reader.
   }

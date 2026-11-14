@@ -1,6 +1,6 @@
 import type { QuizContent, VerseRef } from '@/constants/bookJourneys/specials';
 
-// The road's eight quizzes (ROAD.md), keyed by stop: 'mark:2:quiz' etc.
+// The road's eight quizzes (ROAD.md), keyed by stop: 'mark:1:quiz' etc.
 //
 // Games, not tests: easy on purpose, about people and surprises, never
 // doctrine or memorising. Every line shown as speech is a paraphrase that
@@ -21,11 +21,11 @@ const PETER = ['Old Peter', 'New Peter'];
 const [OLD, NEW] = [0, 1];
 
 export const QUIZZES: Record<string, QuizContent> = {
-  'mark:2:quiz': {
-    key: 'mark:2:quiz',
+  'mark:1:quiz': {
+    key: 'mark:1:quiz',
     title: 'Snapshot',
     mechanic: 'one tap per scene',
-    intro: 'A quick game before you go. Each card is a scene from the last two chapters; tap what happened. There’s no score and no clock, just the story.',
+    intro: 'A quick game before you go. Each card is a scene from today’s chapter; tap what happened. There’s no score and no clock, just the story.',
     cards: [
       {
         prompt: 'A man in the desert, dressed in camel hair, is baptizing crowds in the river. What does he live on?',
@@ -42,31 +42,24 @@ export const QUIZZES: Record<string, QuizContent> = {
         ref: mark(1, 17),
       },
       {
+        prompt: 'Simon’s mother-in-law is in bed with a fever. Jesus takes her hand and helps her up. What does she do next?',
+        options: ['Goes back to bed', 'Starts looking after her guests', 'Runs to tell the neighbours'],
+        answer: 1,
+        reveal: 'The fever left her at once. By that evening the whole town was crowding at the door.',
+        ref: mark(1, 31),
+      },
+      {
         prompt: 'Jesus heals a man with leprosy and tells him to keep it quiet. What does the man do?',
         options: ['Tells no one', 'Tells everyone he meets', 'Moves to another country'],
         answer: 1,
         reveal: 'He spread the news so widely that Jesus couldn’t openly go into a town anymore.',
         ref: mark(1, 45),
       },
-      {
-        prompt: 'The house is packed. Four men can’t get their paralyzed friend anywhere near Jesus. What do they do?',
-        options: ['Give up and go home', 'Wait until tomorrow', 'Dig through the roof'],
-        answer: 2,
-        reveal: 'Jesus saw their faith, and the first thing he told their friend was that his sins were forgiven.',
-        ref: mark(2, 5),
-      },
-      {
-        prompt: 'Jesus invites Levi, a tax collector, to follow him. Where do we find Jesus next?',
-        options: ['At a dinner full of tax collectors', 'Collecting taxes himself', 'Hiding from Levi’s friends'],
-        answer: 0,
-        reveal: 'When people complained about the company he kept, he said doctors are for the sick, not the healthy.',
-        ref: mark(2, 17),
-      },
     ],
     twist: {
-      prompt: 'Two chapters in, and look how much you already remember.',
-      reveal: 'The crowd in Capernaum said they’d never seen anything like it. Two chapters in, you can see why.',
-      ref: mark(2, 12),
+      prompt: 'One chapter in, and look how much you already remember.',
+      reveal: 'The crowd in Capernaum kept asking what this new teaching was. One chapter in, you can see why.',
+      ref: mark(1, 27),
     },
   },
 
@@ -406,3 +399,23 @@ export const QUIZZES: Record<string, QuizContent> = {
     },
   },
 };
+
+// Snapshot moved to Day 1 (Nov 2026) so the first reading ends with a game.
+// It kept its three Mark 1 cards; these two Mark 2 cards are parked here,
+// unused, until they find a new home.
+export const PARKED_MARK_2_CARDS: QuizContent['cards'] = [
+      {
+        prompt: 'The house is packed. Four men can’t get their paralyzed friend anywhere near Jesus. What do they do?',
+        options: ['Give up and go home', 'Wait until tomorrow', 'Dig through the roof'],
+        answer: 2,
+        reveal: 'Jesus saw their faith, and the first thing he told their friend was that his sins were forgiven.',
+        ref: mark(2, 5),
+      },
+      {
+        prompt: 'Jesus invites Levi, a tax collector, to follow him. Where do we find Jesus next?',
+        options: ['At a dinner full of tax collectors', 'Collecting taxes himself', 'Hiding from Levi’s friends'],
+        answer: 0,
+        reveal: 'When people complained about the company he kept, he said doctors are for the sick, not the healthy.',
+        ref: mark(2, 17),
+      },
+];

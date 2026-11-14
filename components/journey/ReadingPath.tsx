@@ -57,6 +57,13 @@ import {
   type PathSectionView,
   type ReadingPathView,
 } from '@/lib/journey/readingPath';
+import { currentDayIndex } from '@/lib/journey/types';
+import { readingMinutes } from '@/lib/journey/readingTime';
+import { useReadLaterOffer, type ReadLaterOffer } from '@/lib/notifications/readLater';
+
+/** What today's card adds beyond the road: how long today takes, and on Day 1
+ *  the "No time now? Remind me tonight" offer. */
+type TodayExtras = { minutes: number | null; readLater: ReadLaterOffer | null };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The reading path: one road through whole books, a stop for every chapter.
@@ -488,6 +495,12 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   const { stops } = useRoadStops();
 
   const asHome = home != null;
+  const readLater = useReadLaterOffer(asHome ? active : null);
+  const todayMinutes = useMemo(() => {
+    const day = active ? active.days[currentDayIndex(active)] : null;
+    return day ? readingMinutes(day) : null;
+  }, [active]);
+  const todayExtras = useMemo<TodayExtras>(() => ({ minutes: todayMinutes, readLater }), [todayMinutes, readLater]);
   const tabClear = asHome ? TAB_CLEAR : 0;
 
 
@@ -1070,6 +1083,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
                     onPopMeasured={segmentHandlers[s.section.key].onPopMeasured}
                     viewportH={viewportH}
                     focus={focus}
+                    today={todayExtras}
                   />
                 </View>,
               ];
@@ -1382,6 +1396,7 @@ const Segment = memo(function Segment({
   onPopMeasured,
   viewportH,
   focus,
+  today,
 }: {
   view: PathSectionView;
   layout: SegmentLayout;
@@ -1406,6 +1421,7 @@ const Segment = memo(function Segment({
   onPopMeasured: (id: number, key: string, r: StopCardRects) => void;
   viewportH: number;
   focus: SharedValue<number>;
+  today: TodayExtras;
 }) {
   const { placed, height } = layout;
   const center = width / 2;
@@ -1592,6 +1608,7 @@ const Segment = memo(function Segment({
           onBegin={onBegin}
           onOpenDay={onOpenDay}
           onHeight={onCalloutHeight}
+          extras={today}
         />
       )}
 
@@ -2018,6 +2035,7 @@ function TodayCard({
   onBegin,
   onOpenDay,
   onHeight,
+  extras,
 }: {
   placed: Placed;
   node: Extract<PathNode, { kind: 'chapter' }>;
@@ -2030,6 +2048,7 @@ function TodayCard({
   onBegin: () => void;
   onOpenDay: (dayIndex: number) => void;
   onHeight: (h: number) => void;
+  extras: TodayExtras;
 }) {
   const cardW = todayCardWidth(width);
   const left = placed.x - cardW / 2;
@@ -2041,6 +2060,7 @@ function TodayCard({
   let sub: string | null = node.hook;
   let open: { label: string; onPress: () => void } | null = null;
   let link: { label: string; onPress: () => void } | null = null;
+  let later: ReadLaterOffer | null = null;
   if (day == null) {
     eyebrow = 'COMING SOON';
     title = node.label;
@@ -2055,6 +2075,8 @@ function TodayCard({
     }
   } else if (view.isActive) {
     open = { label: view.chaptersDone > 0 ? 'Continue' : 'Begin', onPress: () => onOpenDay(day) };
+    if (extras.minutes != null) eyebrow = `${eyebrow} · ${extras.minutes} MIN`;
+    later = extras.readLater;
   } else if (view.chaptersDone > 0) {
     // A book the reader paused for a short plan: pick it back up.
     open = { label: 'Continue', onPress: onBegin };
@@ -2100,6 +2122,26 @@ function TodayCard({
           </Pressable>
         ) : null}
         {link ? <ActionLink label={link.label} onPress={link.onPress} p={p} style={styles.popLink} /> : null}
+        {later?.kind === 'offer' ? (
+          <Pressable
+            onPress={() => { Haptics.selectionAsync(); later.onPress(); }}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={`${later.lead} ${later.action}`}
+            style={({ pressed }) => [styles.readLater, { opacity: pressed ? 0.5 : 1 }]}
+          >
+            <Text style={[styles.readLaterText, { color: p.ink3 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+              {`${later.lead} `}
+              <Text style={{ color: p.accent }}>{later.action}</Text>
+            </Text>
+          </Pressable>
+        ) : later?.kind === 'set' ? (
+          <View style={styles.readLater}>
+            <Text style={[styles.readLaterText, { color: p.ink3 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+              {later.label}
+            </Text>
+          </View>
+        ) : null}
       </View>
       <View style={[styles.popEdge, { borderColor: p.cardEdge }]} pointerEvents="none" />
     </View>
@@ -2779,6 +2821,9 @@ const styles = StyleSheet.create({
     marginTop: 8,
     alignSelf: 'stretch',
   },
+  // Day 1's quiet "No time now? Remind me tonight", under the key.
+  readLater: { minHeight: 28, justifyContent: 'center', marginTop: 8, alignSelf: 'stretch', alignItems: 'center' },
+  readLaterText: { fontFamily: 'Newsreader_400Regular', fontSize: 14.5, lineHeight: 19, includeFontPadding: false, textAlign: 'center' },
   actionLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 32 },
   actionLinkText: { fontFamily: 'Newsreader_500Medium', fontSize: 15, lineHeight: 19, letterSpacing: 0.2, includeFontPadding: false },
   actionLinkArrow: { fontFamily: 'Newsreader_400Regular', fontSize: 15, lineHeight: 19, includeFontPadding: false },

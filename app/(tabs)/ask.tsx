@@ -88,6 +88,12 @@ const SUGGESTIONS_BY_NEED: Record<CurrentNeed, string[]> = {
     'How do I pray when I don’t have words?',
     'What is the Lord’s Prayer about?',
   ],
+  consistency: [
+    'How do I build a daily reading habit?',
+    'What does the Bible say about not giving up?',
+    'How can I keep going when I miss a day?',
+    'Why does reading the Bible every day matter?',
+  ],
   answers: [
     'What does the Bible say about doubt?',
     'Why does God allow suffering?',

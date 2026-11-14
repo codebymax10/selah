@@ -66,6 +66,10 @@ export const STARTER_VERSES: Record<CurrentNeed, ReturnVerse> = {
     bookId: 'philippians', bookName: 'Philippians', chapter: 4, verse: 6,
     verseText: 'Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God.',
   },
+  consistency: {
+    bookId: 'galatians', bookName: 'Galatians', chapter: 6, verse: 9,
+    verseText: 'And let us not be weary in well doing: for in due season we shall reap, if we faint not.',
+  },
   answers: {
     bookId: 'proverbs', bookName: 'Proverbs', chapter: 3, verse: 5,
     verseText: 'Trust in the LORD with all thine heart; and lean not unto thine own understanding.',
@@ -80,7 +84,7 @@ export const STARTER_VERSES: Record<CurrentNeed, ReturnVerse> = {
 // instead of repeating one verse. Day 0 always lands on the reader's own need
 // (index `base`); later slots walk forward through the rest.
 const STARTER_NEED_ORDER: CurrentNeed[] = [
-  'explanations', 'verses', 'reading_path', 'reflection', 'prayer', 'answers', 'other',
+  'explanations', 'verses', 'reading_path', 'reflection', 'prayer', 'consistency', 'answers', 'other',
 ];
 
 // The curated starters with their wording swapped for the reader's translation.

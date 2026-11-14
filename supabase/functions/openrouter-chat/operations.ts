@@ -443,6 +443,7 @@ const NEEDS = new Set([
   "reading_path",
   "reflection",
   "prayer",
+  "consistency",
   "answers",
   "other",
 ]);
@@ -460,6 +461,7 @@ const NEED_LABELS: Record<string, string> = {
   reading_path: "A daily reading path",
   reflection: "Reflection questions",
   prayer: "Help with prayer",
+  consistency: "Help staying consistent",
   answers: "Faith answers",
   other: "Something else",
 };

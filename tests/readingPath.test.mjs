@@ -16,7 +16,7 @@ test('a new reader starts at Mark 1, with the rest of the road ahead', () => {
   assert.equal(view.restingUntilTomorrow, false);
   assert.equal(node(view, 'mark:1').state, 'current');
   assert.equal(node(view, 'mark:2').state, 'locked');
-  assert.equal(node(view, 'mark:2:quiz').state, 'locked');
+  assert.equal(node(view, 'mark:1:quiz').state, 'locked');
   assert.equal(node(view, 'mark:milestone').state, 'locked');
   assert.equal(view.sections[0].state, 'current');
   assert.equal(view.sections[1].state, 'upcoming');
@@ -77,7 +77,7 @@ test('special stops light up once the road passes them', () => {
   const full = { ...journey, days: Array.from({ length: 16 }, (_, i) => ({ ...journey.days[0], index: i, chapter: i + 1, completed: i < 5, completedAt: i < 5 ? 1 : undefined })) };
   const view = buildReadingPath(full, []);
   assert.equal(view.currentKey, 'mark:6');
-  assert.equal(node(view, 'mark:2:quiz').state, 'open');
+  assert.equal(node(view, 'mark:1:quiz').state, 'open');
   assert.equal(node(view, 'mark:4:detour').state, 'open');
   assert.equal(node(view, 'mark:6:quiz').state, 'locked');
   assert.equal(node(view, 'mark:9:detour').state, 'locked');
@@ -86,18 +86,18 @@ test('special stops light up once the road passes them', () => {
 test('a quiz or detour is done once played, but only once the road reaches it', () => {
   const journey = buildJourneyFromStarter('book-mark', 'nlt', null);
   const full = { ...journey, days: Array.from({ length: 16 }, (_, i) => ({ ...journey.days[0], index: i, chapter: i + 1, completed: i < 5, completedAt: i < 5 ? 1 : undefined })) };
-  const stopsDone = { 'mark:2:quiz': 1, 'mark:9:detour': 1 };
+  const stopsDone = { 'mark:1:quiz': 1, 'mark:9:detour': 1 };
   const view = buildReadingPath(full, [], new Date(), { stopsDone });
-  assert.equal(node(view, 'mark:2:quiz').state, 'done');
+  assert.equal(node(view, 'mark:1:quiz').state, 'done');
   assert.equal(node(view, 'mark:4:detour').state, 'open');
   assert.equal(node(view, 'mark:9:detour').state, 'locked');
 });
 
 test('quiz and detour stops share one caption shape: label, then the passage', () => {
   const view = buildReadingPath(null, []);
-  const quiz = node(view, 'mark:2:quiz');
+  const quiz = node(view, 'mark:1:quiz');
   assert.equal(quiz.label, 'Quick quiz');
-  assert.equal(quiz.detail, 'Mark 1–2');
+  assert.equal(quiz.detail, 'Mark 1');
   assert.equal(quiz.title, 'Snapshot');
   const detour = node(view, 'mark:4:detour');
   assert.equal(detour.label, 'Detour');
@@ -125,4 +125,11 @@ test('the road is Mark, then Acts, then Philippians: 48 chapters, 9 detours, 8 q
   assert.equal(specials.filter(s => s.kind === 'quiz').length, 8);
   // Nothing interrupts the climax: no quiz from Mark 14 on.
   assert.ok(!specials.some(s => s.kind === 'quiz' && READING_PATH[0].specials.includes(s) && s.afterChapter >= 14));
+});
+
+test('a first quiz played back when it sat after Mark 2 stays done on Day 1', () => {
+  const journey = buildJourneyFromStarter('book-mark', 'nlt', null);
+  const full = { ...journey, days: Array.from({ length: 16 }, (_, i) => ({ ...journey.days[0], index: i, chapter: i + 1, completed: i < 3, completedAt: i < 3 ? 1 : undefined })) };
+  const view = buildReadingPath(full, [], new Date(), { stopsDone: { 'mark:2:quiz': 5 } });
+  assert.equal(node(view, 'mark:1:quiz').state, 'done');
 });

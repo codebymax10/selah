@@ -29,12 +29,16 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { ChapterUnavailableError, PassageUnavailableError, fetchPassageVerses, getCachedPassageVerses, prefetchChapters } from '@/lib/bibleApi';
 import { explainBiblePassage } from '@/lib/bibleExplain';
-import { maybeAskForReview } from '@/lib/reviewPrompt';
+import { queueReviewAsk } from '@/lib/reviewPrompt';
+import { useStreakDetails } from '@/lib/useStreak';
+import { streakAfterReadingToday } from '@/lib/streak';
+import { quizAfterDay, sealMoment } from '@/lib/journey/sealMoment';
 import { saveDayExplanationDetached, useJourney } from '@/lib/useJourney';
 import { captureLocalDataOwner } from '@/lib/localDataScope';
 import { claimNavigation } from '@/lib/navigationGuard';
@@ -230,6 +234,7 @@ export default function JourneyDayScreen() {
   const detourKey = params.day === 'detour' && params.key ? params.key : null;
   const detour = detourKey ? DETOURS[detourKey] ?? null : null;
   const { stops: roadStops } = useRoadStops();
+  const streak = useStreakDetails();
   const { markDone: markStopDone, markPassageRead: markStopPassageRead } = useRoadStopActions();
   // The day thread switches days IN PLACE — the content updates on this same
   // page rather than pushing a new screen. The route param only decides which
@@ -450,6 +455,12 @@ export default function JourneyDayScreen() {
   // satisfaction, no chrome. The hand-off to what's next lives on Home (the
   // journey card suggests the next plan once no journey is active).
   const [completingJourney, setCompletingJourney] = useState(false);
+  // The seal's reward line: the streak ticking up by one (from → to) and, on
+  // a near goal, a small milestone beneath it.
+  const [sealReward, setSealReward] = useState<{ from: number; to: number; milestone: string | null } | null>(null);
+  const [streakShown, setStreakShown] = useState(0);
+  const streakBumpV = useSharedValue(1);
+  const streakBumpStyle = useAnimatedStyle(() => ({ transform: [{ scale: streakBumpV.value }] }));
   const scrimStyle = useAnimatedStyle(() => ({ opacity: scrimV.value }));
   const glowStyle = useAnimatedStyle(() => ({ opacity: 0.2 + glowV.value * 0.7, transform: [{ scale: 0.5 + glowV.value * 0.8 }] }));
   const sealStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, sealV.value * 2.4), transform: [{ scale: sealV.value }] }));
@@ -793,6 +804,20 @@ export default function JourneyDayScreen() {
       ? { journey_key: 'none', journey_days_done: 0, journeys_finished: history.length + 1 }
       : { journey_key: journey.starterKey ?? 'custom', journey_days_done: daysDone, journeys_finished: history.length });
     setCompletingJourney(graduates);
+    const streakFrom = streak.current;
+    const streakTo = streakAfterReadingToday(streak.readDays, streak.today);
+    const moment = sealMoment({ journey, dayIndex, graduates, streakFrom, streakTo });
+    const quizNext = graduates ? null : quizAfterDay(journey, dayIndex, roadStops.done);
+    setSealReward({ from: streakFrom, to: streakTo, milestone: moment.milestone });
+    setStreakShown(streakFrom);
+    if (streakTo > streakFrom) {
+      // The number turns over once the seal has landed, with a small bump.
+      sealTimers.current.push(setTimeout(() => {
+        setStreakShown(streakTo);
+        streakBumpV.value = withSequence(withTiming(1.28, { duration: 160, easing: EASE }), withSpring(1, { damping: 9, stiffness: 180 }));
+        Haptics.selectionAsync();
+      }, 820));
+    }
     // Persist FIRST, ceremony second: leaving early, an app kill, or a crash
     // during the seal may skip the celebration but never the save. The frozen
     // copy set here is what this screen renders from while `active` updates
@@ -815,20 +840,25 @@ export default function JourneyDayScreen() {
     );
     sealTimers.current.push(
       setTimeout(() => {
-        // Rate-app ask rides the seal's afterglow: fire-and-forget as we leave,
-        // so the sheet (if the gates and the OS allow it) lands over Home, never
-        // over the ceremony. `journey` predates this seal — count today's day in.
-        maybeAskForReview({
-          active: {
-            days: journey.days.map(d =>
-              d.index === dayIndex ? { ...d, completed: true } : d,
-            ),
-          },
-          history,
-        });
+        // The rate-app ask is spent only on a peak (a week in, a part or book
+        // finished, a streak landmark) and waits for Home, so it never lands
+        // over the ceremony or the quiz. `journey` predates this seal — count
+        // today's day in.
+        if (moment.peak) {
+          queueReviewAsk({
+            active: {
+              days: journey.days.map(d =>
+                d.index === dayIndex ? { ...d, completed: true } : d,
+              ),
+            },
+            history,
+          });
+        }
         triggerNotificationPrime('journey_day_completed');
-        router.dismissTo('/(tabs)');
-      }, graduates ? 2600 : 1600),
+        // A quiz right after its chapter is the day's reward (Day 1 included).
+        if (quizNext) router.replace({ pathname: '/journey/quiz', params: { key: quizNext } });
+        else router.dismissTo('/(tabs)');
+      }, graduates ? 2600 : moment.milestone ? 2600 : 2200),
     );
   }
 
@@ -1116,6 +1146,22 @@ export default function JourneyDayScreen() {
                   ? 'BACK TO THE ROAD'
                   : completingJourney ? journey!.title.toUpperCase() : `DAY ${dayIndex + 1} OF ${journey!.days.length}`}
               </Text>
+              {!detourKey && sealReward && sealReward.to > 0 ? (
+                <View style={styles.celStreakRow}>
+                  <Animated.View style={streakBumpStyle}>
+                    <Ionicons name="flame" size={17} color={p.accentGrad[1]} />
+                  </Animated.View>
+                  <Animated.Text style={[styles.celStreak, { color: p.bone }, streakBumpStyle]}>
+                    {streakShown || sealReward.to}
+                  </Animated.Text>
+                  <Text style={[styles.celStreakUnit, { color: p.bone2 }]}>
+                    day streak
+                  </Text>
+                </View>
+              ) : null}
+              {!detourKey && sealReward?.milestone ? (
+                <Text style={[styles.celMilestone, { color: p.gilt }]}>{sealReward.milestone}</Text>
+              ) : null}
             </Animated.View>
           </View>
         </Animated.View>
@@ -1330,4 +1376,8 @@ const styles = StyleSheet.create({
   celTextWrap: { alignItems: 'center', marginTop: 34 },
   celTitle: { fontFamily: 'Newsreader_400Regular', fontSize: 33, letterSpacing: -0.3, includeFontPadding: false },
   celMeta: { fontFamily: 'Newsreader_500Medium', fontSize: 11, letterSpacing: 2.4, marginTop: 13 },
+  celStreakRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 22 },
+  celStreak: { fontFamily: 'Newsreader_500Medium', fontSize: 22, lineHeight: 26, includeFontPadding: false },
+  celStreakUnit: { fontFamily: 'Newsreader_400Regular', fontSize: 16, lineHeight: 22, includeFontPadding: false },
+  celMilestone: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 17, lineHeight: 22, marginTop: 10 },
 });

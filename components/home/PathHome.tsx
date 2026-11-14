@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { InteractionManager } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import ReadingPath from '@/components/journey/ReadingPath';
 import StreakModal from '@/components/StreakModal';
 import { useAuth } from '@/lib/AuthContext';
 import { prefetchChapters } from '@/lib/bibleApi';
 import { useJourney } from '@/lib/useJourney';
-import { useLibrary } from '@/lib/useLibrary';
 import { useOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { useStreakDetails } from '@/lib/useStreak';
 import { useTranslation } from '@/lib/useTranslation';
 import { scheduleUserDataSync } from '@/lib/userDataSync';
+import { flushQueuedReviewAsk } from '@/lib/reviewPrompt';
 
 // Home as the reading path. The road is the screen; this wrapper carries the
 // jobs the card-based Home used to do: the streak (and its cloud sync), the way
@@ -21,25 +21,27 @@ import { scheduleUserDataSync } from '@/lib/userDataSync';
 export default function PathHome() {
   const router = useRouter();
   const { profile, loading: profileLoading } = useOnboardingProfile();
-  const { highlights, notes, reflections, insights } = useLibrary();
   const { active } = useJourney();
   const { user, isSignedIn, authHandoff, completeAuthHandoff } = useAuth();
   const [translation] = useTranslation();
 
   const firstName = profile?.name?.split(' ')[0] ?? 'friend';
 
-  const activityTimestamps = useMemo(
-    () => [...highlights, ...notes, ...reflections, ...insights].map(item => item.savedAt),
-    [highlights, notes, reflections, insights],
-  );
-  const streakDetails = useStreakDetails(activityTimestamps);
+  const streakDetails = useStreakDetails();
   const [streakOpen, setStreakOpen] = useState(false);
+
+  // A peak seal (a week in, a part done, a streak landmark) queued the
+  // store-review ask; it's spent once Home is back on screen and settled.
+  useFocusEffect(useCallback(() => {
+    const t = setTimeout(flushQueuedReviewAsk, 1200);
+    return () => clearTimeout(t);
+  }, []));
 
   // Push the day-log to the cloud when a new active day is recorded (signed-in
   // accounts only), as Home always has.
   useEffect(() => {
     if (isSignedIn && user) scheduleUserDataSync(user.id);
-  }, [isSignedIn, user, streakDetails.total]);
+  }, [isSignedIn, user, streakDetails.openedDays.length]);
 
   // Warm every day's chapter of the active plan before the reader taps in.
   useEffect(() => {

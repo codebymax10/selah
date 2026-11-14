@@ -27,7 +27,9 @@ import Animated, {
   scrollTo,
   useAnimatedRef,
   useAnimatedStyle,
+  runOnJS,
   useSharedValue,
+  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 import WrapText from '@/components/WrapText';
@@ -48,6 +50,7 @@ import { draftResumeStep } from '@/lib/onboardingDraft';
 import { useAuth } from '@/lib/AuthContext';
 import { useGate } from '@/lib/GateContext';
 import { recommendFirstReading } from '@/lib/firstReadingRecommendation';
+import { revealParagraphs } from '@/lib/onboardingReveal';
 import { readFirstReading, writeFirstReading } from '@/lib/firstReading';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { setPersonProperties, track } from '@/lib/analytics';
@@ -72,10 +75,21 @@ const WELCOME_CTA_ENTERING = FadeIn.delay(180)
 const PROGRESS_ENTERING = FadeIn.duration(240)
   .easing(STEP_EASING)
   .reduceMotion(ReduceMotion.System);
-const JOURNEY_CTA_ENTERING = FadeIn.delay(160)
-  .duration(320)
-  .easing(STEP_EASING)
-  .reduceMotion(ReduceMotion.System);
+// The reveal arrives in order — title, what you told us, what Selah will do,
+// your first reading — then the button, so it reads as one thought.
+// One sequence, a beat apart, each fading in with a small upward drift.
+const REVEAL_BEAT = 320;
+const REVEAL_MS = 700;
+const revealEntering = (delay: number) => () => {
+  'worklet';
+  return {
+    initialValues: { opacity: 0, transform: [{ translateY: 10 }] },
+    animations: {
+      opacity: withDelay(delay, withTiming(1, { duration: REVEAL_MS, easing: STEP_EASING })),
+      transform: [{ translateY: withDelay(delay, withTiming(0, { duration: REVEAL_MS, easing: STEP_EASING })) }],
+    },
+  };
+};
 const TOTAL_STEPS = 7;
 const BUILD_MS = 1500;
 
@@ -93,7 +107,7 @@ const NEED_CHOICES: Choice<CurrentNeed>[] = [
   { value: 'explanations', inline: 'Simple Bible explanations' },
   { value: 'verses', inline: 'Verses for my situation' },
   { value: 'reading_path', inline: 'A daily reading path' },
-  { value: 'prayer', inline: 'Help with prayer' },
+  { value: 'consistency', inline: 'Help staying consistent' },
   { value: 'answers', inline: 'Answers to faith questions' },
 ];
 
@@ -114,25 +128,6 @@ const EXPERIENCE_CHOICES: Choice<ExperienceLevel>[] = [
     detail: 'Understand parts of the Bible, but want clearer meaning and context.',
   },
 ];
-
-// Step 5 — the reveal says, plainly, what Selah will do about each thing they
-// asked for. Only explicit choices; free text is never classified.
-// Verb phrases after "Selah will …", in the order they were chosen.
-// 'reflection' is no longer offered (the feature is gone) but stays in the
-// type so older saved profiles still parse; it can't be chosen here.
-const NEED_PROMISE: Partial<Record<CurrentNeed, string>> = {
-  explanations: 'explain each passage in plain words',
-  verses: 'find verses for what you are facing',
-  reading_path: 'give you one short reading each day',
-  prayer: 'help you pray in ordinary words',
-  answers: 'answer your questions about faith from the Bible itself',
-  other: 'stay close to what you named',
-};
-
-function joinPromises(items: string[]) {
-  if (items.length <= 1) return items.join('');
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-}
 
 const palette = {
   light: {
@@ -261,7 +256,6 @@ export default function OnboardingScreen() {
     });
   }, [step, name, reason, needs, experience, customReason, customNeed, readingChoice, returningSignIn]);
 
-  const reveal = useSharedValue(0);
   const progressValue = useSharedValue(1 / TOTAL_STEPS);
 
   // Steps: 0 welcome · 1 reason · 2 needs · 3 name · 4 familiarity · 5 personalize · 6 ready
@@ -293,7 +287,7 @@ export default function OnboardingScreen() {
   // the button and the keys — fold it away as the keyboard rises.
   // Welcome carries the sign-in line beneath its button, so it sits lower to
   // keep the button itself from floating too high above the home indicator.
-  const footerBase = step === 0 || step === 5 ? 10 : 24;
+  const footerBase = step === 0 ? 10 : 24;
   const footerPad = useAnimatedStyle(() => ({
     paddingBottom:
       insets.bottom + footerBase - (IS_ANDROID ? 0 : Math.min(keyboardHeight.value, insets.bottom)),
@@ -375,19 +369,13 @@ export default function OnboardingScreen() {
     if (!currentPathKey) return;
     if (shapedPathKey === currentPathKey) return;
 
-    reveal.value = 0;
     const t = setTimeout(() => {
       setShapedPathKey(currentPathKey);
-      reveal.value = withTiming(1, { duration: 480, easing: STEP_EASING });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }, BUILD_MS);
     return () => clearTimeout(t);
-  }, [currentPathKey, shapedPathKey, step, reveal]);
+  }, [currentPathKey, shapedPathKey, step]);
 
-  const revealStyle = useAnimatedStyle(() => ({
-    opacity: reveal.value,
-    transform: [{ translateY: (1 - reveal.value) * 8 }],
-  }));
   const progressStyle = useAnimatedStyle(() => ({
     width: `${progressValue.value * 100}%`,
   }));
@@ -561,13 +549,27 @@ export default function OnboardingScreen() {
   const recommendation = useMemo(() => reason && experience && needs.length
     ? recommendFirstReading({ reason, experience, needs }) : null, [reason, experience, needs]);
 
-  // One calm paragraph: why this reading (from their answers), then what Selah
-  // will do about each thing they asked for, in their order.
-  const revealParagraph = useMemo(() => {
-    if (!recommendation) return '';
-    const promises = needs.flatMap(n => NEED_PROMISE[n] ?? []);
-    return `${recommendation.why} Along the way, Selah will ${joinPromises(promises)}.`;
-  }, [needs, recommendation]);
+  // What they told us, said back, then what Selah does about it (see
+  // lib/onboardingReveal.ts). Their own answers are set a weight heavier.
+  const revealCopy = useMemo(() => reason && experience
+    ? revealParagraphs({ reason, customReason, experience, needs, customNeed }) : [],
+  [reason, customReason, experience, needs, customNeed]);
+
+  // Tapping "Start my journey" lets the reveal settle away (a soft fade and a
+  // small lift) before the next step fades in, so it reads as one motion.
+  const leaving = useSharedValue(0);
+  useEffect(() => { leaving.value = 0; }, [step, leaving]);
+  function startJourney() {
+    if (!canContinue || saving || leaving.value > 0) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    leaving.value = withTiming(1, { duration: 320, easing: STEP_EASING }, finished => {
+      if (finished) runOnJS(chooseReading)('read');
+    });
+  }
+  const leavingStyle = useAnimatedStyle(() => ({
+    opacity: 1 - leaving.value,
+    transform: [{ translateY: -10 * leaving.value }],
+  }));
 
   function chooseReading(choice: 'read' | 'explore') {
     if (!recommendation || saving) return;
@@ -576,7 +578,7 @@ export default function OnboardingScreen() {
     goNext();
   }
 
-  const ctaLabel = step === 0 ? 'Begin' : step === 5 ? 'Start today’s reading' : 'Continue';
+  const ctaLabel = step === 0 ? 'Begin' : step === 5 ? 'Start my journey' : 'Continue';
 
   return (
     <KeyboardAvoidingView
@@ -818,15 +820,25 @@ export default function OnboardingScreen() {
             </View>
           )}
           {step === 5 && !building && recommendation && (
-            <Animated.View style={[styles.reveal, revealStyle]}>
-              <WrapText
-                text={`Based on what you shared, ${name.trim()}.`}
-                style={[styles.readyTitle, styles.revealTitle, { color: p.ink }]}
-              />
-              <WrapText text={revealParagraph} style={[styles.lead, styles.centerText, styles.revealBody, { color: p.ink2 }]} />
-              <View style={[styles.focusRule, { backgroundColor: p.rule }]} />
-              <WrapText text="Your first reading" style={[styles.lead, styles.centerText, styles.revealEyebrow, { color: p.ink3 }]} />
-              <WrapText text={recommendation.starter.title} style={[styles.lead, styles.centerText, styles.revealReading, { color: p.ink }]} />
+            <Animated.View style={[styles.reveal, leavingStyle]}>
+              <Animated.View entering={revealEntering(0)} style={styles.revealBlock}>
+                <WrapText
+                  text={`Based on what you shared, ${name.trim()}.`}
+                  style={[styles.readyTitle, styles.revealTitle, { color: p.ink }]}
+                />
+              </Animated.View>
+              {revealCopy.map((paragraph, i) => (
+                <Animated.View key={i} entering={revealEntering((i + 1) * REVEAL_BEAT)} style={styles.revealBlock}>
+                  <WrapText
+                    segments={paragraph.map(seg => (seg.em ? { text: seg.text, style: [styles.revealEm, { color: p.ink }] } : { text: seg.text }))}
+                    style={[styles.lead, styles.centerText, i === 0 ? styles.revealBody : styles.revealBodyNext, { color: p.ink2 }]}
+                  />
+                </Animated.View>
+              ))}
+              <Animated.View entering={revealEntering((revealCopy.length + 1) * REVEAL_BEAT)} style={styles.revealBlock}>
+                <WrapText text="Your first reading" style={[styles.lead, styles.centerText, styles.revealEyebrow, { color: p.ink3 }]} />
+                <WrapText text={recommendation.starter.title} style={[styles.lead, styles.centerText, styles.revealReading, { color: p.ink }]} />
+              </Animated.View>
             </Animated.View>
           )}
 
@@ -899,10 +911,12 @@ export default function OnboardingScreen() {
               </Pressable>
             </Animated.View>
           ) : step === 5 ? (
-            <Animated.View entering={JOURNEY_CTA_ENTERING}>
+            // Entering and leaving on separate views so their transforms never fight.
+            <Animated.View entering={revealEntering((revealCopy.length + 2) * REVEAL_BEAT + 120)}>
+              <Animated.View style={leavingStyle}>
               <Pressable
                 disabled={!canContinue || saving}
-                onPress={() => chooseReading('read')}
+                onPress={startJourney}
                 hitSlop={14}
                 style={({ pressed }) => [
                   styles.ctaFilled,
@@ -917,9 +931,7 @@ export default function OnboardingScreen() {
                 <WrapText text={ctaLabel} style={[styles.ctaFilledText, { color: p.onCtaSolid }]} maxFontSizeMultiplier={BUTTON_FONT_SCALE_MAX} />
                 <Text style={[styles.ctaFilledArrow, { color: p.onCtaSolid }]} maxFontSizeMultiplier={BUTTON_FONT_SCALE_MAX}>→</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" disabled={saving} onPress={() => chooseReading('explore')} style={({ pressed }) => [styles.welcomeSignIn, { opacity: pressed ? 0.55 : 1 }]}>
-                <WrapText text="Explore Selah instead" style={[styles.welcomeSignInText, { color: p.ink4 }]} maxFontSizeMultiplier={BUTTON_FONT_SCALE_MAX} />
-              </Pressable>
+              </Animated.View>
             </Animated.View>
           ) : (
             <Pressable
@@ -1333,14 +1345,22 @@ const styles = StyleSheet.create({
     lineHeight: 44,
     letterSpacing: -0.7,
   },
+  revealBlock: { alignSelf: 'stretch', alignItems: 'center' },
   revealBody: {
     alignSelf: 'stretch',
     paddingHorizontal: 4,
     marginTop: 20,
   },
+  revealBodyNext: {
+    alignSelf: 'stretch',
+    paddingHorizontal: 4,
+    marginTop: 14,
+  },
+  // The reader's own answers, said back: same face, a weight up, darker ink.
+  revealEm: { fontFamily: 'Newsreader_500Medium' },
   revealEyebrow: {
     alignSelf: 'stretch',
-    marginTop: 26,
+    marginTop: 40,
   },
   revealReading: {
     alignSelf: 'stretch',
@@ -1359,12 +1379,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     lineHeight: 28,
     marginTop: 20,
-  },
-  focusRule: {
-    width: 40,
-    height: 1.5,
-    borderRadius: 1,
-    marginTop: 32,
   },
   focusList: {
     marginTop: 8,
