@@ -2064,7 +2064,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   function openVerseMore() {
     const sel = [...selectedVersesRef.current].sort((a, b) => a - b);
     if (sel.length === 0) return;
-    const textOf = (n: number) => verses.find(v => v.verse === n)?.text.trim() ?? '';
+    const textOf = (n: number) => { const v = verses.find(x => x.verse === n); return v ? cleanVerseText(v.text) : ''; };
     const join = (parts: string[]) => parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
     const start = sel[0];
     const end = sel[sel.length - 1];

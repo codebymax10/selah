@@ -11,7 +11,9 @@
 import type { Journey } from '@/lib/journey/types';
 
 /** Days before this one count from the old "opened the app" log. */
-export const READING_STREAK_SINCE = '2026-11-15';
+// Late enough that Android users who update after Play review + staged rollout
+// still have their old-build opens counted.
+export const READING_STREAK_SINCE = '2026-12-01';
 const REST_WINDOW = 7;
 
 export function dayKey(d: Date): string {

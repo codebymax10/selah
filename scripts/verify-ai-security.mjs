@@ -59,6 +59,7 @@ const samples = {
     experience: 'new',
   },
   bible_explain: { kind: 'verse', reference: 'John 3:16', passageText: passages[0].text, translation: 'web' },
+  bible_explain_sections: { kind: 'chapter', reference: 'John 3', passageText: passages[0].text, translation: 'web' },
   bible_devotional_explain: { kind: 'chapter', reference: 'John 3', passageText: passages[0].text, translation: 'web' },
   bible_reflection_chat: {
     reference: 'John 3',
@@ -93,6 +94,10 @@ const maxOutputTokens = {
   // more room than prose operations. It remains explicitly capped server-side.
   journey_generate: 4_000,
   journey_revise: 4_000,
+  // Claude Sonnet's reasoning plus the reply; a chapter Explain gets the most room.
+  bible_ask: 4_000,
+  bible_ask_followup: 4_000,
+  bible_explain_sections: 5_000,
 };
 for (const [operation, payload] of Object.entries(samples)) {
   const result = buildOperation(operation, payload);

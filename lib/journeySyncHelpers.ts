@@ -1,5 +1,5 @@
 import type { Journey, JourneyDay, JourneyState } from './journey/types';
-import { MAX_PAUSED, pausedOf, withPaused } from './journey/pausedJourneys.ts';
+import { pausedOf, trimPaused, withPaused } from './journey/pausedJourneys.ts';
 
 export function nextJourneyUpdatedAt(previous: number, now = Date.now()): number {
   return Math.max(now, previous + 1);
@@ -185,7 +185,7 @@ export function mergeJourneyStates(
     active,
     history,
     updatedAt: Math.max(local.updatedAt, remote.updatedAt),
-  }, pausedList.slice(0, MAX_PAUSED));
+  }, trimPaused(pausedList));
 
   // If the merge is exactly one side, retain that side's revision. Otherwise
   // stamp a strictly newer revision so the combined copy can be conditionally

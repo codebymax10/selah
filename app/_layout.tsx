@@ -272,12 +272,15 @@ function NotificationGate() {
     // you've already finished — instead of waiting for the next foreground.
     const unsubJourney = subscribeLocalData('journey', rescheduleNotifications);
     const unsubLibrary = subscribeLocalData('library', rescheduleNotifications);
+    // A finished quiz or detour is a reading day too (streak-saver).
+    const unsubRoadStops = subscribeLocalData('roadStops', rescheduleNotifications);
     return () => {
       appStateSub.remove();
       unsubPref();
       unsubRhythm();
       unsubJourney();
       unsubLibrary();
+      unsubRoadStops();
     };
   }, []);
 

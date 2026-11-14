@@ -14,6 +14,7 @@ import { useJourney } from '@/lib/useJourney';
 import { markPrimePromptReasked, markPrimePromptSeen, primePromptAvailability } from './primePrompt';
 import { useStreakDetails } from '@/lib/useStreak';
 import { hasNotificationPermission } from '@/lib/notifications/scheduler';
+import { setNotificationPrimeBusy } from './primeBusy';
 import {
   effectiveNotificationPreference,
   useNotificationPermission,
@@ -82,6 +83,12 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
     if (handoffReading && next !== 'journey_day_completed') return;
     setMoment(previous => previous ?? next);
   }, [isCurrent, handoffPending, handoffReading]);
+
+  // While an invitation is queued or showing, a queued store-review ask stands
+  // down so the two never stack on one celebration.
+  useEffect(() => {
+    setNotificationPrimeBusy(moment != null || visible);
+  }, [moment, visible]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => setAppActive(state === 'active'));

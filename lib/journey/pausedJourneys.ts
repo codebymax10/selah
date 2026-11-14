@@ -24,6 +24,23 @@ export function withPaused<S extends JourneyState>(state: S, paused: Journey[]):
 }
 
 /**
+ * Cap the paused list (newest first) without ever dropping a starter's copy —
+ * a paused book is what a finished plan hands back to, so losing it to a run
+ * of custom plans would restart that book from chapter 1. Starters keep one
+ * copy each, so only the oldest custom plans fall off.
+ */
+export function trimPaused(paused: Journey[]): Journey[] {
+  if (paused.length <= MAX_PAUSED) return paused;
+  const starters = paused.filter(j => j.starterKey).length;
+  let customRoom = Math.max(0, MAX_PAUSED - starters);
+  return paused.filter(j => {
+    if (j.starterKey) return true;
+    if (customRoom > 0) { customRoom -= 1; return true; }
+    return false;
+  });
+}
+
+/**
  * Make `journey` the active one. The journey it replaces is paused (newest
  * first), and `journey` leaves the paused list if it was there. A starter
  * keeps one paused copy: pausing a newer copy of the same starter replaces the
@@ -41,7 +58,7 @@ export function activateJourney(
       ...paused.filter(j => j.id !== previous.id && !(previous.starterKey && j.starterKey === previous.starterKey)),
     ];
   }
-  return { active: journey, paused: paused.slice(0, MAX_PAUSED) };
+  return { active: journey, paused: trimPaused(paused) };
 }
 
 /** The paused copy of a starter, if the reader set one aside. */

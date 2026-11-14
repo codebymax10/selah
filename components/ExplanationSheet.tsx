@@ -127,6 +127,12 @@ export default function ExplanationSheet({
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
   const keyboardHeight = useSharedValue(0);
   useEffect(() => {
+    // Only while the sheet is open: a mounted-but-hidden sheet reacting to a
+    // keyboard elsewhere (Ask, notes) scrolled an unmounted ref.
+    if (!visible) {
+      keyboardHeight.value = 0;
+      return;
+    }
     const show = Keyboard.addListener(IS_ANDROID ? 'keyboardDidShow' : 'keyboardWillShow', e => {
       keyboardHeight.value = withTiming(e.endCoordinates.height, {
         duration: IS_ANDROID ? 180 : e.duration || 250,
@@ -143,7 +149,7 @@ export default function ExplanationSheet({
       show.remove();
       hide.remove();
     };
-  }, [keyboardHeight]);
+  }, [keyboardHeight, visible]);
   const keyboardPad = useAnimatedStyle(() => ({
     paddingBottom: keyboardHeight.value,
   }));
@@ -182,6 +188,11 @@ export default function ExplanationSheet({
     setChatError(null);
   }, [visible, reference, reading]);
 
+  // After a send, keep the newest message (and the input) in view as the
+  // question, the typing dots and the reply grow the content — until the
+  // reader scrolls on their own.
+  const followChat = useRef(false);
+
   async function sendChatQuestion(text = chatInput) {
     const question = text.trim();
     if (!question || chatLoading) return;
@@ -197,6 +208,7 @@ export default function ExplanationSheet({
     setChatInput('');
     setChatError(null);
     setChatLoading(true);
+    followChat.current = true;
 
     try {
       const answer = await chatAboutBiblePassage({
@@ -275,6 +287,10 @@ export default function ExplanationSheet({
           // The send button lives in here: its first tap must send, not just
           // dismiss the keyboard (it also committed a stray autocorrect).
           keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => {
+            if (followChat.current) scrollRef.current?.scrollToEnd({ animated: true });
+          }}
+          onScrollBeginDrag={() => { followChat.current = false; }}
           contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 28 }]}
           showsVerticalScrollIndicator={false}
         >

@@ -189,3 +189,13 @@ test('leaving a short plan drops it and resumes the paused book', async () => {
   assert.equal('paused' in f.last(), false);
   view.unmount();
 });
+
+test('a paused book survives a long run of custom plans', async () => {
+  const { trimPaused, MAX_PAUSED } = await import('../lib/journey/pausedJourneys.ts');
+  const customs = Array.from({ length: 15 }, (_, i) => ({ id: `c${i}` }));
+  const book = { id: 'm', starterKey: 'mark' };
+  const out = trimPaused([...customs, book]);
+  assert.equal(out.length, MAX_PAUSED);
+  assert.ok(out.some(j => j.id === 'm'));
+  assert.deepEqual(out.slice(0, 3).map(j => j.id), ['c0', 'c1', 'c2']);
+});

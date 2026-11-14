@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  BackHandler,
   Platform,
   Pressable,
   StyleSheet,
@@ -41,6 +42,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeInsets } from '@/lib/useSafeInsets';
+import { useCurrentDayKey } from '@/lib/useStreak';
 import { useJourney } from '@/lib/useJourney';
 import { useRoadStops } from '@/lib/journey/roadStops';
 import { NativeTabBar } from '@/modules/liquid-glass';
@@ -516,9 +518,13 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   const todayBottom = (absY: number) => absY + calloutRoom;
 
   const quiet = asHome && home?.header != null;
+  // Rebuilt when the date changes too, so a day sealed last night stops
+  // showing "Until tomorrow" the next morning (app left alive overnight).
+  const today = useCurrentDayKey();
   const road: ReadingPathView = useMemo(
     () => buildReadingPath(active, history, undefined, { quiet, stopsDone: stops.done, paused }),
-    [active, history, quiet, stops.done, paused],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [active, history, quiet, stops.done, paused, today],
   );
   // Each run of road bulges the other way from the run before it, across
   // book boundaries too.
@@ -560,6 +566,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
   // Each opening has its own id, so a stop tapped again while its card is
   // still closing opens a fresh card instead of reviving the closing one.
   const popSeq = useRef(0);
+  const beginning = useRef(false);
   const onPopClosed = useCallback((id: number) => {
     setPop(prev => (prev?.id === id ? null : prev));
   }, []);
@@ -908,6 +915,20 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
     setOverviewOpen(open);
     menu.value = withTiming(open ? 1 : 0, { duration: open ? 220 : 160, easing: Easing.out(Easing.quad) });
   }
+  // Android Back closes the overview or a stop's card first (overlays, not Modals).
+  useFocusEffect(
+    useCallback(() => {
+      const popOpen = pop != null && !pop.closing;
+      if (!overviewOpen && !popOpen) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (overviewOpen) setOverview(false);
+        else closePop();
+        return true;
+      });
+      return () => sub.remove();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [overviewOpen, pop, closePop]),
+  );
   function toggleOverview() {
     Haptics.selectionAsync();
     setOverview(!overviewOpen);
@@ -960,7 +981,8 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
 
   function begin(section: PathSectionView) {
     const key = section.section.starterKey;
-    if (!key) return;
+    if (!key || beginning.current) return;
+    beginning.current = true;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     // Starting a book never costs progress: the journey it replaces is
     // paused, and a book paused earlier resumes where the reader left it.
@@ -976,6 +998,9 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
         router.push(`/journey/${next}`);
       } catch {
         Alert.alert('Could not start that journey', 'Please try again.');
+      } finally {
+        // Held a moment past the push so a fast double tap can't start it twice.
+        setTimeout(() => { beginning.current = false; }, 700);
       }
     })();
   }
@@ -1084,6 +1109,8 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
                     viewportH={viewportH}
                     focus={focus}
                     today={todayExtras}
+                    scrollOffset={scrollOffset}
+                    top={segmentTops.current[s.section.key] ?? null}
                   />
                 </View>,
               ];
@@ -1397,6 +1424,8 @@ const Segment = memo(function Segment({
   viewportH,
   focus,
   today,
+  scrollOffset,
+  top,
 }: {
   view: PathSectionView;
   layout: SegmentLayout;
@@ -1422,6 +1451,10 @@ const Segment = memo(function Segment({
   viewportH: number;
   focus: SharedValue<number>;
   today: TodayExtras;
+  /** The road's scroll offset, for drawing only the road tiles near the screen (Android). */
+  scrollOffset: SharedValue<number>;
+  /** This segment's top in scroll-content coordinates; null until measured. */
+  top: number | null;
 }) {
   const { placed, height } = layout;
   const center = width / 2;
@@ -1535,48 +1568,26 @@ const Segment = memo(function Segment({
         <LampGlow x={current.x} y={(current.y + layout.lampFoot) / 2 - 16} p={p} id={`lamp-glow-${view.section.key}`} />
       ))}
 
-      <Svg width={width} height={svgH} style={styles.roadSvg} pointerEvents="none">
-        <Defs>
-          <Mask id={maskId} maskUnits="userSpaceOnUse" x={0} y={0} width={width} height={svgH}>
-            <Rect x={0} y={0} width={width} height={svgH} fill="#FFFFFF" />
-            {gaps.map((g, i) => (
-              <Rect key={`gap-${i}`} x={g.x} y={g.y} width={g.w} height={g.h} fill="#000000" />
-            ))}
-            {holes.map(pl =>
-              pl.node.kind === 'quiz' || pl.node.kind === 'detour' ? (
-                <Rect
-                  key={pl.node.key}
-                  x={pl.x - SPECIAL / 2}
-                  y={pl.y - SPECIAL / 2}
-                  width={SPECIAL}
-                  height={SPECIAL}
-                  rx={SPECIAL_R}
-                  transform={`rotate(45 ${pl.x} ${pl.y})`}
-                  fill="#000000"
-                />
-              ) : (
-                <Circle key={pl.node.key} cx={pl.x} cy={pl.y} r={pl.h / 2} fill="#000000" />
-              ),
-            )}
-            {popped && pop?.ready ? <RingCutout placed={popped} /> : null}
-          </Mask>
-        </Defs>
-        <G mask={`url(#${maskId})`}>
-          {aheadPath ? (
-            <Path d={aheadPath} stroke={p.roadAhead} strokeWidth={TRAIL_W} strokeDasharray={TRAIL_DASH} strokeLinecap="round" fill="none" />
-          ) : null}
-          {litPath ? (
-            <Path d={litPath} stroke={p.gilt} strokeWidth={ROAD_W} strokeOpacity={0.9} strokeLinecap="round" fill="none" />
-          ) : null}
-          {tailPath ? (
-            milestoneDone ? (
-              <Path d={tailPath} stroke={p.gilt} strokeWidth={ROAD_W} strokeOpacity={0.9} strokeLinecap="round" fill="none" />
-            ) : (
-              <Path d={tailPath} stroke={p.roadAhead} strokeWidth={TRAIL_W} strokeDasharray={TRAIL_DASH} strokeLinecap="round" fill="none" />
-            )
-          ) : null}
-        </G>
-      </Svg>
+      <RoadSvg
+        width={width}
+        svgH={svgH}
+        maskId={maskId}
+        gaps={gaps}
+        holes={holes.map(pl => (
+          pl.node.kind === 'quiz' || pl.node.kind === 'detour'
+            ? { key: pl.node.key, diamond: true, x: pl.x, y: pl.y, size: SPECIAL, rx: SPECIAL_R }
+            : { key: pl.node.key, diamond: false, x: pl.x, y: pl.y, size: pl.h, rx: 0 }
+        ))}
+        ring={popped && pop?.ready ? ringShape(popped) : null}
+        aheadPath={aheadPath}
+        litPath={litPath}
+        tailPath={tailPath}
+        milestoneDone={milestoneDone}
+        p={p}
+        scrollOffset={scrollOffset}
+        top={top}
+        viewportH={viewportH}
+      />
 
       {placed.map(pl => (
         pop?.ready && pop.hidden.includes(pl.node.key) ? (
@@ -2185,22 +2196,209 @@ function stopCardGeometry(pl: Placed) {
 // as it stops at the lamp's halo. It is never animated: any change to the
 // mask redraws the whole book's road (a tall masked SVG), so it changes once,
 // in the frame before the card moves, never during the motion.
-function RingCutout({ placed }: { placed: Placed }) {
+// ── The road's SVG. iOS draws a book's whole road in one Svg. On Android,
+// react-native-svg renders each Svg into one full-size software bitmap (Acts
+// is ~8,000px tall on a 1080p phone, ~35 MB) and a mask redraw allocates three
+// more of that size, so tapping a stop stuttered and Home held ~100 MB. There
+// the road is cut into tiles that share one coordinate space (viewBox), and
+// only the tiles near the screen are drawn. Same picture, a fraction of the
+// memory, and a stop's card redraws only the tiles it touches.
+type RoadHole = { key: string; diamond: boolean; x: number; y: number; size: number; rx: number };
+type RoadGap = { x: number; y: number; w: number; h: number };
+type RoadSvgProps = {
+  width: number;
+  svgH: number;
+  maskId: string;
+  gaps: RoadGap[];
+  holes: RoadHole[];
+  ring: RoadHole | null;
+  aheadPath: string;
+  litPath: string;
+  tailPath: string;
+  milestoneDone: boolean;
+  p: Pal;
+  scrollOffset: SharedValue<number>;
+  top: number | null;
+  viewportH: number;
+};
+
+const ROAD_TILE_H = 1024;
+const ROAD_TILE_STEP = ROAD_TILE_H / 2;
+
+function ringShape(placed: Placed): RoadHole {
   const { diamond, ringD } = stopCardGeometry(placed);
-  return diamond ? (
+  return { key: 'ring', diamond, x: placed.x, y: placed.y, size: ringD, rx: diamond ? 15 : 0 };
+}
+
+function HoleShape({ h }: { h: RoadHole }) {
+  return h.diamond ? (
     <Rect
-      x={placed.x - ringD / 2}
-      y={placed.y - ringD / 2}
-      width={ringD}
-      height={ringD}
-      rx={15}
-      transform={`rotate(45 ${placed.x} ${placed.y})`}
+      x={h.x - h.size / 2}
+      y={h.y - h.size / 2}
+      width={h.size}
+      height={h.size}
+      rx={h.rx}
+      transform={`rotate(45 ${h.x} ${h.y})`}
       fill="#000000"
     />
   ) : (
-    <Circle cx={placed.x} cy={placed.y} r={ringD / 2} fill="#000000" />
+    <Circle cx={h.x} cy={h.y} r={h.size / 2} fill="#000000" />
   );
 }
+
+function RoadContent({ id, width, svgH, gaps, holes, ring, aheadPath, litPath, tailPath, milestoneDone, p }: {
+  id: string;
+  width: number;
+  svgH: number;
+  gaps: RoadGap[];
+  holes: RoadHole[];
+  ring: RoadHole | null;
+  aheadPath: string;
+  litPath: string;
+  tailPath: string;
+  milestoneDone: boolean;
+  p: Pal;
+}) {
+  return (
+    <>
+      <Defs>
+        <Mask id={id} maskUnits="userSpaceOnUse" x={0} y={0} width={width} height={svgH}>
+          <Rect x={0} y={0} width={width} height={svgH} fill="#FFFFFF" />
+          {gaps.map((g, i) => (
+            <Rect key={`gap-${i}`} x={g.x} y={g.y} width={g.w} height={g.h} fill="#000000" />
+          ))}
+          {holes.map(h => <HoleShape key={h.key} h={h} />)}
+          {ring ? <HoleShape h={ring} /> : null}
+        </Mask>
+      </Defs>
+      <G mask={`url(#${id})`}>
+        {aheadPath ? (
+          <Path d={aheadPath} stroke={p.roadAhead} strokeWidth={TRAIL_W} strokeDasharray={TRAIL_DASH} strokeLinecap="round" fill="none" />
+        ) : null}
+        {litPath ? (
+          <Path d={litPath} stroke={p.gilt} strokeWidth={ROAD_W} strokeOpacity={0.9} strokeLinecap="round" fill="none" />
+        ) : null}
+        {tailPath ? (
+          milestoneDone ? (
+            <Path d={tailPath} stroke={p.gilt} strokeWidth={ROAD_W} strokeOpacity={0.9} strokeLinecap="round" fill="none" />
+          ) : (
+            <Path d={tailPath} stroke={p.roadAhead} strokeWidth={TRAIL_W} strokeDasharray={TRAIL_DASH} strokeLinecap="round" fill="none" />
+          )
+        ) : null}
+      </G>
+    </>
+  );
+}
+
+function RoadSvg(props: RoadSvgProps) {
+  const { width, svgH, maskId } = props;
+  if (Platform.OS !== 'android') {
+    return (
+      <Svg width={width} height={svgH} style={styles.roadSvg} pointerEvents="none">
+        <RoadContent id={maskId} {...props} />
+      </Svg>
+    );
+  }
+  return <RoadTiles {...props} />;
+}
+
+function RoadTiles({ width, svgH, maskId, gaps, holes, ring, aheadPath, litPath, tailPath, milestoneDone, p, scrollOffset, top, viewportH }: RoadSvgProps) {
+  // Re-render only when the scroll crosses half a tile, not per frame.
+  const [step, setStep] = useState(0);
+  useAnimatedReaction(
+    () => Math.floor(scrollOffset.value / ROAD_TILE_STEP),
+    (next, prev) => {
+      if (next !== prev) runOnJS(setStep)(next);
+    },
+  );
+  const y = step * ROAD_TILE_STEP;
+  // A screen and a half of road drawn either side of what's showing.
+  const from = y - viewportH * 1.5;
+  const to = y + ROAD_TILE_STEP + viewportH * 2.5;
+  const tiles: { top: number; h: number }[] = [];
+  for (let t = 0; t < svgH; t += ROAD_TILE_H) {
+    const h = Math.min(ROAD_TILE_H, svgH - t);
+    // Until this book has a position, draw its first screens (the jump to
+    // today re-renders it once it lands).
+    const near = top == null ? t < viewportH * 3 : top + t + h > from && top + t < to;
+    if (near) tiles.push({ top: t, h });
+  }
+  return (
+    <View pointerEvents="none" style={[styles.roadSvg, { width, height: svgH }]}>
+      {tiles.map(tile => {
+        const lo = tile.top - 40;
+        const hi = tile.top + tile.h + 40;
+        const inTile = (y0: number, y1: number) => y1 >= lo && y0 <= hi;
+        const tileGaps = gaps.filter(g => inTile(g.y, g.y + g.h));
+        const reach = (h: RoadHole) => h.size;
+        const tileHoles = holes.filter(h => inTile(h.y - reach(h), h.y + reach(h)));
+        const tileRing = ring && inTile(ring.y - ring.size, ring.y + ring.size) ? ring : null;
+        return (
+          <RoadTile
+            key={tile.top}
+            id={`${maskId}-${tile.top}`}
+            tileTop={tile.top}
+            tileH={tile.h}
+            width={width}
+            svgH={svgH}
+            p={p}
+            sig={JSON.stringify([tileGaps, tileHoles, tileRing, aheadPath, litPath, tailPath, milestoneDone, p.gilt, p.roadAhead])}
+            gaps={tileGaps}
+            holes={tileHoles}
+            ring={tileRing}
+            aheadPath={aheadPath}
+            litPath={litPath}
+            tailPath={tailPath}
+            milestoneDone={milestoneDone}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+const RoadTile = memo(
+  function RoadTile({ id, tileTop, tileH, width, svgH, gaps, holes, ring, aheadPath, litPath, tailPath, milestoneDone, p }: {
+    id: string;
+    tileTop: number;
+    tileH: number;
+    width: number;
+    svgH: number;
+    sig: string;
+    gaps: RoadGap[];
+    holes: RoadHole[];
+    ring: RoadHole | null;
+    aheadPath: string;
+    litPath: string;
+    tailPath: string;
+    milestoneDone: boolean;
+    p: Pal;
+  }) {
+    return (
+      <Svg
+        width={width}
+        height={tileH}
+        viewBox={`0 ${tileTop} ${width} ${tileH}`}
+        style={[styles.roadSvg, { top: tileTop }]}
+      >
+        <RoadContent
+          id={id}
+          width={width}
+          svgH={svgH}
+          gaps={gaps}
+          holes={holes}
+          ring={ring}
+          aheadPath={aheadPath}
+          litPath={litPath}
+          tailPath={tailPath}
+          milestoneDone={milestoneDone}
+          p={p}
+        />
+      </Svg>
+    );
+  },
+  (a, b) => a.sig === b.sig && a.tileTop === b.tileTop && a.tileH === b.tileH && a.width === b.width && a.svgH === b.svgH && a.id === b.id,
+);
 
 // What a stop takes up on the page, with its label: a diamond's label beside
 // it, a milestone's title under it. Segment coordinates.

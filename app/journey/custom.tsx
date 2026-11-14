@@ -237,7 +237,9 @@ export default function CustomJourneyScreen() {
               placeholder="In your own words…"
               placeholderTextColor={C.placeholder}
               selectionColor={C.gilt}
-              autoFocus
+              // Android's keyboard would open over the suggestions and the
+              // "Shape my path" button; there the reader taps in when ready.
+              autoFocus={Platform.OS === 'ios'}
               multiline
               style={[styles.input, { color: C.ink, backgroundColor: C.field, borderColor: C.fieldBorder }]}
               textAlignVertical="top"
@@ -250,7 +252,7 @@ export default function CustomJourneyScreen() {
               {EXAMPLE_CHIPS.map((c, i) => (
                 <Pressable
                   key={c}
-                  onPress={() => { Haptics.selectionAsync(); setFocus(c); }}
+                  onPress={() => { Haptics.selectionAsync(); setFocus(c); Keyboard.dismiss(); }}
                   style={({ pressed }) => [
                     styles.suggestRow,
                     i > 0 && { borderTopColor: C.hairline, borderTopWidth: StyleSheet.hairlineWidth },

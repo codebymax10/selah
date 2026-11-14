@@ -51,7 +51,7 @@ test('reading days come from sealed journey days and road stops; old opens count
   const days = readingDayKeys({
     journeys: [{ days: [{ completed: true, completedAt: at('2026-11-18') }, { completed: false }] }, null],
     stopsDone: { 'mark:1:quiz': at('2026-11-19', 21) },
-    openedDays: ['2026-11-10', READING_STREAK_SINCE, '2026-11-20'],
+    openedDays: ['2026-11-10', READING_STREAK_SINCE, '2026-12-05'],
   });
   assert.deepEqual([...days].sort(), ['2026-11-10', '2026-11-18', '2026-11-19']);
 });
