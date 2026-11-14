@@ -24,15 +24,13 @@ export type AiOperation =
   | 'bible_ask_full'
   | 'bible_ask_followup_full'
   | 'bible_explain'
+  | 'bible_explain_sections'
   | 'bible_devotional_explain'
-  | 'bible_reflection_chat'
   | 'journey_reflect_question'
   | 'journey_reflect_close'
   | 'bible_passage_chat'
   | 'journey_generate'
-  | 'journey_revise'
-  | 'quick_prayer'
-  | 'quick_devotional';
+  | 'journey_revise';
 
 type ReaderProfilePayload = {
   name: string;
@@ -101,16 +99,14 @@ export type AiOperationPayloads = {
     source?: ScriptureSourcePayload;
     readerName?: string | null;
   };
-  bible_devotional_explain: AiOperationPayloads['bible_explain'];
-  bible_reflection_chat: {
+  bible_explain_sections: {
+    kind: 'chapter' | 'verse';
     reference: string;
     passageText: string;
     translation: string;
-    readerName?: string | null;
-    stage: 'open' | 'continue' | 'close';
-    exchanges: { question: string; answer: string }[];
     source?: ScriptureSourcePayload;
   };
+  bible_devotional_explain: AiOperationPayloads['bible_explain'];
   journey_reflect_question: {
     reference: string;
     passageText: string;
@@ -158,18 +154,6 @@ export type AiOperationPayloads = {
     };
     translation: string;
   };
-  quick_prayer: {
-    heart: string;
-    passageText?: string;
-    source?: ScriptureSourcePayload;
-    translation?: string;
-  };
-  quick_devotional: {
-    verseText: string;
-    reference: string;
-    source?: ScriptureSourcePayload;
-    translation?: string;
-  };
 };
 
 const OPERATION_FEATURE: Record<AiOperation, AiFeature> = {
@@ -179,15 +163,13 @@ const OPERATION_FEATURE: Record<AiOperation, AiFeature> = {
   bible_ask_full: 'ask',
   bible_ask_followup_full: 'ask',
   bible_explain: 'explanation',
+  bible_explain_sections: 'explanation',
   bible_devotional_explain: 'journey_day',
-  bible_reflection_chat: 'explanation',
   journey_reflect_question: 'journey_day',
   journey_reflect_close: 'journey_day',
   bible_passage_chat: 'ask',
   journey_generate: 'journey',
   journey_revise: 'journey',
-  quick_prayer: 'extra',
-  quick_devotional: 'extra',
 };
 
 
@@ -254,6 +236,16 @@ function isAuthError(error: unknown): boolean {
 // Leave another 30s for Scripture resolution, auth, quota and transport.
 const INVOKE_TIMEOUT_MS = 120_000;
 
+// Development builds talk to a separate deployment of the same function, so a
+// prompt or operation change can be tried in the simulator before the live
+// function (the one every store build calls) changes. So does a build made with
+// the `testflight` EAS profile (EXPO_PUBLIC_AI_FUNCTION=dev), so a release build
+// can be tried on a phone before the live function changes for everyone. The
+// `production` profile never sets it, so App Store builds call the live one.
+const AI_FUNCTION = __DEV__ || process.env.EXPO_PUBLIC_AI_FUNCTION === 'dev'
+  ? 'openrouter-chat-dev'
+  : 'openrouter-chat';
+
 async function invokeOpenRouter(args: {
   body: Record<string, unknown>;
   headers: Record<string, string>;
@@ -264,7 +256,7 @@ async function invokeOpenRouter(args: {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const result = await supabase.functions.invoke<{ content?: string; error?: string }>(
-      'openrouter-chat',
+      AI_FUNCTION,
       { ...invokeArgs, signal: controller.signal },
     );
     // An aborted fetch surfaces as a FunctionsFetchError, indistinguishable from

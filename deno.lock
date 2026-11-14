@@ -24,6 +24,7 @@
         "npm:expo-apple-authentication@~8.0.8",
         "npm:expo-application@~7.0.8",
         "npm:expo-blur@~15.0.8",
+        "npm:expo-clipboard@~8.0.8",
         "npm:expo-constants@~18.0.13",
         "npm:expo-crypto@~15.0.9",
         "npm:expo-device@~8.0.10",

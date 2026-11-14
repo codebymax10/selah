@@ -11,8 +11,10 @@ import { useNotificationPreference } from '@/lib/useNotificationPreference';
 import { useLocalDataOwner } from '@/lib/useLocalDataOwner';
 import { useFirstReading } from '@/lib/firstReading';
 import { useJourney } from '@/lib/useJourney';
-import { hasSeenPrimePrompt, markPrimePromptSeen } from './primePrompt';
+import { markPrimePromptReasked, markPrimePromptSeen, primePromptAvailability } from './primePrompt';
+import { useStreakDetails } from '@/lib/useStreak';
 import { hasNotificationPermission } from '@/lib/notifications/scheduler';
+import { setNotificationPrimeBusy } from './primeBusy';
 import {
   effectiveNotificationPreference,
   useNotificationPermission,
@@ -66,6 +68,10 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
   const [moment, setMoment] = useState<NotificationValueMoment | null>(null);
   const [visible, setVisible] = useState(false);
   const offered = useRef(false);
+  const reasking = useRef(false);
+  // The re-ask needs a 3-day streak; this seal's day is already in it by the
+  // time the moment surfaces on Home.
+  const streakNow = useStreakDetails().current;
   const [appActive, setAppActive] = useState(AppState.currentState === null || AppState.currentState === 'active');
   const appReady = !authLoading && !gateLoading && !!onboarded && (!!session || guest) &&
     pathname !== '/auth/callback' && routeRedirectTarget(segments[0], onboarded, !!session || guest) === null;
@@ -77,6 +83,12 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
     if (handoffReading && next !== 'journey_day_completed') return;
     setMoment(previous => previous ?? next);
   }, [isCurrent, handoffPending, handoffReading]);
+
+  // While an invitation is queued or showing, a queued store-review ask stands
+  // down so the two never stack on one celebration.
+  useEffect(() => {
+    setNotificationPrimeBusy(moment != null || visible);
+  }, [moment, visible]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => setAppActive(state === 'active'));
@@ -103,33 +115,35 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
     // Native sheets additionally wait for onDismiss before queuing the moment.
     const timer = setTimeout(() => {
       void (async () => {
-        const [hasSeen, latestPreference, latestPermission] = await Promise.all([
-          hasSeenPrimePrompt(), readNotificationPreferenceData(), hasNotificationPermission().catch(() => null),
+        const [availability, latestPreference, latestPermission] = await Promise.all([
+          primePromptAvailability({ moment, streak: streakNow }), readNotificationPreferenceData(), hasNotificationPermission().catch(() => null),
         ]);
         if (cancelled || !isCurrent()) return;
         if (!shouldOfferNotificationPrime({
           ...eligibility,
           preference: effectiveNotificationPreference(latestPreference, latestPermission),
-          hasSeen: hasSeen || offered.current,
+          hasSeen: !availability.available || offered.current,
         })) {
           setMoment(null);
           return;
         }
         offered.current = true;
+        reasking.current = availability.reask;
         setVisible(true);
       })().catch(() => {});
     }, 700);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [preference, moment, pathname, appReady, appActive, isCurrent, handoffPending, handoffReading]);
+  }, [preference, moment, pathname, appReady, appActive, isCurrent, handoffPending, handoffReading, streakNow]);
 
   return (
     <NotificationPrimeContext.Provider value={trigger}>
       {children}
       <NotificationPrePrime
         visible={visible && appReady && !suppressed}
+        moment={moment}
         onShow={() => {
-          void markPrimePromptSeen();
-          if (moment) track('notification_prime_shown', { moment });
+          void (reasking.current ? markPrimePromptReasked() : markPrimePromptSeen());
+          if (moment) track('notification_prime_shown', reasking.current ? { moment, reask: true } : { moment });
         }}
         onClose={() => { setVisible(false); setMoment(null); void refreshPermission(); }}
       />

@@ -525,10 +525,10 @@ function mergeJourneyStates(
 ): JsonObject {
   const existingActive = isObject(existing.active) ? existing.active : null;
   const guestActive = isObject(guest.active) ? guest.active : null;
-  // The account's own in-progress plan always wins. The guest's active plan is
-  // used only to fill an empty slot — if the account already has a plan going,
-  // the guest's is dropped. Completed-journey history below is always unioned,
-  // so no finished journeys are ever lost.
+  // The account's own in-progress plan always wins. The guest's active plan
+  // fills an empty slot; if the account already has a plan going, the guest's
+  // is paused (picking it again resumes it) rather than dropped. Completed
+  // history and paused journeys are unioned, so no journey is ever lost.
   const active = existingActive ?? guestActive;
 
   const historyById = new Map<string, JsonObject>();
@@ -541,6 +541,16 @@ function mergeJourneyStates(
     }
   }
 
+  const activeId = active ? stringValue(active.id, '') : '';
+  const pausedById = new Map<string, JsonObject>();
+  const guestActiveSetAside = guestActive && guestActive !== active ? [guestActive] : [];
+  for (const item of [...asObjects(existing.paused), ...guestActiveSetAside, ...asObjects(guest.paused)]) {
+    const id = stringValue(item.id, '');
+    if (!id || id === activeId || historyById.has(id) || pausedById.has(id)) continue;
+    pausedById.set(id, item);
+  }
+  const paused = [...pausedById.values()].slice(0, 12);
+
   return {
     version: 1,
     active,
@@ -548,6 +558,8 @@ function mergeJourneyStates(
       (a, b) => timestamp(b.completedAt ?? b.createdAt) -
         timestamp(a.completedAt ?? a.createdAt),
     ),
+    // Left out when empty, matching the app's shape for a state without any.
+    ...(paused.length ? { paused } : {}),
     updatedAt: Math.max(
       numberValue(existing.updatedAt, 0),
       numberValue(guest.updatedAt, 0),
@@ -558,10 +570,12 @@ function mergeJourneyStates(
 
 function normalizeJourneyState(value: unknown): JsonObject {
   if (!isObject(value)) return { version: 1, active: null, history: [], updatedAt: 0 };
+  const paused = asObjects(value.paused);
   return {
     version: 1,
     active: isObject(value.active) ? value.active : null,
     history: asObjects(value.history),
+    ...(paused.length ? { paused } : {}),
     updatedAt: numberValue(value.updatedAt, 0),
   };
 }

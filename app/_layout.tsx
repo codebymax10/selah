@@ -11,6 +11,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { PostHogProvider } from 'posthog-react-native';
 import { posthog } from '@/lib/posthog';
 import { track } from '@/lib/analytics';
+import { noteDayOpenSource } from '@/lib/journey/dayOpenSource';
 import * as Notifications from 'expo-notifications';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -216,6 +217,8 @@ function RootNavigator() {
           Done / exit. No slide either way — a quick fade reads as a page turn;
           a hard cut felt choppy. */}
       <Stack.Screen name="journey/read" options={{ animation: 'fade', animationDuration: 160 }} />
+      {/* A road quiz rises over the path like a game sheet and drops back. */}
+      <Stack.Screen name="journey/quiz" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen
         name="auth/callback"
         // The persistent React veil supplies the only fade. Animating this
@@ -269,12 +272,15 @@ function NotificationGate() {
     // you've already finished — instead of waiting for the next foreground.
     const unsubJourney = subscribeLocalData('journey', rescheduleNotifications);
     const unsubLibrary = subscribeLocalData('library', rescheduleNotifications);
+    // A finished quiz or detour is a reading day too (streak-saver).
+    const unsubRoadStops = subscribeLocalData('roadStops', rescheduleNotifications);
     return () => {
       appStateSub.remove();
       unsubPref();
       unsubRhythm();
       unsubJourney();
       unsubLibrary();
+      unsubRoadStops();
     };
   }, []);
 
@@ -315,6 +321,7 @@ function NotificationGate() {
       onboarded &&
       authed
     ) {
+      noteDayOpenSource('notification');
       router.push(route as never);
     }
     Notifications.clearLastNotificationResponseAsync().catch(() => {});
@@ -404,7 +411,10 @@ function WidgetGate() {
             const days = state.active?.days.length ?? 0;
             // navigate, not push: a tap while that day is already open
             // stays on it instead of stacking a duplicate.
-            if (target.day < days) router.navigate(`/journey/${target.day}`);
+            if (target.day < days) {
+              noteDayOpenSource('widget');
+              router.navigate(`/journey/${target.day}`);
+            }
             else router.navigate('/(tabs)');
           })
           .catch(() => router.navigate('/(tabs)'));
@@ -447,6 +457,9 @@ const SCREEN_NAMES: Record<string, string> = {
   '/journey/new': 'Journey Chooser',
   '/journey/custom': 'Journey Custom',
   '/journey/read': 'Journey Reading',
+  '/journey/path': 'Journey Path',
+  '/journey/quiz': 'Journey Quiz',
+  '/journey/detour': 'Journey Detour',
 };
 
 function screenNameFor(pathname: string): string {

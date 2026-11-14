@@ -4,6 +4,7 @@ import * as StoreReview from 'expo-store-review';
 import { track } from '@/lib/analytics';
 import type { Journey } from '@/lib/journey/types';
 import { readNotificationPreferenceData } from '@/lib/localDataStore';
+import { isNotificationPrimeBusy } from '@/lib/notifications/primeBusy';
 import { hasSeenPrimePrompt } from '@/lib/notifications/primePrompt';
 import { countSealedDays, shouldAskForReview } from '@/lib/reviewPromptEligibility';
 
@@ -48,4 +49,22 @@ export async function maybeAskForReview(state: {
   } catch {
     // best-effort
   }
+}
+
+// A peak seal queues the ask; Home asks once it's on screen (straight after
+// the seal, or after the quiz that follows it), so the sheet never covers the
+// ceremony or the game. Only the latest queued state is kept.
+let queued: Parameters<typeof maybeAskForReview>[0] | null = null;
+
+export function queueReviewAsk(state: Parameters<typeof maybeAskForReview>[0]) {
+  queued = state;
+}
+
+export function flushQueuedReviewAsk() {
+  if (!queued) return;
+  const state = queued;
+  queued = null;
+  // One celebration gets one ask: with an invitation up, wait for the next peak.
+  if (isNotificationPrimeBusy()) return;
+  void maybeAskForReview(state);
 }

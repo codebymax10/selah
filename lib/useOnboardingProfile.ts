@@ -26,7 +26,8 @@ export type CurrentNeed =
   | 'verses'
   | 'reading_path'
   | 'reflection' // retired Sep 2026 — kept so older profiles still parse
-  | 'prayer'
+  | 'prayer' // replaced by 'consistency' Nov 2026 — kept so older profiles still parse
+  | 'consistency'
   | 'answers'
   | 'other';
 
@@ -71,6 +72,7 @@ export const NEED_LABELS: Record<CurrentNeed, string> = {
   reading_path: 'A daily reading path',
   reflection: 'Reflection questions',
   prayer: 'Help with prayer',
+  consistency: 'Help staying consistent',
   answers: 'Faith answers',
   other: 'Something else',
 };

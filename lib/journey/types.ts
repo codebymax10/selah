@@ -68,6 +68,13 @@ export type JourneyDay = {
   pause?: string;
   /** The plan's marks on the day's own passage (see JourneyMark). */
   marks?: JourneyMark[];
+  /** Book journeys only (one whole chapter a day, read in order): a one-line
+   *  "previously" that picks up yesterday's thread, absent on Day 1. */
+  recap?: string;
+  /** Book journeys only: the guide's few sentences BEFORE the chapter — who,
+   *  where, what to watch for. On a book day `explanation` is the guide's
+   *  wrap-up, shown below the chapter's READ row. */
+  intro?: string;
   /** Extra passages behind the chapter (hand-picked on starters). */
   readings?: JourneyReading[];
   /** passageReadKey() of every passage the reader has finished in the sheet. */
@@ -112,6 +119,13 @@ export type JourneyState = {
   active: Journey | null;
   /** Completed journeys, newest first. */
   history: Journey[];
+  /**
+   * Journeys set aside unfinished when the reader switched to another one
+   * (Mark paused for a short plan, or the other way round), newest first.
+   * Picking one again resumes it with its progress. Omitted when empty, so a
+   * state without paused journeys has the same shape older builds wrote.
+   */
+  paused?: Journey[];
   /** Local mtime, used for last-write-wins against the synced copy. */
   updatedAt: number;
 };

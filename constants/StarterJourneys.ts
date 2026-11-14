@@ -1,9 +1,10 @@
 import { BIBLE_BOOKS, type Translation } from '@/constants/BibleBooks';
 import type { Journey, JourneyBasis, JourneyDay, JourneyMark, JourneyReading } from '@/lib/journey/types';
 import type { OnboardingProfile } from '@/lib/useOnboardingProfile';
+import { BOOK_JOURNEYS } from '@/constants/bookJourneys/index';
 
 // Bump whenever authored starter content changes; saved plans are checked once per version.
-export const STARTER_CONTENT_VERSION = 1;
+export const STARTER_CONTENT_VERSION = 7;
 
 // A single pre-authored day. Mirrors the readable fields of JourneyDay plus the
 // hand-written teaching content; runtime fields (index/completed/reflection) are
@@ -17,7 +18,7 @@ export const STARTER_CONTENT_VERSION = 1;
 // Christian writer talking to a friend. Hand-authored, instant, offline.
 export type StarterDay = Pick<
   JourneyDay,
-  'theme' | 'bookId' | 'bookName' | 'chapter' | 'verseStart' | 'verseEnd'
+  'theme' | 'bookId' | 'bookName' | 'chapter' | 'verseStart' | 'verseEnd' | 'recap' | 'intro'
 > & {
   explanation: string;
   /** One-line teaser for this day, shown the evening BEFORE it is read (seal
@@ -45,10 +46,18 @@ export type StarterJourney = {
   blurb: string;
   /** Ionicons name shown on the grid card. */
   icon: string;
+  /** 'book' = a whole book of the Bible read in order, one chapter a day: the
+   *  guide's intro, the chapter's READ row (the reader, with the marks on it),
+   *  then the guide's wrap-up (see constants/bookJourneys). Absent = topical. */
+  format?: 'book';
+  /** Book journeys: the seal's line on the day that finishes the book. */
+  finishedLine?: string;
   days: StarterDay[];
 };
 
-export const STARTER_JOURNEYS: StarterJourney[] = [
+// The short topical plans (formerly the whole catalogue): 5-10 days, a
+// devotional per day with its passages behind it.
+const TOPICAL_JOURNEYS: StarterJourney[] = [
   {
     key: 'who-is-jesus',
     title: 'Getting to Know Jesus',
@@ -1095,6 +1104,28 @@ You've spent a week on how faith shows up on Monday. Here's the last piece. Don'
   },
 ];
 
+// Book journeys first: they are Selah's main daily path; the topical plans
+// follow as short plans for a hard week.
+export const STARTER_JOURNEYS: StarterJourney[] = [...BOOK_JOURNEYS, ...TOPICAL_JOURNEYS];
+export const BOOK_STARTERS: StarterJourney[] = BOOK_JOURNEYS;
+export const TOPICAL_STARTERS: StarterJourney[] = TOPICAL_JOURNEYS;
+
+/** Whether a journey was built from a book starter (one whole chapter a day,
+ *  framed by an intro and a wrap-up). A catalogue lookup, so Journey carries no
+ *  new field. */
+export function isBookJourney(journey: Pick<Journey, 'starterKey'> | null | undefined): boolean {
+  if (!journey?.starterKey) return false;
+  return STARTER_JOURNEYS.some(s => s.key === journey.starterKey && s.format === 'book');
+}
+
+/** The seal's line for finishing a book journey, if it is one. */
+export function bookFinishedLine(journey: Pick<Journey, 'starterKey'> | null | undefined): string | null {
+  if (!journey?.starterKey) return null;
+  const starter = STARTER_JOURNEYS.find(s => s.key === journey.starterKey);
+  return starter?.format === 'book' ? starter.finishedLine ?? null : null;
+}
+
+
 const DEFAULT_BASIS: JourneyBasis = { reason: 'understand', experience: 'new', needs: ['reading_path'] };
 
 /**
@@ -1124,6 +1155,8 @@ export function buildJourneyFromStarter(
     verseStart: d.verseStart,
     verseEnd: d.verseEnd,
     explanation: d.explanation,
+    ...(d.recap ? { recap: d.recap } : {}),
+    ...(d.intro ? { intro: d.intro } : {}),
     ...(d.marks ? { marks: d.marks.map(m => ({ ...m })) } : {}),
     ...(d.readings ? { readings: d.readings.map(r => ({ ...r, ...(r.marks ? { marks: r.marks.map(m => ({ ...m })) } : {}) })) } : {}),
     index,
@@ -1154,15 +1187,19 @@ export function buildJourneyFromStarter(
 // custom path. Deliberately dumb — no model call, instant and offline, and the
 // sequencing stays a human content decision.
 const NEXT_STARTER: Record<string, string[]> = {
-  'who-is-jesus': ['living-it-out', 'gods-love'],
-  'start-at-beginning': ['who-is-jesus', 'living-it-out'],
-  'gods-love': ['living-it-out', 'learning-to-pray'],
-  'peace-in-anxiety': ['gods-love', 'learning-to-pray'],
-  'hope-when-hard': ['gods-love', 'peace-in-anxiety'],
-  'learning-to-pray': ['living-it-out', 'who-is-jesus'],
-  'living-it-out': ['who-is-jesus'],
+  // The road: Mark, then Acts, then Philippians (constants/bookJourneys/ROAD.md).
+  'book-mark': ['book-acts', 'living-it-out', 'gods-love'],
+  'book-acts': ['book-philippians', 'living-it-out'],
+  'book-philippians': ['living-it-out', 'gods-love'],
+  'who-is-jesus': ['book-mark', 'living-it-out', 'gods-love'],
+  'start-at-beginning': ['book-mark', 'who-is-jesus', 'living-it-out'],
+  'gods-love': ['book-mark', 'living-it-out', 'learning-to-pray'],
+  'peace-in-anxiety': ['book-mark', 'gods-love', 'learning-to-pray'],
+  'hope-when-hard': ['book-mark', 'gods-love', 'peace-in-anxiety'],
+  'learning-to-pray': ['book-mark', 'living-it-out', 'who-is-jesus'],
+  'living-it-out': ['book-mark', 'who-is-jesus'],
 };
-const DEFAULT_NEXT = ['living-it-out'];
+const DEFAULT_NEXT = ['book-mark', 'living-it-out'];
 
 export type NextJourneySuggestion =
   | { kind: 'starter'; starter: StarterJourney }
@@ -1195,8 +1232,20 @@ if (__DEV__) {
   for (const s of STARTER_JOURNEYS) {
     if (seenKeys.has(s.key)) throw new Error(`StarterJourneys: duplicate key "${s.key}".`);
     seenKeys.add(s.key);
-    if (s.days.length < 5) {
+    const isBook = s.format === 'book';
+    if (s.days.length < (isBook ? 1 : 5)) {
       throw new Error(`StarterJourneys: "${s.key}" has only ${s.days.length} days (need >= 5).`);
+    }
+    if (isBook) {
+      // One whole chapter a day, in order from chapter 1, all one book.
+      s.days.forEach((d, i) => {
+        if (d.bookId !== s.days[0].bookId || d.chapter !== i + 1 || d.verseStart !== 1 || d.verseEnd != null) {
+          throw new Error(`StarterJourneys: book journey "${s.key}" day ${i + 1} must be the whole of chapter ${i + 1}.`);
+        }
+        if (!d.intro || d.intro.trim().length < 40) throw new Error(`StarterJourneys: "${s.key}" day ${i + 1} is missing its intro.`);
+        if (!d.hook) throw new Error(`StarterJourneys: "${s.key}" day ${i + 1} is missing its hook.`);
+      });
+      if (!s.finishedLine) throw new Error(`StarterJourneys: book journey "${s.key}" needs a finishedLine.`);
     }
     for (const d of s.days) {
       const book = BIBLE_BOOKS.find(b => b.id === d.bookId);
@@ -1220,7 +1269,7 @@ if (__DEV__) {
       const checkMarks = (marks: JourneyMark[] | undefined, start: number, end: number | undefined, where: string) => {
         for (const m of marks ?? []) {
           const inRange = m.verse >= start && (end == null || m.verse <= end);
-          if (!inRange || m.note.trim().length < 4 || m.note.length > 90 || /["“”]|\d+:\d+/.test(m.note) || (m.phrase != null && m.phrase.trim().length < 2)) {
+          if (!inRange || m.note.trim().length < 4 || m.note.length > (isBook ? 120 : 90) || /["“”]|\d+:\d+/.test(m.note) || (m.phrase != null && m.phrase.trim().length < 2)) {
             throw new Error(`StarterJourneys: "${s.key}" ${where} has a malformed mark (verse ${m.verse}).`);
           }
         }

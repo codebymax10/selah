@@ -42,10 +42,9 @@ export type ReturnVerse = {
 // curated verse keyed to why they came (their first onboarding need), so there
 // is always something to sit with — and a natural first verse to highlight,
 // which then replaces it with the real thing. The bundled text is KJV (public
-// domain, always available offline); surfaces that can fetch swap in the
-// reader's translation — the Home card via usePassageText, the notification
-// scheduler via applyStarterTexts. SINGLE verses only: the Home card shows the
-// quote in full (no "…"), so a multi-verse passage would dominate the card.
+// domain, always available offline); the notification scheduler swaps in the
+// reader's translation via applyStarterTexts. SINGLE verses only, so the quote
+// fits a notification or widget in full.
 export const STARTER_VERSES: Record<CurrentNeed, ReturnVerse> = {
   explanations: {
     bookId: 'psalms', bookName: 'Psalms', chapter: 119, verse: 105,
@@ -67,6 +66,10 @@ export const STARTER_VERSES: Record<CurrentNeed, ReturnVerse> = {
     bookId: 'philippians', bookName: 'Philippians', chapter: 4, verse: 6,
     verseText: 'Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God.',
   },
+  consistency: {
+    bookId: 'galatians', bookName: 'Galatians', chapter: 6, verse: 9,
+    verseText: 'And let us not be weary in well doing: for in due season we shall reap, if we faint not.',
+  },
   answers: {
     bookId: 'proverbs', bookName: 'Proverbs', chapter: 3, verse: 5,
     verseText: 'Trust in the LORD with all thine heart; and lean not unto thine own understanding.',
@@ -81,7 +84,7 @@ export const STARTER_VERSES: Record<CurrentNeed, ReturnVerse> = {
 // instead of repeating one verse. Day 0 always lands on the reader's own need
 // (index `base`); later slots walk forward through the rest.
 const STARTER_NEED_ORDER: CurrentNeed[] = [
-  'explanations', 'verses', 'reading_path', 'reflection', 'prayer', 'answers', 'other',
+  'explanations', 'verses', 'reading_path', 'reflection', 'prayer', 'consistency', 'answers', 'other',
 ];
 
 // The curated starters with their wording swapped for the reader's translation.

@@ -13,8 +13,6 @@ import {
   TextInput,
   Platform,
   BackHandler,
-  Keyboard,
-  KeyboardAvoidingView,
   useWindowDimensions,
   useColorScheme,
   type NativeSyntheticEvent,
@@ -73,7 +71,7 @@ import { searchVerses } from '@/lib/bibleSearch';
 import type { SearchResult } from '@/lib/bibleSearch';
 import { assertAiInputAllowed } from '@/lib/aiGuard';
 import { track } from '@/lib/analytics';
-import { explainBiblePassage, generateReflectionTurn, type BibleChatMessage, type ReflectionExchange } from '@/lib/bibleExplain';
+import { explainBiblePassage, type BibleChatMessage } from '@/lib/bibleExplain';
 import ExplanationSheet from '@/components/ExplanationSheet';
 import VerseMoreSheet, { type WidgetPlace } from '@/components/VerseMoreSheet';
 import * as Clipboard from 'expo-clipboard';
@@ -100,20 +98,6 @@ const BOOK_SECTIONS = [
   { title: 'OLD TESTAMENT', data: OLD_TESTAMENT },
   { title: 'NEW TESTAMENT', data: NEW_TESTAMENT },
 ];
-
-// Temporarily hides the Reflect feature. All of its code, state, the modal, the
-// helpers, and the server prompts are left fully intact — flipping this back to
-// `true` restores both entry points (footer pill + more-menu item) and nothing
-// else needs to change. Soft-disabled while we rethink what Reflect should be.
-const REFLECT_ENABLED = false;
-
-// The guided reflection asks this many adaptive questions before the AI offers
-// its closing takeaway. The progress bar treats the takeaway as one more step.
-const REFLECTION_QUESTION_TARGET = 3;
-
-// Each reflection question names a verse ("verse 6" / "verses 6-9"); we match
-// that reference to make it a tappable link that reveals the verse in place.
-const VERSE_REF_RE = /verses?\s+\d+(?:\s*[-–]\s*\d+)?/gi;
 
 function relativeTime(ts: number): string {
   const min = Math.floor((Date.now() - ts) / 60000);
@@ -1166,7 +1150,6 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     deleteHighlight,
     saveNote,
     deleteNote,
-    saveReflection,
     insights: libraryInsights,
     saveInsight,
     deleteInsight,
@@ -1246,9 +1229,8 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   const tabBarWasShown = useRef(false);
   const customizeTabBarWasShown = useRef(false);
   const aiTabBarWasShown = useRef(false);
+  const chatTabBarWasShown = useRef(false);
   const aiRequestId = useRef(0);
-  const reflectTabBarWasShown = useRef(false);
-  const reflectRequestId = useRef(0);
   // Monotonic id for the chapter loader. Bumped before every fetch and re-read
   // after it resolves so a response for a book/chapter/translation the reader
   // has since navigated away from is discarded (never written into verses /
@@ -1397,6 +1379,10 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
 
   const [aiVisible, setAiVisible] = useState(false);
   const [aiRequest, setAiRequest] = useState<AiExplainRequest | null>(null);
+  // The verse popup's Chat: the same sheet in chat-only mode, about the
+  // selected verses. Nothing is generated up front, so there is no loading state.
+  const [chatRequest, setChatRequest] = useState<AiExplainRequest | null>(null);
+  const [chatVisible, setChatVisible] = useState(false);
   const [aiText, setAiText] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   // The finished explanation waits here while the progress ring sweeps closed;
@@ -1405,60 +1391,23 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   const pendingAiTextRef = useRef('');
   const [aiError, setAiError] = useState<string | null>(null);
 
-  const [reflectVisible, setReflectVisible] = useState(false);
-  // Android keyboard lifts for the note + reflect modals (see lib/keyboardPad —
-  // inside an RN Modal only the keyboardDidShow fallback works). One lift per
-  // modal (their content measurements must not bleed into each other); each
-  // modal pins its own scroll to the end — the writing card / answer input is
-  // the last content — gated on its modal actually being open, so the search
-  // modal's keyboard (input at the top) never triggers a pin. The reflect
-  // modal's content is centered (flexGrow), so it anchors on an inner wrapper.
+  // Android keyboard lift for the note modal (see lib/keyboardPad — inside an
+  // RN Modal only the keyboardDidShow fallback works). The modal pins its scroll
+  // to the end — the writing card is the last content — gated on the modal
+  // actually being open, so the search modal's keyboard (input at the top)
+  // never triggers a pin.
   const {
     liftStyle: noteKeyboardLift,
     keyboardHeight: noteKeyboardHeight,
     onViewportLayout: onNoteViewportLayout,
     onContentSizeChange: onNoteContentSizeChange,
   } = useModalKeyboardLift();
-  const {
-    liftStyle: reflectKeyboardLift,
-    keyboardHeight: reflectKeyboardHeight,
-    onViewportLayout: onReflectViewportLayout,
-    onAnchorLayout: onReflectAnchorLayout,
-  } = useModalKeyboardLift();
   const noteScrollRef = useAnimatedRef<ReAnimated.ScrollView>();
-  const reflectScrollRef = useAnimatedRef<ReAnimated.ScrollView>();
   const notePinEnabled = useSharedValue(false);
-  const reflectPinEnabled = useSharedValue(false);
   useEffect(() => {
     notePinEnabled.value = noteModalVisible;
   }, [noteModalVisible, notePinEnabled]);
-  useEffect(() => {
-    reflectPinEnabled.value = reflectVisible;
-  }, [reflectVisible, reflectPinEnabled]);
   usePinScrollToEnd(noteKeyboardHeight, noteScrollRef, notePinEnabled);
-  usePinScrollToEnd(reflectKeyboardHeight, reflectScrollRef, reflectPinEnabled);
-  // Questions arrive one at a time: the opening question is grounded in the
-  // chapter, each next one is generated from what the reader just wrote. They
-  // accumulate here alongside the parallel answers as the pause unfolds.
-  const [reflectQuestions, setReflectQuestions] = useState<string[]>([]);
-  const [reflectAnswers, setReflectAnswers] = useState<string[]>([]);
-  const [reflectIndex, setReflectIndex] = useState(0);
-  // The AI's closing word — a short summary of what surfaced. Null until the
-  // reader finishes the last question; its presence switches the modal to the
-  // closing screen.
-  const [reflectTakeaway, setReflectTakeaway] = useState<string | null>(null);
-  const [reflectLoading, setReflectLoading] = useState(false); // full-screen: fetching the first question
-  // Same closing-ring handshake as the explain sheet: the opening question
-  // waits here until the ring finishes its sweep.
-  const [reflectDone, setReflectDone] = useState(false);
-  const pendingReflectQuestionRef = useRef('');
-  const [reflectAdvancing, setReflectAdvancing] = useState(false); // inline: fetching the next question / takeaway
-  const [reflectError, setReflectError] = useState<string | null>(null); // initial-load failure (restarts the pause)
-  const [reflectStepError, setReflectStepError] = useState<string | null>(null); // a single failed step; retryable in place
-  // A reflection question names a verse ("verse 6") that the reader can tap to
-  // read it in place; this holds the verse(s) shown in that pop-up (null = closed).
-  const [reflectVersePopup, setReflectVersePopup] = useState<{ label: string; lines: { verse: number; text: string }[] } | null>(null);
-
   const bookMeta = BIBLE_BOOKS.find(b => b.id === bookId);
   const bookName = bookMeta?.name ?? bookId;
   // Prev/Next roll over into the neighbouring book; only Genesis 1 and
@@ -1495,7 +1444,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   const load = useCallback(async (bId: string, ch: number, tr: Translation) => {
     // Discard a stale response if the reader changed book, chapter, or
     // translation while this fetch was in flight (matches the requestId idiom
-    // used by the AI/reflection paths). Guards verses, loading, AND error so a
+    // used by the AI paths). Guards verses, loading, AND error so a
     // late request can't paint an old chapter or flip the flags for one the
     // reader already left.
     const requestId = loadRequestId.current + 1;
@@ -1804,7 +1753,6 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
         passageText: request.passageText,
         translation,
         source: request.source,
-        readerName,
       });
       if (aiRequestId.current === requestId) {
         // Held back until the ring sweeps shut; its onDone reveals the text.
@@ -1869,6 +1817,31 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     startAiExplanation(request, restoreTabBar);
   }
 
+  function chatAboutSelectedVerses() {
+    const request = buildSelectedAiRequest();
+    if (!request) return;
+    const restoreTabBar = tabBarWasShown.current || tabBarShown.current;
+    closePopup(false);
+    // Same guard as Explain: never open this sheet and the account pop-up in
+    // the same tick (the iOS freeze). Passage chat draws on the Ask allowance.
+    if (guestFeatureExhausted('ask')) {
+      if (restoreTabBar) setTabBarVisible(true, true);
+      showAccountUpsell('ask');
+      return;
+    }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    chatTabBarWasShown.current = restoreTabBar;
+    if (restoreTabBar) setTabBarVisible(false, true);
+    track('passage_chat_opened', { translation });
+    setChatRequest(request);
+    setChatVisible(true);
+  }
+
+  function closeChatModal() {
+    setChatVisible(false);
+    if (chatTabBarWasShown.current) setTabBarVisible(true, true);
+  }
+
   function explainChapter() {
     if (verses.length === 0) return;
     // Block before dismissing the (modal) menu, so we never dismiss one modal and
@@ -1879,220 +1852,6 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     }
     setMoreMenuVisible(false);
     startAiExplanation(buildChapterAiRequest(), tabBarShown.current);
-  }
-
-  async function startReflection() {
-    if (verses.length === 0) return;
-    // Shares the 'explanation' allowance — block before the reflection modal
-    // opens so it never collides with the account pop-up (see startAiExplanation).
-    if (guestFeatureExhausted('explanation')) {
-      showAccountUpsell('explanation');
-      return;
-    }
-
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    track('reflect_started', { translation });
-    const requestId = reflectRequestId.current + 1;
-    reflectRequestId.current = requestId;
-    reflectTabBarWasShown.current = tabBarShown.current;
-
-    setMoreMenuVisible(false);
-    setReflectVisible(true);
-    setReflectQuestions([]);
-    setReflectAnswers([]);
-    setReflectIndex(0);
-    setReflectTakeaway(null);
-    setReflectError(null);
-    setReflectStepError(null);
-    setReflectVersePopup(null);
-    setReflectLoading(true);
-    setReflectDone(false);
-    pendingReflectQuestionRef.current = '';
-
-    if (tabBarShown.current) setTabBarVisible(false, true);
-
-    try {
-      // The opening question, grounded in the chapter (no answers yet).
-      const turn = await generateReflectionTurn({
-        reference: `${bookName} ${chapter}`,
-        passageText: buildChapterPassageText(),
-        translation,
-        source: { bookId, chapter },
-        readerName,
-        stage: 'open',
-        exchanges: [],
-      });
-      if (reflectRequestId.current !== requestId) return;
-      if (!turn.question) throw new Error('Reflection request failed: the response was not usable. Please try again.');
-      // Held back until the ring sweeps shut; its onDone reveals the question.
-      pendingReflectQuestionRef.current = turn.question;
-      setReflectDone(true);
-    } catch (e: unknown) {
-      if (reflectRequestId.current === requestId) {
-        setReflectError(e instanceof Error ? e.message : 'Reflection failed - please try again');
-        setReflectLoading(false);
-      }
-    }
-  }
-
-  // The Q&A the reader has answered so far, in order — the context every next
-  // question (and the closing takeaway) is generated from.
-  function buildReflectExchanges(): ReflectionExchange[] {
-    const exchanges: ReflectionExchange[] = [];
-    for (let i = 0; i < reflectQuestions.length; i++) {
-      const answer = (reflectAnswers[i] ?? '').trim();
-      if (!answer) break;
-      exchanges.push({ question: reflectQuestions[i], answer });
-    }
-    return exchanges;
-  }
-
-  // The verses a "verse 6" / "verses 6-9" reference points at, looked up from the
-  // chapter the reader is already viewing — so the pop-up shows real Scripture,
-  // never an AI paraphrase. Empty if the cited number isn't in this chapter.
-  function reflectVerseLinesFor(refText: string): { verse: number; text: string }[] {
-    const nums = (refText.match(/\d+/g) ?? []).map(Number);
-    if (nums.length === 0) return [];
-    const lo = Math.min(nums[0], nums[nums.length - 1]);
-    const hi = Math.max(nums[0], nums[nums.length - 1]);
-    return verses
-      .filter(v => v.verse >= lo && v.verse <= hi)
-      .map(v => ({ verse: v.verse, text: cleanVerseText(v.text) }));
-  }
-
-  function openVersePopup(refText: string) {
-    const lines = reflectVerseLinesFor(refText);
-    if (lines.length === 0) return; // referenced verse isn't in this chapter — no-op
-    Keyboard.dismiss();
-    const lo = lines[0].verse;
-    const hi = lines[lines.length - 1].verse;
-    setReflectVersePopup({
-      label: hi > lo ? `${bookName} ${chapter}:${lo}-${hi}` : `${bookName} ${chapter}:${lo}`,
-      lines,
-    });
-  }
-
-  // Split a question into WrapText segments with its verse reference turned into
-  // a tappable link. A reference whose verse isn't in this chapter is left as
-  // plain (un-tappable) text.
-  function reflectQuestionSegments(text: string): WrapSegment[] {
-    const segs: WrapSegment[] = [];
-    let lastIndex = 0;
-    VERSE_REF_RE.lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while ((match = VERSE_REF_RE.exec(text)) !== null) {
-      if (match.index > lastIndex) segs.push({ text: text.slice(lastIndex, match.index) });
-      const refText = match[0];
-      if (reflectVerseLinesFor(refText).length > 0) {
-        segs.push({
-          text: refText,
-          style: [styles.reflectVerseLink, { color: colors.accent }],
-          onPress: () => openVersePopup(refText),
-        });
-      } else {
-        segs.push({ text: refText });
-      }
-      lastIndex = match.index + refText.length;
-    }
-    if (lastIndex < text.length) segs.push({ text: text.slice(lastIndex) });
-    return segs;
-  }
-
-  // The primary button. Moving forward over an already-seen question is instant;
-  // at the frontier we ask the AI for the next question, or — once the reader has
-  // answered the target number — for the closing takeaway.
-  async function advanceReflection() {
-    if (reflectAdvancing) return;
-    if (!currentReflectAnswer.trim()) return;
-
-    // Stepping back-and-forward over questions already fetched: just move on.
-    if (reflectIndex < reflectQuestions.length - 1) {
-      setReflectIndex(reflectIndex + 1);
-      return;
-    }
-
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const requestId = reflectRequestId.current;
-    const exchanges = buildReflectExchanges();
-    const closing = reflectQuestions.length >= REFLECTION_QUESTION_TARGET;
-    setReflectStepError(null);
-    setReflectAdvancing(true);
-    try {
-      const turn = await generateReflectionTurn({
-        reference: `${bookName} ${chapter}`,
-        passageText: buildChapterPassageText(),
-        translation,
-        source: { bookId, chapter },
-        readerName,
-        stage: closing ? 'close' : 'continue',
-        exchanges,
-      });
-      if (reflectRequestId.current !== requestId) return;
-      if (closing) {
-        if (!turn.takeaway) throw new Error('Reflection request failed: the response was not usable. Please try again.');
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        setReflectTakeaway(turn.takeaway);
-      } else {
-        if (!turn.question) throw new Error('Reflection request failed: the response was not usable. Please try again.');
-        setReflectQuestions(prev => [...prev, turn.question as string]);
-        setReflectAnswers(prev => [...prev, '']);
-        setReflectIndex(reflectQuestions.length);
-      }
-    } catch (e: unknown) {
-      if (reflectRequestId.current === requestId) {
-        setReflectStepError(e instanceof Error ? e.message : 'Reflection failed - please try again');
-      }
-    } finally {
-      if (reflectRequestId.current === requestId) setReflectAdvancing(false);
-    }
-  }
-
-  function reflectGoBack() {
-    setReflectStepError(null);
-    // From the takeaway screen, back returns to the last question.
-    if (reflectTakeaway) {
-      setReflectTakeaway(null);
-      return;
-    }
-    setReflectIndex(i => Math.max(0, i - 1));
-  }
-
-  function closeReflectModal() {
-    reflectRequestId.current += 1;
-    setReflectVisible(false);
-    setReflectLoading(false);
-    setReflectDone(false);
-    pendingReflectQuestionRef.current = '';
-    setReflectAdvancing(false);
-    setReflectError(null);
-    setReflectStepError(null);
-    setReflectVersePopup(null);
-    if (reflectTabBarWasShown.current) setTabBarVisible(true, true);
-  }
-
-  function updateReflectAnswer(text: string) {
-    setReflectAnswers(prev => {
-      const next = [...prev];
-      next[reflectIndex] = text;
-      return next;
-    });
-  }
-
-  function saveCurrentReflection() {
-    const trimmedAnswers = reflectAnswers.map(answer => answer.trim());
-    if (!trimmedAnswers.some(Boolean) || reflectQuestions.length === 0) return;
-
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    saveReflection({
-      bookId,
-      bookName,
-      chapter,
-      chapterText: buildChapterPassageText(),
-      questions: reflectQuestions,
-      answers: trimmedAnswers,
-      translation,
-    });
-    closeReflectModal();
   }
 
   function closeAiModal() {
@@ -2305,7 +2064,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   function openVerseMore() {
     const sel = [...selectedVersesRef.current].sort((a, b) => a - b);
     if (sel.length === 0) return;
-    const textOf = (n: number) => verses.find(v => v.verse === n)?.text.trim() ?? '';
+    const textOf = (n: number) => { const v = verses.find(x => x.verse === n); return v ? cleanVerseText(v.text) : ''; };
     const join = (parts: string[]) => parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
     const start = sel[0];
     const end = sel[sel.length - 1];
@@ -2392,19 +2151,6 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   function onHeaderLayout(e: LayoutChangeEvent) {
     setHeaderH(e.nativeEvent.layout.height);
   }
-
-  const currentReflectQuestion = reflectQuestions[reflectIndex] ?? '';
-  const currentReflectAnswer = reflectAnswers[reflectIndex] ?? '';
-  const canSaveReflection = reflectAnswers.some(answer => answer.trim().length > 0);
-  // On the last question, the primary button asks the AI for its takeaway
-  // rather than advancing to another question.
-  const reflectAtFinalQuestion = reflectIndex === reflectQuestions.length - 1
-    && reflectQuestions.length >= REFLECTION_QUESTION_TARGET;
-  const reflectShowingTakeaway = reflectTakeaway !== null;
-  // Progress across the fixed arc: each question plus the closing takeaway.
-  const reflectProgress = reflectShowingTakeaway
-    ? 1
-    : (reflectIndex + 1) / (REFLECTION_QUESTION_TARGET + 1);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -2604,24 +2350,6 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
                 <Text style={[styles.navBtnLabel, { color: colors.accent }]}>Prev</Text>
               </Pressable>
 
-              {REFLECT_ENABLED && (
-                <View style={styles.navCenter}>
-                  <Pressable
-                    onPress={startReflection}
-                    style={({ pressed }) => [
-                      styles.navReflectBtn,
-                      {
-                        borderColor: colors.accent + '80',
-                        backgroundColor: 'transparent',
-                        opacity: pressed ? 0.62 : 1,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.navReflectText, { color: colors.accent }]}>Reflect</Text>
-                  </Pressable>
-                </View>
-              )}
-
               <Pressable
                 onPress={() => goChapter(1)}
                 disabled={!hasNextChapter}
@@ -2756,6 +2484,13 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
           >
             <Ionicons name="book-outline" size={21} color={colors.accent} />
             <Text style={[styles.popupActionLabel, { color: colors.text }]}>Explain</Text>
+          </Pressable>
+          <Pressable
+            onPress={chatAboutSelectedVerses}
+            style={({ pressed }) => [styles.popupAction, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Ionicons name="chatbubble-ellipses-outline" size={21} color={colors.accent} />
+            <Text style={[styles.popupActionLabel, { color: colors.text }]}>Chat</Text>
           </Pressable>
           <Pressable
             onPress={() => {
@@ -2896,7 +2631,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
         </View>
         {/* Guest-limit upsell host for the search sheet — search is a guest-
             limited AI feature, and the root-level instance can't present over
-            this Modal on iOS (same reason as the Explanation/Reflect sheets). */}
+            this Modal on iOS (same reason as the Explanation sheet). */}
         <AccountUpsellModal />
       </Modal>
 
@@ -2939,6 +2674,24 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
         source={aiRequest?.source}
         readerName={readerName}
         onChatUpdate={handleAiChatUpdate}
+      />
+
+      {/* ── Passage chat modal ── */}
+      <ExplanationSheet
+        mode="chat"
+        visible={chatVisible}
+        onClose={closeChatModal}
+        colors={colors}
+        kind="verse"
+        reference={chatRequest?.reference ?? ''}
+        preview={chatRequest?.preview ?? ''}
+        reading=""
+        saved={false}
+        onToggleSave={() => {}}
+        passageText={chatRequest?.passageText ?? ''}
+        translation={translation}
+        source={chatRequest?.source}
+        readerName={readerName}
       />
 
       {/* ── Book picker modal ── */}
@@ -3188,18 +2941,6 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
                 <Ionicons name="book-outline" size={19} color={colors.accent} />
                 <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Explain chapter</Text>
               </Pressable>
-              {REFLECT_ENABLED && (
-                <>
-                  <View style={[styles.moreMenuDivider, { backgroundColor: colors.tabBarBorder }]} />
-                  <Pressable
-                    onPress={startReflection}
-                    style={({ pressed }) => [styles.moreMenuItem, { opacity: pressed ? 0.6 : 1 }]}
-                  >
-                    <Ionicons name="heart-outline" size={17} color={colors.accent} />
-                    <Text style={[styles.moreMenuItemText, { color: colors.text }]}>Reflect</Text>
-                  </Pressable>
-                </>
-              )}
               <View style={[styles.moreMenuDivider, { backgroundColor: colors.tabBarBorder }]} />
               <Pressable
                 onPress={openCustomizeSheet}
@@ -3211,8 +2952,8 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
             </BlurView>
           </Pressable>
         </Pressable>
-        {/* Guest-limit upsell host for the more menu — Explain chapter/Reflect
-            guard before dismissing it, and the root-level instance can't
+        {/* Guest-limit upsell host for the more menu — Explain chapter
+            guards before dismissing it, and the root-level instance can't
             present over this Modal on iOS (same reason as the search sheet). */}
         <AccountUpsellModal />
       </Modal>
@@ -3330,263 +3071,6 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
           </ReAnimated.View>
           </View>
         </View>
-      </Modal>
-
-      {/* ── Reflection modal ── */}
-      <Modal
-        visible={reflectVisible}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={closeReflectModal}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={[styles.modalContainer, modalTopInset, { backgroundColor: colors.background }]}
-        >
-          <View style={[styles.modalHeader, { borderBottomColor: colors.tabBarBorder }]}>
-            <Pressable
-              onPress={closeReflectModal}
-              hitSlop={10}
-              style={({ pressed }) => [styles.pickerIconBtn, { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 }]}
-            >
-              <Ionicons name="close" size={22} color={colors.accent} />
-            </Pressable>
-            <Text style={[styles.modalTitle, { color: colors.text, fontFamily: 'SourceSerif4_600SemiBold', fontSize: 18 }]} numberOfLines={1}>Reflect</Text>
-            <Pressable
-              onPress={saveCurrentReflection}
-              disabled={!canSaveReflection || reflectLoading || reflectAdvancing || !!reflectError}
-              hitSlop={10}
-              style={({ pressed }) => [
-                styles.pickerIconBtn,
-                {
-                  backgroundColor: colors.accentSubtle,
-                  opacity: !canSaveReflection || reflectLoading || reflectAdvancing || !!reflectError ? 0.4 : pressed ? 0.6 : 1,
-                },
-              ]}
-            >
-              <Ionicons name="checkmark" size={24} color={colors.accent} />
-            </Pressable>
-          </View>
-
-          {!reflectLoading && !reflectError && reflectQuestions.length > 0 && (
-            <View style={[styles.reflectProgressTrack, { backgroundColor: colors.accentSubtle }]}>
-              <View
-                style={[
-                  styles.reflectProgressFill,
-                  { backgroundColor: colors.accent, width: `${reflectProgress * 100}%` },
-                ]}
-              />
-            </View>
-          )}
-
-          {reflectLoading ? (
-            <View style={styles.aiState}>
-              <SelahSpinner
-                size={34}
-                color={colors.accent}
-                fill
-                done={reflectDone}
-                onDone={() => {
-                  const question = pendingReflectQuestionRef.current;
-                  pendingReflectQuestionRef.current = '';
-                  if (question) {
-                    setReflectQuestions([question]);
-                    setReflectAnswers(['']);
-                  }
-                  setReflectLoading(false);
-                  setReflectDone(false);
-                }}
-              />
-              <Text style={[styles.aiStateText, { color: colors.textSecondary }]}>Preparing reflection...</Text>
-            </View>
-          ) : reflectError ? (
-            <View style={[styles.centered, { paddingHorizontal: 24 }]}>
-              <View style={[styles.aiErrorBox, { backgroundColor: colors.surface, borderColor: colors.tabBarBorder }]}>
-                <Ionicons name="alert-circle-outline" size={30} color={colors.textSecondary} />
-                <Text style={[styles.errorText, { color: colors.text }]}>{reflectError}</Text>
-                <Pressable
-                  onPress={startReflection}
-                  style={[styles.retryButton, { backgroundColor: colors.accentSubtle }]}
-                >
-                  <Text style={[styles.retryLabel, { color: colors.accent }]}>Try again</Text>
-                </Pressable>
-              </View>
-            </View>
-          ) : reflectShowingTakeaway ? (
-            <ScrollView
-              contentContainerStyle={[styles.reflectBody, { paddingBottom: insets.bottom + 28 }]}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-            >
-              <Text style={[styles.reflectReference, { color: colors.accent }]}>REFLECTION</Text>
-              <WrapText text={reflectTakeaway ?? ''} style={[styles.reflectTakeawayText, { color: colors.text }]} />
-
-              <View style={styles.reflectFooter}>
-                <Pressable
-                  onPress={reflectGoBack}
-                  style={({ pressed }) => [
-                    styles.reflectSecondaryButton,
-                    { borderColor: colors.accent + '55', opacity: pressed ? 0.65 : 1 },
-                  ]}
-                >
-                  <Ionicons name="chevron-back" size={16} color={colors.accent} />
-                  <Text style={[styles.reflectSecondaryText, { color: colors.accent }]}>Back</Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={saveCurrentReflection}
-                  style={({ pressed }) => [
-                    styles.reflectPrimaryButton,
-                    { backgroundColor: colors.accent, opacity: pressed ? 0.85 : 1 },
-                  ]}
-                >
-                  <Text style={[styles.reflectPrimaryText, { color: '#FFFFFF' }]}>Save reflection</Text>
-                  <Ionicons name="checkmark" size={16} color="#FFFFFF" />
-                </Pressable>
-              </View>
-            </ScrollView>
-          ) : (
-            <View style={[styles.noteModalBody, styles.keyboardClip]}>
-            <ReAnimated.View style={[styles.noteModalBody, reflectKeyboardLift]}>
-            <ReAnimated.ScrollView
-              ref={reflectScrollRef}
-              contentContainerStyle={[styles.reflectBody, { paddingBottom: insets.bottom + 28 }]}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              onLayout={onReflectViewportLayout}
-            >
-              {/* reflectBody flexGrows and centers, so the lift anchors on this
-                  wrapper — the real extent of the content. */}
-              <View onLayout={onReflectAnchorLayout}>
-              <Text style={[styles.reflectReference, { color: colors.accent }]}>
-                {bookName} {chapter} · {translation.toUpperCase()}
-              </Text>
-              <WrapText
-                segments={reflectQuestionSegments(currentReflectQuestion)}
-                style={[styles.reflectQuestion, { color: colors.text }]}
-              />
-
-              <TextInput
-                style={[
-                  styles.reflectInput,
-                  {
-                    color: colors.text,
-                    backgroundColor: colors.surface,
-                    borderColor: colors.tabBarBorder,
-                  },
-                ]}
-                placeholder="Write what comes to mind..."
-                placeholderTextColor={colors.textSecondary}
-                selectionColor={colors.accent}
-                value={currentReflectAnswer}
-                onChangeText={updateReflectAnswer}
-                maxLength={1200}
-                multiline
-                autoFocus
-                textAlignVertical="top"
-              />
-
-              {reflectStepError && (
-                <Text style={[styles.reflectStepError, { color: colors.accent }]}>{reflectStepError}</Text>
-              )}
-
-              <View style={styles.reflectFooter}>
-                <Pressable
-                  onPress={reflectGoBack}
-                  disabled={reflectIndex === 0}
-                  style={({ pressed }) => [
-                    styles.reflectSecondaryButton,
-                    {
-                      borderColor: colors.accent + '55',
-                      opacity: reflectIndex === 0 ? 0.35 : pressed ? 0.65 : 1,
-                    },
-                  ]}
-                >
-                  <Ionicons name="chevron-back" size={16} color={colors.accent} />
-                  <Text style={[styles.reflectSecondaryText, { color: colors.accent }]}>Back</Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={advanceReflection}
-                  disabled={!currentReflectAnswer.trim() || reflectAdvancing}
-                  style={({ pressed }) => [
-                    styles.reflectPrimaryButton,
-                    {
-                      backgroundColor: colors.accentSubtle,
-                      opacity: !currentReflectAnswer.trim() || reflectAdvancing ? 0.4 : pressed ? 0.6 : 1,
-                    },
-                  ]}
-                >
-                  {reflectAdvancing ? (
-                    <SelahSpinner size={20} color={colors.accent} />
-                  ) : (
-                    <>
-                      <Text style={[styles.reflectPrimaryText, { color: colors.accent }]}>
-                        {reflectAtFinalQuestion ? 'Reveal takeaway' : 'Next question'}
-                      </Text>
-                      <Ionicons
-                        name="chevron-forward"
-                        size={16}
-                        color={colors.accent}
-                      />
-                    </>
-                  )}
-                </Pressable>
-              </View>
-              </View>
-            </ReAnimated.ScrollView>
-            </ReAnimated.View>
-            </View>
-          )}
-
-          {/* Tapping a "verse 6" link in a question reveals the verse here. An
-              absolute overlay inside this modal (NOT a nested Modal — stacking
-              two iOS modals mid-transition freezes the app). */}
-          {reflectVersePopup && (
-            <Pressable
-              style={styles.versePopupScrim}
-              onPress={() => setReflectVersePopup(null)}
-            >
-              <Pressable
-                style={[styles.versePopupCard, { backgroundColor: colors.background, borderColor: colors.tabBarBorder }]}
-                onPress={() => {}}
-              >
-                <Text style={[styles.versePopupRef, { color: colors.accent }]}>
-                  {reflectVersePopup.label}
-                </Text>
-                <ScrollView
-                  style={styles.versePopupScroll}
-                  contentContainerStyle={{ paddingBottom: 4 }}
-                  showsVerticalScrollIndicator={false}
-                >
-                  {reflectVersePopup.lines.map(line => (
-                    <WrapText
-                      key={line.verse}
-                      style={[styles.versePopupText, { color: colors.text }]}
-                      segments={[
-                        { text: `${line.verse} `, style: [styles.versePopupVerseNum, { color: colors.accent }] },
-                        { text: line.text },
-                      ]}
-                    />
-                  ))}
-                </ScrollView>
-                <Pressable
-                  onPress={() => setReflectVersePopup(null)}
-                  style={({ pressed }) => [
-                    styles.versePopupClose,
-                    { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.6 : 1 },
-                  ]}
-                >
-                  <Text style={[styles.versePopupCloseText, { color: colors.accent }]}>Close</Text>
-                </Pressable>
-              </Pressable>
-            </Pressable>
-          )}
-        </KeyboardAvoidingView>
-        {/* Guest-limit upsell host for the Reflect sheet — same reason as the
-            ExplanationSheet's: a root-level Modal can't present over this one
-            on iOS, so the upsell must live inside it. */}
-        <AccountUpsellModal />
       </Modal>
 
       {/* ── Translation picker modal ── */}
@@ -3806,7 +3290,7 @@ const styles = StyleSheet.create({
   popupAction: {
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 16,
+    paddingHorizontal: 10,
     paddingVertical: 2,
   },
   popupActionLabel: {
@@ -4140,23 +3624,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '500',
   },
-  navCenter: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 70,
-  },
-  navReflectBtn: {
-    minHeight: 32,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  navReflectText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
 
   // ── Modal shared ──
   modalContainer: {
@@ -4203,145 +3670,6 @@ const styles = StyleSheet.create({
     padding: 24,
     alignItems: 'center',
     gap: 12,
-  },
-  // ── Reflection modal ──
-  reflectBody: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 26,
-  },
-  reflectProgressTrack: {
-    width: '100%',
-    height: 3,
-    overflow: 'hidden',
-  },
-  reflectProgressFill: {
-    height: '100%',
-  },
-  reflectReference: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.1,
-    textAlign: 'center',
-    textTransform: 'uppercase',
-    marginBottom: 14,
-  },
-  reflectQuestion: {
-    fontSize: 20,
-    lineHeight: 27,
-    textAlign: 'center',
-    fontFamily: 'SourceSerif4_400Regular',
-    marginBottom: 24,
-  },
-  // The tappable "verse 6" inside a reflection question.
-  reflectVerseLink: {
-    fontFamily: 'SourceSerif4_600SemiBold',
-    textDecorationLine: 'underline',
-  },
-  versePopupScrim: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(31, 24, 18, 0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 28,
-  },
-  versePopupCard: {
-    width: '100%',
-    maxWidth: 420,
-    maxHeight: '60%',
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 22,
-    paddingTop: 18,
-    paddingBottom: 16,
-  },
-  versePopupRef: {
-    fontSize: 12,
-    letterSpacing: 1.5,
-    fontFamily: 'SourceSerif4_600SemiBold',
-    textTransform: 'uppercase',
-    marginBottom: 12,
-  },
-  versePopupScroll: {
-    flexGrow: 0,
-  },
-  versePopupText: {
-    fontSize: 18,
-    lineHeight: 28,
-    fontFamily: 'SourceSerif4_400Regular',
-    marginBottom: 6,
-  },
-  versePopupVerseNum: {
-    fontSize: 12,
-    fontFamily: 'SourceSerif4_600SemiBold',
-  },
-  versePopupClose: {
-    alignSelf: 'flex-end',
-    marginTop: 14,
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-    borderRadius: 999,
-  },
-  versePopupCloseText: {
-    fontSize: 14,
-    fontFamily: 'SourceSerif4_600SemiBold',
-  },
-  reflectTakeawayText: {
-    fontSize: 20,
-    lineHeight: 31,
-    textAlign: 'center',
-    fontFamily: 'SourceSerif4_400Regular',
-  },
-  reflectInput: {
-    minHeight: 180,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 17,
-    lineHeight: 25,
-    fontFamily: 'SourceSerif4_400Regular',
-  },
-  reflectFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    marginTop: 20,
-  },
-  reflectSecondaryButton: {
-    minHeight: 46,
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-  },
-  reflectSecondaryText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  reflectPrimaryButton: {
-    minHeight: 46,
-    borderRadius: 999,
-    paddingHorizontal: 22,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  reflectPrimaryText: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  reflectStepError: {
-    fontSize: 13,
-    lineHeight: 18,
-    textAlign: 'center',
-    marginTop: 14,
   },
 
   // ── Book list in modal ──

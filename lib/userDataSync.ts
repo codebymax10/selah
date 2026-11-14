@@ -50,6 +50,8 @@ import {
   setOnboardingCompleted,
 } from '@/lib/localDataScope';
 import { prepareJourneySyncForScope } from '@/lib/journeySync';
+import { mergeSyncedRoadStops } from '@/lib/journey/roadStops';
+import { roadStopsFromRows, roadStopsToPush, type RoadStopRow } from '@/lib/journey/roadStopsMerge';
 
 type RemoteProfile = {
   id: string;
@@ -972,7 +974,32 @@ async function executePendingDelete(userId: string, deletion: PendingRemoteDelet
   }
 }
 
+// The road's quizzes and detours (lib/journey/roadStops.ts). Grow-only, so
+// pull → union into the device copy → send only what the server lacks. The
+// RPC unions on the server too, so two devices pushing at once can't drop
+// each other's stops. Runs beside the main pass so a failure here never stops
+// the library from syncing; it is raised once the main pass has committed,
+// which puts the whole pass on the normal backoff retry.
+async function syncRoadStops(userId: string) {
+  const rows = await checkedQuery(
+    'fetch road stops',
+    supabase.from('road_stops').select('stop_key, done_at, read_keys').eq('user_id', userId),
+  );
+  if (!isActiveLocalDataUser(userId)) return;
+  const remote = roadStopsFromRows((rows ?? []) as RoadStopRow[]);
+  const merged = await mergeSyncedRoadStops(remote);
+  if (!isActiveLocalDataUser(userId)) return;
+  const push = roadStopsToPush(merged, remote);
+  if (!push.length) return;
+  const { error } = await supabase.rpc('merge_road_stops', { p_stops: push });
+  if (error) throw new Error(`Road stops push failed: ${error.message}`);
+}
+
 async function syncUserDataInner(userId: string) {
+  const roadStopsPass = syncRoadStops(userId).then(
+    () => null,
+    (error: unknown) => (error instanceof Error ? error : new Error(String(error))),
+  );
   const [
     storedProfile,
     storedLibrary,
@@ -1165,6 +1192,8 @@ async function syncUserDataInner(userId: string) {
     ),
   ]);
 
+  const roadStopsError = await roadStopsPass;
+  if (roadStopsError) throw roadStopsError;
   return !await hasPendingSyncWork(userId);
 }
 

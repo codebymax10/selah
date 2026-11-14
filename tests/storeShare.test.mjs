@@ -57,3 +57,18 @@ test('adds a validated store URL to the share payload', () => {
     url: ANDROID_STORE_URL,
   });
 });
+
+test('ships with the live store listings when no env override is set', () => {
+  assert.equal(
+    getStoreShareUrl('ios'),
+    'https://apps.apple.com/app/selah-bible-app-for-beginners/id6782827758',
+  );
+  assert.equal(getStoreShareUrl('android'), ANDROID_STORE_URL);
+});
+
+test('on iOS the link travels once, as the url item, not repeated in the text', () => {
+  assert.deepEqual(getStoreSharePayload('ios', { ios: IOS_STORE_URL }), {
+    message: 'Selah — a quiet place to read and return to Scripture.',
+    url: IOS_STORE_URL,
+  });
+});

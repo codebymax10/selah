@@ -138,7 +138,9 @@ export function profileForAi(profile: OnboardingProfile) {
     name: profile.name ? profile.name.slice(0, 50) : profile.name,
     reason: profile.reason,
     experience: profile.experience,
-    needs: profile.needs,
+    // The AI server only knows the older need values until it is redeployed;
+    // 'consistency' (Nov 2026) goes as its nearest one.
+    needs: [...new Set(profile.needs.map(n => (n === 'consistency' ? 'reading_path' : n)))],
     customReason: profile.customReason,
     customNeed: profile.customNeed,
   };

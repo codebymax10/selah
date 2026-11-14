@@ -11,6 +11,8 @@ import type { NotificationValueMoment } from '@/lib/notifications/primePromptEli
 // ceiling; no verse-level references. To add an event, add it here so its
 // properties pass this rule at one review point.
 
+export type JourneyDaySource = 'path' | 'home_card' | 'notification' | 'widget' | 'picker' | 'other';
+
 type EventProps = {
   // Activation + conversion
   onboarding_step_viewed: { step: string; step_index: number };
@@ -35,7 +37,7 @@ type EventProps = {
   // Bible reader AI
   explain_opened: { kind: string; translation: string };
   explain_saved: { kind: string; translation: string };
-  reflect_started: { translation: string };
+  passage_chat_opened: { translation: string };
 
   // Reading + library. chapter_read = the chapter stayed open ≥30s with the
   // reader focused — "actually read", not a bounce. Deliberately no book or
@@ -48,8 +50,10 @@ type EventProps = {
   appearance_changed: { appearance: 'light' | 'dark' | 'system' };
 
   // Notifications
-  notification_prime_shown: { moment: NotificationValueMoment };
-  notification_optin: { granted: boolean; source: 'pre_prime' | 'account' };
+  notification_prime_shown: { moment: NotificationValueMoment; reask?: boolean };
+  notification_optin: { granted: boolean; source: 'pre_prime' | 'account' | 'read_later' };
+  // "No time now? Remind me tonight" under Day 1 on Home.
+  read_later_set: { when: 'tonight' | 'tomorrow'; granted: boolean };
   notification_opened: { kind: string };
 
   // iOS widgets. `widget` is the widget kind tapped (verse, journey, ring, cross,
@@ -73,9 +77,68 @@ type EventProps = {
   custom_journey_generated: { day_count: number };
   /** The reader tapped Begin on a custom plan — the custom twin of journey_started. */
   custom_journey_started: { day_count: number };
-  journey_day_completed: { day_index: number; day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };
+  /**
+   * A journey day was opened. source = how the reader got there: the reading
+   * path on Home, the short-plan card on Home, a notification, a widget, the
+   * day picker inside the day screen, or anywhere else. completed = the day
+   * was already done (a re-read).
+   */
+  journey_day_opened: {
+    day_index: number;
+    day_count: number;
+    journey_type: 'starter' | 'custom';
+    starter_key: string | null;
+    source: JourneyDaySource;
+    completed: boolean;
+  };
+  /** The day's READ row was tapped, opening the chapter in the reader. extra = one of the day's extra readings, not its own chapter. */
+  journey_chapter_opened: { day_index: number; starter_key: string | null; extra: boolean };
+  /**
+   * seconds_on_day = time from opening this day to completing it (capped at
+   * 3600). chapter_read = its own chapter was ticked Done in the reader first,
+   * so a completion without reading shows up.
+   */
+  journey_day_completed: {
+    day_index: number;
+    day_count: number;
+    journey_type: 'starter' | 'custom';
+    starter_key: string | null;
+    seconds_on_day: number;
+    chapter_read: boolean;
+  };
   journey_passage_read: { day_index: number; extra: boolean };
-  journey_completed: { day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null };
+  /**
+   * A journey set aside before it was finished: 'left' = Leave this journey
+   * (its progress goes), 'paused' = the reader switched to another journey and
+   * this one waits to be resumed.
+   */
+  journey_left: {
+    day_count: number;
+    days_done: number;
+    journey_type: 'starter' | 'custom';
+    starter_key: string | null;
+    reason: 'left' | 'paused';
+  };
+  /** A paused journey came back as the active one, with its progress. */
+  journey_resumed: {
+    day_count: number;
+    days_done: number;
+    journey_type: 'starter' | 'custom';
+    starter_key: string | null;
+  };
+  /** A stop on the reading path was tapped (its card opened). */
+  road_stop_tapped: { kind: 'chapter' | 'quiz' | 'detour' | 'milestone'; state: 'done' | 'current' | 'locked' | 'open' };
+  /** Reading-path special stops. stop_key is the road stop, e.g. 'mark:2:quiz' (book + chapter only). */
+  road_detour_opened: { stop_key: string; completed: boolean };
+  road_detour_completed: { stop_key: string };
+  road_quiz_started: { stop_key: string };
+  /** One quiz card answered. Quizzes never fail; this shows which cards are too hard. */
+  road_quiz_answered: { stop_key: string; card_index: number; correct: boolean };
+  road_quiz_completed: { stop_key: string; replay: boolean };
+  /** Closed before the end; card_index is the card on screen (0 = intro). */
+  road_quiz_left: { stop_key: string; card_index: number };
+  /** days_taken = calendar days from starting the journey to finishing it. */
+  journey_completed: { day_count: number; journey_type: 'starter' | 'custom'; starter_key: string | null; days_taken: number };
   /** Reader pushed past the "sealed for today" rest state into the next day. */
   journey_read_ahead: { day_index: number; day_count: number };
   /** We asked the OS for the rate-app sheet (it may silently decline to show). */
@@ -113,6 +176,14 @@ type PersonProps = {
   translation: string;
   /** Comma-joined kinds of the iOS widgets currently installed, or 'none'. */
   widget_kinds: string;
+  /** The active journey: its starter key ('book-mark'), 'custom', or 'none'. */
+  journey_key: string;
+  /** Days completed on the active journey. */
+  journey_days_done: number;
+  /** Journeys finished, all time. */
+  journeys_finished: number;
+  /** Reading-path quizzes and detours finished, all time. */
+  road_stops_done: number;
 };
 
 export function setPersonProperties(props: Partial<PersonProps>): void {

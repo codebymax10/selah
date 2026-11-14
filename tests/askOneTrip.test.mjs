@@ -81,7 +81,7 @@ test('one-trip Ask resolves the found verses and builds the same answer step', a
     },
   ]);
   assert.equal(step.operation.operation, 'bible_ask');
-  assert.equal(step.operation.model, 'google/gemini-3.5-flash');
+  assert.equal(step.operation.model, 'anthropic/claude-sonnet-5.5');
   const prompt = step.operation.messages.map(message => message.content).join('\n');
   assert.match(prompt, /Passage ID: P1\nSelected verse: 1 Peter 5:7/);
   assert.match(prompt, /Passage ID: P2\nSelected verse: Philippians 4:6/);

@@ -3,7 +3,8 @@ import { useJourneyPosition } from '@/lib/useJourneyPosition';
 import { useAuth } from '@/lib/AuthContext';
 import { useNotificationPrime } from '@/lib/notifications/NotificationPrimeProvider';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { track } from '@/lib/analytics';
+import { setPersonProperties, track } from '@/lib/analytics';
+import { takeDayOpenSource } from '@/lib/journey/dayOpenSource';
 import { Colors } from '@/constants/Colors';
 import {
   BackHandler,
@@ -28,12 +29,16 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { ChapterUnavailableError, PassageUnavailableError, fetchPassageVerses, getCachedPassageVerses, prefetchChapters } from '@/lib/bibleApi';
 import { explainBiblePassage } from '@/lib/bibleExplain';
-import { maybeAskForReview } from '@/lib/reviewPrompt';
+import { queueReviewAsk } from '@/lib/reviewPrompt';
+import { useStreakDetails } from '@/lib/useStreak';
+import { streakAfterReadingToday } from '@/lib/streak';
+import { quizAfterDay, sealMoment } from '@/lib/journey/sealMoment';
 import { saveDayExplanationDetached, useJourney } from '@/lib/useJourney';
 import { captureLocalDataOwner } from '@/lib/localDataScope';
 import { claimNavigation } from '@/lib/navigationGuard';
@@ -43,6 +48,12 @@ import { dayReference, passageReadKey, type Journey, type JourneyDay, type Journ
 import { consumeJourneyReadingResult, setJourneyReading } from '@/lib/journeyReading';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { GuestLimitError, type ScriptureSourcePayload } from '@/lib/openRouterProxy';
+import BookDayReading from '@/components/journey/BookDayReading';
+import { bookFinishedLine, isBookJourney } from '@/constants/StarterJourneys';
+import { DETOURS } from '@/constants/bookJourneys/detours';
+import type { DetourContent } from '@/constants/bookJourneys/specials';
+import { readRoadStops, useRoadStops, type RoadStops } from '@/lib/journey/roadStops';
+import { useRoadStopActions } from '@/lib/journey/useRoadStopActions';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // By Lamplight.
@@ -72,6 +83,33 @@ function completedLabel(completedAt?: number): string {
   return `COMPLETED · ${when
     .toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
     .toUpperCase()}`;
+}
+
+// A detour from the reading path (/journey/detour?key=mark:4:detour) opens on
+// this same screen as a book day: its intro, its READ rows (Jonah 1, Jonah 2),
+// its wrap-up. Only where it is kept differs: its ticks and its Done live in
+// the road-stops store, never on the journey, so it never costs a reading day.
+function detourAsDay(detour: DetourContent, stops: RoadStops): JourneyDay {
+  const [first, ...rest] = detour.passages;
+  const marksFor = (chapter: number) =>
+    detour.marks.filter(m => m.chapter === chapter).map(({ verse, phrase, note }) => ({ verse, phrase, note }));
+  return {
+    index: 0,
+    theme: detour.title,
+    bookId: first.bookId,
+    bookName: first.bookName,
+    chapter: first.chapter,
+    verseStart: first.verseStart,
+    verseEnd: first.verseEnd,
+    completed: stops.done[detour.key] != null,
+    completedAt: stops.done[detour.key],
+    hook: detour.hook,
+    intro: detour.intro,
+    explanation: detour.explanation,
+    marks: marksFor(first.chapter),
+    readings: rest.map(r => ({ ...r, marks: marksFor(r.chapter) })),
+    readDone: stops.read[detour.key] ?? [],
+  };
 }
 
 // The day index: every day is a serif numeral you can read and tap. The current
@@ -164,6 +202,17 @@ const palette: Record<'light' | 'dark', Pal> = {
 
 type Verse = { verse: number; text: string };
 
+// The day picker's rows as [from, to) index pairs: one row for a short plan,
+// rows of PICKER_ROW for a long one (a book read a chapter a day).
+const PICKER_ONE_ROW_MAX = 10;
+const PICKER_ROW = 8;
+function pickerRows(count: number): [number, number][] {
+  if (count <= PICKER_ONE_ROW_MAX) return [[0, count]];
+  const rows: [number, number][] = [];
+  for (let from = 0; from < count; from += PICKER_ROW) rows.push([from, Math.min(count, from + PICKER_ROW)]);
+  return rows;
+}
+
 // Line-1 room for the overlaid drop cap comes from real Newsreader glyph metrics
 // (lib/dropCapReserve) — NOT from a runtime onLayout measurement, which on this
 // RN New-Arch build mis-measures custom-font text and made the cap jump around
@@ -181,7 +230,12 @@ export default function JourneyDayScreen() {
     else router.replace('/(tabs)');
   }
   const triggerNotificationPrime = useNotificationPrime();
-  const params = useLocalSearchParams<{ day: string }>();
+  const params = useLocalSearchParams<{ day: string; key?: string }>();
+  const detourKey = params.day === 'detour' && params.key ? params.key : null;
+  const detour = detourKey ? DETOURS[detourKey] ?? null : null;
+  const { stops: roadStops } = useRoadStops();
+  const streak = useStreakDetails();
+  const { markDone: markStopDone, markPassageRead: markStopPassageRead } = useRoadStopActions();
   // The day thread switches days IN PLACE — the content updates on this same
   // page rather than pushing a new screen. The route param only decides which
   // day we open on.
@@ -202,8 +256,47 @@ export default function JourneyDayScreen() {
   const [translation] = useTranslation();
 
   const journey = sealedJourney ?? active;
-  const day: JourneyDay | undefined = journey?.days[dayIndex];
+  const detourDay = useMemo(() => (detour ? detourAsDay(detour, roadStops) : null), [detour, roadStops]);
+  const day: JourneyDay | undefined = detourKey ? detourDay ?? undefined : journey?.days[dayIndex];
+  // A book journey (one chapter a day, in order) sets the chapter on the page
+  // between the guide's intro and wrap-up; topical plans keep the devotional +
+  // passage rows below. A detour reads like a book day.
+  const bookDay = detourKey != null || isBookJourney(journey);
   const isFirstReadingDay = firstReading?.phase === 'reading' && firstReading.journeyId === journey?.id && dayIndex === 0;
+
+  // Analytics: one "opened" per day shown, and the clock for seconds_on_day.
+  // The source is 'picker' when the day picker switched days in place, else
+  // the hand-off the navigating screen noted (dayOpenSource.ts).
+  const pickerOpen = useRef(false);
+  const openedAt = useRef(Date.now());
+  const lastOpened = useRef<string | null>(null);
+  useEffect(() => {
+    if (detourKey) {
+      if (lastOpened.current === detourKey || !detour) return;
+      lastOpened.current = detourKey;
+      // From the saved copy: the hook state can still be empty on a cold open.
+      void readRoadStops()
+        .then(saved => track('road_detour_opened', { stop_key: detourKey, completed: !!saved.done[detourKey] }))
+        .catch(() => {});
+      return;
+    }
+    if (!journey || !day) return;
+    const openKey = `${journey.id}:${dayIndex}`;
+    if (lastOpened.current === openKey) return;
+    lastOpened.current = openKey;
+    openedAt.current = Date.now();
+    track('journey_day_opened', {
+      day_index: dayIndex,
+      day_count: journey.days.length,
+      journey_type: journey.starterKey ? 'starter' : 'custom',
+      starter_key: journey.starterKey ?? null,
+      source: pickerOpen.current ? 'picker' : takeDayOpenSource(),
+      completed: day.completed,
+    });
+    pickerOpen.current = false;
+    // Only the ids decide a new open; the journey object changes on every save.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [journey?.id, dayIndex, detourKey, !!day]);
   useEffect(() => {
     if (!authHandoff || journeyLoading) return;
     let second: number | undefined;
@@ -304,10 +397,14 @@ export default function JourneyDayScreen() {
       if (Platform.OS === 'ios') NativeTabBar.setVisible(false, true);
       // Back from the reader with a finished passage: tick its row.
       const result = consumeJourneyReadingResult();
+      if (result && detourKey && result.journeyId === `detour:${detourKey}`) {
+        void markStopPassageRead(detourKey, result.passageKey).catch(() => {});
+        return;
+      }
       if (result && result.journeyId === journey?.id && result.dayIndex === dayIndex && markDayPassageRead(result)) {
         track('journey_passage_read', { day_index: dayIndex, extra: !!day && result.passageKey !== passageReadKey(day) });
       }
-    }, [day, journey?.id, dayIndex, markDayPassageRead]),
+    }, [day, journey?.id, dayIndex, markDayPassageRead, detourKey, markStopPassageRead]),
   );
 
   // The page settles in: a gentle one-pass rise. Replays per day so moving along
@@ -358,6 +455,12 @@ export default function JourneyDayScreen() {
   // satisfaction, no chrome. The hand-off to what's next lives on Home (the
   // journey card suggests the next plan once no journey is active).
   const [completingJourney, setCompletingJourney] = useState(false);
+  // The seal's reward line: the streak ticking up by one (from → to) and, on
+  // a near goal, a small milestone beneath it.
+  const [sealReward, setSealReward] = useState<{ from: number; to: number; milestone: string | null } | null>(null);
+  const [streakShown, setStreakShown] = useState(0);
+  const streakBumpV = useSharedValue(1);
+  const streakBumpStyle = useAnimatedStyle(() => ({ transform: [{ scale: streakBumpV.value }] }));
   const scrimStyle = useAnimatedStyle(() => ({ opacity: scrimV.value }));
   const glowStyle = useAnimatedStyle(() => ({ opacity: 0.2 + glowV.value * 0.7, transform: [{ scale: 0.5 + glowV.value * 0.8 }] }));
   const sealStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, sealV.value * 2.4), transform: [{ scale: sealV.value }] }));
@@ -510,12 +613,16 @@ export default function JourneyDayScreen() {
   }, [passageText, day, explaining, explainError, runExplain]);
 
   const mainRef = useRef<ScrollView>(null);
-  const readingPosition = useJourneyPosition(journey ? `${journey.id}:day:${dayIndex}` : null, mainRef);
+  const readingPosition = useJourneyPosition(
+    detourKey ? `detour:${detourKey}` : journey ? `${journey.id}:day:${dayIndex}` : null,
+    mainRef,
+  );
   function goToDay(i: number) {
     closeDayMenu();
     if (i === dayIndex) return;
     Haptics.selectionAsync();
     // The position hook restores this day, or starts it at the top.
+    pickerOpen.current = true;
     setDayIndex(i);
   }
 
@@ -559,26 +666,69 @@ export default function JourneyDayScreen() {
   // day stays mounted and the return is a plain pop — never a replace to the
   // `(tabs)` route, which rebuilt the tab navigator and re-mounted the day.
   function openInReader(passage: JourneyReading) {
-    if (!journey || !claimNavigation()) return;
+    if ((!journey && !detourKey) || !claimNavigation()) return;
     Haptics.selectionAsync();
-    setJourneyReading({ journeyId: journey.id, dayIndex, passage });
+    setJourneyReading(detourKey
+      ? { journeyId: `detour:${detourKey}`, dayIndex: 0, passage }
+      : { journeyId: journey!.id, dayIndex, passage });
+    if (!detourKey && day) {
+      track('journey_chapter_opened', {
+        day_index: dayIndex,
+        starter_key: journey!.starterKey ?? null,
+        extra: passageReadKey(passage) !== passageReadKey(day),
+      });
+    }
     router.push('/journey/read');
   }
 
   // The day's passages, in READ-row order: its own first, then the readings.
   const dayPassages: JourneyReading[] = day
     ? [
-        { bookId: day.bookId, bookName: day.bookName, chapter: day.chapter, verseStart: day.verseStart, verseEnd: day.verseEnd, note: 'Today’s passage', ...(day.marks ? { marks: day.marks } : {}) },
+        { bookId: day.bookId, bookName: day.bookName, chapter: day.chapter, verseStart: day.verseStart, verseEnd: day.verseEnd, ...(detourKey ? {} : { note: bookDay ? 'Read the chapter' : 'Today’s passage' }), ...(day.marks ? { marks: day.marks } : {}) },
         ...(day.readings ?? []),
       ]
     : [];
   const readDone = day?.readDone ?? [];
 
+  // One READ row: a ring that fills gilt once read, the reference, its note.
+  // Opens the passage in the Bible reader; Done there ticks it.
+  function renderPassageRow(passage: JourneyReading, last: boolean) {
+    const key = passageReadKey(passage);
+    const done = readDone.includes(key);
+    return (
+      <Pressable
+        key={key}
+        onPress={() => openInReader(passage)}
+        style={({ pressed }) => [
+          styles.passageRow,
+          !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: p.giltLine },
+          { opacity: pressed ? 0.6 : 1 },
+        ]}
+      >
+        <View
+          style={[
+            styles.readRing,
+            { borderColor: done ? p.gilt : p.giltSoft, backgroundColor: done ? p.gilt : 'transparent' },
+          ]}
+        >
+          {done ? <Feather name="check" size={11} color={p.bgFlat} /> : null}
+        </View>
+        <View style={styles.passageMeta}>
+          <Text style={[styles.passageRef, { color: p.bone }]}>{dayReference(passage)}</Text>
+          {passage.note ? (
+            <WrapText text={passage.note} style={[styles.passageNote, { color: p.bone3 }]} />
+          ) : null}
+        </View>
+        <Ionicons name="chevron-forward" size={16} color={p.bone4} />
+      </Pressable>
+    );
+  }
+
   function startDifferentJourney() {
     Haptics.selectionAsync();
     Alert.alert(
       'Start a different journey?',
-      "You can pick a new path or shape your own. We'll confirm before replacing this one.",
+      'You can pick another plan or shape your own. This one is paused, not lost: pick it again to carry on where you left off.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Choose new', onPress: () => router.push('/journey/new') },
@@ -586,7 +736,33 @@ export default function JourneyDayScreen() {
     );
   }
 
+  // A detour's Done: kept in the road-stops store, then the same seal, then
+  // back to the path it was opened from.
+  function completeDetour() {
+    if (!day || !detourKey || completing) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (day.completed) {
+      leaveReading();
+      return;
+    }
+    setCompleting(true);
+    void markStopDone(detourKey).catch(() => {});
+    track('road_detour_completed', { stop_key: detourKey });
+    scrimV.value = withTiming(1, { duration: 240, easing: EASE });
+    glowV.value = withTiming(1, { duration: 760, easing: Easing.out(Easing.cubic) });
+    sealV.value = withDelay(90, withSpring(1, { damping: 11, stiffness: 150, mass: 0.55 }));
+    ring1V.value = withDelay(200, withTiming(1, { duration: 900, easing: Easing.out(Easing.cubic) }));
+    ring2V.value = withDelay(360, withTiming(1, { duration: 1050, easing: Easing.out(Easing.cubic) }));
+    sealTextV.value = withDelay(340, withTiming(1, { duration: 460, easing: EASE }));
+    sealTimers.current.push(setTimeout(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid), 130));
+    sealTimers.current.push(setTimeout(() => router.dismissTo('/(tabs)'), 1600));
+  }
+
   function complete() {
+    if (detourKey) {
+      completeDetour();
+      return;
+    }
     if (!day || !journey || completing) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     // Already sealed — slip back without a second celebration.
@@ -611,11 +787,37 @@ export default function JourneyDayScreen() {
       journey_type: (journey.starterKey ? 'starter' : 'custom') as 'starter' | 'custom',
       starter_key: journey.starterKey ?? null,
     };
-    track('journey_day_completed', { day_index: dayIndex, ...journeyProps });
+    track('journey_day_completed', {
+      day_index: dayIndex,
+      ...journeyProps,
+      seconds_on_day: Math.min(3600, Math.round((Date.now() - openedAt.current) / 1000)),
+      chapter_read: (day.readDone ?? []).includes(passageReadKey(day)),
+    });
     if (graduates) {
-      track('journey_completed', journeyProps);
+      track('journey_completed', {
+        ...journeyProps,
+        days_taken: Math.max(1, Math.ceil((Date.now() - journey.createdAt) / 86_400_000)),
+      });
     }
+    const daysDone = journey.days.filter(d => d.completed || d.index === dayIndex).length;
+    setPersonProperties(graduates
+      ? { journey_key: 'none', journey_days_done: 0, journeys_finished: history.length + 1 }
+      : { journey_key: journey.starterKey ?? 'custom', journey_days_done: daysDone, journeys_finished: history.length });
     setCompletingJourney(graduates);
+    const streakFrom = streak.current;
+    const streakTo = streakAfterReadingToday(streak.readDays, streak.today);
+    const moment = sealMoment({ journey, dayIndex, graduates, streakFrom, streakTo });
+    const quizNext = graduates ? null : quizAfterDay(journey, dayIndex, roadStops.done);
+    setSealReward({ from: streakFrom, to: streakTo, milestone: moment.milestone });
+    setStreakShown(streakFrom);
+    if (streakTo > streakFrom) {
+      // The number turns over once the seal has landed, with a small bump.
+      sealTimers.current.push(setTimeout(() => {
+        setStreakShown(streakTo);
+        streakBumpV.value = withSequence(withTiming(1.28, { duration: 160, easing: EASE }), withSpring(1, { damping: 9, stiffness: 180 }));
+        Haptics.selectionAsync();
+      }, 820));
+    }
     // Persist FIRST, ceremony second: leaving early, an app kill, or a crash
     // during the seal may skip the celebration but never the save. The frozen
     // copy set here is what this screen renders from while `active` updates
@@ -638,20 +840,25 @@ export default function JourneyDayScreen() {
     );
     sealTimers.current.push(
       setTimeout(() => {
-        // Rate-app ask rides the seal's afterglow: fire-and-forget as we leave,
-        // so the sheet (if the gates and the OS allow it) lands over Home, never
-        // over the ceremony. `journey` predates this seal — count today's day in.
-        maybeAskForReview({
-          active: {
-            days: journey.days.map(d =>
-              d.index === dayIndex ? { ...d, completed: true } : d,
-            ),
-          },
-          history,
-        });
+        // The rate-app ask is spent only on a peak (a week in, a part or book
+        // finished, a streak landmark) and waits for Home, so it never lands
+        // over the ceremony or the quiz. `journey` predates this seal — count
+        // today's day in.
+        if (moment.peak) {
+          queueReviewAsk({
+            active: {
+              days: journey.days.map(d =>
+                d.index === dayIndex ? { ...d, completed: true } : d,
+              ),
+            },
+            history,
+          });
+        }
         triggerNotificationPrime('journey_day_completed');
-        router.dismissTo('/(tabs)');
-      }, graduates ? 2600 : 1600),
+        // A quiz right after its chapter is the day's reward (Day 1 included).
+        if (quizNext) router.replace({ pathname: '/journey/quiz', params: { key: quizNext } });
+        else router.dismissTo('/(tabs)');
+      }, graduates ? 2600 : moment.milestone ? 2600 : 2200),
     );
   }
 
@@ -659,7 +866,7 @@ export default function JourneyDayScreen() {
     <LinearGradient colors={p.bg} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFillObject} />
   );
 
-  if (journeyLoading && !journey) {
+  if (journeyLoading && !journey && !detourKey) {
     return (
       <View style={[styles.root, styles.center, { backgroundColor: p.bgFlat }]}>
         <StatusBar style={p.statusBar} />
@@ -669,7 +876,7 @@ export default function JourneyDayScreen() {
     );
   }
 
-  if (!journey || !day) {
+  if ((!journey && !detourKey) || !day) {
     return (
       <View style={[styles.root, styles.center, { backgroundColor: p.bgFlat }]}>
         <StatusBar style={p.statusBar} />
@@ -701,30 +908,46 @@ export default function JourneyDayScreen() {
             <Feather name="chevron-left" size={25} color={p.gilt} />
           </Pressable>
 
-          <Pressable
-            onPress={toggleDayMenu}
-            hitSlop={10}
-            style={({ pressed }) => [
-              styles.dayButton,
-              { borderColor: p.giltSoft, backgroundColor: p.field, opacity: pressed ? 0.62 : 1 },
-            ]}
-          >
-            <Text style={[styles.dayButtonText, { color: p.gilt }]}>
-              {`DAY ${dayIndex + 1} OF ${journey.days.length}`}
-            </Text>
-            {day.completed && <Feather name="check" size={12} color={p.gilt} />}
-            <Animated.View style={dayChevronStyle}>
-              <Feather name="chevron-down" size={13} color={p.gilt} />
-            </Animated.View>
-          </Pressable>
+          {/* A book day just names the day: the reading path is how a reader
+              moves between days and changes journey, so there's no picker and
+              no menu here. Short plans have no path and keep both. */}
+          {bookDay ? (
+            <View style={[styles.dayButton, { borderColor: p.giltSoft, backgroundColor: p.field }]}>
+              <Text style={[styles.dayButtonText, { color: p.gilt }]}>
+                {detourKey ? 'DETOUR' : `DAY ${dayIndex + 1} OF ${journey!.days.length}`}
+              </Text>
+              {day.completed && <Feather name="check" size={12} color={p.gilt} />}
+            </View>
+          ) : (
+            <Pressable
+              onPress={toggleDayMenu}
+              hitSlop={10}
+              style={({ pressed }) => [
+                styles.dayButton,
+                { borderColor: p.giltSoft, backgroundColor: p.field, opacity: pressed ? 0.62 : 1 },
+              ]}
+            >
+              <Text style={[styles.dayButtonText, { color: p.gilt }]}>
+                {`DAY ${dayIndex + 1} OF ${journey!.days.length}`}
+              </Text>
+              {day.completed && <Feather name="check" size={12} color={p.gilt} />}
+              <Animated.View style={dayChevronStyle}>
+                <Feather name="chevron-down" size={13} color={p.gilt} />
+              </Animated.View>
+            </Pressable>
+          )}
 
-          <Pressable
-            onPress={startDifferentJourney}
-            hitSlop={14}
-            style={({ pressed }) => [styles.chromeBtn, styles.chromeBtnEnd, { opacity: pressed ? 0.4 : 1 }]}
-          >
-            <Feather name="more-horizontal" size={20} color={p.gilt} />
-          </Pressable>
+          {bookDay ? (
+            <View style={[styles.chromeBtn, styles.chromeBtnEnd]} />
+          ) : (
+            <Pressable
+              onPress={startDifferentJourney}
+              hitSlop={14}
+              style={({ pressed }) => [styles.chromeBtn, styles.chromeBtnEnd, { opacity: pressed ? 0.4 : 1 }]}
+            >
+              <Feather name="more-horizontal" size={20} color={p.gilt} />
+            </Pressable>
+          )}
         </View>
       </View>
 
@@ -744,6 +967,18 @@ export default function JourneyDayScreen() {
           {/* ── The lit opening ── */}
           <WrapText text={day.theme} style={[styles.theme, { color: p.bone }]} />
 
+          {bookDay ? (
+            <BookDayReading day={day} p={p}>
+              {/* The chapter itself: opens in the Bible reader with the guide's
+                  marks on it, and Done there ticks it. */}
+              <DaySection p={p} label={detourKey ? (dayPassages.length > 1 ? 'THE PASSAGES' : 'THE PASSAGE') : 'TODAY’S CHAPTER'}>
+                <View style={styles.passageList}>
+                  {dayPassages.map((passage, i) => renderPassageRow(passage, i === dayPassages.length - 1))}
+                </View>
+              </DaySection>
+            </BookDayReading>
+          ) : (
+          <>
           {/* ── The devotional comes first, followed by its Scripture readings. ── */}
           <View style={styles.chapter}>
             <ExplanationBlock
@@ -769,40 +1004,11 @@ export default function JourneyDayScreen() {
               Done there ticks its row — by the reader's own hand, never by scrolling. ── */}
           <DaySection p={p} label="THE PASSAGES">
             <View style={styles.passageList}>
-              {dayPassages.map((passage, i) => {
-                const key = passageReadKey(passage);
-                const done = readDone.includes(key);
-                const last = i === dayPassages.length - 1;
-                return (
-                  <Pressable
-                    key={key}
-                    onPress={() => openInReader(passage)}
-                    style={({ pressed }) => [
-                      styles.passageRow,
-                      !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: p.giltLine },
-                      { opacity: pressed ? 0.6 : 1 },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.readRing,
-                        { borderColor: done ? p.gilt : p.giltSoft, backgroundColor: done ? p.gilt : 'transparent' },
-                      ]}
-                    >
-                      {done ? <Feather name="check" size={11} color={p.bgFlat} /> : null}
-                    </View>
-                    <View style={styles.passageMeta}>
-                      <Text style={[styles.passageRef, { color: p.bone }]}>{dayReference(passage)}</Text>
-                      {passage.note ? (
-                        <WrapText text={passage.note} style={[styles.passageNote, { color: p.bone3 }]} />
-                      ) : null}
-                    </View>
-                    <Ionicons name="chevron-forward" size={16} color={p.bone4} />
-                  </Pressable>
-                );
-              })}
+              {dayPassages.map((passage, i) => renderPassageRow(passage, i === dayPassages.length - 1))}
             </View>
           </DaySection>
+          </>
+          )}
 
           {/* ── Close the day: a gilt-hairline pill echoing the day index. ── */}
           <Pressable
@@ -815,7 +1021,9 @@ export default function JourneyDayScreen() {
           >
             <Ionicons name="checkmark" size={15} color={p.gilt} />
             <Text style={[styles.completeText, { color: p.gilt }]}>
-              {day.completed ? completedLabel(day.completedAt) : isFirstReadingDay ? 'FINISH TODAY' : 'MARK DAY COMPLETE'}
+              {day.completed
+                ? completedLabel(day.completedAt)
+                : detourKey ? 'BACK TO THE ROAD' : isFirstReadingDay ? 'FINISH TODAY' : 'MARK DAY COMPLETE'}
             </Text>
           </Pressable>
         </Animated.View>
@@ -827,6 +1035,7 @@ export default function JourneyDayScreen() {
           with a bold node, sealed days keep a small filled node, unfinished
           days sit faint and open — by true completion, not position, so a
           read-ahead day shows sealed and skipped days stay open. */}
+      {journey && !detourKey ? (<>
       <Animated.View
         pointerEvents={dayMenuOpen ? 'auto' : 'none'}
         style={[styles.menuBackdrop, menuBackdropStyle]}
@@ -842,41 +1051,67 @@ export default function JourneyDayScreen() {
         ]}
       >
         <WrapText text={journey.title} style={[styles.menuTitle, { color: p.bone }]} maxLines={2} />
-        <View style={styles.daysRow}>
-          <View style={[styles.measureRule, { backgroundColor: p.giltLine }]} pointerEvents="none" />
-          {journey.days.map((d, i) => {
-            const isCurrent = i === dayIndex;
-            const sealed = d.completed;
-            return (
-              <Pressable key={d.index} onPress={() => goToDay(i)} style={styles.dayCell} hitSlop={6}>
-                <View style={styles.dayNumWrap}>
-                  <Text
+        {/* Up to 10 days sit on one rule; a book journey's 16-28 wrap onto rows
+            of 8, each its own rule, every cell the same width. */}
+        {pickerRows(journey.days.length).map(([from, to], row) => (
+          <View
+            key={from}
+            style={[styles.daysRow, row > 0 && styles.daysRowNext, journey.days.length > PICKER_ONE_ROW_MAX && { width: `${((to - from) / PICKER_ROW) * 100}%` }]}
+          >
+            <View style={[styles.measureRule, { backgroundColor: p.giltLine }]} pointerEvents="none" />
+            {journey.days.slice(from, to).map((d, j) => {
+              const i = from + j;
+              const isCurrent = i === dayIndex;
+              const sealed = d.completed;
+              return (
+                <Pressable key={d.index} onPress={() => goToDay(i)} style={styles.dayCell} hitSlop={6}>
+                  <View style={styles.dayNumWrap}>
+                    <Text
+                      style={[
+                        isCurrent ? styles.dayNumCurrent : styles.dayNum,
+                        {
+                          color: isCurrent ? p.gilt : sealed ? p.giltDim : p.bone3,
+                          opacity: isCurrent ? 1 : sealed ? 0.95 : 0.85,
+                        },
+                      ]}
+                    >
+                      {i + 1}
+                    </Text>
+                  </View>
+                  <View
                     style={[
-                      isCurrent ? styles.dayNumCurrent : styles.dayNum,
-                      {
-                        color: isCurrent ? p.gilt : sealed ? p.giltDim : p.bone3,
-                        opacity: isCurrent ? 1 : sealed ? 0.95 : 0.85,
-                      },
+                      styles.node,
+                      isCurrent
+                        ? { backgroundColor: p.gilt, borderColor: p.gilt, transform: [{ scale: 1.5 }] }
+                        : sealed
+                          ? { backgroundColor: p.giltDim, borderColor: p.giltDim }
+                          : { backgroundColor: p.card, borderColor: p.giltSoft },
                     ]}
-                  >
-                    {i + 1}
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.node,
-                    isCurrent
-                      ? { backgroundColor: p.gilt, borderColor: p.gilt, transform: [{ scale: 1.5 }] }
-                      : sealed
-                        ? { backgroundColor: p.giltDim, borderColor: p.giltDim }
-                        : { backgroundColor: p.card, borderColor: p.giltSoft },
-                  ]}
-                />
-              </Pressable>
-            );
-          })}
-        </View>
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+        {bookDay ? (
+          <Pressable
+            onPress={() => {
+              closeDayMenu();
+              if (!claimNavigation()) return;
+              // The path is Home, so go back to the tab instead of stacking a copy.
+              router.dismissTo('/(tabs)');
+            }}
+            hitSlop={8}
+            style={({ pressed }) => [styles.menuPathLink, { opacity: pressed ? 0.5 : 1 }]}
+          >
+            <Text style={[styles.menuPathText, { color: p.gilt }]}>
+              SEE THE WHOLE PATH
+              <Text style={styles.menuPathArrow}>{' →'}</Text>
+            </Text>
+          </Pressable>
+        ) : null}
       </Animated.View>
+      </>) : null}
 
       {/* The completion seal — a warm field of light with a solid terracotta
           seal lifted off the page: depth and saturation, not pale-on-pale. On
@@ -904,11 +1139,29 @@ export default function JourneyDayScreen() {
             </View>
             <Animated.View style={[styles.celTextWrap, sealTextStyle]}>
               <Text style={[styles.celTitle, { color: p.bone, textAlign: 'center' }]}>
-                {completingJourney ? 'Journey complete' : 'Day complete'}
+                {detourKey ? 'Detour complete' : completingJourney ? bookFinishedLine(journey!) ?? 'Journey complete' : 'Day complete'}
               </Text>
               <Text style={[styles.celMeta, { color: p.gilt }]} numberOfLines={1}>
-                {completingJourney ? journey.title.toUpperCase() : `DAY ${dayIndex + 1} OF ${journey.days.length}`}
+                {detourKey
+                  ? 'BACK TO THE ROAD'
+                  : completingJourney ? journey!.title.toUpperCase() : `DAY ${dayIndex + 1} OF ${journey!.days.length}`}
               </Text>
+              {!detourKey && sealReward && sealReward.to > 0 ? (
+                <View style={styles.celStreakRow}>
+                  <Animated.View style={streakBumpStyle}>
+                    <Ionicons name="flame" size={17} color={p.accentGrad[1]} />
+                  </Animated.View>
+                  <Animated.Text style={[styles.celStreak, { color: p.bone }, streakBumpStyle]}>
+                    {streakShown || sealReward.to}
+                  </Animated.Text>
+                  <Text style={[styles.celStreakUnit, { color: p.bone2 }]}>
+                    day streak
+                  </Text>
+                </View>
+              ) : null}
+              {!detourKey && sealReward?.milestone ? (
+                <Text style={[styles.celMilestone, { color: p.gilt }]}>{sealReward.milestone}</Text>
+              ) : null}
             </Animated.View>
           </View>
         </Animated.View>
@@ -1021,10 +1274,14 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 14 },
     elevation: 12,
   },
+  menuPathLink: { marginTop: 20, alignItems: 'center' },
+  menuPathText: { fontFamily: 'Newsreader_500Medium', fontSize: 10.5, letterSpacing: 2.6, includeFontPadding: false },
+  menuPathArrow: { fontFamily: 'Newsreader_400Regular', fontSize: 12, letterSpacing: 0 },
   menuTitle: { fontFamily: 'Newsreader_500Medium', fontSize: 17, lineHeight: 23, letterSpacing: -0.1, textAlign: 'center', includeFontPadding: false, marginBottom: 20 },
 
   // The measure — serif day numerals pinned to a fine rule, each over a node.
   daysRow: { flexDirection: 'row', alignItems: 'flex-start', position: 'relative' },
+  daysRowNext: { marginTop: 12 },
   // the continuous rule runs through every node's center (node center ≈ 37.5px)
   measureRule: { position: 'absolute', left: 4, right: 4, top: 37, height: StyleSheet.hairlineWidth },
   dayCell: { flex: 1, alignItems: 'center' },
@@ -1119,4 +1376,8 @@ const styles = StyleSheet.create({
   celTextWrap: { alignItems: 'center', marginTop: 34 },
   celTitle: { fontFamily: 'Newsreader_400Regular', fontSize: 33, letterSpacing: -0.3, includeFontPadding: false },
   celMeta: { fontFamily: 'Newsreader_500Medium', fontSize: 11, letterSpacing: 2.4, marginTop: 13 },
+  celStreakRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 22 },
+  celStreak: { fontFamily: 'Newsreader_500Medium', fontSize: 22, lineHeight: 26, includeFontPadding: false },
+  celStreakUnit: { fontFamily: 'Newsreader_400Regular', fontSize: 16, lineHeight: 22, includeFontPadding: false },
+  celMilestone: { fontFamily: 'Newsreader_400Regular_Italic', fontSize: 17, lineHeight: 22, marginTop: 10 },
 });

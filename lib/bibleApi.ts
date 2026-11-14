@@ -420,9 +420,9 @@ export function getCachedPassageVerses(
 }
 
 // The focused passage's text in the given translation, joined into a clean quote
-// (no verse numbers), IF its chapter is already cached — else null. The synchronous
-// counterpart to the fetch in usePassageText: a prefetched verse can paint in the
-// right translation on the first frame, with no bundled-KJV-then-swap flicker.
+// (no verse numbers), IF its chapter is already cached — else null. A synchronous
+// read, so a prefetched verse can paint in the right translation on the first
+// frame, with no bundled-KJV-then-swap flicker.
 export function getCachedPassageText(
   bookId: string,
   chapter: number,

@@ -15,7 +15,8 @@ import {
 import { nextJourneyUpdatedAt } from '@/lib/journeySyncHelpers';
 import { generateJourney } from '@/lib/journey/generateJourney';
 import { reviseJourney } from '@/lib/journey/reviseJourney';
-import { buildJourneyFromStarter } from '@/constants/StarterJourneys';
+import { buildJourneyFromStarter, isBookJourney } from '@/constants/StarterJourneys';
+import { activateJourney, findPausedStarter, pausedOf, withPaused } from '@/lib/journey/pausedJourneys';
 import { refreshStarterContent } from '@/lib/journey/refreshStarterContent';
 import {
   EMPTY_JOURNEY_STATE,
@@ -26,6 +27,7 @@ import {
   type JourneyState,
 } from '@/lib/journey/types';
 import { useAuth } from '@/lib/AuthContext';
+import { setPersonProperties, track } from '@/lib/analytics';
 
 // Account-scope transitions prime this before screens mount, so Home's hero
 // card starts with its final state instead of briefly rendering the loading or
@@ -66,6 +68,36 @@ export async function saveDayExplanationDetached(
   return true;
 }
 
+// A journey set aside unfinished (an active journey is never finished: the
+// last completed day moves it into history). 'paused' = another journey took
+// its place and it waits in `paused`; 'left' = the reader dropped it.
+function trackLeft(active: Journey | null, reason: 'left' | 'paused', nextId?: string) {
+  if (!active || active.id === nextId) return;
+  track('journey_left', {
+    day_count: active.days.length,
+    days_done: active.days.filter(d => d.completed).length,
+    journey_type: active.starterKey ? 'starter' : 'custom',
+    starter_key: active.starterKey ?? null,
+    reason,
+  });
+}
+
+function trackResumed(journey: Journey) {
+  const daysDone = journey.days.filter(d => d.completed).length;
+  track('journey_resumed', {
+    day_count: journey.days.length,
+    days_done: daysDone,
+    journey_type: journey.starterKey ? 'starter' : 'custom',
+    starter_key: journey.starterKey ?? null,
+  });
+  setPersonProperties({ journey_key: journey.starterKey ?? 'custom', journey_days_done: daysDone });
+}
+
+/** The big road's journey to come back to: the most recently paused book. */
+function pausedBook(state: JourneyState): Journey | null {
+  return pausedOf(state).find(j => isBookJourney(j)) ?? null;
+}
+
 export function useJourney() {
   const { user, isSignedIn } = useAuth();
   const isCurrent = useLocalDataOwner();
@@ -73,6 +105,7 @@ export function useJourney() {
   const stateRef = useRef<JourneyState>(initial);
   const [active, setActive] = useState<Journey | null>(initial.active);
   const [history, setHistory] = useState<Journey[]>(initial.history);
+  const [paused, setPaused] = useState<Journey[]>(pausedOf(initial));
   const [loading, setLoading] = useState(snapshot === null);
 
   const latestState = useCallback(() => snapshot && snapshot.updatedAt >= stateRef.current.updatedAt
@@ -89,6 +122,7 @@ export function useJourney() {
     stateRef.current = next;
     setActive(next.active);
     setHistory(next.history);
+    setPaused(pausedOf(next));
   }, [isCurrent]);
 
   // Write locally + schedule a debounced remote push. Stamps updatedAt so the
@@ -96,12 +130,13 @@ export function useJourney() {
   const persist = useCallback((patch: Partial<JourneyState>, sync = true) => {
     if (!isCurrent()) return;
     const current = latestState();
-    const next: JourneyState = refreshStarterContent({
+    const merged: JourneyState = {
       ...current,
       ...patch,
       version: 1,
       updatedAt: nextJourneyUpdatedAt(current.updatedAt),
-    });
+    };
+    const next: JourneyState = refreshStarterContent(withPaused(merged, pausedOf(merged)));
     apply(next);
     // notify=true so any other mounted useJourney (e.g. Home while the day
     // screen mutates) re-reads and stays in sync. Subscribers only read, so
@@ -186,18 +221,42 @@ export function useJourney() {
 
   // Make a journey the active one. Replaces any current journey (single-hero
   // model); an incomplete previous journey is dropped (not archived).
+  // The journey it replaces is paused, never dropped: picking it again resumes it.
   const commit = useCallback((journey: Journey) => {
-    persist({ active: journey });
-  }, [persist]);
+    const current = latestState();
+    trackLeft(current.active, 'paused', journey.id);
+    persist(activateJourney(current, journey));
+  }, [latestState, persist]);
 
-  // Instantiate a pre-authored starter and make it active (instant, offline).
+  // Make a pre-authored starter the active journey (instant, offline). A copy
+  // the reader paused earlier is resumed with its progress instead of starting
+  // over; `resumed` tells the caller which happened.
   const startStarter = useCallback(async (starterKey: string) => {
-    const profile = await readOnboardingProfile();
-    const translation = await readTranslationData();
-    const journey = buildJourneyFromStarter(starterKey, translation, profile);
-    persist({ active: journey });
+    const before = latestState();
+    if (before.active?.starterKey === starterKey) return { journey: before.active, resumed: true };
+    const pausedCopy = findPausedStarter(before, starterKey);
+    const journey = pausedCopy ?? buildJourneyFromStarter(
+      starterKey,
+      await readTranslationData(),
+      await readOnboardingProfile(),
+    );
+    const current = latestState();
+    trackLeft(current.active, 'paused', journey.id);
+    if (pausedCopy) trackResumed(pausedCopy);
+    persist(activateJourney(current, journey));
+    return { journey, resumed: pausedCopy != null };
+  }, [latestState, persist]);
+
+  /** Bring a paused journey back as the active one (the current one pauses). */
+  const resume = useCallback((journeyId: string) => {
+    const current = latestState();
+    const journey = pausedOf(current).find(j => j.id === journeyId);
+    if (!journey) return null;
+    trackLeft(current.active, 'paused', journey.id);
+    trackResumed(journey);
+    persist(activateJourney(current, journey));
     return journey;
-  }, [persist]);
+  }, [latestState, persist]);
 
   // Build + commit in one step (kept for callers that don't need a preview).
   const generate = useCallback(async (opts?: { focus?: string; previousTitle?: string }) => {
@@ -212,9 +271,21 @@ export function useJourney() {
     return generate({ previousTitle });
   }, [generate]);
 
+  // Leave the active journey (its progress goes). Leaving a short or custom
+  // plan brings back the book the reader paused for it.
   const discardActive = useCallback(() => {
+    const current = latestState();
+    const leaving = current.active;
+    trackLeft(leaving, 'left');
+    const book = leaving && !isBookJourney(leaving) ? pausedBook(current) : null;
+    if (book) {
+      trackResumed(book);
+      persist({ active: book, paused: pausedOf(current).filter(j => j.id !== book.id) });
+      return;
+    }
+    setPersonProperties({ journey_key: 'none', journey_days_done: 0 });
     persist({ active: null });
-  }, [persist]);
+  }, [latestState, persist]);
 
   const patchActiveDay = useCallback(
     (index: number, patch: Partial<Journey['days'][number]>, target?: JourneyDayTarget) => {
@@ -241,7 +312,15 @@ export function useJourney() {
     const updated: Journey = { ...current, days };
     if (isJourneyComplete(updated)) {
       const finished: Journey = { ...updated, completedAt: Date.now() };
-      persist({ active: null, history: [finished, ...stateRef.current.history] });
+      // A finished short or custom plan hands Home back to the big road: the
+      // book the reader paused for it resumes where they left it.
+      const state = stateRef.current;
+      const book = isBookJourney(finished) ? null : pausedBook(state);
+      persist({
+        active: book,
+        history: [finished, ...state.history],
+        paused: book ? pausedOf(state).filter(j => j.id !== book.id) : pausedOf(state),
+      });
     } else {
       persist({ active: updated });
     }
@@ -273,6 +352,7 @@ export function useJourney() {
 
   const clearAll = useCallback(() => {
     if (!isCurrent()) return;
+    // No `paused` key: clearing drops paused journeys too.
     const cleared: JourneyState = {
       version: 1,
       active: null,
@@ -289,6 +369,7 @@ export function useJourney() {
   return {
     active,
     history,
+    paused,
     loading,
     generate,
     buildCustom,
@@ -297,6 +378,7 @@ export function useJourney() {
     startStarter,
     regenerate,
     discardActive,
+    resume,
     markDayComplete,
     setDayExplanation,
     setDayPrayer,

@@ -82,7 +82,7 @@ export default function StreakModal({ visible, onClose, details }: Props) {
   const scheme = useColorScheme() ?? 'light';
   const c = PAL[scheme];
   const styles = STYLES[scheme];
-  const { current, longest, total, activeDays } = details;
+  const { current, longest, total, readDays, restDays, readToday, restAvailableToday } = details;
 
   // The rolling last seven days, oldest on the left, today on the right.
   const today = new Date();
@@ -91,7 +91,8 @@ export default function StreakModal({ visible, onClose, details }: Props) {
     d.setDate(today.getDate() - (6 - i));
     return {
       label: WEEKDAY[d.getDay()],
-      active: activeDays.has(dayKey(d)),
+      active: readDays.has(dayKey(d)),
+      rest: restDays.has(dayKey(d)),
       isToday: i === 6,
     };
   });
@@ -131,8 +132,8 @@ export default function StreakModal({ visible, onClose, details }: Props) {
                   <WrapText
                     text={
                       total > 0
-                        ? 'Open a verse or save a reflection to start a new rhythm.'
-                        : 'Open a verse or save a reflection, and your rhythm begins.'
+                        ? 'Read today’s chapter to start a new streak.'
+                        : 'Read today’s chapter, and your streak begins.'
                     }
                     style={styles.sub}
                   />
@@ -151,6 +152,11 @@ export default function StreakModal({ visible, onClose, details }: Props) {
                           end={{ x: 0.7, y: 1 }}
                           style={styles.markKept}
                         />
+                      ) : d.rest ? (
+                        // A rest day: held, not read — a gilt ring with a small dot.
+                        <View style={[styles.markOpen, styles.markRest]}>
+                          <View style={styles.markRestDot} />
+                        </View>
                       ) : (
                         <View style={styles.markOpen} />
                       )}
@@ -159,6 +165,20 @@ export default function StreakModal({ visible, onClose, details }: Props) {
                   </View>
                 ))}
               </View>
+
+              {/* The rest-day rule, said once, plainly. */}
+              {current > 0 && (
+                <WrapText
+                  text={
+                    readToday
+                      ? 'Today is read. One missed day a week won’t break your streak.'
+                      : restAvailableToday
+                        ? 'Not read yet today. If you miss it, your weekly rest day keeps the streak.'
+                        : 'Read today to keep your streak.'
+                  }
+                  style={styles.restNote}
+                />
+              )}
 
               {/* Lifetime record — once there's a history to speak of. */}
               {total > 0 && (
@@ -170,7 +190,7 @@ export default function StreakModal({ visible, onClose, details }: Props) {
                   <View style={styles.statDivider} />
                   <View style={styles.stat}>
                     <Text style={styles.statNum}>{total}</Text>
-                    <Text style={styles.statLabel}>TOTAL DAYS</Text>
+                    <Text style={styles.statLabel}>DAYS READ</Text>
                   </View>
                 </View>
               )}
@@ -350,6 +370,17 @@ const makeStyles = (c: Pal) =>
     borderRadius: 8,
     borderWidth: 1.5,
     borderColor: c.giltSoft,
+  },
+  markRest: { borderColor: c.gilt, alignItems: 'center', justifyContent: 'center' },
+  markRestDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: c.gilt },
+  restNote: {
+    fontFamily: 'Newsreader_400Regular_Italic',
+    fontSize: 14,
+    lineHeight: 20,
+    color: c.ink3,
+    textAlign: 'center',
+    marginTop: 14,
+    alignSelf: 'stretch',
   },
   weekLabel: {
     fontFamily: 'Newsreader_500Medium',

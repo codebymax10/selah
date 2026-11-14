@@ -35,6 +35,7 @@ export type LocalDataArea =
   | 'onboardingProfile'
   | 'journey'
   | 'firstReading'
+  | 'roadStops'
   | 'widgetChoice';
 
 type Listener = () => void;
@@ -276,12 +277,16 @@ function normalizeJourney(value: unknown): Journey | null {
 export function normalizeJourneyState(value: unknown): JourneyState {
   if (!value || typeof value !== 'object') return EMPTY_JOURNEY_STATE;
   const s = value as Partial<JourneyState>;
+  const paused = Array.isArray(s.paused)
+    ? s.paused.map(normalizeJourney).filter((j): j is Journey => j !== null)
+    : [];
   return {
     version: 1,
     active: normalizeJourney(s.active),
     history: Array.isArray(s.history)
       ? s.history.map(normalizeJourney).filter((j): j is Journey => j !== null)
       : [],
+    ...(paused.length ? { paused } : {}),
     updatedAt: typeof s.updatedAt === 'number' && Number.isFinite(s.updatedAt) ? s.updatedAt : 0,
   };
 }

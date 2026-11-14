@@ -33,13 +33,13 @@ test('welcome-only or malformed drafts are not resumed', () => {
   assert.equal(normalizeOnboardingDraft('nope'), null);
 });
 
-test('unknown values are dropped and the step is clamped to the reveal', () => {
+test('unknown and retired values are dropped and the step is clamped to the reveal', () => {
   const draft = normalizeOnboardingDraft({
-    ...full, step: 9, reason: 'bogus', experience: 'expert', needs: ['verses', 'bogus', 'prayer', 'answers', 'explanations'],
+    ...full, step: 9, reason: 'bogus', experience: 'expert', needs: ['verses', 'bogus', 'prayer', 'consistency', 'answers', 'explanations'],
   });
   assert.ok(draft);
   assert.equal(draft.step, 5);
   assert.equal(draft.reason, null);
   assert.equal(draft.experience, null);
-  assert.deepEqual(draft.needs, ['verses', 'prayer', 'answers']);
+  assert.deepEqual(draft.needs, ['verses', 'consistency', 'answers']);
 });

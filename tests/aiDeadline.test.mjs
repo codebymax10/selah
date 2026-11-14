@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHarness, flush } from './helpers/hookHarness.mjs';
 
-for (const operation of ['bible_ask', 'bible_search', 'bible_explain', 'quick_prayer', 'quick_devotional', 'journey_generate']) {
+for (const operation of ['bible_ask', 'bible_search', 'bible_explain', 'journey_generate']) {
   test(`${operation} accepts a successful response after the server's third 30-second attempt`, async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     let aborted = false;
@@ -44,16 +44,16 @@ test('a late guest-limit error cannot show an account-creation prompt after upgr
   const cache = h.load('lib/guestQuotaCache.ts');
   cache.setGuestUsageIdentity('guest');
   const { callOpenRouterProxy, GuestLimitError } = h.load('lib/openRouterProxy.ts');
-  const request = callOpenRouterProxy('quick_prayer', {}, 'Failed');
+  const request = callOpenRouterProxy('bible_explain', {}, 'Failed');
   await flush();
   cache.clearGuestUsageCache();
   response.resolve({ data: null, error: {
     name: 'FunctionsHttpError',
-    context: new Response(JSON.stringify({ code: 'GUEST_LIMIT', feature: 'extra' }), { status: 403 }),
+    context: new Response(JSON.stringify({ code: 'GUEST_LIMIT', feature: 'explanation' }), { status: 403 }),
   } });
   await assert.rejects(request, GuestLimitError);
   assert.equal(upsells, 0);
-  assert.equal(cache.guestFeatureExhausted('extra'), false);
+  assert.equal(cache.guestFeatureExhausted('explanation'), false);
 });
 
 test('"Try again" after a failure re-sends the same request id; an answered question gets a fresh one', async () => {

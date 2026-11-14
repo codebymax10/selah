@@ -8,7 +8,7 @@ import { readOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { persistJourneyChange } from '@/lib/journeySync';
 import { currentDayIndex } from '@/lib/journey/types';
 import { nextJourneyUpdatedAt } from '@/lib/journeySyncHelpers';
-import { track } from '@/lib/analytics';
+import { setPersonProperties, track } from '@/lib/analytics';
 
 export const FIRST_READING_KEY = 'selah_first_reading_v1';
 export type FirstReading = {
@@ -99,7 +99,7 @@ export function openFirstReading(userId: string | null, signedIn: boolean, start
     if (state.active) {
       const own = state.active.id === id || state.active.id === selection.journeyId;
       await writeFirstReading({ ...selection, phase: own ? 'reading' : 'finished', journeyId: own ? state.active.id : undefined });
-      return `/journey/${currentDayIndex(state.active)}`;
+      return start ? `/journey/${currentDayIndex(state.active)}` : '/(tabs)';
     }
     if (state.history.length || selection.phase === 'finished' || selection.phase === 'reading') {
       await writeFirstReading({ ...selection, phase: 'finished' });
@@ -113,7 +113,10 @@ export function openFirstReading(userId: string | null, signedIn: boolean, start
     await writeFirstReading({ ...selection, choice: 'read', phase: 'reading', journeyId: id });
     track('journey_started', { starter_key: selection.starterKey, day_count: journey.days.length });
     track('onboarding_reading_started', { starter_key: selection.starterKey });
-    return '/journey/0';
+    setPersonProperties({ journey_key: selection.starterKey, journey_days_done: 0 });
+    // Land on the road with Day 1 lit, not inside the reading: someone without
+    // seven minutes right now can leave with a reminder instead of nothing.
+    return start ? '/journey/0' : '/(tabs)';
   })().finally(() => running.delete(scope));
   running.set(scope, run);
   return run;

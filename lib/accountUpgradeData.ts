@@ -18,6 +18,7 @@ import {
 } from '@/lib/localDataScope';
 import type { JourneyState } from '@/lib/journey/types';
 import type { ReadingHistoryItem } from '@/lib/useReadingHistory';
+import { EMPTY_ROAD_STOPS, ROAD_STOPS_KEY, mergeRoadStops, normalizeRoadStops } from '@/lib/journey/roadStopsMerge';
 
 export type AccountUpgradeSnapshot = {
   version: 1;
@@ -120,6 +121,15 @@ function mergeReadingHistory(
     .slice(0, 50);
 }
 
+function parseRoadStops(raw: string | null) {
+  if (!raw) return EMPTY_ROAD_STOPS;
+  try {
+    return normalizeRoadStops(JSON.parse(raw));
+  } catch {
+    return EMPTY_ROAD_STOPS;
+  }
+}
+
 /**
  * Transfers data that intentionally has no server table, writes the server's
  * resolved journey into the target namespace, then removes the obsolete guest
@@ -137,13 +147,16 @@ export async function finalizeExistingAccountLocalMerge(args: {
   const rhythmKey = scopedUserStorageKey('selah_notification_rhythm', targetUserId);
   const streakKey = scopedUserStorageKey('selah_active_days_v1', targetUserId);
   const journeyKey = scopedUserStorageKey('selah_journey_v1', targetUserId);
+  const roadStopsKey = scopedUserStorageKey(ROAD_STOPS_KEY, targetUserId);
 
-  const [targetReadingRaw, targetRhythmRaw, targetStreakRaw, guestStreakRaw] =
+  const [targetReadingRaw, targetRhythmRaw, targetStreakRaw, guestStreakRaw, targetRoadRaw, guestRoadRaw] =
     await Promise.all([
       AsyncStorage.getItem(readingHistoryKey),
       AsyncStorage.getItem(rhythmKey),
       AsyncStorage.getItem(streakKey),
       AsyncStorage.getItem(scopedUserStorageKey('selah_active_days_v1', guestUserId)),
+      AsyncStorage.getItem(roadStopsKey),
+      AsyncStorage.getItem(scopedUserStorageKey(ROAD_STOPS_KEY, guestUserId)),
     ]);
 
   const writes: [string, string][] = [
@@ -168,6 +181,12 @@ export async function finalizeExistingAccountLocalMerge(args: {
   ])].sort().slice(-400);
   if (mergedStreak.length) writes.push([streakKey, JSON.stringify(mergedStreak)]);
   if (mergedJourney) writes.push([journeyKey, JSON.stringify(mergedJourney)]);
+  // The guest's finished quizzes and detours join the account's; the account's
+  // next sync pushes the union up.
+  const mergedRoad = mergeRoadStops(parseRoadStops(targetRoadRaw), parseRoadStops(guestRoadRaw));
+  if (Object.keys(mergedRoad.done).length || Object.keys(mergedRoad.read).length) {
+    writes.push([roadStopsKey, JSON.stringify(mergedRoad)]);
+  }
 
   await AsyncStorage.multiSet(writes);
   await clearLocalDataScope(guestUserId);

@@ -1,4 +1,5 @@
 import type { Journey, JourneyDay, JourneyState } from './journey/types';
+import { pausedOf, trimPaused, withPaused } from './journey/pausedJourneys.ts';
 
 export function nextJourneyUpdatedAt(previous: number, now = Date.now()): number {
   return Math.max(now, previous + 1);
@@ -21,7 +22,7 @@ export function journeyStatesEqual(left: JourneyState, right: JourneyState): boo
 }
 
 export function isEmptyJourneyState(state: JourneyState): boolean {
-  return state.active === null && state.history.length === 0;
+  return state.active === null && state.history.length === 0 && pausedOf(state).length === 0;
 }
 
 function mergeDayCopies(
@@ -74,7 +75,7 @@ function mergeJourneyCopies(
 }
 
 function contentWithoutRevision(state: JourneyState) {
-  return stableStringify({ active: state.active, history: state.history });
+  return stableStringify({ active: state.active, history: state.history, paused: pausedOf(state) });
 }
 
 /**
@@ -151,12 +152,40 @@ export function mergeJourneyStates(
     (left, right) =>
       (right.completedAt ?? right.createdAt) - (left.completedAt ?? left.createdAt),
   );
-  const merged: JourneyState = {
+  // Paused journeys: the union of both sides (the newer side's copy first, so
+  // its order and edits lead), minus anything now active or finished.
+  const newerPaused = pausedOf(newer);
+  const olderPaused = pausedOf(localIsNewer ? remote : local);
+  const olderById = new Map(olderPaused.map(journey => [journey.id, journey]));
+  const pausedList: Journey[] = [];
+  const seen = new Set<string>();
+  for (const journey of [...newerPaused, ...olderPaused]) {
+    if (seen.has(journey.id)) continue;
+    seen.add(journey.id);
+    if (journey.id === active?.id || historyById.has(journey.id)) continue;
+    const older = olderById.get(journey.id);
+    pausedList.push(older && older !== journey ? mergeJourneyCopies(older, journey) : journey);
+  }
+  // A stale device may still hold, as its active journey, one the other device
+  // has since paused; fold that copy's progress into the paused one.
+  for (const candidate of [local.active, remote.active]) {
+    if (!candidate) continue;
+    const at = pausedList.findIndex(journey => journey.id === candidate.id);
+    if (at >= 0 && pausedList[at] !== candidate) pausedList[at] = mergeJourneyCopies(candidate, pausedList[at]);
+  }
+  // A paused copy carries progress the active copy may lack (the other
+  // device read a day before resuming it here): fold it into the active one.
+  if (active) {
+    for (const journey of [...newerPaused, ...olderPaused]) {
+      if (journey.id === active.id) active = mergeJourneyCopies(journey, active);
+    }
+  }
+  const merged: JourneyState = withPaused({
     version: 1,
     active,
     history,
     updatedAt: Math.max(local.updatedAt, remote.updatedAt),
-  };
+  }, trimPaused(pausedList));
 
   // If the merge is exactly one side, retain that side's revision. Otherwise
   // stamp a strictly newer revision so the combined copy can be conditionally

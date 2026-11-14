@@ -13,13 +13,21 @@ import type { Journey, JourneyDay, JourneyState } from './types';
 // interacted with it, preserve that edition so responses and progress never
 // become attached to different Scripture.
 
-const AUTHORED_KEYS = ['theme', 'hook', 'explanation'] as const;
+const AUTHORED_KEYS = ['theme', 'hook', 'explanation', 'recap', 'intro'] as const;
+// Optional authored text: removing it from the catalogue removes the saved copy.
+const OPTIONAL_KEYS: ReadonlySet<string> = new Set(['hook', 'recap', 'intro']);
 
 export function refreshStarterJourney(journey: Journey): Journey {
   if (!journey.starterKey || (journey.starterRefreshVersion ?? 0) >= STARTER_CONTENT_VERSION) return journey;
   const checked = { ...journey, starterRefreshVersion: STARTER_CONTENT_VERSION };
   const starter = STARTER_JOURNEYS.find(s => s.key === journey.starterKey);
-  if (!starter || starter.days.length !== journey.days.length) return checked;
+  if (!starter) return checked;
+  // A book journey is written in instalments: when the catalogue gains days,
+  // an unfinished plan whose days match the catalogue's first ones gains the
+  // new days too, so a reader mid-book never hits a dead end.
+  const grows = starter.format === 'book' && journey.completedAt == null &&
+    starter.days.length > journey.days.length;
+  if (starter.days.length !== journey.days.length && !grows) return checked;
   const samePassages = journey.days.every((day, i) => {
     const s = starter.days[i];
     return s.bookId === day.bookId && s.chapter === day.chapter &&
@@ -55,10 +63,11 @@ export function refreshStarterJourney(journey: Journey): Journey {
     for (const key of AUTHORED_KEYS) {
       const value = s[key];
       if (value == null) {
-        // A hook is optional; removing it from the catalogue must also remove
-        // the saved teaser. Themes and bundled devotionals remain required.
-        if (key === 'hook' && key in next) {
-          delete next.hook;
+        // Hooks and a book day's recap/intro are optional; removing one from
+        // the catalogue must also remove the saved copy. Themes and bundled
+        // devotionals remain required.
+        if (OPTIONAL_KEYS.has(key) && key in next) {
+          delete next[key];
           changed = true;
         }
         continue;
@@ -88,12 +97,28 @@ export function refreshStarterJourney(journey: Journey): Journey {
     }
     return changed ? next : day;
   });
-  if (!changed) return checked;
+  const added: JourneyDay[] = starter.days.slice(journey.days.length).map((d, k) => ({
+    theme: d.theme,
+    hook: d.hook,
+    bookId: d.bookId,
+    bookName: d.bookName,
+    chapter: d.chapter,
+    verseStart: d.verseStart,
+    verseEnd: d.verseEnd,
+    explanation: d.explanation,
+    ...(d.recap ? { recap: d.recap } : {}),
+    ...(d.intro ? { intro: d.intro } : {}),
+    ...(d.marks ? { marks: d.marks.map(m => ({ ...m })) } : {}),
+    ...(d.readings ? { readings: d.readings.map(r => ({ ...r })) } : {}),
+    index: journey.days.length + k,
+    completed: false,
+  }));
+  if (!changed && added.length === 0) return checked;
   return {
     ...checked,
     title: starter.title,
     subtitle: starter.subtitle,
-    days,
+    days: added.length ? [...days, ...added] : days,
   };
 }
 
@@ -105,6 +130,17 @@ export function refreshStarterContent(state: JourneyState): JourneyState {
     if (next !== journey) historyChanged = true;
     return next;
   });
-  if (active === state.active && !historyChanged) return state;
-  return { ...state, active, history: historyChanged ? history : state.history };
+  let pausedChanged = false;
+  const paused = state.paused?.map(journey => {
+    const next = refreshStarterJourney(journey);
+    if (next !== journey) pausedChanged = true;
+    return next;
+  });
+  if (active === state.active && !historyChanged && !pausedChanged) return state;
+  return {
+    ...state,
+    active,
+    history: historyChanged ? history : state.history,
+    ...(pausedChanged ? { paused } : {}),
+  };
 }

@@ -21,11 +21,12 @@ test('launch, sync, background, auth transitions and an already offered invitati
   }
 });
 
-function fixture(t, { pathname: initialPath = '/bible', preference: initialPreference = 'off', seen = false, platform = 'ios', permission = true } = {}) {
+function fixture(t, { pathname: initialPath = '/bible', preference: initialPreference = 'off', seen = false, declined = false, streak: initialStreak = 0, platform = 'ios', permission = true } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let pathname = initialPath;
   let preference = initialPreference;
   let firstReading = null;
+  let streak = initialStreak;
   let readPreference = async () => preference;
   let onAppState;
   const tracked = [];
@@ -39,6 +40,7 @@ function fixture(t, { pathname: initialPath = '/bible', preference: initialPrefe
     'expo-router': { usePathname: () => pathname, useSegments: () => ['(tabs)'] },
     '@/lib/firstReading': { useFirstReading: () => ({ firstReading }) },
     '@/lib/useJourney': { useJourney: () => ({ active: { id: 'first-plan' } }) },
+    '@/lib/useStreak': { useStreakDetails: () => ({ current: streak }) },
     '@/components/NotificationPrePrime': 'Prime',
     '@/lib/analytics': { track: (event, props) => tracked.push({ event, props }) },
     '@/lib/AuthContext': { useAuth: () => ({ session: {}, loading: false }) },
@@ -52,6 +54,7 @@ function fixture(t, { pathname: initialPath = '/bible', preference: initialPrefe
     },
   });
   if (seen) h.disk.set('selah_notif_prime_seen_v1', 'true');
+  if (declined) h.disk.set('selah_notif_prime_declined_v1', 'true');
   const module = h.load('lib/notifications/NotificationPrimeProvider.tsx');
   const mount = () => h.mount(() => module.NotificationPrimeProvider({ children: 'Navigator' }));
   const view = mount();
@@ -208,4 +211,40 @@ test('reminders on for the account but not permitted on this device still get th
   trigger('highlight_saved');
   await settle();
   assert.equal(prime().visible, true);
+});
+
+test('a Not-now reader is not re-asked on a 2-day streak', async t => {
+  const f = fixture(t, { pathname: '/', seen: true, declined: true, streak: 2 });
+  f.trigger('journey_day_completed');
+  await f.settle();
+  assert.equal(f.prime().visible, false);
+});
+
+test('a reader who tapped Not now is asked once more after a seal that makes a 3-day streak', async t => {
+  const g = fixture(t, { pathname: '/', seen: true, declined: true, streak: 3 });
+  g.trigger('highlight_saved');
+  await g.settle();
+  assert.equal(g.prime().visible, false, 'only a seal earns the second ask');
+  g.trigger('journey_day_completed');
+  await g.settle();
+  assert.equal(g.prime().visible, true);
+  g.prime().onShow();
+  await flush();
+  assert.equal(g.h.disk.get('selah_notif_prime_reasked_v1'), 'true');
+  assert.deepEqual(g.tracked.at(-1), { event: 'notification_prime_shown', props: { moment: 'journey_day_completed', reask: true } });
+});
+
+test('no second ask without a Not now on the sheet', async t => {
+  const f = fixture(t, { pathname: '/', seen: true, streak: 5 });
+  f.trigger('journey_day_completed');
+  await f.settle();
+  assert.equal(f.prime().visible, false);
+});
+
+test('never a third ask', async t => {
+  const g = fixture(t, { pathname: '/', seen: true, declined: true, streak: 5 });
+  g.h.disk.set('selah_notif_prime_reasked_v1', 'true');
+  g.trigger('journey_day_completed');
+  await g.settle();
+  assert.equal(g.prime().visible, false);
 });

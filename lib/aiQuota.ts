@@ -12,7 +12,6 @@ export const GUEST_AI_DISPLAY: { feature: AiFeature; label: string }[] = [
   { feature: 'explanation', label: 'Verse explanations' },
   { feature: 'journey', label: 'Custom journeys' },
   { feature: 'journey_day', label: 'Journey readings' },
-  { feature: 'extra', label: 'Prayers & devotionals' },
 ];
 
 export type GuestAiRemaining = {

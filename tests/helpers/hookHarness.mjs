@@ -5,6 +5,8 @@ import ts from 'typescript';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+// Metro's build flag. Modules load as a release bundle would see them.
+globalThis.__DEV__ ??= false;
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 export function deferred() {
   let resolve, reject;
@@ -76,6 +78,8 @@ export function createHarness(extraMocks = {}) {
     },
     '@/lib/AuthContext': { useAuth: () => ({ user: { id: scope }, isSignedIn: false }) },
     '@/lib/userDataSync': new Proxy({}, { get: () => () => {} }),
+    // Analytics is fire-and-forget; tests that assert on events pass their own mock.
+    '@/lib/analytics': new Proxy({}, { get: () => () => {} }),
     ...extraMocks,
   };
   const loaded = new Map();
