@@ -174,6 +174,11 @@ class NativeTabBarManager: NSObject, UITabBarDelegate {
                     options: [.allowUserInteraction]
                 ) { tabBar.transform = target }
             } else {
+                // UIView springs on transform are additive: setting the value
+                // instantly while one is still running leaves its remaining
+                // offset on top, so an instant show mid-hide drew the bar above
+                // its spot and slid it down. Cancel the running spring first.
+                tabBar.layer.removeAllAnimations()
                 tabBar.transform = target
             }
         }

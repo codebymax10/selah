@@ -135,7 +135,7 @@ export function AccountUpsellModal() {
   function confirmExistingAccountMerge(provider: 'apple' | 'google') {
     Alert.alert(
       'You already have an account',
-      'Your highlighted verses, notes, and saved insights will be added to this account, and its current reading plan won’t be replaced. Add them, or sign in without them?',
+      'Your highlighted verses, notes, and saved Asks will be added to this account, and its current reading plan won’t be replaced. Add them, or sign in without them?',
       [
         { text: 'Cancel', style: 'cancel' },
         {

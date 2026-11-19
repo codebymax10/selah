@@ -30,6 +30,7 @@ import ReAnimated, {
   useAnimatedStyle,
   useAnimatedRef,
   withTiming,
+  withSpring,
   Easing,
   runOnJS,
 } from 'react-native-reanimated';
@@ -1081,6 +1082,12 @@ function ReaderStepper({
 const NO_HIGHLIGHTS: Record<number, string> = {};
 const NO_NOTE_MARKS = { spans: new Map<number, number>(), ends: new Map<number, number>() };
 
+type ReaderLoc = { bookId: string; chapter: number };
+// Stable empties for the side pages (memoized rows compare props by identity).
+const NO_VERSES: number[] = [];
+const NO_SPANS: ReadonlyMap<number, number> = new Map();
+const noopVerse = () => {};
+
 export default function BibleScreen({ initialJourneyReading }: { initialJourneyReading?: JourneyReadingSession } = {}) {
   const triggerNotificationPrime = useNotificationPrime();
   const [readerSettings, setReaderSettings, resetReaderSettings] = useBibleReaderSettings();
@@ -1266,6 +1273,32 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
 
   // Swipe-to-navigate
   const swipeX = useSharedValue(0);
+  // True while a finger is down that may still become a chapter swipe. A
+  // sideways swipe always drifts a little vertically, and the list scrolls
+  // with it; without this, that drift hid the bar (and collapsed the header)
+  // a moment before the chapter changed and showed it again, so the bar
+  // jumped above its spot and slid down. Cleared as soon as the swipe fails
+  // (10pt of vertical travel), so ordinary scrolling barely notices.
+  const swipeTouchRef = useRef(false);
+  const setSwipeTouch = useCallback((on: boolean) => { swipeTouchRef.current = on; }, []);
+  // A sideways drag must never also tap the verse under the finger (RN's
+  // Pressable is not cancelled by the pan): verse taps are ignored while a
+  // drag is live and for a beat after it ends.
+  const swipeDragUntilRef = useRef(0);
+  const swipeDraggingRef = useRef(false);
+  const startSwipeDrag = useCallback(() => {
+    swipeDraggingRef.current = true;
+    swipeDragUntilRef.current = Number.POSITIVE_INFINITY;
+  }, []);
+  const endSwipeDrag = useCallback(() => {
+    // Every touch finalizes, taps included; only a real drag sets the grace.
+    if (!swipeDraggingRef.current) return;
+    swipeDraggingRef.current = false;
+    swipeDragUntilRef.current = Date.now() + 250;
+  }, []);
+  // Chapters sit side by side like pages: the neighbouring chapter waits just
+  // off each edge and moves with the finger, so a swipe is one continuous
+  // motion — let go past the turn point (or flick) and the spring finishes it.
   const swipeStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: swipeX.value }],
   }));
@@ -1282,18 +1315,50 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   const headerTitleStyle = useAnimatedStyle(() => ({
     fontSize: 20 - headerCollapsed.value * 4,
   }));
+  const { width: pageWidth } = useWindowDimensions();
+  const PAGE_GAP = 28;
+  const pageStride = pageWidth + PAGE_GAP;
+  const prevTarget = adjacentChapter(bookId, chapter, -1);
+  const nextTarget = adjacentChapter(bookId, chapter, 1);
+  const canPrev = prevTarget !== null;
+  const canNext = nextTarget !== null;
+  // Past this, letting go turns the page; a flick turns it from anywhere.
+  const turnAt = pageWidth * 0.2;
   const swipeGesture = Gesture.Pan()
-    .activeOffsetX([-15, 15])
+    .activeOffsetX([-12, 12])
     .failOffsetY([-10, 10])
+    .onBegin(() => {
+      runOnJS(setSwipeTouch)(true);
+    })
+    .onStart(() => {
+      runOnJS(startSwipeDrag)();
+    })
+    .onFinalize(() => {
+      runOnJS(setSwipeTouch)(false);
+      runOnJS(endSwipeDrag)();
+    })
     .onUpdate((e) => {
-      swipeX.value = e.translationX * 0.3;
+      const t = e.translationX;
+      const open = t < 0 ? canNext : canPrev;
+      // Nowhere to go (Genesis 1 / Revelation 22): a short, heavy rubber band.
+      swipeX.value = open ? t : t * 0.16;
     })
     .onEnd((e) => {
-      const right = e.translationX > 60 || e.velocityX > 500;
-      const left  = e.translationX < -60 || e.velocityX < -500;
-      if (right) runOnJS(goChapter)(-1);
-      else if (left) runOnJS(goChapter)(1);
-      swipeX.value = withTiming(0, { duration: 180 });
+      const t = e.translationX;
+      const v = e.velocityX;
+      const dir = t < 0 ? 1 : -1;
+      const open = dir === 1 ? canNext : canPrev;
+      const flickedOn = Math.abs(v) > 450 && Math.sign(v) === Math.sign(t);
+      const flickedBack = Math.abs(v) > 300 && Math.sign(v) !== Math.sign(t);
+      if (open && !flickedBack && (Math.abs(t) >= turnAt || flickedOn)) {
+        swipeX.value = withSpring(
+          -dir * pageStride,
+          { damping: 30, stiffness: 330, mass: 1, overshootClamping: true, velocity: v },
+          (done) => { if (done) runOnJS(turnChapter)(dir); },
+        );
+      } else {
+        swipeX.value = withSpring(0, { damping: 26, stiffness: 300, mass: 1, velocity: v });
+      }
     });
 
   // Android hardware back while this tab is focused; see the assignment below.
@@ -1486,8 +1551,10 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
       journeyReadingRef.current = null;
       setJourneyReadingSession(null);
     }
-    // A hidden reader must never change the shared native tab bar.
-    if (isFocusedRef.current && !tabBarShown.current) setTabBarVisible(true, false);
+    // A hidden reader must never change the shared native tab bar. Animated:
+    // an instant show while a hide is still springing out made the bar jump
+    // above its spot and slide down; the animated show reverses it smoothly.
+    if (isFocusedRef.current && !tabBarShown.current) setTabBarVisible(true, true);
     tabBarWasShown.current = false;
 
     const target = searchTargetRef.current ?? (isFocusedRef.current && !initialJourneyReading ? consumeVerseTarget() : null);
@@ -1521,8 +1588,8 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
       // Warm both neighbours, crossing into the next/previous book at the edges.
       const prev = adjacentChapter(bookId, chapter, -1);
       const next = adjacentChapter(bookId, chapter, 1);
-      if (prev) fetchChapter(prev.bookId, prev.chapter, translation, { prefetch: true }).catch(() => {});
-      if (next) fetchChapter(next.bookId, next.chapter, translation, { prefetch: true }).catch(() => {});
+      if (prev) fetchChapter(prev.bookId, prev.chapter, translation, { prefetch: true }).then(() => setSideCacheTick(n => n + 1)).catch(() => {});
+      if (next) fetchChapter(next.bookId, next.chapter, translation, { prefetch: true }).then(() => setSideCacheTick(n => n + 1)).catch(() => {});
     });
   }, [bookId, chapter, translation, initialJourneyReading, load, popupAnim, setTabBarVisible]);
 
@@ -1901,12 +1968,137 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     if (tabBarWasShown.current) setTabBarVisible(true, true);
   }
 
-  function goChapter(delta: 1 | -1) {
-    const target = adjacentChapter(bookId, chapter, delta);
-    if (!target) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  // ── Page turn ──
+  // When a turn lands, the side page now on screen is a preview of the new
+  // chapter. The real list renders that chapter off-screen; once it has
+  // painted, the track snaps back to 0 in the same spot, so the swap can't be
+  // seen. Until then the side pages keep the chapters they showed when the
+  // turn began.
+  const [frozenSides, setFrozenSides] = useState<{ prev: ReaderLoc | null; next: ReaderLoc | null } | null>(null);
+  const sides = frozenSides ?? { prev: prevTarget, next: nextTarget };
+  const pendingSwapRef = useRef(false);
+  const swapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Bumped when a neighbouring chapter finishes prefetching, so its side page
+  // swaps its spinner for the text.
+  const [sideCacheTick, setSideCacheTick] = useState(0);
+
+  function swapToNewPage() {
+    if (!pendingSwapRef.current) return;
+    pendingSwapRef.current = false;
+    if (swapTimerRef.current) { clearTimeout(swapTimerRef.current); swapTimerRef.current = null; }
+    swipeX.value = 0;
+    setFrozenSides(null);
+  }
+
+  function turnChapter(dir: 1 | -1) {
+    const target = adjacentChapter(bookId, chapter, dir);
+    if (!target) {
+      swipeX.value = withSpring(0, { damping: 26, stiffness: 300 });
+      return;
+    }
+    Haptics.selectionAsync();
+    setFrozenSides({ prev: prevTarget, next: nextTarget });
+    pendingSwapRef.current = true;
+    // Backstop: never leave the track parked on a side page.
+    if (swapTimerRef.current) clearTimeout(swapTimerRef.current);
+    swapTimerRef.current = setTimeout(swapToNewPage, 800);
     setReaderLocation(target);
   }
+
+  // Prev / Next under the chapter glide the page over just like a swipe.
+  function animateTurn(dir: 1 | -1) {
+    if (!adjacentChapter(bookId, chapter, dir)) return;
+    swipeX.value = withSpring(
+      -dir * pageStride,
+      { damping: 30, stiffness: 260, mass: 1, overshootClamping: true },
+      (done) => { if (done) runOnJS(turnChapter)(dir); },
+    );
+  }
+
+  useEffect(() => {
+    if (pendingSwapRef.current) swapToNewPage();
+    // swapToNewPage reads refs and shared values only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [verses, loading, error, unavailable]);
+  useEffect(() => () => { if (swapTimerRef.current) clearTimeout(swapTimerRef.current); }, []);
+
+  // The neighbouring chapters, drawn just off each edge: the top of the
+  // chapter as the list will show it (same padding, type, highlights), not
+  // interactive, and only the verses that can fit on one screen.
+  const renderSidePage = (loc: ReaderLoc | null) => {
+    if (!loc) return null;
+    const cached = getCachedChapter(loc.bookId, loc.chapter, translation);
+    if (!cached) {
+      return (
+        <View style={[styles.centered, { paddingTop: headerH }]}>
+          <SelahSpinner size={34} color={colors.accent} />
+        </View>
+      );
+    }
+    const hl: Record<number, string> = {};
+    for (const h of libraryHighlights) {
+      if (h.bookId !== loc.bookId || h.chapter !== loc.chapter || h.translation !== translation) continue;
+      for (let v = h.verse; v <= (h.verseEnd ?? h.verse); v++) hl[v] = h.color;
+    }
+    return (
+      <View style={[styles.passage, { paddingTop: headerH + 4 }]}>
+        {readerLayout === 'paragraph'
+          ? buildReaderBlocks(cached.verses, cached.blocks ?? null).slice(0, 18).map(block => (
+              <React.Fragment key={block.key}>
+                {block.kind === 'heading' ? (
+                  <HeadingRow level={block.level} text={block.text} attached={block.attached} colors={colors} typography={readerTypography} />
+                ) : block.kind === 'blank' ? (
+                  <View style={{ height: Math.round(readerTypography.lineHeight * 0.5) }} />
+                ) : (
+                  <ParagraphRow
+                    kind={block.kind}
+                    runs={block.runs}
+                    indent={block.indent}
+                    italic={block.italic}
+                    gapAfter={block.gapAfter}
+                    selectedVerses={NO_VERSES}
+                    highlights={hl}
+                    noteSpans={NO_SPANS}
+                    noteEnds={NO_SPANS}
+                    colors={colors}
+                    typography={readerTypography}
+                    onPress={noopVerse}
+                    onOpenNote={noopVerse}
+                  />
+                )}
+              </React.Fragment>
+            ))
+          : cached.verses.slice(0, 16).map(v => (
+              <VerseRow
+                key={v.verse}
+                verse={v}
+                cleanText={cleanVerseText(v.text)}
+                isSelected={false}
+                highlightColor={hl[v.verse] ?? null}
+                hasNote={false}
+                noted={false}
+                colors={colors}
+                typography={readerTypography}
+                onPress={noopVerse}
+                onOpenNote={noopVerse}
+                marks={null}
+              />
+            ))}
+      </View>
+    );
+  };
+  const prevSideKey = sides.prev ? `${sides.prev.bookId}:${sides.prev.chapter}` : '';
+  const nextSideKey = sides.next ? `${sides.next.bookId}:${sides.next.chapter}` : '';
+  const prevSidePage = useMemo(
+    () => renderSidePage(sides.prev),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [prevSideKey, translation, readerLayout, readerTypography, colors, headerH, libraryHighlights, sideCacheTick],
+  );
+  const nextSidePage = useMemo(
+    () => renderSidePage(sides.next),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [nextSideKey, translation, readerLayout, readerTypography, colors, headerH, libraryHighlights, sideCacheTick],
+  );
 
   function pickChapter(book: BibleBook, ch: number) {
     Haptics.selectionAsync();
@@ -2008,7 +2200,10 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
   versePressRef.current = handleVersePress;
   const openNoteRef = useRef(openNoteForVerse);
   openNoteRef.current = openNoteForVerse;
-  const onVersePress = useCallback((verseNum: number) => versePressRef.current(verseNum), []);
+  const onVersePress = useCallback((verseNum: number) => {
+    if (Date.now() < swipeDragUntilRef.current) return;
+    versePressRef.current(verseNum);
+  }, []);
 
   // One block of the paragraph layout (used by both the chapter list and the
   // focused-passage view).
@@ -2127,6 +2322,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
     const y = e.nativeEvent.contentOffset.y;
     const dy = y - lastScrollY.current;
     lastScrollY.current = y;
+    if (swipeTouchRef.current) return;
 
     if (dy > 10) {
       if (!headerCollapsedRef.current) {
@@ -2215,7 +2411,15 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
 
       {/* Verses */}
       <GestureDetector gesture={swipeGesture}>
-      <ReAnimated.View style={[{ flex: 1 }, swipeStyle]}>
+      <View style={styles.pageStage} collapsable={false}>
+      <ReAnimated.View style={[styles.pageTrack, swipeStyle]}>
+      <View pointerEvents="none" style={[styles.sidePage, { left: -pageStride, width: pageWidth }]}>
+        {prevSidePage}
+      </View>
+      <View pointerEvents="none" style={[styles.sidePage, { left: pageStride, width: pageWidth }]}>
+        {nextSidePage}
+      </View>
+      <View style={styles.page}>
       {loading ? (
         <View style={[styles.centered, { paddingTop: headerH }]}>
           <SelahSpinner size={34} color={colors.accent} />
@@ -2342,7 +2546,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
               )}
               <View style={[styles.navBar, { borderTopColor: colors.tabBarBorder }]}>
               <Pressable
-                onPress={() => goChapter(-1)}
+                onPress={() => animateTurn(-1)}
                 disabled={!hasPrevChapter}
                 style={({ pressed }) => [styles.navBtn, { opacity: !hasPrevChapter ? 0.28 : pressed ? 0.6 : 1 }]}
               >
@@ -2351,7 +2555,7 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
               </Pressable>
 
               <Pressable
-                onPress={() => goChapter(1)}
+                onPress={() => animateTurn(1)}
                 disabled={!hasNextChapter}
                 style={({ pressed }) => [styles.navBtn, { opacity: !hasNextChapter ? 0.28 : pressed ? 0.6 : 1 }]}
               >
@@ -2363,7 +2567,9 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
           }
         />
       )}
+      </View>
       </ReAnimated.View>
+      </View>
       </GestureDetector>
 
       {/* ── Verse action popup ── */}
@@ -3142,6 +3348,21 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
 }
 
 const styles = StyleSheet.create({
+  pageStage: {
+    flex: 1,
+    overflow: 'hidden',
+  },
+  pageTrack: {
+    flex: 1,
+  },
+  page: {
+    flex: 1,
+  },
+  sidePage: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+  },
   container: {
     flex: 1,
   },

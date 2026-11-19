@@ -220,7 +220,7 @@ export default function AccountScreen() {
   function confirmExistingAccountMerge(provider: 'apple' | 'google') {
     Alert.alert(
       'You already have an account',
-      'Your highlighted verses, notes, and saved insights will be added to this account, and its current reading plan won’t be replaced. Add them, or sign in without them?',
+      'Your highlighted verses, notes, and saved Asks will be added to this account, and its current reading plan won’t be replaced. Add them, or sign in without them?',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -345,7 +345,7 @@ export default function AccountScreen() {
   function confirmClearLibrary() {
     Alert.alert(
       'Clear saved library?',
-      'This permanently removes your highlights, notes, reflections, and insights. This cannot be undone.',
+      'This permanently removes your highlights, notes, reflections, and saved Asks. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Clear', style: 'destructive', onPress: () => { clearAll(); } },

@@ -219,7 +219,7 @@ export default function LibraryScreen() {
         const ref = i.kind === 'reflection'
           ? `${i.bookName} ${i.chapter}`
           : i.kind === 'insight'
-            ? firstPassage ? `${firstPassage.bookName} ${firstPassage.chapter}:${firstPassage.verse}` : 'Insight'
+            ? firstPassage ? `${firstPassage.bookName} ${firstPassage.chapter}:${firstPassage.verse}` : 'Ask'
             : `${i.bookName} ${i.chapter}:${i.verse}`;
         return text.toLowerCase().includes(q) || ref.toLowerCase().includes(q);
       });
@@ -419,7 +419,7 @@ export default function LibraryScreen() {
         // chapter explanation as its opening verse ("Romans 2:1").
         ? isExplanation(item)
           ? item.question
-          : firstPassage ? `${firstPassage.bookName} ${firstPassage.chapter}:${firstPassage.verse}` : 'Insight'
+          : firstPassage ? `${firstPassage.bookName} ${firstPassage.chapter}:${firstPassage.verse}` : 'Ask'
         : item.kind === 'note'
           ? `${item.bookName} ${item.chapter}:${formatNoteVerseSelection(noteVerses)}`
         : item.verseEnd && item.verseEnd > item.verse
@@ -465,7 +465,7 @@ export default function LibraryScreen() {
             <View style={[styles.noteTag, { backgroundColor: (isExplain ? EXPLANATION_COLOR : INSIGHT_COLOR) + '20' }]}>
               <Ionicons name={isExplain ? 'book-outline' : 'bookmark-outline'} size={10} color={isExplain ? EXPLANATION_COLOR : INSIGHT_COLOR} />
               <Text style={[styles.noteTagText, { color: isExplain ? EXPLANATION_COLOR : INSIGHT_COLOR }]}>
-                {isExplain ? 'Explanation' : 'Insight'}
+                {isExplain ? 'Explanation' : 'Ask'}
               </Text>
             </View>
           ) : isReflection ? (
@@ -613,7 +613,7 @@ export default function LibraryScreen() {
               // Reflections chip hidden while the reflection feature is disabled;
               // restore here to bring it back:
               // { key: 'reflection', label: 'Reflections', icon: 'heart-outline',   color: REFLECTION_COLOR },
-              { key: 'insight',    label: 'Insights',    icon: 'bookmark-outline',   color: INSIGHT_COLOR },
+              { key: 'insight',    label: 'Asks',        icon: 'bookmark-outline',   color: INSIGHT_COLOR },
               { key: 'explanation', label: 'Explanations', icon: 'book-outline',     color: EXPLANATION_COLOR },
             ] as { key: string; label: string; icon: string; color: string }[]).map(opt => {
               const active = typeFilter === opt.key;
@@ -677,7 +677,7 @@ export default function LibraryScreen() {
             </Text>
             <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
               {totalItems === 0 && !searchQuery
-                ? 'Highlights, notes, reflections, and insights from your study will appear here.'
+                ? 'Highlights, notes, reflections, and saved Asks from your study will appear here.'
                 : 'Try adjusting your search or filters.'}
             </Text>
           </View>

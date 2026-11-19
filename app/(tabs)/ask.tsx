@@ -553,7 +553,7 @@ export default function AskScreen() {
     Alert.alert(
       'Delete question?',
       hasSavedInsight
-        ? 'This will remove it from recent questions. Your saved insight in the Library is kept.'
+        ? 'This will remove it from recent questions. Your saved Ask in the Library is kept.'
         : 'This will remove it from recent questions.',
       [
         { text: 'Cancel', style: 'cancel' },
@@ -851,7 +851,7 @@ export default function AskScreen() {
               <View style={styles.resultTopActions}>
                 <Pressable
                   onPress={() => result && toggleInsight(result)}
-                  accessibilityLabel={mainSaved ? 'Unsave insight' : 'Save insight'}
+                  accessibilityLabel={mainSaved ? 'Unsave Ask' : 'Save Ask'}
                   style={({ pressed }) => [
                     styles.headerActionPill,
                     { backgroundColor: colors.accentSubtle, opacity: pressed ? 0.65 : 1 },
@@ -859,7 +859,7 @@ export default function AskScreen() {
                 >
                   <Ionicons name={mainSaved ? 'bookmark' : 'bookmark-outline'} size={14} color={colors.accent} />
                   <Text style={[styles.headerActionText, { color: colors.accent }]}>
-                    {mainSaved ? 'Saved' : 'Save Insight'}
+                    {mainSaved ? 'Saved' : 'Save Ask'}
                   </Text>
                 </Pressable>
                 <Pressable
