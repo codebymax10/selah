@@ -54,6 +54,7 @@ import { revealParagraphs } from '@/lib/onboardingReveal';
 import { readFirstReading, writeFirstReading } from '@/lib/firstReading';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { setPersonProperties, track } from '@/lib/analytics';
+import { logConversion } from '@/lib/firebaseConversions';
 
 const BACKGROUND_TEXTURE = require('../assets/images/home-parchment-bg.png');
 // Buttons follow the reader's text size up to this cap; the box grows with
@@ -499,6 +500,7 @@ export default function OnboardingScreen() {
       if (!returningSignIn) {
         track('onboarding_completed', { auth_method: provider, join_reason: reason ?? 'unknown', experience: experience ?? 'unknown', flow_version: 'first_reading_v1' });
         setPersonProperties({ name: name.trim(), join_reason: reason ?? 'unknown', experience: experience ?? 'unknown', auth_provider: provider });
+        logConversion('onboarding_completed');
       }
       completeOnboarding();
       continueHandoff = true;
@@ -533,6 +535,7 @@ export default function OnboardingScreen() {
       if (!returningSignIn) {
         track('onboarding_completed', { auth_method: 'guest', join_reason: reason ?? 'unknown', experience: experience ?? 'unknown', flow_version: 'first_reading_v1' });
         setPersonProperties({ name: name.trim(), join_reason: reason ?? 'unknown', experience: experience ?? 'unknown' });
+        logConversion('onboarding_completed');
       }
       track('guest_session_started', { screen: 'onboarding' });
       completeOnboarding();
@@ -574,7 +577,6 @@ export default function OnboardingScreen() {
   function chooseReading(choice: 'read' | 'explore') {
     if (!recommendation || saving) return;
     setReadingChoice(choice);
-    track('onboarding_reading_chosen', { starter_key: recommendation.starter.key, choice });
     goNext();
   }
 

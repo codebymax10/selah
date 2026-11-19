@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "689806633634",
+    "project_id": "selah-ad395",
+    "storage_bucket": "selah-ad395.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:689806633634:android:4b6ea9ef55f84d53c2c5fb",
+        "android_client_info": {
+          "package_name": "com.selahbible.reader"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBCKgyBhI7fN-6auRbpBUhW_vFrxybJyF0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

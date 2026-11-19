@@ -8,7 +8,7 @@ import { readOnboardingProfile } from '@/lib/useOnboardingProfile';
 import { persistJourneyChange } from '@/lib/journeySync';
 import { currentDayIndex } from '@/lib/journey/types';
 import { nextJourneyUpdatedAt } from '@/lib/journeySyncHelpers';
-import { setPersonProperties, track } from '@/lib/analytics';
+import { setPersonProperties } from '@/lib/analytics';
 
 export const FIRST_READING_KEY = 'selah_first_reading_v1';
 export type FirstReading = {
@@ -111,8 +111,6 @@ export function openFirstReading(userId: string | null, signedIn: boolean, start
     else await writeJourneyData(next, true);
     if (!owner()) return '/(tabs)';
     await writeFirstReading({ ...selection, choice: 'read', phase: 'reading', journeyId: id });
-    track('journey_started', { starter_key: selection.starterKey, day_count: journey.days.length });
-    track('onboarding_reading_started', { starter_key: selection.starterKey });
     setPersonProperties({ journey_key: selection.starterKey, journey_days_done: 0 });
     // Land on the road with Day 1 lit, not inside the reading: someone without
     // seven minutes right now can leave with a reminder instead of nothing.

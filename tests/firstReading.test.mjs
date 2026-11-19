@@ -82,7 +82,8 @@ for (const signedIn of [false, true]) test(`first reading starts one real plan, 
   assert.equal((await f.module.readFirstReading()).journeyId, id);
   await f.module.openFirstReading('a', signedIn);
   assert.equal(f.state().active.id, id);
-  assert.equal(f.events.filter(e => e.name === 'journey_started').length, 1);
+  // The plan is made for them, not chosen: journey_started is only for plans a reader picks.
+  assert.equal(f.events.filter(e => e.name === 'journey_started').length, 0);
 });
 
 test('exploring stores the recommendation without creating or completing a plan; Home can start it later', async () => {

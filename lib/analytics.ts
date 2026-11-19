@@ -18,8 +18,6 @@ type EventProps = {
   onboarding_step_viewed: { step: string; step_index: number };
   onboarding_resumed: { step_index: number };
   onboarding_completed: { auth_method: 'apple' | 'google' | 'guest'; join_reason: string; experience: string; flow_version?: 'first_reading_v1' };
-  onboarding_reading_chosen: { starter_key: string; choice: 'read' | 'explore' };
-  onboarding_reading_started: { starter_key: string };
   onboarding_reading_completed: { starter_key: string };
   user_signed_in: { provider: 'apple' | 'google' };
   guest_session_started: { screen: 'sign_in' | 'onboarding' };
