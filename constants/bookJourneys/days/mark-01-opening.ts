@@ -19,7 +19,7 @@ export const MARK_1_RAMP: StarterDay[] = [
     marks: [
       { verse: 1, phrase: 'Jesus the Messiah|Jesus Christ', note: 'Christ isn’t a last name. It’s Greek for Messiah, the anointed king God had promised to send' },
     ],
-    explanation: `Those clothes were a costume people would have recognised. Elijah, a famous prophet from centuries earlier, wore a hair cloak and a leather belt, and the story goes that he never died but was carried up into heaven. The last book of the Old Testament promised that God would send Elijah back before the day he came to put things right. So when John walks out of the desert dressed like Elijah, people knew what it meant: it’s starting.
+    explanation: `Those clothes were a costume people would have recognised. Elijah, a famous prophet from centuries earlier, wore a hair cloak and a leather belt, and the story goes that he never died but was carried up into heaven. The last book of the Old Testament promised that God would send Elijah back before the day he came to put things right. So when John walks out of the desert dressed like Elijah, his message hardly needs words: it’s starting.
 
 Tomorrow Jesus himself walks into that river, the sky tears open, and four fishermen leave everything to follow him.`,
     ask: 'Why were people waiting for Elijah to come back?',
