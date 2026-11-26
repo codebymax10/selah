@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { setPersonProperties, track } from '@/lib/analytics';
+import { editionProp } from '@/lib/journey/types';
 import {
   Alert,
   Platform,
@@ -21,7 +22,7 @@ import { TOPICAL_STARTERS, isBookJourney, type StarterJourney } from '@/constant
 import { READING_PATH, READING_PATH_DAYS, READING_PATH_PLAN } from '@/constants/bookJourneys/path';
 import { useJourney } from '@/lib/useJourney';
 import { useAuth } from '@/lib/AuthContext';
-import { type Journey } from '@/lib/journey/types';
+import { type Journey, dayEndsChapter } from '@/lib/journey/types';
 import { NativeTabBar } from '@/modules/liquid-glass';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -109,8 +110,14 @@ export default function NewJourneyScreen() {
     if (active?.starterKey === starter.key) return 'READING NOW';
     const set = paused.find(j => j.starterKey === starter.key);
     if (!set) return null;
+    if (starter.format === 'book') {
+      // Chapters, not days: Mark 1 is four short days on newer plans.
+      const chapters = new Set(set.days.map(d => d.chapter)).size;
+      const read = set.days.filter((d, i) => d.completed && dayEndsChapter(set, i)).length;
+      return `CHAPTER ${Math.min(read + 1, chapters)} OF ${chapters}`;
+    }
     const done = set.days.filter(d => d.completed).length;
-    return `${starter.format === 'book' ? 'CHAPTER' : 'DAY'} ${Math.min(done + 1, set.days.length)} OF ${set.days.length}`;
+    return `DAY ${Math.min(done + 1, set.days.length)} OF ${set.days.length}`;
   }
   // The flagship card is the whole road. Where it picks up: the book being
   // read now, else the book set aside for a short plan, else the first book
@@ -123,7 +130,8 @@ export default function NewJourneyScreen() {
     ?? roadBooks[0];
   const roadRead = roadBooks.reduce((n, key) => {
     const copy = [active, ...paused, ...history].find(j => j?.starterKey === key);
-    return n + (copy ? copy.days.filter(d => d.completed).length : 0);
+    // Chapters, not days: Mark 1 is four short days on newer plans.
+    return n + (copy ? copy.days.filter((d, i) => d.completed && dayEndsChapter(copy, i)).length : 0);
   }, 0);
   const roadProgress = isBookJourney(active)
     ? 'READING NOW'
@@ -151,7 +159,7 @@ export default function NewJourneyScreen() {
       try {
         const { journey, resumed } = await startStarter(key);
         if (!resumed) {
-          track('journey_started', { starter_key: key, day_count: journey.days.length });
+          track('journey_started', { starter_key: key, day_count: journey.days.length, ...editionProp(journey) });
           setPersonProperties({ journey_key: key, journey_days_done: 0 });
         }
         openRoad();

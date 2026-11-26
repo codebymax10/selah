@@ -44,11 +44,13 @@ import { captureLocalDataOwner } from '@/lib/localDataScope';
 import { claimNavigation } from '@/lib/navigationGuard';
 import { useTranslation } from '@/lib/useTranslation';
 import WrapText from '@/components/WrapText';
-import { dayReference, passageReadKey, type Journey, type JourneyDay, type JourneyDayTarget, type JourneyReading } from '@/lib/journey/types';
+import { dayReference, editionProp, markEdition, passageReadKey, type Journey, type JourneyDay, type JourneyDayTarget, type JourneyReading } from '@/lib/journey/types';
 import { consumeJourneyReadingResult, setJourneyReading } from '@/lib/journeyReading';
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { GuestLimitError, type ScriptureSourcePayload } from '@/lib/openRouterProxy';
 import BookDayReading from '@/components/journey/BookDayReading';
+import { setAskQuestion } from '@/lib/askTarget';
+import { readReadLater } from '@/lib/notifications/readLaterStore';
 import { bookFinishedLine, isBookJourney } from '@/constants/StarterJourneys';
 import { DETOURS } from '@/constants/bookJourneys/detours';
 import type { DetourContent } from '@/constants/bookJourneys/specials';
@@ -292,11 +294,55 @@ export default function JourneyDayScreen() {
       starter_key: journey.starterKey ?? null,
       source: pickerOpen.current ? 'picker' : takeDayOpenSource(),
       completed: day.completed,
+      ...editionProp(journey),
     });
+    const edition = markEdition(journey);
+    if (edition) setPersonProperties({ mark_edition: edition });
     pickerOpen.current = false;
     // Only the ids decide a new open; the journey object changes on every save.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [journey?.id, dayIndex, detourKey, !!day]);
+
+  // Leaving a day unfinished (back, swipe, another day, or away to Ask) is
+  // tracked; leaving Day 1 unfinished also asks, back on Home, whether to save
+  // the reader's place with a reminder tonight ("Save your place?", which
+  // shares the notification invitation's cap of two). The cleanup reads the
+  // latest state through a ref, since it runs as the day goes away.
+  const leaveState = useRef({ active, dayIndex, detourKey, sealing: false, trigger: triggerNotificationPrime });
+  leaveState.current = { ...leaveState.current, active, dayIndex, detourKey, trigger: triggerNotificationPrime };
+  useEffect(() => {
+    const openedDay = dayIndex;
+    const openedJourneyId = active?.id ?? null;
+    return () => {
+      const live = leaveState.current;
+      if (live.detourKey || live.sealing || !openedJourneyId) return;
+      const plan = live.active;
+      if (!plan || plan.id !== openedJourneyId) return;
+      const left = plan.days[openedDay];
+      if (!left || left.completed) return;
+      track('journey_day_left', {
+        day_index: openedDay,
+        starter_key: plan.starterKey ?? null,
+        seconds_on_day: Math.min(3600, Math.round((Date.now() - openedAt.current) / 1000)),
+        ...editionProp(plan),
+      });
+      if (openedDay !== 0) return;
+      const trigger = live.trigger;
+      // Already asked for a reminder from Home's "No time now?" link: done.
+      void readReadLater().then(later => {
+        if (later && later.journeyId === plan.id && later.dayIndex === 0 && later.at > Date.now()) return;
+        trigger('day_one_left');
+      }).catch(() => {});
+    };
+    // Keyed by the day on screen; everything else is read live at leave time.
+  }, [active?.id, dayIndex]);
+
+  function askAboutDay(question: string) {
+    if (!journey || !claimNavigation()) return;
+    track('journey_ask_tapped', { day_index: dayIndex, starter_key: journey.starterKey ?? null, ...editionProp(journey) });
+    setAskQuestion(question);
+    router.navigate('/(tabs)/ask');
+  }
   useEffect(() => {
     if (!authHandoff || journeyLoading) return;
     let second: number | undefined;
@@ -684,7 +730,7 @@ export default function JourneyDayScreen() {
   // The day's passages, in READ-row order: its own first, then the readings.
   const dayPassages: JourneyReading[] = day
     ? [
-        { bookId: day.bookId, bookName: day.bookName, chapter: day.chapter, verseStart: day.verseStart, verseEnd: day.verseEnd, ...(detourKey ? {} : { note: bookDay ? 'Read the chapter' : 'Today’s passage' }), ...(day.marks ? { marks: day.marks } : {}) },
+        { bookId: day.bookId, bookName: day.bookName, chapter: day.chapter, verseStart: day.verseStart, verseEnd: day.verseEnd, ...(detourKey ? {} : { note: bookDay ? (day.verseEnd != null ? 'Read the passage' : 'Read the chapter') : 'Today’s passage' }), ...(day.marks ? { marks: day.marks } : {}) },
         ...(day.readings ?? []),
       ]
     : [];
@@ -771,6 +817,7 @@ export default function JourneyDayScreen() {
       return;
     }
     setCompleting(true);
+    leaveState.current.sealing = true;
     if (isFirstReadingDay) {
       if (journey.starterKey) track('onboarding_reading_completed', { starter_key: journey.starterKey });
       // The onboarding hand-off ends here; the seal itself is the ordinary one.
@@ -792,6 +839,7 @@ export default function JourneyDayScreen() {
       ...journeyProps,
       seconds_on_day: Math.min(3600, Math.round((Date.now() - openedAt.current) / 1000)),
       chapter_read: (day.readDone ?? []).includes(passageReadKey(day)),
+      ...editionProp(journey),
     });
     if (graduates) {
       track('journey_completed', {
@@ -968,10 +1016,10 @@ export default function JourneyDayScreen() {
           <WrapText text={day.theme} style={[styles.theme, { color: p.bone }]} />
 
           {bookDay ? (
-            <BookDayReading day={day} p={p}>
+            <BookDayReading day={day} p={p} onAsk={detourKey ? undefined : askAboutDay}>
               {/* The chapter itself: opens in the Bible reader with the guide's
                   marks on it, and Done there ticks it. */}
-              <DaySection p={p} label={detourKey ? (dayPassages.length > 1 ? 'THE PASSAGES' : 'THE PASSAGE') : 'TODAY’S CHAPTER'}>
+              <DaySection p={p} label={detourKey ? (dayPassages.length > 1 ? 'THE PASSAGES' : 'THE PASSAGE') : day.verseEnd != null ? 'TODAY’S READING' : 'TODAY’S CHAPTER'}>
                 <View style={styles.passageList}>
                   {dayPassages.map((passage, i) => renderPassageRow(passage, i === dayPassages.length - 1))}
                 </View>

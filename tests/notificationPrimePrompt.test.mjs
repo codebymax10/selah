@@ -3,14 +3,14 @@ import test from 'node:test';
 import { shouldOfferNotificationPrime } from '../lib/notifications/primePromptEligibility.ts';
 import { createHarness, deferred, flush } from './helpers/hookHarness.mjs';
 
-const moments = ['journey_day_completed', 'explanation_closed', 'ask_answer_left', 'highlight_saved', 'note_saved'];
+const moments = ['journey_day_completed', 'explanation_closed', 'ask_answer_left', 'highlight_saved', 'note_saved', 'day_one_left'];
 const eligible = { preference: 'off', moment: 'highlight_saved', pathname: '/bible', appReady: true, appActive: true, hasSeen: false };
 
 test('all requested actions qualify on their destination screen', () => {
   for (const moment of moments) {
     for (const pathname of ['/', '/bible', '/ask', '/study']) {
       assert.equal(shouldOfferNotificationPrime({ ...eligible, moment, pathname }),
-        moment !== 'journey_day_completed' || pathname === '/');
+        !['journey_day_completed', 'day_one_left'].includes(moment) || pathname === '/');
     }
   }
 });
@@ -213,14 +213,15 @@ test('reminders on for the account but not permitted on this device still get th
   assert.equal(prime().visible, true);
 });
 
-test('a Not-now reader is not re-asked on a 2-day streak', async t => {
-  const f = fixture(t, { pathname: '/', seen: true, declined: true, streak: 2 });
+test('a Not-now reader is re-asked after their next finished day, no streak needed', async t => {
+  const f = fixture(t, { pathname: '/', seen: true, declined: true, streak: 1 });
   f.trigger('journey_day_completed');
   await f.settle();
-  assert.equal(f.prime().visible, false);
+  assert.equal(f.prime().visible, true);
+  assert.equal(f.prime().reask, true);
 });
 
-test('a reader who tapped Not now is asked once more after a seal that makes a 3-day streak', async t => {
+test('a reader who tapped Not now is asked once more after a seal, not after other actions', async t => {
   const g = fixture(t, { pathname: '/', seen: true, declined: true, streak: 3 });
   g.trigger('highlight_saved');
   await g.settle();
@@ -247,4 +248,38 @@ test('never a third ask', async t => {
   g.trigger('journey_day_completed');
   await g.settle();
   assert.equal(g.prime().visible, false);
+});
+
+test('leaving the first reading unfinished asks to save the place, back on Home', async t => {
+  const f = fixture(t, { pathname: '/journey/0' });
+  f.setFirstReading({ phase: 'reading', journeyId: 'first-plan' });
+  f.trigger('day_one_left');
+  await f.settle(); assert.equal(f.prime().visible, false);
+  f.route('/'); await f.settle();
+  assert.equal(f.prime().visible, true);
+  assert.equal(f.prime().moment, 'day_one_left');
+  assert.equal(f.prime().journeyId, 'first-plan');
+});
+
+test('Save your place can be the second ask, with no streak needed', async t => {
+  const f = fixture(t, { pathname: '/', seen: true, declined: true, streak: 0 });
+  f.trigger('day_one_left');
+  await f.settle();
+  assert.equal(f.prime().visible, true);
+  assert.equal(f.prime().reask, true);
+});
+
+test('Save your place is never a third ask', async t => {
+  const g = fixture(t, { pathname: '/', seen: true, declined: true, streak: 0 });
+  g.h.disk.set('selah_notif_prime_reasked_v1', 'true');
+  g.trigger('day_one_left');
+  await g.settle();
+  assert.equal(g.prime().visible, false);
+});
+
+test('Save your place is no second ask without a Not now', async t => {
+  const h = fixture(t, { pathname: '/', seen: true, streak: 0 });
+  h.trigger('day_one_left');
+  await h.settle();
+  assert.equal(h.prime().visible, false);
 });

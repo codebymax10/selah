@@ -47,6 +47,9 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
   const pathname = usePathname();
   const { firstReading } = useFirstReading();
   const { active: journey } = useJourney();
+  // What tomorrow brings, for the ask after a sealed day ("Tomorrow: …").
+  const nextDay = journey?.days?.find(d => !d.completed) ?? null;
+  const nextHook = nextDay ? nextDay.hook ?? nextDay.theme : null;
   // Two kinds of quiet during the onboarding hand-off. Before the reading has
   // started ('pending') nothing may ask, and any moment is dropped. WHILE the
   // first reading is open, incidental moments are still dropped, but the day's
@@ -69,8 +72,7 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
   const [visible, setVisible] = useState(false);
   const offered = useRef(false);
   const reasking = useRef(false);
-  // The re-ask needs a 3-day streak; this seal's day is already in it by the
-  // time the moment surfaces on Home.
+  // The streak when the moment surfaces on Home (this seal's day included).
   const streakNow = useStreakDetails().current;
   const [appActive, setAppActive] = useState(AppState.currentState === null || AppState.currentState === 'active');
   const appReady = !authLoading && !gateLoading && !!onboarded && (!!session || guest) &&
@@ -78,9 +80,10 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
 
   const trigger = useCallback((next: NotificationValueMoment) => {
     if (!isCurrent() || offered.current || handoffPending) return;
-    // Inside the first reading only its own seal may queue; a highlight or an
+    // Inside the first reading only its own seal (or leaving it) may queue; a highlight or an
     // explanation on the way is dropped rather than saved up for Home.
-    if (handoffReading && next !== 'journey_day_completed') return;
+    // Leaving the first reading unfinished is held for Home the same way.
+    if (handoffReading && next !== 'journey_day_completed' && next !== 'day_one_left') return;
     setMoment(previous => previous ?? next);
   }, [isCurrent, handoffPending, handoffReading]);
 
@@ -141,6 +144,9 @@ export function NotificationPrimeProvider({ children }: { children: ReactNode })
       <NotificationPrePrime
         visible={visible && appReady && !suppressed}
         moment={moment}
+        journeyId={journey?.id ?? null}
+        nextHook={nextHook}
+        reask={reasking.current}
         onShow={() => {
           void (reasking.current ? markPrimePromptReasked() : markPrimePromptSeen());
           if (moment) track('notification_prime_shown', reasking.current ? { moment, reask: true } : { moment });

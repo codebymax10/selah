@@ -1,13 +1,40 @@
 import type { StarterJourney } from '@/constants/StarterJourneys';
 import { MARK_5_10 } from '@/constants/bookJourneys/days/mark-05-10';
 import { MARK_11_16 } from '@/constants/bookJourneys/days/mark-11-16';
+import { MARK_1_RAMP } from '@/constants/bookJourneys/days/mark-01-opening';
+import type { StarterDay } from '@/constants/StarterJourneys';
 
-// The Gospel of Mark, one chapter a day: the first book of the road (see
+// The Gospel of Mark, one chapter a day after a gentle start (Mark 1 is four
+// short days, see days/mark-01-opening.ts): the first book of the road (see
 // ROAD.md). Each day: the guide's intro (from Day 2 it picks up yesterday), the
 // chapter's READ row (the reader shows a few marks on it), then the guide's
 // wrap-up in `explanation`. The wrap-up never retells the chapter: it adds the
 // one thing a reader would miss, follows the thread, and points to tomorrow.
 // See constants/bookJourneys/index.ts for the voice rules.
+
+// Mark 1 as one six-minute day: Day 1 for every journey started before the
+// ramp (Nov 26, 2026). Kept so those plans still get text fixes.
+const MARK_1_WHOLE: StarterDay = {
+  theme: 'Don’t Tell Anyone',
+  hook: 'Jesus touches a man no one would go near, then asks him to keep it quiet',
+  bookId: 'mark', bookName: 'Mark', chapter: 1, verseStart: 1,
+  intro: `Welcome, I’m really glad you’re here. Over the next few weeks we’ll read the story of Jesus together, one chapter a day, and if you’ve never opened a Bible before, this is a good place to start.
+
+We begin with Mark, the shortest of the four books about Jesus’ life. Early Christians said Mark wrote down what he heard from Peter, one of Jesus’ closest friends. You’ll meet Peter today, though he’s still called Simon. I’ll give you a little background before each chapter, and we’ll talk afterwards.`,
+  marks: [
+    { verse: 1, phrase: 'Jesus the Messiah|Jesus Christ', note: 'Christ isn’t a last name. It’s the Greek form of Messiah, the king God had promised to send' },
+    { verse: 8, phrase: 'Holy Spirit|Holy Ghost', note: 'To baptize means to dip in water. John says the one coming after him will fill people with God’s own Spirit' },
+    { verse: 15, phrase: 'kingdom of God', note: 'The Kingdom of God means God putting the world right. Jesus says that time has now arrived' },
+    { verse: 17, phrase: 'Come, follow me|Come ye after me', note: 'Students usually chose their own teacher. Here Jesus does the choosing, in the middle of a working day' },
+    { verse: 44, phrase: 'Don’t tell anyone|don’t tell this to anyone|say nothing to any man', note: 'Jesus will say this many times in Mark. Keep an eye out for it; it runs through the whole journey' },
+  ],
+  explanation: `The moment worth slowing down on is the man with leprosy. Under the law his disease made him unclean, and anyone who touched him would become unclean too, which is why he lived apart and nobody came near him. So when Jesus reaches out and touches him before saying a word, it’s more than kindness. The uncleanness should have passed to Jesus. Instead, the healing passes to the man.
+
+Then Jesus asks him to keep quiet, a request you’ll hear again and again in Mark, and the book won’t explain it for a while. Notice where the chapter leaves them: the man can finally go home, and Jesus is the one stuck outside town.
+
+Tomorrow Jesus slips back into Capernaum, and the crowds find him there too.`,
+};
+
 export const MARK_JOURNEY: StarterJourney = {
   key: 'book-mark',
   format: 'book',
@@ -17,26 +44,7 @@ export const MARK_JOURNEY: StarterJourney = {
   icon: 'book-outline',
   finishedLine: 'You read Mark',
   days: [
-    {
-      theme: 'Don’t Tell Anyone',
-      hook: 'Jesus touches a man no one would go near, then asks him to keep it quiet',
-      bookId: 'mark', bookName: 'Mark', chapter: 1, verseStart: 1,
-      intro: `Welcome, I’m really glad you’re here. Over the next few weeks we’ll read the story of Jesus together, one chapter a day, and if you’ve never opened a Bible before, this is a good place to start.
-
-We begin with Mark, the shortest of the four books about Jesus’ life. Early Christians said Mark wrote down what he heard from Peter, one of Jesus’ closest friends. You’ll meet Peter today, though he’s still called Simon. I’ll give you a little background before each chapter, and we’ll talk afterwards.`,
-      marks: [
-        { verse: 1, phrase: 'Jesus the Messiah|Jesus Christ', note: 'Christ isn’t a last name. It’s the Greek form of Messiah, the king God had promised to send' },
-        { verse: 8, phrase: 'Holy Spirit|Holy Ghost', note: 'To baptize means to dip in water. John says the one coming after him will fill people with God’s own Spirit' },
-        { verse: 15, phrase: 'kingdom of God', note: 'The Kingdom of God means God putting the world right. Jesus says that time has now arrived' },
-        { verse: 17, phrase: 'Come, follow me|Come ye after me', note: 'Students usually chose their own teacher. Here Jesus does the choosing, in the middle of a working day' },
-        { verse: 44, phrase: 'Don’t tell anyone|don’t tell this to anyone|say nothing to any man', note: 'Jesus will say this many times in Mark. Keep an eye out for it; it runs through the whole journey' },
-      ],
-      explanation: `The moment worth slowing down on is the man with leprosy. Under the law his disease made him unclean, and anyone who touched him would become unclean too, which is why he lived apart and nobody came near him. So when Jesus reaches out and touches him before saying a word, it’s more than kindness. The uncleanness should have passed to Jesus. Instead, the healing passes to the man.
-
-Then Jesus asks him to keep quiet, a request you’ll hear again and again in Mark, and the book won’t explain it for a while. Notice where the chapter leaves them: the man can finally go home, and Jesus is the one stuck outside town.
-
-Tomorrow Jesus slips back into Capernaum, and the crowds find him there too.`,
-    },
+    ...MARK_1_RAMP,
     {
       theme: 'Who Can Forgive Sins?',
       hook: 'Four men dig through a roof to bring a paralyzed man to Jesus',
@@ -98,3 +106,8 @@ Tomorrow there’s a detour to an old story about another man asleep in a storm.
     ...MARK_11_16,
   ],
 };
+
+// Days 2 onward of the whole-chapter edition are the same as the ramp's
+// (Mark 2 to 16); only Mark 1 differs.
+const FROM_MARK_2 = MARK_JOURNEY.days.slice(MARK_1_RAMP.length);
+MARK_JOURNEY.earlierEditions = [[MARK_1_WHOLE, ...FROM_MARK_2]];

@@ -39,6 +39,9 @@ export type PathSection = {
   /** What one stop is, for counts ("3 of 7 days"). Books read chapters; a
    *  short or custom plan drawn as a road reads days. Defaults to chapter. */
   noun?: 'chapter' | 'day';
+  /** Extra reading days where the book's journey splits a chapter into short
+   *  days (Mark 1 is four days, so three extra). */
+  splitDays?: number;
   /** The book's parts (ROAD.md), each ending on a chapter: finishing one is a
    *  small milestone on the seal. The last part ends with the book itself. */
   parts?: { title: string; lastChapter: number }[];
@@ -71,6 +74,7 @@ export const READING_PATH: PathSection[] = [
       { title: 'The City', lastChapter: 13 },
       { title: 'Three Days', lastChapter: 16 },
     ],
+    splitDays: 3,
     milestone: 'You read Mark',
     goal: 'Finish Mark',
     initial: 'M',
@@ -121,10 +125,10 @@ export const READING_PATH: PathSection[] = [
   },
 ];
 
-/** Reading days on the whole road: a chapter a day, plus a day per detour
- *  (quizzes are played inside a chapter's day). */
+/** Reading days on the whole road: a chapter a day (Mark 1 as four short
+ *  days), plus a day per detour (quizzes are played inside a chapter's day). */
 export const READING_PATH_DAYS = READING_PATH.reduce(
-  (n, sec) => n + (sec.lastChapter - sec.firstChapter + 1) + sec.specials.filter(sp => sp.kind === 'detour').length,
+  (n, sec) => n + (sec.lastChapter - sec.firstChapter + 1) + (sec.splitDays ?? 0) + sec.specials.filter(sp => sp.kind === 'detour').length,
   0,
 );
 

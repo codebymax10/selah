@@ -13,15 +13,29 @@ import type { Journey, JourneyDay, JourneyState } from './types';
 // interacted with it, preserve that edition so responses and progress never
 // become attached to different Scripture.
 
-const AUTHORED_KEYS = ['theme', 'hook', 'explanation', 'recap', 'intro'] as const;
+const AUTHORED_KEYS = ['theme', 'hook', 'explanation', 'recap', 'intro', 'ask'] as const;
 // Optional authored text: removing it from the catalogue removes the saved copy.
-const OPTIONAL_KEYS: ReadonlySet<string> = new Set(['hook', 'recap', 'intro']);
+const OPTIONAL_KEYS: ReadonlySet<string> = new Set(['hook', 'recap', 'intro', 'ask']);
 
 export function refreshStarterJourney(journey: Journey): Journey {
   if (!journey.starterKey || (journey.starterRefreshVersion ?? 0) >= STARTER_CONTENT_VERSION) return journey;
   const checked = { ...journey, starterRefreshVersion: STARTER_CONTENT_VERSION };
-  const starter = STARTER_JOURNEYS.find(s => s.key === journey.starterKey);
-  if (!starter) return checked;
+  const catalogue = STARTER_JOURNEYS.find(s => s.key === journey.starterKey);
+  if (!catalogue) return checked;
+  // A plan under way on an earlier edition (Mark's whole-chapter Day 1) stays
+  // on it: refresh its text against that edition, never swap its days.
+  const hasActivity = journey.completedAt != null || journey.days.some(day =>
+    day.completed || day.completedAt != null || day.reflection != null ||
+    day.prayer != null || (day.readDone?.length ?? 0) > 0,
+  );
+  const earlier = hasActivity
+    ? catalogue.earlierEditions?.find(days => days.length > 0 && journey.days.every((day, i) => {
+      const s = days[i];
+      return s != null && s.bookId === day.bookId && s.chapter === day.chapter &&
+        s.verseStart === day.verseStart && (s.verseEnd ?? undefined) === (day.verseEnd ?? undefined);
+    }))
+    : undefined;
+  const starter = earlier ? { ...catalogue, days: earlier } : catalogue;
   // A book journey is written in instalments: when the catalogue gains days,
   // an unfinished plan whose days match the catalogue's first ones gains the
   // new days too, so a reader mid-book never hits a dead end.
@@ -34,11 +48,7 @@ export function refreshStarterJourney(journey: Journey): Journey {
       s.verseStart === day.verseStart && (s.verseEnd ?? undefined) === (day.verseEnd ?? undefined);
   });
   if (!samePassages) {
-    const hasReaderActivity = journey.completedAt != null || journey.days.some(day =>
-      day.completed || day.completedAt != null || day.reflection != null ||
-      day.prayer != null || (day.readDone?.length ?? 0) > 0,
-    );
-    if (hasReaderActivity) return checked;
+    if (hasActivity) return checked;
     return {
       ...checked,
       // Sync combines days by journey ID and index. A different reading path
@@ -108,6 +118,7 @@ export function refreshStarterJourney(journey: Journey): Journey {
     explanation: d.explanation,
     ...(d.recap ? { recap: d.recap } : {}),
     ...(d.intro ? { intro: d.intro } : {}),
+    ...(d.ask ? { ask: d.ask } : {}),
     ...(d.marks ? { marks: d.marks.map(m => ({ ...m })) } : {}),
     ...(d.readings ? { readings: d.readings.map(r => ({ ...r })) } : {}),
     index: journey.days.length + k,

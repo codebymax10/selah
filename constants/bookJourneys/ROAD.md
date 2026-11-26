@@ -19,7 +19,7 @@ Second thread: **Peter.** He is called, denies Jesus, is named by the angel (Mar
 
 ## The road
 
-57 reading days: 48 chapters plus 9 detours. There are also 8 quizzes, played inside a chapter day.
+60 reading days: 48 chapters (Mark 1 as four short days) plus 9 detours. There are also 8 quizzes, played inside a chapter day.
 
 ### Mark (16 chapters)
 
@@ -105,15 +105,18 @@ They must be fun, never homework.
 
 ## The first week decides everything
 
+**The ramp (Nov 26, 2026).** Only 35% of new readers finished a six-minute Mark 1, so journeys started from then on open with Mark 1 as four short days (`days/mark-01-opening.ts`), each with its own wrap-up, a "Tomorrow" line and a one-tap question for Ask. Full chapters start on Day 5. Plans begun before keep the whole-chapter Day 1 (`earlierEditions` in `mark.ts`).
+
 | Day | Reading | The pull |
 |---|---|---|
-| 1 | Mark 1 | A wild man in the desert, the sky torn open, demons shouting his name. The leper is told "don't tell" and tells everyone. Ends with Jesus mobbed. |
-| 2 | Mark 2, then Snapshot | Four friends dig through a roof. "Blasphemy!" The first easy win. |
-| 3 | Mark 3 | The plot to kill him; his family says he's out of his mind. |
-| 4 | Mark 4 | The storm. "Who is this?" The first part sign. |
-| 5 | Jonah 1–2 | The other man asleep in a storm: overboard, the fish, spat out. |
-| 6 | Mark 5 | 2,000 pigs, a woman healed by touching his coat, a dead girl wakes. |
-| 7 | Mark 6, then Power match | John's head on a platter, 5,000 fed, walking on water. One week. |
+| 1 | Mark 1:1–8 (~1 min) | A wild man in the desert says someone greater is coming. |
+| 2 | Mark 1:9–20 | The sky tears open; four fishermen drop everything. |
+| 3 | Mark 1:21–34 | A demon shouts his name in the synagogue; the whole town at the door. |
+| 4 | Mark 1:35–45, then Snapshot | The leper is told "don't tell" and tells everyone. Ends with Jesus mobbed. |
+| 5 | Mark 2 | Four friends dig through a roof. "Blasphemy!" |
+| 6 | Mark 3 | The plot to kill him; his family says he's out of his mind. |
+| 7 | Mark 4 | The storm. "Who is this?" The first part sign. |
+| 8 | Jonah 1–2 | The other man asleep in a storm: overboard, the fish, spat out. |
 
 Write Days 1–7 first and make them the best writing in the app. Keep Day 1's welcome short (Mark 1 is the hook) and don't over-explain early on.
 
