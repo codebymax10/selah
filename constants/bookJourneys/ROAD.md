@@ -31,9 +31,9 @@ Second thread: **Peter.** He is called, denies Jesus, is named by the angel (Mar
 | The City | 11–13 | a colt (NIV and KJV; NLT says a young donkey), tables overturned, trick questions, the widow's coins, the Temple will fall |
 | Three Days | 14–16 | the supper, the kiss, the rooster, the cross, the empty tomb, the silence |
 
-- **Quiz after Mark 1: Snapshot.** (Moved from after Mark 2 in Nov 2026 so Day 1 ends with a game; its two Mark 2 cards are parked in `quizzes.ts`.)
+- **Quiz after Mark 1: Snapshot.** (Moved from after Mark 2 in Nov 2026 so the first chapter (Day 4 on the ramp) ends with a game; its two Mark 2 cards are parked in `quizzes.ts`.)
 - **Detour after Mark 4: Jonah 1–2, "The other sleeper in a storm."** A storm, a sleeping man, a terrified crew, then sudden calm. Mark 4:41 uses the same Greek words as Jonah 1:10 ("they were terribly afraid"). Jonah gets out of the fish on the same day (2:10).
-- **Quiz after Mark 6: Power match.** This lands on day 7, the one-week mark.
+- **Quiz after Mark 6: Power match.** With the ramp this is Day 9; the one-week mark (Day 7) is the storm in Mark 4.
 - **Quiz after Mark 8: Rumor mill.**
 - **Detour after Mark 9: 1 Kings 19:1–18, "Elijah's worst day."** Elijah has just appeared beside Jesus (9:4). Moses and Elijah are the two people who met God on that mountain (Exod 33:21–23; 1 Kgs 19:8–12). "Elijah" in 9:13 means John the Baptist. Some read 9:13's "as it is written" as Jezebel hunting Elijah (19:2, 10); present that as one interpretation. Elijah is burnt out and asks to die, and God gives him sleep, food and a whisper.
 - **Detour after Mark 11: Matthew 6:5–15, "The prayer he taught them."** Mark 11:25 ("when you stand praying… your Father in heaven") is the only place Mark uses that phrase, and it echoes the Lord's Prayer. Mark itself has no Lord's Prayer.

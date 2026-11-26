@@ -49,7 +49,7 @@ export const MARK_JOURNEY: StarterJourney = {
       theme: 'Who Can Forgive Sins?',
       hook: 'Four men dig through a roof to bring a paralyzed man to Jesus',
       bookId: 'mark', bookName: 'Mark', chapter: 2, verseStart: 1,
-      intro: `Welcome back. Jesus has returned to Capernaum, the fishing town where Simon lives, and the house he’s in is soon packed.
+      intro: `Today is a whole chapter, a few minutes longer than the last few days, and it moves fast. Jesus has returned to Capernaum, the fishing town where Simon lives, and the house he’s in is soon packed.
 
 Today you’ll meet two groups who appear often in Mark: the teachers of religious law, who were experts in the Scriptures, and the Pharisees, devout Jews who tried to obey God in every part of daily life. They aren’t villains. They take God seriously, which is exactly why Jesus surprises them.`,
       marks: [
