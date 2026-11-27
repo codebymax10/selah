@@ -19,7 +19,7 @@ Second thread: **Peter.** He is called, denies Jesus, is named by the angel (Mar
 
 ## The road
 
-60 reading days: 48 chapters (Mark 1 as four short days) plus 9 detours. There are also 8 quizzes, played inside a chapter day.
+65 reading days: 48 chapters (Mark 1 as four short days, Mark 2–6 as two days each) plus 9 detours. There are also 8 quizzes, played inside a chapter day.
 
 ### Mark (16 chapters)
 
@@ -31,9 +31,9 @@ Second thread: **Peter.** He is called, denies Jesus, is named by the angel (Mar
 | The City | 11–13 | a colt (NIV and KJV; NLT says a young donkey), tables overturned, trick questions, the widow's coins, the Temple will fall |
 | Three Days | 14–16 | the supper, the kiss, the rooster, the cross, the empty tomb, the silence |
 
-- **Quiz after Mark 1: Snapshot.** (Moved from after Mark 2 in Nov 2026 so Day 1 ends with a game; its two Mark 2 cards are parked in `quizzes.ts`.)
+- **Quiz after Mark 1: Snapshot.** (Moved from after Mark 2 in Nov 2026 so the first chapter (Day 4 on the ramp) ends with a game; its two Mark 2 cards are parked in `quizzes.ts`.)
 - **Detour after Mark 4: Jonah 1–2, "The other sleeper in a storm."** A storm, a sleeping man, a terrified crew, then sudden calm. Mark 4:41 uses the same Greek words as Jonah 1:10 ("they were terribly afraid"). Jonah gets out of the fish on the same day (2:10).
-- **Quiz after Mark 6: Power match.** This lands on day 7, the one-week mark.
+- **Quiz after Mark 6: Power match.** With the ramp this is Day 15 (after the Jonah detour); the one-week mark (Day 7) is the plot to kill him in Mark 3.
 - **Quiz after Mark 8: Rumor mill.**
 - **Detour after Mark 9: 1 Kings 19:1–18, "Elijah's worst day."** Elijah has just appeared beside Jesus (9:4). Moses and Elijah are the two people who met God on that mountain (Exod 33:21–23; 1 Kgs 19:8–12). "Elijah" in 9:13 means John the Baptist. Some read 9:13's "as it is written" as Jezebel hunting Elijah (19:2, 10); present that as one interpretation. Elijah is burnt out and asks to die, and God gives him sleep, food and a whisper.
 - **Detour after Mark 11: Matthew 6:5–15, "The prayer he taught them."** Mark 11:25 ("when you stand praying… your Father in heaven") is the only place Mark uses that phrase, and it echoes the Lord's Prayer. Mark itself has no Lord's Prayer.
@@ -105,18 +105,28 @@ They must be fun, never homework.
 
 ## The first week decides everything
 
-**The ramp (Nov 26, 2026).** Only 35% of new readers finished a six-minute Mark 1, so journeys started from then on open with Mark 1 as four short days (`days/mark-01-opening.ts`), each with its own wrap-up, a "Tomorrow" line and a one-tap question for Ask. Full chapters start on Day 5. Plans begun before keep the whole-chapter Day 1 (`earlierEditions` in `mark.ts`).
+**The ramp (Nov 26–27, 2026).** Only 35% of new readers finished a six-minute Mark 1, so journeys started from then on open with Mark 1 as four short days (`days/mark-01-opening.ts`), then Mark 2–6 as two days each (`days/mark-02-06-ramp.ts`), so a day climbs from under two minutes to about four before whole chapters start at Mark 7. Every day has its own wrap-up, a "Tomorrow" line and a one-tap question for Ask (every later day has an Ask too). Splits sit on natural breaks and never cut a sandwich story. The first rate-app ask comes when Mark 1 is finished (Day 4, after Snapshot), not on Day 3. Plans begun before keep a chapter a day (`earlierEditions` in `mark.ts`).
 
-| Day | Reading | The pull |
-|---|---|---|
-| 1 | Mark 1:1–8 (~1 min) | A wild man in the desert says someone greater is coming. |
-| 2 | Mark 1:9–20 | The sky tears open; four fishermen drop everything. |
-| 3 | Mark 1:21–34 | A demon shouts his name in the synagogue; the whole town at the door. |
-| 4 | Mark 1:35–45, then Snapshot | The leper is told "don't tell" and tells everyone. Ends with Jesus mobbed. |
-| 5 | Mark 2 | Four friends dig through a roof. "Blasphemy!" |
-| 6 | Mark 3 | The plot to kill him; his family says he's out of his mind. |
-| 7 | Mark 4 | The storm. "Who is this?" The first part sign. |
-| 8 | Jonah 1–2 | The other man asleep in a storm: overboard, the fish, spat out. |
+Minutes are the passage (NLT) plus the guide's words, at 200 words a minute.
+
+| Day | Reading | Min | The pull |
+|---|---|---|---|
+| 1 | Mark 1:1–8 | 1.8 | A man in camel hair says someone greater is coming. |
+| 2 | Mark 1:9–20 | 1.8 | The sky tears open; four fishermen drop everything. |
+| 3 | Mark 1:21–34 | 2.1 | A man shouts his name in the synagogue; the whole town at the door. |
+| 4 | Mark 1:35–45, then Snapshot | 2.0 + game | The leper is told "don't tell" and tells everyone. First chapter done. |
+| 5 | Mark 2:1–12 | 2.3 | Four friends dig through a roof. "Blasphemy!" |
+| 6 | Mark 2:13–28 | 3.1 | Dinner with a tax collector; Lord of the Sabbath. |
+| 7 | Mark 3:1–12 | 2.4 | A healing on the Sabbath, and the plot to kill him. |
+| 8 | Mark 3:13–35 | 2.9 | The Twelve; his family says he's out of his mind. |
+| 9 | Mark 4:1–20 | 3.3 | The farmer and the soils. |
+| 10 | Mark 4:21–41 | 3.3 | The storm. "Who is this?" The first part sign. |
+| 11 | Jonah 1–2 | | The other man asleep in a storm: overboard, the fish, spat out. |
+| 12 | Mark 5:1–20 | 3.2 | Legion and the pigs. |
+| 13 | Mark 5:21–43 | 3.5 | Two daughters. |
+| 14 | Mark 6:1–30 | 4.5 | Rejected at home; John's death. |
+| 15 | Mark 6:31–56, then Power match | 4.1 + game | Five thousand fed; walking on the water. |
+| 16 | Mark 7 | 5.6 | Whole chapters from here on. |
 
 Write Days 1–7 first and make them the best writing in the app. Keep Day 1's welcome short (Mark 1 is the hook) and don't over-explain early on.
 

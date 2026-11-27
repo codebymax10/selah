@@ -113,11 +113,11 @@ test('a custom plan gets its own road too', () => {
 });
 
 test('the big road shows a paused book where the reader left it', () => {
-  // Mark 1 is four short days, so six days read = Mark 1 to 3.
+  // Mark 1 is four short days and Mark 2 two, so six days read = Mark 1 and 2.
   const view = buildReadingPath(null, [], undefined, { paused: [read(mark(), 6)] });
   assert.equal(view.mode, 'road');
-  assert.equal(view.currentKey, 'mark:4');
-  assert.equal(view.sections[0].chaptersDone, 3);
+  assert.equal(view.currentKey, 'mark:3');
+  assert.equal(view.sections[0].chaptersDone, 2);
 });
 
 // ── useJourney: switch, resume, finish ─────────────────────────────────────

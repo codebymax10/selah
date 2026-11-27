@@ -9,8 +9,8 @@ const mark = (doneCount, total = 16) => ({
 });
 const base = { graduates: false, streakFrom: 0, streakTo: 1 };
 
-test('near goals (all peaks for the rate-app ask): day 3, the end of a part, a full week, streak landmarks', () => {
-  assert.deepEqual(sealMoment({ ...base, journey: mark(2), dayIndex: 2 }), { milestone: 'Three days in', peak: true });
+test('near goals: day 3 (no longer a rate-app peak), the end of a part, a full week, streak landmarks', () => {
+  assert.deepEqual(sealMoment({ ...base, journey: mark(2), dayIndex: 2 }), { milestone: 'Three days in', peak: false });
   assert.deepEqual(sealMoment({ ...base, journey: mark(3), dayIndex: 3 }), { milestone: 'Part done · Who Is This Man?', peak: true });
   assert.deepEqual(sealMoment({ ...base, journey: mark(6), dayIndex: 6 }), { milestone: 'One week in', peak: true });
   assert.deepEqual(sealMoment({ ...base, journey: mark(10), dayIndex: 10, streakFrom: 6, streakTo: 7 }), { milestone: '7 days in a row', peak: true });
@@ -36,4 +36,13 @@ test('on the ramp, the Mark 1 quiz and the part follow the last day of the chapt
   for (const i of [0, 1, 2]) assert.equal(quizAfterDay(ramp(), i, {}), null);
   assert.equal(quizAfterDay(ramp(), 3, {}), 'mark:1:quiz');
   assert.equal(sealMoment({ ...base, journey: ramp(), dayIndex: 6 }).milestone, 'Part done · Who Is This Man?');
+});
+
+test('finishing the first chapter on the ramp is the first rate-app peak, ahead of its quiz', () => {
+  const threeDone = ramp();
+  threeDone.days.forEach(d => { d.completed = d.index < 3; });
+  assert.deepEqual(sealMoment({ ...base, journey: threeDone, dayIndex: 3 }), { milestone: 'First chapter done', peak: true });
+  assert.equal(sealMoment({ ...base, journey: ramp(), dayIndex: 2 }).peak, false);
+  // Mark 1 read as one day (the earliest edition) is too early for the ask.
+  assert.deepEqual(sealMoment({ ...base, journey: mark(0), dayIndex: 0 }), { milestone: null, peak: false });
 });

@@ -74,7 +74,9 @@ test('every book day carries its guide text in shape', () => {
       if (d.ask != null) assert.ok(d.ask.length >= 10 && d.ask.length <= 90 && d.ask.endsWith('?') && !NO_QUOTES_OR_REFS.test(d.ask), `${at} ask`);
       assert.ok(!/\btry (this|it)\b|\btoday,? (try|ask|take)\b/i.test(d.explanation), `${at} wrap-up ends in homework`);
       const marks = d.marks ?? [];
-      assert.ok(marks.length >= 2 && marks.length <= 5, `${at} has ${marks.length} marks`);
+      // A short ramp day keeps it to one to three notes.
+      const [fewest, most] = d.verseEnd != null ? [1, 3] : [2, 5];
+      assert.ok(marks.length >= fewest && marks.length <= most, `${at} has ${marks.length} marks`);
       for (const m of marks) {
         const last = VERSE_COUNTS[d.bookId][d.chapter - 1];
         assert.ok(m.verse >= 1 && m.verse <= last, `${at} mark on missing verse ${m.verse}`);

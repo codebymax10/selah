@@ -240,7 +240,7 @@ test('an untouched whole-chapter Mark plan moves to the short opening days', () 
 
 test('a new Mark plan starts on the short opening days', () => {
   const journey = buildJourneyFromStarter('book-mark', 'NLT', null);
-  assert.deepEqual(journey.days.slice(0, 5).map(d => [d.chapter, d.verseStart, d.verseEnd]), [[1, 1, 8], [1, 9, 20], [1, 21, 34], [1, 35, 45], [2, 1, undefined]]);
+  assert.deepEqual(journey.days.slice(0, 5).map(d => [d.chapter, d.verseStart, d.verseEnd]), [[1, 1, 8], [1, 9, 20], [1, 21, 34], [1, 35, 45], [2, 1, 12]]);
   assert.ok(journey.days[0].ask);
   assert.equal(refreshStarterJourney({ ...journey, starterRefreshVersion: 0 }).days[0].verseEnd, 8);
 });
