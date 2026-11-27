@@ -4,7 +4,8 @@ import type { StarterDay } from '@/constants/StarterJourneys';
 // chapter, so Day 1 is easy to finish and every day still ends on a real
 // moment and a pull into tomorrow. The words around the reading are kept as
 // short as possible (one note, a few sentences) and grow a little each day.
-// From Mark 2 the road reads a whole chapter a day. Added Nov 26, 2026; only
+// Mark 2 to 6 then take two days each (mark-02-06-ramp.ts), and whole chapters
+// start at Mark 7. Added Nov 26, 2026; only
 // journeys started after that get these days (readers already on Mark keep
 // the whole-chapter Day 1, MARK_1_WHOLE in mark.ts).
 //
@@ -41,7 +42,7 @@ Tomorrow it’s the Sabbath in Capernaum, and in the middle of the synagogue a m
     theme: 'A Shout in the Synagogue',
     hook: 'In the middle of the service, a man starts shouting Jesus’ name',
     bookId: 'mark', bookName: 'Mark', chapter: 1, verseStart: 21, verseEnd: 34,
-    intro: `Hello again. It’s the Sabbath, the Jewish weekly day of rest, and Jesus goes to the synagogue, the town’s meeting place for prayer and reading the Scriptures.`,
+    intro: `Hello again. It’s the Sabbath, the Jewish weekly day of rest, and Jesus goes to the synagogue, the town’s meeting place for prayer and reading the Scriptures. It doesn’t stay quiet for long.`,
     marks: [
       { verse: 22, phrase: 'real authority|one who had authority|one that had authority', note: 'Teachers of the law were trained experts in Scripture. People noticed Jesus taught as if the authority were his own' },
     ],

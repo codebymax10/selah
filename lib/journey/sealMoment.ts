@@ -3,7 +3,7 @@ import { dayEndsChapter, type Journey } from '@/lib/journey/types';
 
 // What a sealed day adds to the ceremony (pure): a small milestone line, and
 // whether this is a peak worth spending a store-review ask on. Near goals keep
-// the first week from feeling like day 1 of 57: day 3, a full week, the end
+// the first week from feeling like day 1 of 65: day 3, the first chapter, a full week, the end
 // of each part of the book, and streak landmarks.
 
 export type SealMoment = { milestone: string | null; peak: boolean };
@@ -27,9 +27,15 @@ export function sealMoment(args: {
   if (part) return { milestone: `Part done · ${part.title}`, peak: true };
 
   const daysDone = journey.days.filter(d => d.completed || d.index === dayIndex).length;
+  // The road's first chapter, finished (Day 4 on the ramp, right before the
+  // Snapshot quiz): the first rate-app peak (Nov 27, 2026; it was day 3). The
+  // ask waits for Home, so it lands after the quiz, the high point of week one.
+  const firstSection = READING_PATH[0];
+  if (chapter != null && section === firstSection && chapter === firstSection.firstChapter && daysDone > 1) {
+    return { milestone: 'First chapter done', peak: true };
+  }
   if (daysDone === 7) return { milestone: 'One week in', peak: true };
-  // Day 3 earns the rate-app ask too (Nov 26, 2026): early, while it still feels good.
-  if (daysDone === 3) return { milestone: 'Three days in', peak: true };
+  if (daysDone === 3) return { milestone: 'Three days in', peak: false };
 
   if (streakTo > streakFrom && STREAK_LANDMARKS.includes(streakTo)) {
     return { milestone: `${streakTo} days in a row`, peak: true };

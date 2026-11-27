@@ -22,6 +22,7 @@ He’s writing to the church in Philippi, which began in Acts sixteen with Lydia
 What he says about his arrest is a small picture of the whole road. Jesus once told people to keep quiet, and later his friends were ordered to stop speaking, yet the news kept getting out. Now Paul is under guard, which should have ended his talking, and the soldiers guarding him are the ones hearing it.
 
 Chapter two holds what may be one of the earliest songs the first Christians sang about Jesus.`,
+    ask: 'Why didn’t Paul mind people preaching about Jesus for selfish reasons?',
   },
   {
     theme: 'A Song About Jesus',
@@ -41,6 +42,7 @@ You may remember from Acts that Philippi was a Roman colony, a little piece of R
 It also answers the question the disciples asked in the boat back in Mark, when they wondered who this was that even the wind obeyed. Words Isaiah used of God alone are now sung about Jesus. The one who kept asking people to say nothing is the one, the song says, whom every tongue will one day call Lord.
 
 The next chapter turns personal, as Paul tells what he gave up.`,
+    ask: 'What did it mean for Jesus to make himself nothing?',
   },
   {
     theme: 'What Paul Gave Up',
@@ -60,6 +62,7 @@ Some teachers, probably believers in Jesus themselves, were telling non-Jewish b
 He knew what earning looked like, because he had once been very good at it. The young man who held the coats while Stephen was stoned had every credential a devout Jew could want, and he gladly lets go of all of it for Jesus.
 
 The last chapter is partly a thank-you note, and it’s where Paul tells them the secret he has learned.`,
+    ask: 'What prize was Paul straining toward like a runner in a race?',
   },
   {
     theme: 'The Secret Paul Learned',
@@ -79,5 +82,6 @@ The Philippians had sent Paul a gift, probably money, carried by Epaphroditus, t
 So the road ends with a secret Paul is glad to give away. It began with Jesus telling a healed man not to tell anyone, and Mark ended with frightened women saying nothing. Yet the news traveled from that empty tomb to Jerusalem, to a jail in Philippi, into the emperor’s household, and all the way to you.
 
 That is the whole road, from the first chapter of Mark to the last greeting of this letter. Thank you for reading it with me.`,
+    ask: 'How did Paul find peace while chained in prison?',
   },
 ];

@@ -27,6 +27,7 @@ Here Jairus and the woman mirror each other. He’s a respected man with a name;
 The secret takes a twist too. On the Gentile shore the healed man is sent home to tell everyone, but in Jairus’s house Jesus asks for silence.
 
 Next, Jesus goes home, where the people who watched him grow up aren’t so sure about him.`,
+    ask: 'Why did Jesus let the demons go into the pigs?',
   },
   {
     theme: 'Sheep Without a Shepherd',
@@ -49,6 +50,7 @@ He also sets two meals side by side. At Herod’s birthday banquet the powerful 
 Herod’s guess that John has come back from the dead is one more wrong answer to the question from the storm, and his hometown could only see a local carpenter.
 
 When we pick up again, teachers from Jerusalem want to know why his friends don’t wash before they eat.`,
+    ask: 'Why couldn’t Jesus do many miracles in his hometown?',
   },
   {
     theme: 'Crumbs From the Table',
@@ -71,6 +73,7 @@ His reply to the woman is hard, and there’s no need to explain it away. But he
 The secret is leaking faster now. The more he tells people to keep quiet, the more they talk.
 
 Tomorrow Jesus asks his friends the question Mark has been building toward since the storm.`,
+    ask: 'Why did Jesus spit and touch the deaf man’s tongue to heal him?',
   },
   {
     theme: 'Who Do You Say I Am?',
@@ -91,6 +94,7 @@ If the opening scene feels familiar, you’re not imagining it; Jesus himself br
 It also helps explain the secret. Many hoped the Messiah would drive the Romans out by force, so Jesus won’t let the word spread until his friends understand what kind of king he is.
 
 Six days later, Jesus takes three of them up a high mountain, and that is where the next chapter begins.`,
+    ask: 'What did Jesus mean by the yeast of the Pharisees and Herod?',
   },
   {
     theme: 'Light on the Mountain',
@@ -113,6 +117,7 @@ Peter offers to put up shelters, and Mark adds that he didn’t know what to say
 At the foot of the mountain, a desperate father says he believes and asks for help with his unbelief, and that is enough for Jesus.
 
 Tomorrow we take a detour to Elijah’s worst day, when a queen wanted him dead and he fled to the same mountain where Moses had met God.`,
+    ask: 'Why couldn’t the disciples drive out the spirit from the boy?',
   },
   {
     theme: 'A Ransom for Many',
@@ -135,5 +140,6 @@ Between them comes the line that explains why he keeps warning them he will die.
 Bartimaeus also shouts who Jesus is in public, and this time it’s the crowd, not Jesus, that tells him to hush.
 
 Chapter eleven brings them to the edge of Jerusalem, where Jesus sends two friends to fetch a colt.`,
+    ask: 'Why did Jesus tell the rich man to sell everything he had?',
   },
 ];

@@ -27,6 +27,7 @@ Ephesus was the great city of the Roman province of Asia, which is western Turke
 Then the city’s top official says what the crowd won’t hear. These men have robbed no temple and insulted no goddess, and the riot is the real danger, because Rome came down hard on cities that couldn’t keep order. Officials keep finding Paul and his friends guilty of nothing, from Gallio in Corinth to this man, and that list will grow.
 
 Next, Paul leaves Ephesus for good and turns toward Jerusalem.`,
+    ask: 'How could cloths that had touched Paul heal sick people?',
   },
   {
     theme: 'A Tearful Goodbye',
@@ -47,6 +48,7 @@ Partway through the chapter the story slips back into we, as it did on the way t
 The night with Eutychus fits a pattern you may have noticed. Jesus raised Jairus’s daughter in Mark, Peter raised Tabitha in chapter nine, and now Paul tells a frightened room that the young man is alive. The friends keep doing what their teacher did.
 
 From here on, Paul walks toward Jerusalem knowing trouble is waiting, much as Jesus did in Mark. He sails there next, and at almost every stop someone begs him not to go.`,
+    ask: 'Who were the wolves Paul warned the Ephesian leaders about?',
   },
   {
     theme: 'Arrested in the Temple',
@@ -67,6 +69,7 @@ Two bits of background help. The church in Jerusalem was made up of Jewish belie
 Paul’s road also keeps echoing Jesus’ last days. A prophet says he’ll be handed over to the Gentiles, his friends weep, and at last they say the Lord’s will be done, much as Jesus prayed in the garden. Then a crowd shouts to be rid of him.
 
 The next chapter opens with Paul on those steps, asking to speak to the mob.`,
+    ask: 'Why did Paul go to Jerusalem when everyone begged him not to?',
   },
   {
     theme: 'Paul Tells His Story',
@@ -89,6 +92,7 @@ Listen, too, to how carefully Paul speaks to this crowd. He says he was zealous 
 His Roman citizenship matters from here on. In the chapters ahead, Roman law will protect him more than once from the people who want him dead.
 
 Tomorrow we step off the road for a few lines from a letter to Timothy, where Paul looks back on what that turnaround meant and calls himself the worst sinner of them all.`,
+    ask: 'Did the men with Paul on the road hear the voice or not?',
   },
   {
     theme: 'Forty Men and a Nephew',
@@ -109,6 +113,7 @@ That council was the highest Jewish court, made up of leading priests, elders an
 He takes the plot seriously, too. Around four hundred and seventy soldiers leave at nine at night to escort one prisoner out of the city. Acts never tells us what became of the forty men, or of their vow.
 
 Paul now waits under guard in Caesarea, the Roman capital on the coast. His accusers are on their way, and they’re bringing a lawyer.`,
+    ask: 'Why did Paul call the high priest a whitewashed wall?',
   },
   {
     theme: 'The Governor Who Stalled',
@@ -128,6 +133,7 @@ The judge is Felix, the Roman governor of Judea. The high priest comes down from
 The private scene afterwards is the most striking. A prisoner talks to a powerful couple about doing right, self-control and the judgment to come, and it’s the governor who grows afraid. Given how his marriage began, that may not be surprising. Felix sends Paul away until a more convenient time, a time that never seems to come. For two years he keeps him waiting, hoping for money and keeping the accusers happy.
 
 Two years on, a new governor arrives, and the case opens all over again.`,
+    ask: 'Why did Paul say both the good and the wicked will rise again?',
   },
   {
     theme: 'An Appeal to Caesar',
@@ -150,6 +156,7 @@ Then Festus has a problem. He must send a prisoner to the emperor with a list of
 So the third Herod takes his seat. One Herod beheaded John the Baptist in Mark, another killed James and died suddenly, and this one is about to hear Paul out.
 
 Tomorrow Paul tells his story to a king.`,
+    ask: 'Why didn’t Festus just set Paul free?',
   },
   {
     theme: 'Paul Before the King',
@@ -170,6 +177,7 @@ Rome had given Agrippa a say over the Temple, including the right to choose the 
 Something has shifted in the room as well. The prisoner is no longer defending himself. He is trying to win the king over, and he wishes everyone listening could have what he has, apart from the chains.
 
 One official after another has now said that Paul has done nothing to deserve death or prison, and with that the courtroom stretch of the road is over. In the next chapter, Paul finally boards a ship for Rome.`,
+    ask: 'Was King Agrippa close to believing Paul?',
   },
   {
     theme: 'Storm and Shipwreck',
@@ -189,6 +197,7 @@ Ships on the Mediterranean stopped sailing over the winter, and the weeks just b
 By the end, the prisoner is the one everyone listens to, from the officer and his soldiers to the hungry crew.
 
 Paul had already written a long letter to the believers in Rome, telling them how much he longed to visit them. Tomorrow, before we follow him to Rome, we’ll read part of that letter, written before any of this happened.`,
+    ask: 'How did Paul know the ship would be lost but everyone would live?',
   },
   {
     theme: 'Rome at Last',
@@ -211,5 +220,6 @@ Isaiah’s words can sound harsh, but they were a prophet’s grief over his own
 This road began with a healed man told to keep quiet and women too afraid to speak. Now a prisoner in Rome talks openly about Jesus, and no one tries to stop him.
 
 Last on the road is Philippians, a letter Paul wrote in chains to the church in Philippi, the city of the midnight jail.`,
+    ask: 'What happened to Paul after the book of Acts ends?',
   },
 ];
