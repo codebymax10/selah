@@ -77,7 +77,7 @@ type TodayExtras = { minutes: number | null; readLater: ReadLaterOffer | null };
 // screen, today's card. Once today's chapter is read the lamp goes out: that
 // chapter carries a small check, and tomorrow's stop waits unlit, ringed in
 // terracotta with a small moon, under a card that says so. No text sits on the road:
-// day numbers live in the seals ("DAY 3"), quiz and detour stops (lozenges) carry
+// day numbers live in the seals, quiz and detour stops (lozenges) carry
 // a small two-line label beside them, and the road runs on unbroken through
 // every stop. Books open with a title page printed on the paper and end in a
 // medallion. Only the stops and the road carry state.
@@ -1926,10 +1926,7 @@ function ChapterSeal({
           <View style={[styles.openRim, { borderColor: p.lockEdge }]} />
         </>
       )}
-      {node.sealIsDay ? (
-        <Text style={[styles.sealDay, { color: done ? p.doneInk : p.lockedInk }]}>DAY</Text>
-      ) : null}
-      <Text style={[styles.sealNumber, node.seal.length > 2 && styles.sealNumberLong, node.sealIsDay && styles.sealNumberUnderDay, { color: done ? p.doneInk : p.lockedInk }]}>{node.seal}</Text>
+      <Text style={[styles.sealNumber, node.seal.length > 2 && styles.sealNumberLong, { color: done ? p.doneInk : p.lockedInk }]}>{node.seal}</Text>
     </Token>
   );
 }
@@ -2135,8 +2132,7 @@ function TodayCard({
                   <View style={[styles.dayKey, { backgroundColor: p.cta, transform: [{ translateY: pressed ? 4 : 0 }] }]}>
                     <SealSheen color="rgba(255,255,255,0.30)" clear="rgba(255,255,255,0)" />
                     <View style={styles.dayKeyRing} pointerEvents="none" />
-                    {node.sealIsDay ? <Text style={[styles.dayKeyDay, { color: p.onCta }]}>DAY</Text> : null}
-                    <Text style={[styles.dayKeyNumber, node.seal.length > 2 && styles.dayKeyNumberLong, node.sealIsDay && styles.dayKeyNumberUnderDay, { color: p.onCta }]}>{node.seal}</Text>
+                    <Text style={[styles.dayKeyNumber, node.seal.length > 2 && styles.dayKeyNumberLong, { color: p.onCta }]}>{node.seal}</Text>
                   </View>
                 </View>
               </View>
@@ -2919,9 +2915,6 @@ const styles = StyleSheet.create({
   sealNumber: { fontFamily: 'Newsreader_500Medium', fontSize: 19, includeFontPadding: false, marginTop: -1 },
   // A long seal (a three-digit fallback) sits a size down to fit.
   sealNumberLong: { fontSize: 15, letterSpacing: -0.3 },
-  // A day stop reads like a calendar leaf: a small DAY over its number.
-  sealDay: { fontFamily: 'Newsreader_500Medium', fontSize: 7.5, letterSpacing: 1.6, marginLeft: 1.6, includeFontPadding: false, marginTop: 1, opacity: 0.8 },
-  sealNumberUnderDay: { fontSize: 18, marginTop: -2, lineHeight: 20 },
   // Tomorrow's stop at rest: a terracotta ring drawn over the paper's edge.
 
   // Specials
@@ -3027,8 +3020,6 @@ const styles = StyleSheet.create({
   },
   dayKeyNumber: { fontFamily: 'Newsreader_500Medium', fontSize: 30, includeFontPadding: false, marginTop: -2 },
   dayKeyNumberLong: { fontSize: 22, letterSpacing: -0.4 },
-  dayKeyDay: { fontFamily: 'Newsreader_500Medium', fontSize: 9.5, letterSpacing: 2.2, marginLeft: 2.2, includeFontPadding: false, marginTop: 2, opacity: 0.85 },
-  dayKeyNumberUnderDay: { fontSize: 28, marginTop: -3, lineHeight: 30 },
   todayTitle: {
     fontFamily: 'Newsreader_300Light',
     fontSize: 22,

@@ -21,10 +21,10 @@ export type PathNode =
       key: string;
       chapter: number;
       label: string;
-      /** What the stop's token shows: the reading day in its plan ("3", set
-       *  under a small DAY), or the chapter when no plan day exists yet. */
+      /** What the stop's token shows: the reading day in its plan ("3"), or
+       *  the chapter when no plan day exists yet. */
       seal: string;
-      /** The seal is a day number (drawn with a DAY caption), not a chapter. */
+      /** The seal is a day number, not a chapter. */
       sealIsDay: boolean;
       /** The book journey's day index for this chapter, when the guide exists. */
       dayIndex: number | null;
