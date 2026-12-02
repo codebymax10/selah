@@ -49,7 +49,6 @@ import { consumeJourneyReadingResult, setJourneyReading } from '@/lib/journeyRea
 import { NativeTabBar } from '@/modules/liquid-glass';
 import { GuestLimitError, type ScriptureSourcePayload } from '@/lib/openRouterProxy';
 import BookDayReading from '@/components/journey/BookDayReading';
-import { setAskQuestion } from '@/lib/askTarget';
 import { readReadLater } from '@/lib/notifications/readLaterStore';
 import { bookFinishedLine, isBookJourney } from '@/constants/StarterJourneys';
 import { DETOURS } from '@/constants/bookJourneys/detours';
@@ -337,12 +336,6 @@ export default function JourneyDayScreen() {
     // Keyed by the day on screen; everything else is read live at leave time.
   }, [active?.id, dayIndex]);
 
-  function askAboutDay(question: string) {
-    if (!journey || !claimNavigation()) return;
-    track('journey_ask_tapped', { day_index: dayIndex, starter_key: journey.starterKey ?? null, ...editionProp(journey) });
-    setAskQuestion(question);
-    router.navigate('/(tabs)/ask');
-  }
   useEffect(() => {
     if (!authHandoff || journeyLoading) return;
     let second: number | undefined;
@@ -1016,7 +1009,7 @@ export default function JourneyDayScreen() {
           <WrapText text={day.theme} style={[styles.theme, { color: p.bone }]} />
 
           {bookDay ? (
-            <BookDayReading day={day} p={p} onAsk={detourKey ? undefined : askAboutDay}>
+            <BookDayReading day={day} p={p}>
               {/* The chapter itself: opens in the Bible reader with the guide's
                   marks on it, and Done there ticks it. */}
               <DaySection p={p} label={detourKey ? (dayPassages.length > 1 ? 'THE PASSAGES' : 'THE PASSAGE') : day.verseEnd != null ? 'TODAY’S READING' : 'TODAY’S CHAPTER'}>

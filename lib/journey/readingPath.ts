@@ -21,9 +21,11 @@ export type PathNode =
       key: string;
       chapter: number;
       label: string;
-      /** What the stop's token shows: the chapter ("3"), or where a short
-       *  day of a split chapter starts ("1:9"). */
+      /** What the stop's token shows: the reading day in its plan ("3"), or
+       *  the chapter when no plan day exists yet. */
       seal: string;
+      /** The seal is a day number, not a chapter. */
+      sealIsDay: boolean;
       /** The book journey's day index for this chapter, when the guide exists. */
       dayIndex: number | null;
       theme: string | null;
@@ -107,7 +109,6 @@ type RoadStop = {
   chapter: number;
   key: string;
   label: string;
-  seal: string;
   dayIndex: number | null;
   done: boolean;
   theme: string | null;
@@ -154,7 +155,7 @@ export function buildReadingPath(
       if (section.key === PLAN_SECTION_KEY) {
         // A plan's stops read its own days (custom plans have no starter).
         const day = journey?.days[i] ?? null;
-        chapters.push({ chapter: c, key: `${section.key}:${c}`, label: `${section.bookName} ${c}`, seal: String(c), dayIndex: day ? i : null, done: !!day?.completed, theme: day?.theme ?? null, hook: day?.hook ?? null, endsChapter: true });
+        chapters.push({ chapter: c, key: `${section.key}:${c}`, label: `${section.bookName} ${c}`, dayIndex: day ? i : null, done: !!day?.completed, theme: day?.theme ?? null, hook: day?.hook ?? null, endsChapter: true });
         continue;
       }
       const parts = authoredDays
@@ -164,7 +165,7 @@ export function buildReadingPath(
         const at = parts[0]?.index ?? null;
         const authored = at != null ? authoredDays[at] : null;
         const day = at != null ? journey?.days[at] ?? null : null;
-        chapters.push({ chapter: c, key: `${section.key}:${c}`, label: `${section.bookName} ${c}`, seal: String(c), dayIndex: authored ? at : null, done: !!day?.completed, theme: authored?.theme ?? null, hook: authored?.hook ?? null, endsChapter: true });
+        chapters.push({ chapter: c, key: `${section.key}:${c}`, label: `${section.bookName} ${c}`, dayIndex: authored ? at : null, done: !!day?.completed, theme: authored?.theme ?? null, hook: authored?.hook ?? null, endsChapter: true });
         continue;
       }
       parts.forEach(({ d, index }, k) => {
@@ -176,7 +177,6 @@ export function buildReadingPath(
           // changes meaning for the first stop of the road.
           key: k === 0 ? `${section.key}:${c}` : `${section.key}:${c}.${d.verseStart}`,
           label: `${section.bookName} ${c}:${verses}`,
-          seal: `${c}:${d.verseStart}`,
           dayIndex: index,
           done: !!day?.completed,
           theme: d.theme ?? null,
@@ -219,11 +219,17 @@ export function buildReadingPath(
   const sections: PathSectionView[] = prepared.map(({ section, isActive, chapters }) => {
     const nodes: PathNode[] = [];
     const isCurrentSection = current?.sectionKey === section.key;
-    chapters.forEach(({ chapter, key, label, seal, dayIndex, done, theme, hook, endsChapter }) => {
+    chapters.forEach(({ chapter, key, label, dayIndex, done, theme, hook, endsChapter }) => {
       const isCurrent = isCurrentSection && current!.key === key;
       if (isCurrent) currentKey = key;
+      // Stops are numbered by reading day ("Day 3"), the way the day screen
+      // counts them, not by verse ("1:21"): a split chapter's short days and
+      // a whole-chapter plan both read 1, 2, 3… Each book is its own plan, so
+      // Acts starts again at Day 1. The verse stays on the stop's card.
+      const sealIsDay = dayIndex != null;
+      const seal = sealIsDay ? String(dayIndex + 1) : String(chapter);
       nodes.push({
-        kind: 'chapter', key, chapter, label, seal, dayIndex, theme, hook,
+        kind: 'chapter', key, chapter, label, seal, sealIsDay, dayIndex, theme, hook,
         state: isCurrent ? 'current' : done ? 'done' : 'locked',
         readToday: key === readTodayKey && done,
       });
