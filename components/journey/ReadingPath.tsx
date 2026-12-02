@@ -77,7 +77,7 @@ type TodayExtras = { minutes: number | null; readLater: ReadLaterOffer | null };
 // screen, today's card. Once today's chapter is read the lamp goes out: that
 // chapter carries a small check, and tomorrow's stop waits unlit, ringed in
 // terracotta with a small moon, under a card that says so. No text sits on the road:
-// chapter numbers live in the seals, quiz and detour stops (lozenges) carry
+// day numbers live in the seals ("DAY 3"), quiz and detour stops (lozenges) carry
 // a small two-line label beside them, and the road runs on unbroken through
 // every stop. Books open with a title page printed on the paper and end in a
 // medallion. Only the stops and the road carry state.
@@ -1507,7 +1507,9 @@ const Segment = memo(function Segment({
     const at = view.nodes.indexOf(node);
     for (let i = at - 1; i >= 0; i--) {
       const before = view.nodes[i];
-      if (before.kind === 'chapter') return before.label;
+      // On the reader's own plan, by day ("Opens after Day 4"); on a book
+      // they haven't started, by chapter, so it can't read as their day.
+      if (before.kind === 'chapter') return view.isActive && before.sealIsDay ? `Day ${before.seal}` : before.label;
     }
     return prevBookEnd;
   };
@@ -1908,7 +1910,7 @@ function ChapterSeal({
       shadowColor={p.shadow}
       shadowOpacity={done ? 0.22 : p.openShadowOpacity}
       onPress={onPress}
-      accessibilityLabel={`${node.label}${done ? ', read' : ''}`}
+      accessibilityLabel={`${node.sealIsDay ? `Day ${node.seal}, ` : ''}${node.label}${done ? ', read' : ''}`}
     >
       {done ? (
         <View style={styles.sealClip}>
@@ -1924,7 +1926,10 @@ function ChapterSeal({
           <View style={[styles.openRim, { borderColor: p.lockEdge }]} />
         </>
       )}
-      <Text style={[styles.sealNumber, node.seal.length > 2 && styles.sealNumberLong, { color: done ? p.doneInk : p.lockedInk }]}>{node.seal}</Text>
+      {node.sealIsDay ? (
+        <Text style={[styles.sealDay, { color: done ? p.doneInk : p.lockedInk }]}>DAY</Text>
+      ) : null}
+      <Text style={[styles.sealNumber, node.seal.length > 2 && styles.sealNumberLong, node.sealIsDay && styles.sealNumberUnderDay, { color: done ? p.doneInk : p.lockedInk }]}>{node.seal}</Text>
     </Token>
   );
 }
@@ -2114,13 +2119,13 @@ function TodayCard({
         {sub ? <WrapText text={sub} style={[styles.popTeaser, { color: p.ink2 }]} maxLines={3} /> : null}
         {open ? (
           // Today's stop itself, lit: a big round tactile key with the
-          // chapter's number (like the stops on the road), domed, with a fine
+          // day's number (like the stops on the road), domed, with a fine
           // inner ring and a gilt halo. The face sinks onto its darker edge
           // when pressed.
           <Pressable
             onPress={open.onPress}
             accessibilityRole="button"
-            accessibilityLabel={`${open.label}, ${node.label}`}
+            accessibilityLabel={`${open.label}, ${node.sealIsDay ? `Day ${node.seal}, ` : ''}${node.label}`}
             style={styles.dayKeyWrap}
           >
             {({ pressed }) => (
@@ -2130,7 +2135,8 @@ function TodayCard({
                   <View style={[styles.dayKey, { backgroundColor: p.cta, transform: [{ translateY: pressed ? 4 : 0 }] }]}>
                     <SealSheen color="rgba(255,255,255,0.30)" clear="rgba(255,255,255,0)" />
                     <View style={styles.dayKeyRing} pointerEvents="none" />
-                    <Text style={[styles.dayKeyNumber, node.seal.length > 2 && styles.dayKeyNumberLong, { color: p.onCta }]}>{node.seal}</Text>
+                    {node.sealIsDay ? <Text style={[styles.dayKeyDay, { color: p.onCta }]}>DAY</Text> : null}
+                    <Text style={[styles.dayKeyNumber, node.seal.length > 2 && styles.dayKeyNumberLong, node.sealIsDay && styles.dayKeyNumberUnderDay, { color: p.onCta }]}>{node.seal}</Text>
                   </View>
                 </View>
               </View>
@@ -2911,8 +2917,11 @@ const styles = StyleSheet.create({
   // The road ahead: a paper token's fine gilt rim.
   openRim: { ...StyleSheet.absoluteFillObject, borderRadius: 999, borderWidth: 1.25 },
   sealNumber: { fontFamily: 'Newsreader_500Medium', fontSize: 19, includeFontPadding: false, marginTop: -1 },
-  // A short day of a split chapter ("1:21") sits a size down to fit.
+  // A long seal (a three-digit fallback) sits a size down to fit.
   sealNumberLong: { fontSize: 15, letterSpacing: -0.3 },
+  // A day stop reads like a calendar leaf: a small DAY over its number.
+  sealDay: { fontFamily: 'Newsreader_500Medium', fontSize: 7.5, letterSpacing: 1.6, marginLeft: 1.6, includeFontPadding: false, marginTop: 1, opacity: 0.8 },
+  sealNumberUnderDay: { fontSize: 18, marginTop: -2, lineHeight: 20 },
   // Tomorrow's stop at rest: a terracotta ring drawn over the paper's edge.
 
   // Specials
@@ -3018,6 +3027,8 @@ const styles = StyleSheet.create({
   },
   dayKeyNumber: { fontFamily: 'Newsreader_500Medium', fontSize: 30, includeFontPadding: false, marginTop: -2 },
   dayKeyNumberLong: { fontSize: 22, letterSpacing: -0.4 },
+  dayKeyDay: { fontFamily: 'Newsreader_500Medium', fontSize: 9.5, letterSpacing: 2.2, marginLeft: 2.2, includeFontPadding: false, marginTop: 2, opacity: 0.85 },
+  dayKeyNumberUnderDay: { fontSize: 28, marginTop: -3, lineHeight: 30 },
   todayTitle: {
     fontFamily: 'Newsreader_300Light',
     fontSize: 22,

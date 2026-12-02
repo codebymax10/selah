@@ -163,3 +163,28 @@ test('a plan started on the whole-chapter edition keeps one Mark 1 stop', async 
   assert.equal(node(view, 'mark:2').dayIndex, 1);
   assert.equal(node(view, 'mark:1').label, 'Mark 1');
 });
+
+test('stops are numbered by reading day, not by verse', () => {
+  const journey = buildJourneyFromStarter('book-mark', 'nlt', null);
+  const view = buildReadingPath(journey, []);
+  const mark = view.sections[0].nodes.filter(n => n.kind === 'chapter');
+  // Mark 1 is four short days, then Mark 2 to 6 two each: Day 1, 2, 3… all the way.
+  assert.deepEqual(mark.slice(0, 7).map(n => n.seal), ['1', '2', '3', '4', '5', '6', '7']);
+  assert.ok(mark.every(n => n.sealIsDay));
+  assert.equal(mark.at(-1).seal, String(journey.days.length));
+  // The verse stays in the label (today's card and the stop's card).
+  assert.equal(node(view, 'mark:1.9').label, 'Mark 1:9–20');
+  // Acts is its own plan, so it starts again at Day 1.
+  const acts = view.sections.find(s => s.section.key === 'acts').nodes.find(n => n.kind === 'chapter');
+  assert.equal(acts.seal, '1');
+});
+
+test('a whole-chapter Mark plan still reads Day 1, Day 2…', async () => {
+  const { STARTER_JOURNEYS } = await import('../constants/StarterJourneys.ts');
+  const journey = buildJourneyFromStarter('book-mark', 'nlt', null);
+  const whole = STARTER_JOURNEYS.find(s => s.key === 'book-mark').earlierEditions[0];
+  journey.days = whole.map((d, index) => ({ ...d, index, completed: false }));
+  const view = buildReadingPath(journey, []);
+  const seals = view.sections[0].nodes.filter(n => n.kind === 'chapter').map(n => n.seal);
+  assert.deepEqual(seals, Array.from({ length: 16 }, (_, i) => String(i + 1)));
+});
