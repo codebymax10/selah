@@ -36,7 +36,7 @@ import { useAskHistory, type AskFollowUp, type AskHistoryItem } from '@/lib/useA
 import type { BibleChatMessage } from '@/lib/bibleExplain';
 import { useOnboardingProfile, type CurrentNeed } from '@/lib/useOnboardingProfile';
 import { BIBLE_TRANSLATIONS, type Translation } from '@/constants/BibleBooks';
-import { consumeAskTarget } from '@/lib/askTarget';
+import { consumeAskQuestion, consumeAskTarget } from '@/lib/askTarget';
 import type { SavedInsight } from '@/lib/useLibrary';
 import { quoteVerse } from '@/lib/quoteVerse';
 import StatusBarShield from '@/components/StatusBarShield';
@@ -301,6 +301,9 @@ export default function AskScreen() {
     // A Library insight handed off for viewing (see lib/askTarget).
     const target = consumeAskTarget();
     if (target) openSavedInsightRef.current(target);
+    // A question handed over from a journey day: ask it right away.
+    const question = consumeAskQuestion();
+    if (question) submitQuestionRef.current(question);
   }, [refreshHistory, refreshLibrary]));
 
   const savedInsightByKey = useMemo(() => {
@@ -541,6 +544,8 @@ export default function AskScreen() {
   // calls the latest closure without widening the effect's deps.
   const openSavedInsightRef = useRef(openSavedInsight);
   openSavedInsightRef.current = openSavedInsight;
+  const submitQuestionRef = useRef(submitQuestion);
+  submitQuestionRef.current = submitQuestion;
 
   function confirmDeleteRecent(item: AskHistoryItem) {
     // Long-press summons this — a firmer impact confirms the deliberate gesture landed.

@@ -25,7 +25,7 @@ export const QUIZZES: Record<string, QuizContent> = {
     key: 'mark:1:quiz',
     title: 'Snapshot',
     mechanic: 'one tap per scene',
-    intro: 'A quick game before you go. Each card is a scene from today’s chapter; tap what happened. There’s no score and no clock, just the story.',
+    intro: 'A quick game to finish Mark 1. Each card is a scene from the last four days; tap what happened. There’s no score and no clock, just the story.',
     cards: [
       {
         prompt: 'A man in the desert, dressed in camel hair, is baptizing crowds in the river. What does he live on?',
@@ -36,7 +36,7 @@ export const QUIZZES: Record<string, QuizContent> = {
       },
       {
         prompt: 'Jesus walks along the lake and calls two brothers, Simon and Andrew. What are they doing?',
-        options: ['Counting their money', 'Casting a net into the lake', 'Arguing with a Pharisee'],
+        options: ['Counting their money', 'Casting a net into the lake', 'Asleep in their boat'],
         answer: 1,
         reveal: 'He said he’d teach them to fish for people instead, and they left their nets and went with him.',
         ref: mark(1, 17),

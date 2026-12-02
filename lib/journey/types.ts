@@ -75,6 +75,9 @@ export type JourneyDay = {
    *  where, what to watch for. On a book day `explanation` is the guide's
    *  wrap-up, shown below the chapter's READ row. */
   intro?: string;
+  /** Book journeys only: a question offered under the wrap-up as a one-tap
+   *  question for Ask (hand-written on starters). */
+  ask?: string;
   /** Extra passages behind the chapter (hand-picked on starters). */
   readings?: JourneyReading[];
   /** passageReadKey() of every passage the reader has finished in the sheet. */
@@ -163,6 +166,28 @@ export function currentDayIndex(journey: Journey): number {
 
 export function completedCount(journey: Journey): number {
   return journey.days.reduce((n, d) => (d.completed ? n + 1 : n), 0);
+}
+
+/** Which Mark a book-mark plan reads: 'ramp' = Mark 1 as four short days
+ *  (journeys started from Nov 26, 2026), 'chapters' = the whole-chapter Day 1.
+ *  Null for every other plan. Analytics compare the two cohorts by it. */
+export function markEdition(journey: Pick<Journey, 'starterKey' | 'days'> | null | undefined): 'ramp' | 'chapters' | null {
+  if (journey?.starterKey !== 'book-mark' || journey.days.length === 0) return null;
+  return journey.days[0].verseEnd != null ? 'ramp' : 'chapters';
+}
+
+/** `{ plan_edition }` for an analytics event on a Mark plan, else nothing. */
+export function editionProp(journey: Pick<Journey, 'starterKey' | 'days'> | null | undefined): { plan_edition?: 'ramp' | 'chapters' } {
+  const edition = markEdition(journey);
+  return edition ? { plan_edition: edition } : {};
+}
+
+/** The day reads to the end of its chapter (the next day starts a new one). */
+export function dayEndsChapter(journey: Pick<Journey, 'days'>, dayIndex: number): boolean {
+  const day = journey.days[dayIndex];
+  if (!day) return false;
+  const next = journey.days[dayIndex + 1];
+  return !(next && next.bookId === day.bookId && next.chapter === day.chapter);
 }
 
 export function isJourneyComplete(journey: Journey): boolean {

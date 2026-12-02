@@ -27,9 +27,13 @@ test('the active book journey drives the road', () => {
   journey.days[0] = { ...journey.days[0], completed: true, completedAt: Date.now() - 3 * 86400000 };
   const view = buildReadingPath(journey, []);
   assert.equal(node(view, 'mark:1').state, 'done');
-  assert.equal(view.currentKey, 'mark:2');
-  assert.equal(node(view, 'mark:2').dayIndex, 1);
-  assert.equal(view.sections[0].chaptersDone, 1);
+  // Mark 1 is four short days: the second is its own stop.
+  assert.equal(view.currentKey, 'mark:1.9');
+  assert.equal(node(view, 'mark:1.9').dayIndex, 1);
+  assert.equal(node(view, 'mark:1.9').label, 'Mark 1:9–20');
+  // The chapter counts once its last part is read.
+  assert.equal(view.sections[0].chaptersDone, 0);
+  assert.equal(view.sections[0].chapterCount, 16);
   assert.equal(view.sections[0].isActive, true);
 });
 
@@ -38,11 +42,11 @@ test('a chapter read today rests the road until tomorrow', () => {
   journey.days[0] = { ...journey.days[0], completed: true, completedAt: Date.now() };
   const view = buildReadingPath(journey, []);
   assert.equal(view.restingUntilTomorrow, true);
-  assert.equal(view.currentKey, 'mark:2');
+  assert.equal(view.currentKey, 'mark:1.9');
   // The chapter just finished is marked as read today; nothing else is.
   assert.equal(view.readTodayKey, 'mark:1');
   assert.equal(node(view, 'mark:1').readToday, true);
-  assert.equal(node(view, 'mark:2').readToday, false);
+  assert.equal(node(view, 'mark:1.9').readToday, false);
   // The light and today's card stay on the chapter just finished.
   assert.equal(view.lampKey, 'mark:1');
 });
@@ -54,7 +58,7 @@ test('a chapter read on an earlier day is not marked as read today', () => {
   assert.equal(view.restingUntilTomorrow, false);
   assert.equal(view.readTodayKey, null);
   assert.equal(node(view, 'mark:1').readToday, false);
-  assert.equal(view.lampKey, 'mark:2');
+  assert.equal(view.lampKey, 'mark:1.9');
 });
 
 test('reading ahead today marks the latest chapter finished', () => {
@@ -64,11 +68,11 @@ test('reading ahead today marks the latest chapter finished', () => {
   journey.days[1] = { ...journey.days[1], completed: true, completedAt: now };
   const view = buildReadingPath(journey, []);
   assert.equal(view.restingUntilTomorrow, true);
-  assert.equal(view.currentKey, 'mark:3');
-  assert.equal(view.readTodayKey, 'mark:2');
+  assert.equal(view.currentKey, 'mark:1.21');
+  assert.equal(view.readTodayKey, 'mark:1.9');
   assert.equal(node(view, 'mark:1').readToday, false);
-  assert.equal(node(view, 'mark:2').readToday, true);
-  assert.equal(view.lampKey, 'mark:2');
+  assert.equal(node(view, 'mark:1.9').readToday, true);
+  assert.equal(view.lampKey, 'mark:1.9');
 });
 
 test('special stops light up once the road passes them', () => {
@@ -132,4 +136,30 @@ test('a first quiz played back when it sat after Mark 2 stays done on Day 1', ()
   const full = { ...journey, days: Array.from({ length: 16 }, (_, i) => ({ ...journey.days[0], index: i, chapter: i + 1, completed: i < 3, completedAt: i < 3 ? 1 : undefined })) };
   const view = buildReadingPath(full, [], new Date(), { stopsDone: { 'mark:2:quiz': 5 } });
   assert.equal(node(view, 'mark:1:quiz').state, 'done');
+});
+
+test('the Mark 1 quiz waits for the last of its four short days', () => {
+  const journey = buildJourneyFromStarter('book-mark', 'nlt', null);
+  const keys = buildReadingPath(journey, []).sections[0].nodes.map(n => n.key);
+  assert.deepEqual(keys.slice(0, 6), ['mark:1', 'mark:1.9', 'mark:1.21', 'mark:1.35', 'mark:1:quiz', 'mark:2']);
+  for (let i = 0; i < 3; i++) journey.days[i] = { ...journey.days[i], completed: true, completedAt: 1 };
+  assert.equal(node(buildReadingPath(journey, []), 'mark:1:quiz').state, 'locked');
+  journey.days[3] = { ...journey.days[3], completed: true, completedAt: 1 };
+  const view = buildReadingPath(journey, []);
+  assert.equal(node(view, 'mark:1:quiz').state, 'open');
+  assert.equal(view.currentKey, 'mark:2');
+  assert.equal(view.sections[0].chaptersDone, 1);
+});
+
+test('a plan started on the whole-chapter edition keeps one Mark 1 stop', async () => {
+  const { STARTER_JOURNEYS } = await import('../constants/StarterJourneys.ts');
+  const journey = buildJourneyFromStarter('book-mark', 'nlt', null);
+  const whole = STARTER_JOURNEYS.find(s => s.key === 'book-mark').earlierEditions[0];
+  journey.days = whole.map((d, index) => ({ ...d, index, completed: index === 0, completedAt: index === 0 ? 1 : undefined }));
+  const view = buildReadingPath(journey, []);
+  const keys = view.sections[0].nodes.map(n => n.key);
+  assert.deepEqual(keys.slice(0, 3), ['mark:1', 'mark:1:quiz', 'mark:2']);
+  assert.equal(view.currentKey, 'mark:2');
+  assert.equal(node(view, 'mark:2').dayIndex, 1);
+  assert.equal(node(view, 'mark:1').label, 'Mark 1');
 });

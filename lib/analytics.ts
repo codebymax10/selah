@@ -49,9 +49,12 @@ type EventProps = {
 
   // Notifications
   notification_prime_shown: { moment: NotificationValueMoment; reask?: boolean };
-  notification_optin: { granted: boolean; source: 'pre_prime' | 'account' | 'read_later' };
-  // "No time now? Remind me tonight" under Day 1 on Home.
-  read_later_set: { when: 'tonight' | 'tomorrow'; granted: boolean };
+  /** The reader's answer on our own invitation sheet ('not_now' includes a tap outside it). */
+  notification_prime_answered: { moment: NotificationValueMoment; choice: 'yes' | 'not_now'; reask?: boolean; rhythm?: 'morning' | 'evening' };
+  notification_optin: { granted: boolean; source: 'pre_prime' | 'account' | 'read_later' | 'save_place' };
+  // A one-off reminder to read Day 1 later: Home's "No time now? Remind me
+  // tonight" link (no source), or the "Save your place?" sheet on leaving it.
+  read_later_set: { when: 'tonight' | 'tomorrow'; granted: boolean; source?: 'save_place' };
   notification_opened: { kind: string };
 
   // iOS widgets. `widget` is the widget kind tapped (verse, journey, ring, cross,
@@ -69,7 +72,9 @@ type EventProps = {
   verse_copied: { verse_count: number };
 
   // Journeys
-  journey_started: { starter_key: string; day_count: number };
+  /** plan_edition (Mark only): 'ramp' = Mark 1 as four short days (from Nov 26,
+   *  2026), 'chapters' = the whole-chapter Day 1. Compare cohorts by it. */
+  journey_started: { starter_key: string; day_count: number; plan_edition?: 'ramp' | 'chapters' };
   custom_journey_tapped: { signed_in: boolean };
   /** The AI returned a usable custom plan (the reader is now on the preview). */
   custom_journey_generated: { day_count: number };
@@ -88,6 +93,7 @@ type EventProps = {
     starter_key: string | null;
     source: JourneyDaySource;
     completed: boolean;
+    plan_edition?: 'ramp' | 'chapters';
   };
   /** The day's READ row was tapped, opening the chapter in the reader. extra = one of the day's extra readings, not its own chapter. */
   journey_chapter_opened: { day_index: number; starter_key: string | null; extra: boolean };
@@ -103,7 +109,12 @@ type EventProps = {
     starter_key: string | null;
     seconds_on_day: number;
     chapter_read: boolean;
+    plan_edition?: 'ramp' | 'chapters';
   };
+  /** Left a journey day without finishing it (back, swipe, or away to Ask). */
+  journey_day_left: { day_index: number; starter_key: string | null; seconds_on_day: number; plan_edition?: 'ramp' | 'chapters' };
+  /** A book day's "Ask Selah" question was tapped (the question itself is authored, never sent). */
+  journey_ask_tapped: { day_index: number; starter_key: string | null; plan_edition?: 'ramp' | 'chapters' };
   journey_passage_read: { day_index: number; extra: boolean };
   /**
    * A journey set aside before it was finished: 'left' = Leave this journey
@@ -182,6 +193,10 @@ type PersonProps = {
   journeys_finished: number;
   /** Reading-path quizzes and detours finished, all time. */
   road_stops_done: number;
+  /** Which Mark the reader is on: 'ramp' (Mark 1 as four short days, from
+   *  Nov 26, 2026) or 'chapters'. Set when a Mark day opens; the cohort for
+   *  comparing Day 2 / Day 7 return before and after the ramp. */
+  mark_edition: 'ramp' | 'chapters';
 };
 
 export function setPersonProperties(props: Partial<PersonProps>): void {

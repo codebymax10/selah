@@ -205,3 +205,42 @@ test('a book plan started before more days were written gains the new days, keep
   const finished = { ...journey, completedAt: 2000 };
   assert.equal(refreshStarterJourney(finished).days.length, 2);
 });
+
+// Mark's opening ramp (Nov 26, 2026): Mark 1 became four short days.
+function wholeChapterMark({ started }) {
+  const markStarter = STARTER_JOURNEYS.find(s => s.key === 'book-mark');
+  const journey = buildJourneyFromStarter('book-mark', 'NLT', null);
+  journey.days = markStarter.earlierEditions[0].map((d, index) => ({
+    ...d, index, explanation: index === 1 ? 'an old wrap-up' : d.explanation,
+    completed: started && index === 0, completedAt: started && index === 0 ? 1000 : undefined,
+  }));
+  journey.starterRefreshVersion = STARTER_CONTENT_VERSION - 1;
+  return { journey, markStarter };
+}
+
+test('a Mark plan under way on the whole-chapter Day 1 keeps its days and still gets text fixes', () => {
+  const { journey, markStarter } = wholeChapterMark({ started: true });
+  const next = refreshStarterJourney(journey);
+  assert.equal(next.id, journey.id);
+  assert.equal(next.days.length, markStarter.earlierEditions[0].length);
+  assert.equal(next.days[0].verseEnd, undefined);
+  assert.equal(next.days[0].completed, true);
+  assert.equal(next.days[1].chapter, 2);
+  assert.equal(next.days[1].explanation, markStarter.earlierEditions[0][1].explanation);
+});
+
+test('an untouched whole-chapter Mark plan moves to the short opening days', () => {
+  const { journey, markStarter } = wholeChapterMark({ started: false });
+  const next = refreshStarterJourney(journey);
+  assert.notEqual(next.id, journey.id);
+  assert.equal(next.days.length, markStarter.days.length);
+  assert.equal(next.days[0].verseEnd, 8);
+  assert.equal(next.days[0].ask, markStarter.days[0].ask);
+});
+
+test('a new Mark plan starts on the short opening days', () => {
+  const journey = buildJourneyFromStarter('book-mark', 'NLT', null);
+  assert.deepEqual(journey.days.slice(0, 5).map(d => [d.chapter, d.verseStart, d.verseEnd]), [[1, 1, 8], [1, 9, 20], [1, 21, 34], [1, 35, 45], [2, 1, 12]]);
+  assert.ok(journey.days[0].ask);
+  assert.equal(refreshStarterJourney({ ...journey, starterRefreshVersion: 0 }).days[0].verseEnd, 8);
+});

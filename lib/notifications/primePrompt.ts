@@ -24,10 +24,10 @@ export async function markPrimePromptSeen(): Promise<void> {
 
 // One second chance: a reader who tapped "Not now" on our own sheet (so the
 // OS prompt was never shown and can still appear) is asked once more, right
-// after a seal that makes a 3-day streak. Never a third time.
+// after their next finished day (it waited for a 3-day streak until Nov 26,
+// 2026), or on leaving Day 1 unfinished. Never a third time.
 const DECLINED_KEY = 'selah_notif_prime_declined_v1';
 const REASKED_KEY = 'selah_notif_prime_reasked_v1';
-export const REASK_STREAK = 3;
 
 export async function markPrimePromptDeclined(): Promise<void> {
   try {
@@ -57,8 +57,10 @@ export async function primePromptAvailability(args: {
       AsyncStorage.getItem(REASKED_KEY),
     ]);
     if (seen !== 'true') return { available: true, reask: false };
+    // Leaving Day 1 unfinished ("Save your place?") may also be the second
+    // ask: it is the moment a reminder helps most. Still never a third.
     const reask = declined === 'true' && reasked !== 'true' &&
-      args.moment === 'journey_day_completed' && args.streak >= REASK_STREAK;
+      (args.moment === 'journey_day_completed' || args.moment === 'day_one_left');
     return { available: reask, reask };
   } catch {
     return { available: false, reask: false };

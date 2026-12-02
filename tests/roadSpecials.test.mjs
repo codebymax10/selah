@@ -50,7 +50,7 @@ test('the whole road is written: every chapter, every detour, every quiz', async
   for (const section of READING_PATH) {
     const starter = STARTER_JOURNEYS.find(s => s.key === section.starterKey);
     assert.ok(starter, `${section.key} has its book journey`);
-    assert.equal(starter.days.length, section.lastChapter - section.firstChapter + 1, `${section.key} has a day for every chapter`);
+    assert.equal(new Set(starter.days.map(d => d.chapter)).size, section.lastChapter - section.firstChapter + 1, `${section.key} has a day for every chapter`);
   }
   for (const stop of stops) {
     assert.ok(stop.kind === 'detour' ? DETOURS[stop.key] : QUIZZES[stop.key], `${stop.key} is written`);

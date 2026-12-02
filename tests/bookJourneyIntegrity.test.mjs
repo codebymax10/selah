@@ -32,13 +32,31 @@ test('book journeys read their book in order, one whole chapter a day', () => {
     assert.ok(s.finishedLine && s.finishedLine.length <= 28, `${s.key} finishedLine`);
     const bookId = s.days[0].bookId;
     assert.ok(VERSE_COUNTS[bookId], `${s.key}: no verse table for ${bookId}`);
-    assert.ok(s.days.length <= VERSE_COUNTS[bookId].length, `${s.key}: more days than chapters`);
-    s.days.forEach((d, i) => {
-      assert.equal(d.bookId, bookId, `${s.key} day ${i + 1} book`);
-      assert.equal(d.chapter, i + 1, `${s.key} day ${i + 1} chapter`);
-      assert.equal(d.verseStart, 1, `${s.key} day ${i + 1} starts at verse 1`);
-      assert.equal(d.verseEnd, undefined, `${s.key} day ${i + 1} reads the whole chapter`);
-    });
+    for (const days of [s.days, ...(s.earlierEditions ?? [])]) {
+      // Chapters in order with nothing skipped. A chapter is one day, or split
+      // into short days (Mark 1's ramp) that pick up exactly where the last
+      // left off and finish the chapter.
+      let chapter = 0;
+      let nextVerse = 1;
+      days.forEach((d, i) => {
+        const at = `${s.key} day ${i + 1}`;
+        assert.equal(d.bookId, bookId, `${at} book`);
+        if (d.chapter !== chapter) {
+          assert.equal(nextVerse, 1, `${at}: chapter ${chapter} was left unfinished`);
+          assert.equal(d.chapter, chapter + 1, `${at} chapter`);
+          chapter = d.chapter;
+        }
+        assert.equal(d.verseStart, nextVerse, `${at} starts where the last day stopped`);
+        const last = VERSE_COUNTS[bookId][d.chapter - 1];
+        if (d.verseEnd == null || d.verseEnd === last) nextVerse = 1;
+        else {
+          assert.ok(d.verseEnd > d.verseStart && d.verseEnd < last, `${at} verse range`);
+          nextVerse = d.verseEnd + 1;
+        }
+      });
+      assert.equal(nextVerse, 1, `${s.key}: the last chapter was left unfinished`);
+      assert.ok(chapter <= VERSE_COUNTS[bookId].length, `${s.key}: more chapters than the book`);
+    }
   }
 });
 
@@ -50,10 +68,15 @@ test('every book day carries its guide text in shape', () => {
       assert.ok(d.hook && d.hook.length >= 10 && d.hook.length <= 90 && !NO_QUOTES_OR_REFS.test(d.hook), `${at} hook`);
       assert.equal(d.recap, undefined, `${at} has no recap line (removed Nov 10; the intro picks up yesterday)`);
       assert.ok(d.intro && words(d.intro) >= 30 && words(d.intro) <= 100, `${at} intro is ${words(d.intro ?? '')} words`);
-      assert.ok(d.explanation && words(d.explanation) >= 90 && words(d.explanation) <= 170, `${at} wrap-up is ${words(d.explanation ?? '')} words`);
+      // A short ramp day (part of a chapter) gets a shorter wrap-up.
+      const [lo, hi] = d.verseEnd != null ? [70, 130] : [90, 170];
+      assert.ok(d.explanation && words(d.explanation) >= lo && words(d.explanation) <= hi, `${at} wrap-up is ${words(d.explanation ?? '')} words`);
+      if (d.ask != null) assert.ok(d.ask.length >= 10 && d.ask.length <= 90 && d.ask.endsWith('?') && !NO_QUOTES_OR_REFS.test(d.ask), `${at} ask`);
       assert.ok(!/\btry (this|it)\b|\btoday,? (try|ask|take)\b/i.test(d.explanation), `${at} wrap-up ends in homework`);
       const marks = d.marks ?? [];
-      assert.ok(marks.length >= 2 && marks.length <= 5, `${at} has ${marks.length} marks`);
+      // A short ramp day keeps it to one to three notes.
+      const [fewest, most] = d.verseEnd != null ? [1, 3] : [2, 5];
+      assert.ok(marks.length >= fewest && marks.length <= most, `${at} has ${marks.length} marks`);
       for (const m of marks) {
         const last = VERSE_COUNTS[d.bookId][d.chapter - 1];
         assert.ok(m.verse >= 1 && m.verse <= last, `${at} mark on missing verse ${m.verse}`);

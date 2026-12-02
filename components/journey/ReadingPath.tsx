@@ -59,7 +59,7 @@ import {
   type PathSectionView,
   type ReadingPathView,
 } from '@/lib/journey/readingPath';
-import { currentDayIndex } from '@/lib/journey/types';
+import { currentDayIndex, editionProp } from '@/lib/journey/types';
 import { readingMinutes } from '@/lib/journey/readingTime';
 import { useReadLaterOffer, type ReadLaterOffer } from '@/lib/notifications/readLater';
 
@@ -990,7 +990,7 @@ export default function ReadingPath({ home }: { home?: ReadingPathHome } = {}) {
       try {
         const { journey, resumed } = await startStarter(key);
         if (!resumed) {
-          track('journey_started', { starter_key: key, day_count: journey.days.length });
+          track('journey_started', { starter_key: key, day_count: journey.days.length, ...editionProp(journey) });
           setPersonProperties({ journey_key: key, journey_days_done: 0 });
         }
         const next = journey.days.find(d => !d.completed)?.index ?? 0;
@@ -1504,7 +1504,12 @@ const Segment = memo(function Segment({
   // What a closed chapter opens after: the chapter before it on the road.
   const prevStopLabel = (node: PathNode) => {
     if (node.kind !== 'chapter') return null;
-    return node.chapter > view.section.firstChapter ? `${view.section.bookName} ${node.chapter - 1}` : prevBookEnd;
+    const at = view.nodes.indexOf(node);
+    for (let i = at - 1; i >= 0; i--) {
+      const before = view.nodes[i];
+      if (before.kind === 'chapter') return before.label;
+    }
+    return prevBookEnd;
   };
 
   // No text sits on the road (diamond labels stand beside it), so it only
@@ -1919,7 +1924,7 @@ function ChapterSeal({
           <View style={[styles.openRim, { borderColor: p.lockEdge }]} />
         </>
       )}
-      <Text style={[styles.sealNumber, { color: done ? p.doneInk : p.lockedInk }]}>{node.chapter}</Text>
+      <Text style={[styles.sealNumber, node.seal.length > 2 && styles.sealNumberLong, { color: done ? p.doneInk : p.lockedInk }]}>{node.seal}</Text>
     </Token>
   );
 }
@@ -2125,7 +2130,7 @@ function TodayCard({
                   <View style={[styles.dayKey, { backgroundColor: p.cta, transform: [{ translateY: pressed ? 4 : 0 }] }]}>
                     <SealSheen color="rgba(255,255,255,0.30)" clear="rgba(255,255,255,0)" />
                     <View style={styles.dayKeyRing} pointerEvents="none" />
-                    <Text style={[styles.dayKeyNumber, { color: p.onCta }]}>{node.chapter}</Text>
+                    <Text style={[styles.dayKeyNumber, node.seal.length > 2 && styles.dayKeyNumberLong, { color: p.onCta }]}>{node.seal}</Text>
                   </View>
                 </View>
               </View>
@@ -2906,6 +2911,8 @@ const styles = StyleSheet.create({
   // The road ahead: a paper token's fine gilt rim.
   openRim: { ...StyleSheet.absoluteFillObject, borderRadius: 999, borderWidth: 1.25 },
   sealNumber: { fontFamily: 'Newsreader_500Medium', fontSize: 19, includeFontPadding: false, marginTop: -1 },
+  // A short day of a split chapter ("1:21") sits a size down to fit.
+  sealNumberLong: { fontSize: 15, letterSpacing: -0.3 },
   // Tomorrow's stop at rest: a terracotta ring drawn over the paper's edge.
 
   // Specials
@@ -3010,6 +3017,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.35)',
   },
   dayKeyNumber: { fontFamily: 'Newsreader_500Medium', fontSize: 30, includeFontPadding: false, marginTop: -2 },
+  dayKeyNumberLong: { fontSize: 22, letterSpacing: -0.4 },
   todayTitle: {
     fontFamily: 'Newsreader_300Light',
     fontSize: 22,

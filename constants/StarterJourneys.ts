@@ -4,7 +4,7 @@ import type { OnboardingProfile } from '@/lib/useOnboardingProfile';
 import { BOOK_JOURNEYS } from '@/constants/bookJourneys/index';
 
 // Bump whenever authored starter content changes; saved plans are checked once per version.
-export const STARTER_CONTENT_VERSION = 7;
+export const STARTER_CONTENT_VERSION = 9;
 
 // A single pre-authored day. Mirrors the readable fields of JourneyDay plus the
 // hand-written teaching content; runtime fields (index/completed/reflection) are
@@ -32,6 +32,9 @@ export type StarterDay = Pick<
   /** Extra passages behind the chapter, opened from the day's READ rows. Each
    *  note is one bare line (no quotes/refs) saying why it belongs. */
   readings?: JourneyReading[];
+  /** One question a curious beginner might have after the reading, offered
+   *  under the wrap-up as a one-tap question for Ask. No references. */
+  ask?: string;
 };
 
 // A curated, fixed plan. Its reading path and teaching are identical for
@@ -53,6 +56,11 @@ export type StarterJourney = {
   /** Book journeys: the seal's line on the day that finishes the book. */
   finishedLine?: string;
   days: StarterDay[];
+  /** Older day lists this starter was built with. A plan already under way on
+   *  one keeps its days (and its progress) and is refreshed against it, never
+   *  switched to the current `days`. Mark's whole-chapter Day 1, before the
+   *  Nov 26, 2026 ramp, is the one so far. */
+  earlierEditions?: StarterDay[][];
 };
 
 // The short topical plans (formerly the whole catalogue): 5-10 days, a
@@ -1157,6 +1165,7 @@ export function buildJourneyFromStarter(
     explanation: d.explanation,
     ...(d.recap ? { recap: d.recap } : {}),
     ...(d.intro ? { intro: d.intro } : {}),
+    ...(d.ask ? { ask: d.ask } : {}),
     ...(d.marks ? { marks: d.marks.map(m => ({ ...m })) } : {}),
     ...(d.readings ? { readings: d.readings.map(r => ({ ...r, ...(r.marks ? { marks: r.marks.map(m => ({ ...m })) } : {}) })) } : {}),
     index,
@@ -1237,11 +1246,19 @@ if (__DEV__) {
       throw new Error(`StarterJourneys: "${s.key}" has only ${s.days.length} days (need >= 5).`);
     }
     if (isBook) {
-      // One whole chapter a day, in order from chapter 1, all one book.
+      // A chapter a day, in order from chapter 1, all one book. A chapter may
+      // be split into short days (Mark 1's ramp) that run on verse by verse.
+      let chapter = 0;
+      let nextVerse = 1;
       s.days.forEach((d, i) => {
-        if (d.bookId !== s.days[0].bookId || d.chapter !== i + 1 || d.verseStart !== 1 || d.verseEnd != null) {
-          throw new Error(`StarterJourneys: book journey "${s.key}" day ${i + 1} must be the whole of chapter ${i + 1}.`);
+        const newChapter = d.chapter !== chapter;
+        const ok = d.bookId === s.days[0].bookId &&
+          (newChapter ? d.chapter === chapter + 1 && d.verseStart === 1 : nextVerse > 1 && d.verseStart === nextVerse);
+        if (!ok) {
+          throw new Error(`StarterJourneys: book journey "${s.key}" day ${i + 1} must pick up where the last day stopped.`);
         }
+        chapter = d.chapter;
+        nextVerse = d.verseEnd != null ? d.verseEnd + 1 : 1;
         if (!d.intro || d.intro.trim().length < 40) throw new Error(`StarterJourneys: "${s.key}" day ${i + 1} is missing its intro.`);
         if (!d.hook) throw new Error(`StarterJourneys: "${s.key}" day ${i + 1} is missing its hook.`);
       });

@@ -23,6 +23,7 @@ At the heart of the city stood the Temple, the one place where sacrifices were o
 Something else has changed. For ten chapters Jesus has asked people to keep quiet about him, and now he plans a very public arrival, riding into the capital while a crowd cheers. The secret is beginning to come out.
 
 Next, a short detour into Matthew for the prayer Jesus taught, where those words about forgiveness come up again.`,
+    ask: 'Why were people selling animals and changing money in the Temple?',
   },
   {
     theme: 'Whose Face Is on the Coin?',
@@ -42,6 +43,7 @@ One question is about taxes. Judea paid a tax straight to the Roman emperor, whi
 The widow is easy to read as a simple lesson about giving, but look at what comes just before her. Jesus has warned about teachers who cheat widows out of their homes, and then a widow gives away the last of what she has. Some readers hear praise in his words, others hear sorrow, and he is about to say that the Temple she gave it to will be torn down.
 
 Chapter thirteen opens as Jesus leaves the Temple for the last time.`,
+    ask: 'What did Jesus mean by giving to God what belongs to God?',
   },
   {
     theme: 'Not One Stone Left',
@@ -61,6 +63,7 @@ This is the longest speech Jesus gives in Mark. Parts of it are hard, and Christ
 The rest is harder to place. Some Christians read almost all of it as being about that war, others see it looking further ahead to the day Jesus returns, and many think it speaks of both. What Jesus himself stresses is simple enough: don’t be fooled, don’t panic, and stay awake.
 
 Before Mark’s last three chapters, we step back into Exodus for the night of the first Passover, when God freed Israel from Egypt. Jerusalem is about to celebrate it.`,
+    ask: 'What was the terrible thing Jesus said would stand in the holy place?',
   },
   {
     theme: 'Before the Rooster Crows',
@@ -78,6 +81,7 @@ This is the longest chapter in Mark, so give yourself a little time with it. I�
 The supper matters just as much. Jesus took the meal that remembered the Passover lamb, and with the bread and the cup he put himself in the lamb’s place.
 
 This won’t be the last we hear of Peter. The next chapter follows Jesus at dawn, from the high priest’s house to the Roman governor.`,
+    ask: 'Why did Judas betray Jesus?',
   },
   {
     theme: 'Truly the Son of God',
@@ -97,6 +101,7 @@ Rome kept crucifixion, a slow death on a wooden cross, mostly for slaves and reb
 That makes the centurion’s words a moment the whole book has been building toward. Evil spirits shouted that Jesus was the Son of God and were silenced, and Peter worked out who he was and was told to tell no one. The first person to say it out loud, with no one hushing him, is a Roman soldier who has just watched him die.
 
 Our next stop is Saturday, the long day between the cross and the tomb, spent with the psalm Jesus prayed.`,
+    ask: 'Why did Pilate let Jesus be crucified?',
   },
   {
     theme: 'Go and Tell Peter',
@@ -116,5 +121,6 @@ Jesus had been buried late on Friday, just before the Sabbath began, so there ha
 It can feel like an unfinished ending, but the fact that you’ve just read it means somebody did tell. I love that the message names Peter, the friend who swore he didn’t know Jesus. He’ll be the first to stand up and tell a crowd.
 
 Acts picks up the story with those same frightened friends, and before long nobody can make them stop talking.`,
+    ask: 'Who was the young man in white sitting inside the tomb?',
   },
 ];

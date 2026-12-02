@@ -23,6 +23,7 @@ He is a Gentile, the Bible’s word for anyone who isn’t Jewish. Devout Jews k
 The moment I’d point you to is verse forty-four. Peter is still in the middle of his sermon when the Holy Spirit comes on everyone listening, before anyone has been baptized or asked to change a thing. Nobody in that room could say it was Peter’s idea, or that these outsiders had earned their place first. God got there before him.
 
 Peter goes home to Jerusalem next, and some of the believers there want to know why he ate in a Gentile’s house.`,
+    ask: 'Why did an angel come to a Roman soldier like Cornelius?',
   },
   {
     theme: 'First Called Christians',
@@ -42,6 +43,7 @@ Some of them were sure that a Gentile who wanted to follow Jesus had to become J
 Look, too, at where the believers in Antioch came from. They had fled Jerusalem in the persecution after Stephen’s death, the one Saul threw himself into. The trouble Saul helped stir up is what carried the news north, and now Barnabas, who once vouched for him in Jerusalem, fetches him from his hometown of Tarsus to teach in the very church that persecution helped to plant.
 
 Next, a king turns on the church in Jerusalem, and Peter finds himself in prison again.`,
+    ask: 'Who was Agabus, and how did he know a famine was coming?',
   },
   {
     theme: 'Peter at the Door',
@@ -61,6 +63,7 @@ Guards in that world answered for their prisoners, and a guard who let one escap
 The chapter begins with Herod and nearly ends with him. He kills James, he means to kill Peter, and then he dies himself, struck down for accepting the crowd’s praise as a god. It is hard to read, and it probably frightened its first readers too. Luke doesn’t dwell on it. He sets one plain line beside it: the word of God kept on spreading.
 
 Peter slips away to another place after this, and from here Acts mostly follows Saul, who is about to set sail.`,
+    ask: 'Why was Peter rescued from prison when James was killed?',
   },
   {
     theme: 'Sent Out from Antioch',
@@ -80,6 +83,7 @@ Much of today happens in a synagogue, the local Jewish meeting place where the S
 This chapter also sets a pattern that repeats in town after town. Paul and Barnabas, both Jewish themselves, go first to the synagogue. Many listen gladly, Jews and Gentiles alike, until some of the local leaders turn against them. Then the two move on, and each time the door opens a little wider to outsiders.
 
 Chapter fourteen takes them further inland, and one small town decides they must be gods.`,
+    ask: 'Why did Paul make the sorcerer Elymas go blind?',
   },
   {
     theme: 'Called Gods, Then Stoned',
@@ -99,6 +103,7 @@ Later they come to Lystra, a small country town with no synagogue that we hear o
 Paul’s speech here is nothing like his sermon in the synagogue. These people have never read the Scriptures, so he doesn’t quote them. He talks about rain and harvests and the God who made everything, a first taste of what he will say in Athens a few chapters from now.
 
 Back in Antioch, a question is waiting that could split the young church in two.`,
+    ask: 'How did Paul survive being stoned and left for dead?',
   },
   {
     theme: 'Saved the Same Way',
@@ -119,6 +124,7 @@ The question is circumcision again, the sign God gave Abraham’s family that th
 Then, a few verses later, Paul and Barnabas fall out over Mark, and Luke doesn’t pretend that good people never quarrel. Barnabas may have had a family reason to give him a second chance, since a later letter tells us Mark was his relative. If the early Christians were right that this is the Mark who wrote the gospel you began with, that patience counted for a great deal.
 
 Tomorrow Paul crosses the sea to Philippi, and to a jail at midnight.`,
+    ask: 'How did the apostles settle such a big question together?',
   },
   {
     theme: 'Midnight in Philippi',
@@ -139,6 +145,7 @@ Later the road takes them across the sea to Philippi, in the north of what is no
 The ending can puzzle people. Paul isn’t being proud when he refuses to slip away quietly. Officials who had beaten Roman citizens without a trial were in serious trouble, and by making them come in person, Paul probably protected the believers he was leaving behind.
 
 Next, Paul moves on through three more cities, and the last is the most famous of all.`,
+    ask: 'Why did Paul silence a slave girl who was telling the truth about him?',
   },
   {
     theme: 'To an Unknown God',
@@ -159,6 +166,7 @@ Later Paul goes on alone to Athens. Its golden age was long past, but it was sti
 Some of them laugh at the idea of a dead man rising, and Luke doesn’t hide that. It sounded as strange in Athens as it does to many people now. A few believe all the same, and one of them sits on the city’s council itself.
 
 Paul never quotes the Bible’s first page that day, but it’s plainly where he begins, so before Corinth we take a detour to read it: Genesis, and God making the world.`,
+    ask: 'What did Paul mean when he said God overlooked people’s ignorance?',
   },
   {
     theme: 'Don’t Be Silent',
@@ -178,5 +186,6 @@ Corinth was a wealthy trading city on a narrow neck of land between two seas, re
 Gallio’s ruling matters more than it looks. He was the Roman governor, and he decides that this is an argument about Jewish words and names, not a crime against Rome. Many think a judgment like that gave the believers room to keep speaking for years afterwards, which is exactly what Paul had just been told to do.
 
 On his way home Paul stops briefly in Ephesus and promises to come back if God allows it, and the next chapter finds him there.`,
+    ask: 'Why did Paul cut off his hair because of a vow?',
   },
 ];

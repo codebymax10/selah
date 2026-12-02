@@ -22,6 +22,7 @@ The book doesn’t name its author, but early Christians agreed it was Luke, who
 The biggest change is in Jesus’ last words. All through Mark he told people to keep quiet about him, and the book ended with the women too frightened to speak. Here, as he leaves, he tells his friends the opposite: they are to be his witnesses, in Jerusalem and far beyond it. The time for keeping the secret is over.
 
 First they wait, and the Spirit he promised arrives on a festival morning, with the city full of visitors.`,
+    ask: 'Where did Jesus go when he was taken up into the cloud?',
   },
   {
     theme: 'Wind and Fire',
@@ -41,6 +42,7 @@ Today is Pentecost, a harvest festival held fifty days after Passover, the sprin
 Then there’s what Peter now says out loud. In Mark chapter eight he was the first of Jesus’ friends to call him the Messiah, the king God had promised, and Jesus told him to tell no one. Today he says it to thousands of people, in the same city where Jesus was crucified.
 
 Next, Peter and John go up to the Temple to pray, past a man who is carried to the gate every day.`,
+    ask: 'How could everyone in the crowd hear them in their own language?',
   },
   {
     theme: 'Walking and Leaping',
@@ -60,6 +62,7 @@ The Temple in Jerusalem was the heart of Jewish worship, a huge complex of court
 Mark spent the first half of his book on one question: who is this man? Peter now has answers, and the names he gives Jesus are bold ones: the Holy One, the one who gives life, the prophet Moses promised. He doesn’t spare his listeners, but he speaks as one of them, a son of Abraham talking to his own people, and he allows that they acted without knowing what they were doing. Even now, he says, the door is open.
 
 Peter is still speaking when the priests and the Temple guard arrive, and that’s where the next chapter begins.`,
+    ask: 'What did Peter mean when he said God would restore everything?',
   },
   {
     theme: 'They Can’t Stay Quiet',
@@ -80,6 +83,7 @@ The council was the Jewish high court in Jerusalem, about seventy priests, elder
 Then comes the order to keep quiet, and the secret has turned completely around. In Mark it was Jesus who asked people not to tell, and the women at the tomb said nothing because they were afraid. Now the most powerful men in Jerusalem forbid it, and two of the friends who once ran away answer that they can’t stay silent about what they have seen and heard.
 
 Chapter five tests whether this new community is as good as it looks.`,
+    ask: 'Why did the first believers sell their land and share everything?',
   },
   {
     theme: 'If This Is From God',
@@ -99,6 +103,7 @@ Today begins with one of the hardest stories in Acts, and I’ll say a little ab
 Gamaliel, the fairest voice in the council, warns that if this movement comes from God, nobody will be able to stop it, and the rest of Acts puts that to the test. Look at Peter, too. Not long ago he couldn’t admit to a servant girl that he knew Jesus. Now he is flogged for speaking about him, and walks out rejoicing.
 
 Next, the church has grown so large that the apostles need help.`,
+    ask: 'Why were the apostles glad after being flogged?',
   },
   {
     theme: 'A Face Like an Angel',
@@ -118,6 +123,7 @@ Widows often had no income of their own in that world, so the church gave them f
 The charges against Stephen may sound familiar. At Jesus’ trial in Mark, people stood up with false testimony and claimed he had threatened to destroy the Temple. Now the same kind of charge comes before the same council, this time aimed at one of his followers.
 
 Stephen gets to answer tomorrow, and he starts a very long way back, with Abraham.`,
+    ask: 'Why did Stephen’s teaching make some people so angry?',
   },
   {
     theme: 'The Coats at Saul’s Feet',
@@ -135,6 +141,7 @@ His answer is the longest speech in Acts, and it’s really Israel’s story, fr
 Luke also slips in a detail that is easy to miss: the men throwing the stones lay their coats at the feet of a young man named Saul. Hold on to that name.
 
 The next chapter opens on the day Stephen is buried, a hard day for every believer in Jerusalem.`,
+    ask: 'Why did Stephen ask God not to hold it against his killers?',
   },
   {
     theme: 'A Chariot on the Desert Road',
@@ -154,6 +161,7 @@ Much of the chapter happens in Samaria, the region just north of Judea. The Sama
 Jesus’ map is unfolding. The news has reached Samaria, and now it rides south in a chariot toward the ends of the earth.
 
 His question about whom the prophet meant is a good one, so tomorrow we step off the road to read it.`,
+    ask: 'Why didn’t the Samaritans receive the Spirit until Peter and John came?',
   },
   {
     theme: 'Who Are You, Lord?',
@@ -174,5 +182,6 @@ Damascus was a large city in Syria, about a week’s journey to the north, with 
 The end of the chapter belongs to Peter. In Mark chapter five he watched Jesus send the mourners away from a dead girl’s room, take her hand and tell her to get up, in Aramaic talitha koum. Now Peter sends the mourners out, kneels, and says Tabitha, get up. If he spoke Aramaic, as he probably did, his words were one letter away from his teacher’s. This is one of my favorite moments in Acts.
 
 Chapter ten finds Peter on a rooftop in Joppa at noon, while a Roman officer’s messengers are already on their way.`,
+    ask: 'Why would Jesus choose Saul, of all people?',
   },
 ];

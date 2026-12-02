@@ -14,3 +14,18 @@ export function consumeAskTarget(): SavedInsight | null {
   _target = null;
   return t;
 }
+
+// A question handed over to ask straight away (a book day's "Ask Selah"
+// prompt). The Ask tab consumes it on focus and submits it like a tapped
+// suggestion.
+let _question: string | null = null;
+
+export function setAskQuestion(question: string) {
+  _question = question;
+}
+
+export function consumeAskQuestion(): string | null {
+  const q = _question;
+  _question = null;
+  return q;
+}
