@@ -2476,16 +2476,22 @@ export default function BibleScreen({ initialJourneyReading }: { initialJourneyR
                   marks={journeyMarks.get(v.verse) ?? null}
                 />
               ))}
-          <Pressable
-            onPress={() => setFocusRange(null)}
-            style={({ pressed }) => [
-              styles.readChapterBtnSmall,
-              { borderColor: colors.accent + '55', opacity: pressed ? 0.7 : 1 },
-            ]}
-          >
-            <Ionicons name="book-outline" size={13} color={colors.accent} />
-            <Text style={[styles.readChapterBtnSmallText, { color: colors.accent }]}>Read full chapter</Text>
-          </Pressable>
+          {/* A journey day's passage is the whole reading for the day: offering
+              the rest of the chapter made new readers think they had to read
+              it all (Dec 2026). Other focused ranges (a verse link, a search
+              hit) keep the way out to the chapter. */}
+          {journeyReading ? null : (
+            <Pressable
+              onPress={() => setFocusRange(null)}
+              style={({ pressed }) => [
+                styles.readChapterBtnSmall,
+                { borderColor: colors.accent + '55', opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <Ionicons name="book-outline" size={13} color={colors.accent} />
+              <Text style={[styles.readChapterBtnSmallText, { color: colors.accent }]}>Read full chapter</Text>
+            </Pressable>
+          )}
         </ScrollView>
       ) : (
         <FlatList<BibleVerse | ReaderBlock>
