@@ -2,7 +2,7 @@
   "expo": {
     "name": "Selah",
     "slug": "bibleapp",
-    "version": "1.0.12",
+    "version": "1.0.13",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "bibleapp",
@@ -12,7 +12,7 @@
       "icon": "./assets/images/AppIcon.icon",
       "supportsTablet": false,
       "bundleIdentifier": "com.selahbible.reader",
-      "buildNumber": "31",
+      "buildNumber": "32",
       "usesAppleSignIn": true,
       "appleTeamId": "7DU2H5L58U",
       "entitlements": {
@@ -23,7 +23,7 @@
       }
     },
     "android": {
-      "versionCode": 10,
+      "versionCode": 11,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
