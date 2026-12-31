@@ -1,50 +1,28 @@
-# Welcome to your Expo app 👋
+# Selah
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Selah is a Bible app for people who don't understand the Bible or don't know where to start. The Bible felt intimidating to me, so I built the app I wished I had.
 
-## Get started
+**[iPhone](https://apps.apple.com/app/selah-bible-app-for-beginners/id6782827758)** · **[Android](https://play.google.com/store/apps/details?id=com.selahbible.reader)**
 
-1. Install dependencies
+## What it does
 
-   ```bash
-   npm install
-   ```
+- **Journeys:** a guided path through whole books of the Bible, starting with Mark. Each day is a short reading with a simple guide, and there are quizzes along the way.
+- **Explain:** tap any verse to get the context, what it means and how it applies to your life, in simple language.
+- **Ask:** ask any question, or just say how you feel, and get an answer based on real Bible verses.
+- **Bible:** read the whole Bible in different translations, with highlights and notes.
+- **Library:** everything you've saved, in one place.
+- **Widgets, streaks and reminders** to help you keep reading.
 
-2. Start the app
+## What makes it different
 
-   ```bash
-   npx expo start
-   ```
+**It talks like a friend.** Selah is meant to sound like someone who wants the best for you and isn't afraid to tell you the truth, not like a robot or someone flattering you.
 
-In the output, you'll find options to open the app in a
+**It's made for beginners.** You don't have to know where to start, because the app gives you one small step each day.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+**The verses are real.** AI can invent Bible verses, so in Selah it only picks which ones to use, and the app shows the real text.
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Built with
 
-## Get a fresh project
+React Native, Expo and Supabase, with Claude and Gemini models answering inside the app. Bible text comes from API.Bible and bible-api.com. The reading path was inspired by Duolingo. I built Selah with AI coding tools, mainly Claude, which wrote most of the code.
 
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+`main` has about one commit per release. The full history, from the first commit in May, is here: **[all 314 commits](https://github.com/codebymax10/selah/commits/archive/full-history)**.
